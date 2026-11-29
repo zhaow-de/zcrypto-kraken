@@ -10,7 +10,7 @@ The durable record of `reconcile-ledger.jsonl.bak-t0103`, a hand-placed copy of 
 
 ## Why it went
 
-Inside the overlay, every consumer replicated the file, and the pull into custody carries no `--delete`, so each copy went by hand. Asked 2026-11-29T13:12:24Z, the owner's answer by 13:13:32Z, verbatim: "Remove both, record it (Recommended)", the option reading "As the July backup went: commit a record under infra/nas/ first, then remove the ops copy with scan-cache.json in the same act (one slow cycle), and the NAS copy as your explicit exception to nas.md rule 3, re-verifying both trees match." The exception to rule 3 of `infra/runbooks/nas.md` covers this one file.
+Inside the overlay, every consumer replicated the file, and the pull into custody carries no `--delete`, so each copy went by hand. Asked 2026-11-29T13:12:24Z, the owner's answer by 13:13:32Z, verbatim: "Remove both, record it (Recommended)", the option reading "As the July backup went: commit a record under infra/nas/ first, then remove the ops copy with scan-cache.json in the same act (one slow cycle), and the NAS copy as your explicit exception to nas.md rule 3, re-verifying both trees match." The exception to step 3 of `infra/runbooks/nas.md`'s `zcrypto-nas-disk-low`, "Never delete under `/volume1/ZhaoCrypto`", covers this one file.
 
 ## Removal record
 
@@ -19,4 +19,4 @@ Before the removal, 2026-11-29: each overlay tree held 2301 files, its root `rec
 - 13:19:10Z on `zcrypto-ops`, the archive-pull unit inactive and its next tick 13:42Z: the backup's sha256 read again as `19625b08…`, then the file removed together with `scan-cache.json`.
 - 13:19:21Z on the NAS: its sha256 read again as the same, then the file removed.
 - The 13:42Z cycle, 13:42:18Z to 13:43:07Z with exit 0, ran 47.776585 s with `zcrypto_reconcile_hours_skipped` 0.0 and rewrote `scan-cache.json`.
-- Read at 13:52Z: each tree held 2300 files, and the sha256 of their sorted file lists matched, `86d944c6059661b1`.
+- Read at 13:52Z: each tree held 2300 files, and the sha256 of their sorted file lists matched, `86d944c6059661b1`, from `find <the tree> -type f -printf '%P\n' | sort | sha256sum | cut -c1-16`, run on `zcrypto-ops` under its default locale, the NAS's tree through the read-only mount `/mnt/zhao-crypto`.
