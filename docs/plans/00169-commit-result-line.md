@@ -1,6 +1,6 @@
 # A commit message's pytest result line is checked against a logged run over the tree being committed Implementation Plan
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-**Goal:** Every pytest run of this repository's tests appends the summary line it printed, with the tree it ran over and its arguments, to a log in the common git dir; a commit-msg hook, `message-result-line`, beside `message-stamps`, refuses a named `uv run pytest` command with no result line after it in its paragraph and a result line the last logged run of that command from the top level over the tree being committed did not print.
+**Goal:** Every pytest run of this repository's tests, less the four kinds the spec's *Sessions and processes* names, appends the summary line it printed, with the tree it ran over and its arguments, to a log in the common git dir; a commit-msg hook, `message-result-line`, beside `message-stamps`, refuses a named `uv run pytest` command with no result line after it in its paragraph and a result line the last logged run of that command from the top level over the tree being committed did not print.
 **Architecture:** `tests/conftest.py`'s `pytest_terminal_summary` wraps the reporter's `summary_stats` for its one call and hands the line it prints to `_log_run`, which takes the working tree's tree id through a copy of the index, as `pytest_configure` took it at the run's start, and appends one JSON line under a `flock` when the two agree (spec D1–D3); `infra/scripts/message-result-line.py` reads the message paragraph by paragraph, pairs each named command with the result line after it, and compares each pair with the log against `git write-tree` (spec D4–D6); `CLAUDE.md`'s bullet drops the clause the hook now makes (spec D7), and `.claude/workflows/pre-review.js`'s CLAIMS step names the hook (spec D10).
 **Tech Stack:** Python 3.14, pytest 9.2.0, pytest-xdist 3.8.0, git 2.47, pre-commit, `infra/scripts/mutate-probe.sh`.
 **Spec:** `docs/specs/00169-commit-result-line-design.md`
@@ -10,7 +10,7 @@ tier: full
 full CLAUDE.md — under CLAUDE.md, read as a non-prose change
 full .claude/workflows/pre-review.js — under .claude/, read as a non-prose change
 ```
-**Where the figures were measured.** Every figure below was measured with this file's fences applied, by a script that reads them from it, to a detached scratch worktree at `8a086e785` under the branch worktree's `.tmp/fixer/` (never pushed, removed before this plan's commit), each left fence of a replacement matching once where its step places it, each task committed there, every command run with that tree's own `uv run` and with `CI=1 GITHUB_ACTIONS=1` in the environment so that no run there wrote the repository's own log: Task 1's run read `280 passed in 22.11s`, Task 2's `1302 passed in 7.56s`, Task 3's `3231 passed in 46.87s` and Task 4's `32 passed in 1.21s`; every `grep -c` row printed `1` on its task's committed tree; each of the seventeen arms printed `mutate-probe: KILLED (control proven, tree restored byte-identically)`, the arms of Task 2 with `CI=1 GITHUB_ACTIONS=1` exported as well; and the four tasks left the tree `b50ad5351610451ed6d6322cfad2ab0936b6f35f`. A run's duration is the implementer's own; the counts are what each Expected line holds.
+**Where the figures were measured.** Every figure below was measured with this file's fences applied, by a script that reads them from it, to a detached scratch worktree at `8a086e785` under the branch worktree's `.tmp/fixer/` (never pushed, removed before this plan's commit), each left fence of a replacement matching once where its step places it, each task committed there, every command run with that tree's own `uv run` and with `CI=1 GITHUB_ACTIONS=1` in the environment so that no run there wrote the repository's own log: Task 1's run read `280 passed in 21.71s`, Task 2's `1303 passed in 6.11s`, Task 3's `3231 passed in 42.11s` and Task 4's `32 passed in 1.08s`; every `grep -c` row printed `1` on its task's committed tree; each of the eighteen arms printed `mutate-probe: KILLED (control proven, tree restored byte-identically)`, the arms of Task 2 with `CI=1 GITHUB_ACTIONS=1` exported as well; and the four tasks left the tree `5b2e90cd4f0bc483c2f44115348013b67554daba`. A run's duration is the implementer's own; the counts are what each Expected line holds.
 ## Global Constraints
 - The spec, `docs/specs/00169-commit-result-line-design.md`, is the authority; where it is silent this plan rules, in *Rulings where the spec is silent*.
 - The worktree is `/home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/iter-216` (branch `feat/iter-216-commit-result-line`); every command runs with it as the working directory, and git takes `-C` that path. The main checkout is live.
@@ -41,7 +41,7 @@ full .claude/workflows/pre-review.js — under .claude/, read as a non-prose cha
 - Modify: `tests/conftest.py`
 - Test: `tests/test_conftest_run_log.py` (create)
 **Interfaces:**
-- Produces: `<git-common-dir>/zcrypto-pytest-runs.jsonl`, one JSON line per run with the keys `ts`, `tree`, `head`, `dir`, `args`, `summary`, which Task 2's script reads.
+- Produces: `<git-common-dir>/zcrypto-pytest-runs.jsonl`, one JSON line per logged run with the keys `ts`, `tree`, `head`, `dir`, `args`, `summary`, which Task 2's script reads.
 - [ ] **Step 1: Write the cases.** Create `tests/test_conftest_run_log.py`:
 ```python
 """`tests/conftest.py`'s run log, driven by running pytest over a scratch repository (`tree`) with the conftest that
@@ -234,7 +234,8 @@ def pytest_terminal_summary(terminalreporter, config):
 ```
 read:
 ```python
-# The run log, one line per run under the common git dir; `infra/scripts/message-result-line.py` reads it by this name.
+# The run log under the common git dir, one line per run over a tree that held still, outside CI, xdist workers and copies
+# outside their checkout; `infra/scripts/message-result-line.py` reads it by this name.
 RUN_LOG = "zcrypto-pytest-runs.jsonl"
 RUN_LOG_CAP = 2 * 1024 * 1024
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -589,11 +590,28 @@ def test_a_commit_pasting_its_run_s_line_lands_and_one_typed_or_stale_is_refused
     assert stale.returncode != 0 and "over this tree is logged; its last, at" in stale.stderr, stale.stdout + stale.stderr
 
 
+def test_a_commit_in_a_linked_worktree_reads_the_log_in_the_common_git_dir(repo: pathlib.Path, tmp_path: pathlib.Path):
+    msg = tmp_path / "MSG"
+    msg.write_text("test: seed\n\nThe seed names no run.\n")
+    _git(repo, "add", ".")
+    assert _git(repo, "commit", "-q", "-F", str(msg)).returncode == 0, "the seed did not land"
+    wt = tmp_path / "wt"
+    assert _git(repo, "worktree", "add", "-q", "--detach", str(wt), "HEAD").returncode == 0, "no linked worktree"
+    printed = _pytest(repo)
+    msg.write_text("test: x\n\n`uv run pytest -q -p no:cacheprovider tests/test_a.py` — 1 passed in 9.99s\n")
+    typed = _git(wt, "commit", "-q", "--allow-empty", "-F", str(msg))
+    assert typed.returncode != 0 and "is not what the last run of" in typed.stderr, typed.stdout + typed.stderr
+    msg.write_text(f"test: x\n\n`uv run pytest -q -p no:cacheprovider tests/test_a.py` — {printed}\n")
+    landed = _git(wt, "commit", "-q", "--allow-empty", "-F", str(msg))
+    assert landed.returncode == 0, landed.stdout + landed.stderr
+
+
 def test_a_message_naming_no_run_lands_without_a_log(repo: pathlib.Path, tmp_path: pathlib.Path):
     (tmp_path / "MSG").write_text("docs: x\n\nThis commit changes no file, so it runs no test.\n")
     landed = _git(repo, "commit", "-q", "--allow-empty", "-F", str(tmp_path / "MSG"))
     assert landed.returncode == 0 and landed.stdout == "", landed.stdout + landed.stderr
-    assert not (repo / ".git" / guard.RUN_LOG).exists()
+    bare = subprocess.run([sys.executable, str(_SCRIPT), str(tmp_path / "MSG")], cwd=tmp_path, capture_output=True, text=True)
+    assert bare.returncode == 0 and bare.stdout == bare.stderr == "", "outside a repository, a message naming no run read git"
 
 
 def test_a_log_line_that_does_not_parse_is_skipped(tmp_path: pathlib.Path):
@@ -609,14 +627,11 @@ def test_the_script_names_a_message_it_cannot_read_and_exits_2(tmp_path: pathlib
     assert proc.returncode == 2 and proc.stderr.startswith("usage:")
 
 
-def test_a_tree_git_cannot_write_is_named_and_exits_2(repo: pathlib.Path, tmp_path: pathlib.Path):
-    blob = _git(repo, "hash-object", "-w", "tests/test_a.py").stdout.strip()
-    unmerged = "".join(f"100644 {blob} {stage}\ttests/test_a.py\n" for stage in (1, 2, 3))
-    subprocess.run(["git", "-C", str(repo), "update-index", "--index-info"], input=unmerged, text=True, check=True)
+def test_a_tree_git_cannot_write_is_named_and_exits_2(tmp_path: pathlib.Path):
     (tmp_path / "MSG").write_text(f"test: x\n\n`{CMD}` — {LINE}\n")
-    proc = subprocess.run([sys.executable, str(_SCRIPT), str(tmp_path / "MSG")], cwd=repo, capture_output=True, text=True)
+    proc = subprocess.run([sys.executable, str(_SCRIPT), str(tmp_path / "MSG")], cwd=tmp_path, capture_output=True, text=True)
     assert proc.returncode == 2 and "cannot read the tree being committed" in proc.stderr, proc.stdout + proc.stderr
-    assert "Traceback" not in proc.stderr, proc.stderr
+    assert "not a git repository" in proc.stderr and "Traceback" not in proc.stderr, proc.stderr
 
 
 def test_the_hook_is_wired_at_the_commit_msg_stage_beside_message_stamps():
@@ -800,7 +815,8 @@ def main(argv: list[str]) -> int:
             tree = _git("write-tree")
             log = pathlib.Path(_git("rev-parse", "--path-format=absolute", "--git-common-dir")) / RUN_LOG
         except (OSError, subprocess.CalledProcessError) as exc:
-            print(f"message-result-line: cannot read the tree being committed: {exc}", file=sys.stderr)
+            said = str(getattr(exc, "stderr", None) or exc).strip()
+            print(f"message-result-line: cannot read the tree being committed: {said}", file=sys.stderr)
             return 2
         refusals += check(claims, runs(log), tree)
     if not refusals:
@@ -811,7 +827,9 @@ def main(argv: list[str]) -> int:
     print(
         "  a result line is pasted from the run of the command beside it, made from the checkout's top level after the"
         " last change the commit stages (a detached worktree at the same tree counts), the command on one line and its"
-        " line after it; a result line quoted on purpose goes in a code span"
+        " line after it; a run is over the working tree, untracked files included, so a change or an untracked file the"
+        " commit leaves out puts every run here over another tree, and a run under `CI` or `GITHUB_ACTIONS` or whose"
+        " files changed while it ran logs nothing; a result line quoted on purpose goes in a code span"
     )
     return 1
 
@@ -848,9 +866,9 @@ read:
 ```bash
 uv run pytest tests/test_message_result_line.py tests/test_message_citations.py tests/test_message_stamps.py tests/test_plan_trailers.py tests/test_pre_push_stage.py tests/test_vendored_rrsync_integrity.py tests/test_internal_terms_not_operator_visible.py -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 4
 ```
-Expected: `1302 passed`.
+Expected: `1303 passed`.
 - [ ] **Step 5: Commit** `feat(scripts): a commit message's pytest result line is the one its run over the commit's tree printed`, by the message form above; the hook this commit adds reads its message, so a refusal is read and the line re-pasted from the run, never the command re-worded to pass.
-- [ ] **Step 6: Probe** each arm on the committed tree, its count first. The control deletes the script, which the test file loads at import.
+- [ ] **Step 6: Probe** each arm on the committed tree, its count first. The control deletes the script: each arm's case calls it, by name or as the commit-msg hook, and the emptied file defines nothing and refuses nothing.
 | Arm | Count, its own call | Case |
 |---|---|---|
 | H1 | `grep -c -x -F -- '        if pending:' infra/scripts/message-result-line.py` | `paragraph_is_refused` |
@@ -861,6 +879,7 @@ Expected: `1302 passed`.
 | H6 | `grep -c -F -- '            if not any(run.get("tree") == tree' infra/scripts/message-result-line.py` | `no_command_precedes_is_admitted` |
 | H7 | `grep -c -x -F -- '        refusals += check(claims, runs(log), tree)' infra/scripts/message-result-line.py` | `pasting_its_run` |
 | H8 | `grep -c -F -- ' and run.get("summary") == claim.summary for run in logged)' infra/scripts/message-result-line.py` | `no_command_precedes_is_admitted` |
+| H9 | `grep -c -F -- '"--git-common-dir"' infra/scripts/message-result-line.py` | `linked_worktree` |
 ```bash
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/^        if pending:$/        if False:/' -- uv run pytest tests/test_message_result_line.py -k paragraph_is_refused -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/if here and here\[-1\].get("summary") == claim.summary:/if any(run.get("summary") == claim.summary for run in here):/' -- uv run pytest tests/test_message_result_line.py -k earlier_run_s_line -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
@@ -870,9 +889,10 @@ infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --cont
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/^            if not any(run.get("tree") == tree/            if False and any(run.get("tree") == tree/' -- uv run pytest tests/test_message_result_line.py -k no_command_precedes_is_admitted -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/^        refusals += check(claims, runs(log), tree)$/        pass/' -- uv run pytest tests/test_message_result_line.py -k pasting_its_run -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/ and run.get("summary") == claim.summary for run in logged)/ for run in logged)/' -- uv run pytest tests/test_message_result_line.py -k no_command_precedes_is_admitted -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
+infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/"--git-common-dir"/"--git-dir"/' -- uv run pytest tests/test_message_result_line.py -k linked_worktree -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 ```
 Expected: each arm's last line `mutate-probe: KILLED (control proven, tree restored byte-identically)`.
-- [ ] **Step 7: Commit the verdicts** `test(scripts): message-result-line's eight probe arms, through infra/scripts/mutate-probe.sh`, by the Probes constraint.
+- [ ] **Step 7: Commit the verdicts** `test(scripts): message-result-line's nine probe arms, through infra/scripts/mutate-probe.sh`, by the Probes constraint.
 ### Task 3: `CLAUDE.md` gives the clause the hook makes to the hook (spec D7)
 **Files:**
 - Modify: `CLAUDE.md`
@@ -901,7 +921,7 @@ A pytest result line is NOT re-run here: the review's lenses run the files and C
 ```
 reads:
 ```
-A pytest result line is checked when its commit is made, by the \`message-result-line\` commit-msg hook against the last logged run of the command beside it over the tree committed: it is disposition not-checkable here, its \`by\` saying whether a command stands beside it (none beside it is the Minor; a stale line under a rebase is never Important).
+A pytest result line on a commit made through the \`message-result-line\` commit-msg hook was checked when it was made, against the logged runs over the tree committed: it is disposition not-checkable here, its \`by\` saying whether a command stands beside it (none beside it is the Minor; a stale line under a rebase is never Important).
 ```
 - [ ] **Step 3: The gate**, then the run, its own call — the one direct reader `infra/scripts/consumers.sh --tests --direct .claude/workflows/pre-review.js` lists:
 ```bash
