@@ -19,4 +19,4 @@ Before the removal, 2026-11-29: each overlay tree held 2301 files, its root `rec
 - 13:19:10Z on `zcrypto-ops`, the archive-pull unit inactive and its next tick 13:42Z: the backup's sha256 read again as `19625b08…`, then the file removed together with `scan-cache.json`.
 - 13:19:21Z on the NAS: its sha256 read again as the same, then the file removed.
 - The 13:42Z cycle, 13:42:18Z to 13:43:07Z with exit 0, ran 47.776585 s with `zcrypto_reconcile_hours_skipped` 0.0 and rewrote `scan-cache.json`.
-- Read at 13:52Z: each tree held 2300 files, and the sha256 of their sorted file lists matched, `86d944c6059661b1`, from `find <the tree> -type f -printf '%P\n' | sort | sha256sum | cut -c1-16`, run on `zcrypto-ops` under its default locale, the NAS's tree through the read-only mount `/mnt/zhao-crypto`.
+- Read at 13:52Z: each tree held 2300 files and hashed alike, `86d944c6059661b1`, by `find <the tree> -type f -printf '%P\n' | sort | sha256sum | cut -c1-16` under `en_US.UTF-8` on `zcrypto-ops`, the NAS's tree through the mount `/mnt/zhao-crypto`.
