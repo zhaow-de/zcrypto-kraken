@@ -1,6 +1,6 @@
 # A commit message's pytest result line is checked against a logged run over the tree being committed Implementation Plan
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-**Goal:** Every pytest run of this repository's tests, less the four kinds the spec's *Sessions and processes* names, appends the summary line it printed, with the tree it ran over and its arguments, to a log in the common git dir; a commit-msg hook, `message-result-line`, beside `message-stamps`, refuses a named `uv run pytest` command with no result line after it in its paragraph and a result line the last logged run of that command from the top level over the tree being committed did not print.
+**Goal:** Every pytest run of this repository's tests, less the runs the spec's *Sessions and processes* says log nothing, appends the summary line it printed, with the tree it ran over and its arguments, to a log in the common git dir; a commit-msg hook, `message-result-line`, beside `message-stamps`, refuses a named `uv run pytest` command with no result line after it in its paragraph and a result line the last logged run of that command from the top level over the tree being committed did not print.
 **Architecture:** `tests/conftest.py`'s `pytest_terminal_summary` wraps the reporter's `summary_stats` for its one call and hands the line it prints to `_log_run`, which takes the working tree's tree id through a copy of the index, as `pytest_configure` took it at the run's start, and appends one JSON line under a `flock` when the two agree (spec D1–D3); `infra/scripts/message-result-line.py` reads the message paragraph by paragraph, pairs each named command with the result line after it, and compares each pair with the log against `git write-tree` (spec D4–D6); `CLAUDE.md`'s bullet drops the clause the hook now makes (spec D7), and `.claude/workflows/pre-review.js`'s CLAIMS step names the hook (spec D10).
 **Tech Stack:** Python 3.14, pytest 9.2.0, pytest-xdist 3.8.0, git 2.47, pre-commit, `infra/scripts/mutate-probe.sh`.
 **Spec:** `docs/specs/00169-commit-result-line-design.md`
@@ -10,7 +10,7 @@ tier: full
 full CLAUDE.md — under CLAUDE.md, read as a non-prose change
 full .claude/workflows/pre-review.js — under .claude/, read as a non-prose change
 ```
-**Where the figures were measured.** Every figure below was measured with this file's fences applied, by a script that reads them from it, to a detached scratch worktree at `8a086e785` under the branch worktree's `.tmp/fixer/` (never pushed, removed before this plan's commit), each left fence of a replacement matching once where its step places it, each task committed there, every command run with that tree's own `uv run` and with `CI=1 GITHUB_ACTIONS=1` in the environment so that no run there wrote the repository's own log: Task 1's run read `280 passed in 21.71s`, Task 2's `1303 passed in 6.11s`, Task 3's `3231 passed in 42.11s` and Task 4's `32 passed in 1.08s`; every `grep -c` row printed `1` on its task's committed tree; each of the eighteen arms printed `mutate-probe: KILLED (control proven, tree restored byte-identically)`, the arms of Task 2 with `CI=1 GITHUB_ACTIONS=1` exported as well; and the four tasks left the tree `5b2e90cd4f0bc483c2f44115348013b67554daba`. A run's duration is the implementer's own; the counts are what each Expected line holds.
+**Where the figures were measured.** Every figure below was measured with this file's fences applied, by a script that reads them from it, to a detached scratch worktree at `8a086e785` under the branch worktree's `.tmp/fixer/` (never pushed, removed before this plan's commit), each left fence of a replacement matching once where its step places it, each task committed there, every command run with that tree's own `uv run` and with `CI=1 GITHUB_ACTIONS=1` in the environment so that no run there wrote the repository's own log: Task 1's run read `280 passed in 25.05s`, Task 2's `1303 passed in 6.08s`, Task 3's `3231 passed in 39.60s` and Task 4's `32 passed in 1.08s`; every `grep -c` row printed `1` on its task's committed tree; each of the eighteen arms printed `mutate-probe: KILLED (control proven, tree restored byte-identically)`, the arms of Task 2 with `CI=1 GITHUB_ACTIONS=1` exported as well; and the four tasks left the tree `b1eb76e0c97716a348e6edc1d7ae1ef0f189e614`. A run's duration is the implementer's own; the counts are what each Expected line holds.
 ## Global Constraints
 - The spec, `docs/specs/00169-commit-result-line-design.md`, is the authority; where it is silent this plan rules, in *Rulings where the spec is silent*.
 - The worktree is `/home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/iter-216` (branch `feat/iter-216-commit-result-line`); every command runs with it as the working directory, and git takes `-C` that path. The main checkout is live.
@@ -234,8 +234,8 @@ def pytest_terminal_summary(terminalreporter, config):
 ```
 read:
 ```python
-# The run log under the common git dir, one line per run over a tree that held still, outside CI, xdist workers and copies
-# outside their checkout; `infra/scripts/message-result-line.py` reads it by this name.
+# The run log under the common git dir, one line per run `_log_run` logs; `infra/scripts/message-result-line.py` reads it
+# by this name.
 RUN_LOG = "zcrypto-pytest-runs.jsonl"
 RUN_LOG_CAP = 2 * 1024 * 1024
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -828,8 +828,10 @@ def main(argv: list[str]) -> int:
         "  a result line is pasted from the run of the command beside it, made from the checkout's top level after the"
         " last change the commit stages (a detached worktree at the same tree counts), the command on one line and its"
         " line after it; a run is over the working tree, untracked files included, so a change or an untracked file the"
-        " commit leaves out puts every run here over another tree, and a run under `CI` or `GITHUB_ACTIONS` or whose"
-        " files changed while it ran logs nothing; a result line quoted on purpose goes in a code span"
+        " commit leaves out puts every run here over another tree; a run under `CI` or `GITHUB_ACTIONS` or whose files"
+        f" changed while it ran logs nothing, and so, silently, does one whose writer fails (its log `{RUN_LOG}` in the"
+        " common git dir or the lock beside it not writable, or git failing) and the first run after a writer crashed"
+        " mid-line; a result line quoted on purpose goes in a code span"
     )
     return 1
 
