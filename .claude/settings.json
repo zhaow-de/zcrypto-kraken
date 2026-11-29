@@ -32,7 +32,6 @@
       "Bash(git worktree add:*)",
       "Bash(git worktree list:*)",
       "Bash(gpg --card-status:*)",
-      "Bash(infra/scripts/host-run.sh *)",
       "Bash(infra/scripts/probe-with-vaulted-key.sh --probes:*)",
       "Bash(kraken assets:*)",
       "Bash(kraken balance:*)",
