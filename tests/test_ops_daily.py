@@ -2939,27 +2939,69 @@ def test_the_measured_host_reading_passes_and_costs_exactly_one_host_read():
     assert runner.calls == [ops_daily.UPGRADE_READ], runner.calls
 
 
-def _wrapper_runs(monkeypatch, stdout):
-    """Every `subprocess.run` call recorded and answered with `stdout`: the route is read, nothing runs."""
+def _wrapper_runs(monkeypatch, stdout, *, rc=0, stderr=""):
+    """Every `subprocess.run` call recorded and answered with `stdout`, `rc` and `stderr` as `check=True`
+    answers them: the route is read, nothing runs."""
     calls = []
 
     def run(argv, **kwargs):
         calls.append((argv, kwargs))
-        return subprocess.CompletedProcess(argv, 0, stdout=stdout, stderr="")
+        if rc and kwargs.get("check"):
+            raise subprocess.CalledProcessError(rc, argv, output=stdout, stderr=stderr)
+        return subprocess.CompletedProcess(argv, rc, stdout=stdout, stderr=stderr)
 
     monkeypatch.setattr(ops_daily.subprocess, "run", run)
     return calls
 
 
+_HOST_RUN_SH = (ops_daily.REPO_ROOT / "infra/scripts/host-run.sh").read_text()
+
+
 def _assert_the_wrapper_route(call, alias, block):
     """Spelt out rather than compared against `host_run_argv`, which a raw `ssh` argv would carry with it:
-    a read past the wrapper is neither judged nor recorded."""
+    a read past the wrapper is neither judged nor recorded. The `--timeout` is put to the wrapper's own
+    test, read from host-run.sh: one it refuses is rc 64 and no read."""
     argv, kwargs = call
     assert tuple(argv[:2]) == (str(ops_daily.REPO_ROOT / "infra/scripts/host-run.sh"), "--timeout"), argv
     assert tuple(argv[3:]) == (alias,), argv
     assert kwargs["input"] == block, kwargs
     assert kwargs["check"] is True, kwargs
+    test = re.search(r'^\{ \[\[ "\$secs" =~ (\S+) \]\] && \[ "\$secs" -le "\$MAX_TIMEOUT" \]; \}', _HOST_RUN_SH, re.M)
+    top = re.search(r"^MAX_TIMEOUT=([0-9]+)$", _HOST_RUN_SH, re.M)
+    assert test and top, "host-run.sh's --timeout test moved; read it again"
+    assert re.fullmatch(test.group(1), argv[2]) and int(argv[2]) <= int(top.group(1)), (argv, test.group(0), top.group(0))
     assert kwargs["timeout"] > int(argv[2]), (argv, kwargs)
+
+
+def test_the_judge_admits_every_block_ops_daily_hands_the_wrapper(monkeypatch):
+    """The route cases fake `subprocess.run`, so they pass whether or not the judge would refuse a block:
+    here the real judge reads each fixed block on its alias, and the resolver's block over every read-safe
+    root on every alias the classifier can hand it. The judge is pure; nothing reaches a host."""
+    aliases = host_run_sh.fleet_ssh_aliases((ops_daily.REPO_ROOT / "docs/reference/fleet.md").read_text())
+    names = set(aliases) | set(aliases.values()) | {ops_daily.host_label(h) for h in aliases}
+    handed = {ops_daily.ssh_alias(name) for name in names}
+    assert handed == set(aliases.values()), handed
+    roots = ops_daily._READ_SAFE_DIRS + ops_daily._READ_SAFE_FILES
+    calls = _wrapper_runs(monkeypatch, "/var/log/syslog\n")
+    for alias in sorted(handed):
+        for root in roots:
+            ops_daily.host_resolve(alias, [root])
+    assert len(calls) == len(handed) * len(roots), calls
+    sent = [(read.alias, read.block) for read in (ops_daily.AGENTBOARD_READ, ops_daily.UPGRADE_READ)]
+    sent += [(argv[-1], kwargs["input"]) for argv, kwargs in calls]
+    refused = [(alias, block, host_run_sh.judge_block(block, alias, aliases)) for alias, block in sent]
+    assert [r for r in refused if r[2] is not None] == [], refused
+
+
+def test_a_refusal_the_wrapper_names_on_stderr_reaches_the_rows_value(monkeypatch):
+    """A refusal's rule and a record failure travel on the wrapper's stderr; dropped, the row reads an exit
+    number a reader cannot act on."""
+    line = "host-run: REFUSED (secrets) — cat would read a credential file; the owner's line\n"
+    _wrapper_runs(monkeypatch, "", rc=65, stderr=line)
+    check = ops_daily.read_unattended_upgrades(now=_UPGRADE_NOW, runner=ops_daily.host_read)
+    assert check.value.startswith("unreadable: "), check.value
+    assert "exit status 65" in check.value and line.strip() in check.value, check.value
+    assert _report(verdict=[check]).exit_code == 2
 
 
 @pytest.mark.parametrize(

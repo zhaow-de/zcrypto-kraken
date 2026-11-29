@@ -810,9 +810,18 @@ UPGRADE_READ = HostRead(
 
 
 def _host_run(alias: str, block: str) -> str:
-    return subprocess.run(
-        host_run_argv(alias), input=block, capture_output=True, text=True, timeout=_HOST_RUN_SECONDS + _HOST_RUN_GRACE, check=True
-    ).stdout
+    try:
+        return subprocess.run(
+            host_run_argv(alias),
+            input=block,
+            capture_output=True,
+            text=True,
+            timeout=_HOST_RUN_SECONDS + _HOST_RUN_GRACE,
+            check=True,
+        ).stdout
+    # The wrapper names a refusal's rule, a record failure and its own timeout on stderr; the rc alone says none of them.
+    except subprocess.CalledProcessError as exc:
+        raise subprocess.SubprocessError(f"{exc} {' '.join((exc.stderr or '').split())}".rstrip()) from exc
 
 
 def host_read(read: HostRead) -> str:
