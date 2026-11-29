@@ -1968,7 +1968,7 @@ def _a_quiet_pass(monkeypatch) -> dict:
     monkeypatch.setattr(ops_daily, "read_verdict", reading([]))
     monkeypatch.setattr(ops_daily, "read_reminders", reading(ops_daily.RemindersRead()))
     monkeypatch.setattr(ops_daily, "read_deploys", lambda *a, **k: [])
-    monkeypatch.setattr(ops_daily, "ssh_read", _host_answering(StampEpoch=str(int(datetime.now(timezone.utc).timestamp()))))
+    monkeypatch.setattr(ops_daily, "host_read", _host_answering(StampEpoch=str(int(datetime.now(timezone.utc).timestamp()))))
     monkeypatch.setattr(ops_daily, "soak_run", _soak_answering(_a_current_soak_payload()))
     return seen
 
@@ -2878,7 +2878,7 @@ _GIB = 1024**3
 def _host_answering(**overrides):
     """A runner answering each host read with that read's own `key=value` lines.
 
-    Routed on the command, not merged into one reply: two readers ask the same runner for disjoint
+    Routed on the block, not merged into one reply: two readers ask the same runner for disjoint
     key sets, and a single dict carrying both would let either reader pass while asking for the
     other's keys. An override lands on whichever answer already owns that key, so a mode still
     overrides exactly one field.
@@ -2909,9 +2909,9 @@ def _host_answering(**overrides):
             raise AssertionError(f"override {key!r} matches no host read -- it would be silently dropped")
     calls = []
 
-    def runner(command):
-        calls.append(command)
-        which = "agentboard" if any(ops_daily.AGENTBOARD_UNIT in part for part in command) else "upgrade"
+    def runner(read):
+        calls.append(read)
+        which = "agentboard" if ops_daily.AGENTBOARD_UNIT in read.block else "upgrade"
         return "".join(f"{key}={value}\n" for key, value in answers[which].items())
 
     runner.calls = calls
@@ -2922,25 +2922,59 @@ def _upgrade(runner):
     return ops_daily.read_unattended_upgrades(now=_UPGRADE_NOW, runner=runner)
 
 
-def test_the_measured_host_reading_passes_and_costs_exactly_one_ssh():
+def test_the_measured_host_reading_passes_and_costs_exactly_one_host_read():
     """The true positive: the reading main took off `zcrypto` passes, names when the upgrade ran, and
-    reaches the host once -- the four upgrade values and the reboot read travel in the same command."""
+    reaches the host once -- the four upgrade values and the reboot read travel in the same block."""
     runner = _host_answering()
     check = _upgrade(runner)
     assert check.ok is True, check.value
     assert _report(verdict=[check]).exit_code == 0
     assert "last run 2026-09-06T06:38:58Z" in check.value, check.value
     assert "reboot" not in check.value, check.value
-    assert runner.calls == [ops_daily.UPGRADE_COMMAND], runner.calls
+    assert runner.calls == [ops_daily.UPGRADE_READ], runner.calls
 
 
-def test_the_ssh_the_check_runs_fails_a_prompt_rather_than_waiting_on_one():
-    """Spelt out rather than compared against `UPGRADE_COMMAND`, which a dropped flag would carry with
-    it: without the flag this ssh waits on inherited stdin for a prompt until the pass times out."""
-    runner = _host_answering()
-    _upgrade(runner)
-    (argv,) = runner.calls
-    assert argv[:3] == ("ssh", "-o", "BatchMode=yes"), argv
+def _wrapper_runs(monkeypatch, stdout):
+    """Every `subprocess.run` call recorded and answered with `stdout`: the route is read, nothing runs."""
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return subprocess.CompletedProcess(argv, 0, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(ops_daily.subprocess, "run", run)
+    return calls
+
+
+def _assert_the_wrapper_route(call, alias, block):
+    """Spelt out rather than compared against `host_run_argv`, which a raw `ssh` argv would carry with it:
+    a read past the wrapper is neither judged nor recorded."""
+    argv, kwargs = call
+    assert tuple(argv[:2]) == (str(ops_daily.REPO_ROOT / "infra/scripts/host-run.sh"), "--timeout"), argv
+    assert tuple(argv[3:]) == (alias,), argv
+    assert kwargs["input"] == block, kwargs
+    assert kwargs["check"] is True, kwargs
+    # Above the wrapper's own bound, so a slow read ends as the wrapper's rc 124 with its run recorded.
+    assert kwargs["timeout"] > int(argv[2]), (argv, kwargs)
+
+
+@pytest.mark.parametrize(
+    ("reader", "alias", "read"),
+    [
+        (lambda runner: ops_daily.read_unattended_upgrades(now=_UPGRADE_NOW, runner=runner), "zcrypto", "UPGRADE_READ"),
+        (lambda runner: ops_daily.read_agentboard_cgroup(runner=runner), "hp", "AGENTBOARD_READ"),
+    ],
+    ids=["upgrade", "agentboard"],
+)
+def test_each_host_check_reads_through_the_wrapper_with_its_block_on_stdin(monkeypatch, reader, alias, read):
+    """The live runner hands the wrapper the alias and the block, and the row names that route."""
+    block = getattr(ops_daily, read).block
+    calls = _wrapper_runs(monkeypatch, _host_answering()(getattr(ops_daily, read)))
+    check = reader(ops_daily.host_read)
+    assert not check.value.startswith("unreadable"), check.value
+    (call,) = calls
+    _assert_the_wrapper_route(call, alias, block)
+    assert check.expr.startswith(f"infra/scripts/host-run.sh --timeout {call[0][2]} {alias} <<< "), check.expr
 
 
 @pytest.mark.parametrize("result", ["exit-code", "timeout", "signal"])
@@ -2989,15 +3023,15 @@ def test_the_staleness_arm_reads_the_stamp_the_upgrade_itself_writes():
     """`update-stamp` in the same directory is touched by the download half on days no upgrade ran, so
     an arm pointed there would read fresh on exactly the stopped-timer host it exists to catch."""
     assert ops_daily.UPGRADE_STAMP == _UPGRADE_STAMP, ops_daily.UPGRADE_STAMP
-    assert f"stat -c %Y {_UPGRADE_STAMP} " in ops_daily.UPGRADE_COMMAND[-1], ops_daily.UPGRADE_COMMAND
+    assert f"stat -c %Y {_UPGRADE_STAMP} " in ops_daily.UPGRADE_READ.block, ops_daily.UPGRADE_READ
 
 
-def test_no_field_the_upgrade_reader_reads_is_dropped_from_the_command():
+def test_no_field_the_upgrade_reader_reads_is_dropped_from_the_block():
     """`RebootRequired` and `RebootPkgs` are read with `fields.get(...)`, so dropping either costs
     narration and no verdict: the row still reads PASS. The four read with `fields[...]` raise
     KeyError, which `_UNREACHABLE` turns into an `unreadable` row.
     """
-    body = ops_daily.UPGRADE_COMMAND[-1]
+    body = ops_daily.UPGRADE_READ.block
     assert " -p Result -p ExecMainStatus -p ExecMainExitTimestamp;" in body, body
     for echoed in ("StampEpoch", "RebootRequired", "RebootPkgs"):
         assert f'echo "{echoed}=' in body, (echoed, body)
@@ -3043,23 +3077,29 @@ def test_an_exit_timestamp_present_but_unparseable_stays_unreadable():
 
 
 def test_an_exit_timestamp_absent_from_the_answer_stays_unreadable():
-    answer = _host_answering()(ops_daily.UPGRADE_COMMAND)
+    answer = _host_answering()(ops_daily.UPGRADE_READ)
     kept = "".join(f"{line}\n" for line in answer.splitlines() if not line.startswith("ExecMainExitTimestamp="))
-    check = ops_daily.read_unattended_upgrades(now=_UPGRADE_NOW, runner=lambda command: kept)
+    check = ops_daily.read_unattended_upgrades(now=_UPGRADE_NOW, runner=lambda read: kept)
     assert check.value.startswith("unreadable: "), check.value
     assert _report(verdict=[check]).exit_code == 2
 
 
 @pytest.mark.parametrize(
     "failure",
-    [subprocess.CalledProcessError(255, "ssh"), subprocess.TimeoutExpired("ssh", 30), OSError("ssh: no route to host")],
-    ids=["non-zero ssh", "timeout", "unreachable"],
+    [
+        subprocess.CalledProcessError(65, "host-run.sh"),
+        subprocess.CalledProcessError(124, "host-run.sh"),
+        subprocess.CalledProcessError(255, "host-run.sh"),
+        subprocess.TimeoutExpired("host-run.sh", 60),
+        OSError("host-run.sh: no such file"),
+    ],
+    ids=["refused", "wrapper timeout", "ssh failed", "timeout", "unreachable"],
 )
 def test_a_host_the_pass_could_not_reach_is_unreadable_never_a_failed_patch(failure):
     """Every way the live runner can fail is exit 2, the code for a source that could not be read: a
     FAIL here would blame the host's patching for a dropped connection."""
 
-    def runner(command):
+    def runner(read):
         raise failure
 
     check = ops_daily.read_unattended_upgrades(now=_UPGRADE_NOW, runner=runner)
@@ -3112,7 +3152,7 @@ def test_the_upgrade_check_reaches_the_verdict_the_pass_prints(monkeypatch, caps
     # `main` reads the real clock, so the stamp is answered against it: pinned to the measurement's
     # date this assertion would flip from PASS to FAIL two days after that date and stay there.
     fresh = _host_answering(StampEpoch=str(int(datetime.now(timezone.utc).timestamp())))
-    monkeypatch.setattr(ops_daily, "ssh_read", fresh)
+    monkeypatch.setattr(ops_daily, "host_read", fresh)
     monkeypatch.setattr(ops_daily, "soak_run", _soak_answering(_a_current_soak_payload()))
     assert ops_daily.main(["report"]) == 0
     assert f"- PASS {ops_daily.UPGRADE_CHECK}: Result=success" in capsys.readouterr().out
@@ -3245,36 +3285,22 @@ def test_the_resolver_is_keyword_only_and_carries_no_live_default():
         ops_daily.classify_action("cat /var/log/syslog", host="ops")
 
 
-def test_the_live_resolver_follows_links_batched_and_fails_a_prompt_rather_than_waiting_on_one(monkeypatch):
+def test_the_live_resolver_follows_links_batched_through_the_wrapper(monkeypatch):
     """Spelt out rather than compared against a constant the resolver builds: without `-f` this reads
-    one link hop instead of the final target, and without the flag the ssh waits on a prompt."""
-    seen = {}
-
-    def run(command, **kwargs):
-        seen["command"], seen["kwargs"] = command, kwargs
-        return subprocess.CompletedProcess(command, 0, stdout="/etc/shadow\n/var/log/syslog\n", stderr="")
-
-    monkeypatch.setattr(ops_daily.subprocess, "run", run)
-    assert ops_daily.ssh_resolve("ops", ["/var/log/filelink", "/var/log/syslog"]) == ["/etc/shadow", "/var/log/syslog"]
-    assert seen["command"] == (
-        "ssh",
-        "-o",
-        "BatchMode=yes",
-        "ops",
-        "readlink",
-        "-f",
-        "--",
-        "/var/log/filelink",
-        "/var/log/syslog",
-    ), seen["command"]
-    assert seen["kwargs"]["check"] is True and seen["kwargs"]["timeout"] == ops_daily._TIMEOUT, seen["kwargs"]
+    one link hop instead of the final target, and a quoted operand would stop the host's shell
+    expanding the glob."""
+    calls = _wrapper_runs(monkeypatch, "/etc/shadow\n/var/log/syslog\n/var/log/daemon.log\n")
+    resolved = ops_daily.host_resolve("hp", ["/var/log/filelink", "/var/log/*"])
+    assert resolved == ["/etc/shadow", "/var/log/syslog", "/var/log/daemon.log"], resolved
+    (call,) = calls
+    _assert_the_wrapper_route(call, "hp", "readlink -f -- /var/log/filelink /var/log/*")
 
 
 def test_the_classify_subcommand_resolves_through_the_live_resolver(monkeypatch):
     """The CLI is where the seam meets the host: a branch that forgot to pass it would answer
-    autonomous off the spelled path alone. The host it hands over is the ssh destination."""
+    autonomous off the spelled path alone. The host it hands over is the wrapper's ssh alias."""
     resolve = _resolving({"/var/log/filelink": ["/etc/shadow"]})
-    monkeypatch.setattr(ops_daily, "ssh_resolve", resolve)
+    monkeypatch.setattr(ops_daily, "host_resolve", resolve)
     assert ops_daily.main(["classify", "--host", "ops", _LINKED_READ]) == 3
     assert resolve.calls == [("hp", ["/var/log/filelink"])], resolve.calls
 
@@ -3350,7 +3376,7 @@ def test_the_cgroup_check_reaches_the_verdict_the_pass_prints(monkeypatch, capsy
     monkeypatch.setattr(ops_daily, "read_deploys", lambda *a, **k: [])
     monkeypatch.setattr(ops_daily, "read_reminders", lambda *a, **k: ops_daily.RemindersRead())
     fresh = _host_answering(StampEpoch=str(int(datetime.now(timezone.utc).timestamp())))
-    monkeypatch.setattr(ops_daily, "ssh_read", fresh)
+    monkeypatch.setattr(ops_daily, "host_read", fresh)
     monkeypatch.setattr(ops_daily, "soak_run", _soak_answering(_a_current_soak_payload()))
     assert ops_daily.main(["report"]) == 0
     assert f"- PASS {ops_daily.AGENTBOARD_CHECK}: MemoryMax=24.0 GiB" in capsys.readouterr().out
@@ -3367,7 +3393,7 @@ def test_an_uncapped_bridge_moves_the_pass_to_attention(monkeypatch, capsys):
     monkeypatch.setattr(ops_daily, "read_deploys", lambda *a, **k: [])
     monkeypatch.setattr(ops_daily, "read_reminders", lambda *a, **k: ops_daily.RemindersRead())
     uncapped = _host_answering(StampEpoch=str(int(datetime.now(timezone.utc).timestamp())), MemoryMax="infinity")
-    monkeypatch.setattr(ops_daily, "ssh_read", uncapped)
+    monkeypatch.setattr(ops_daily, "host_read", uncapped)
     monkeypatch.setattr(ops_daily, "soak_run", _soak_answering(_a_current_soak_payload()))
     assert ops_daily.main(["report"]) == 1
     assert "UNCAPPED" in capsys.readouterr().out
@@ -3438,7 +3464,7 @@ def test_a_stopped_AND_uncapped_bridge_still_reports_uncapped():
 
 
 def test_an_unreachable_host_is_unreadable_and_never_a_verdict_on_the_cap():
-    def refuse(command):
+    def refuse(read):
         raise OSError("ssh: connect to host hp port 22: Connection refused")
 
     check = ops_daily.read_agentboard_cgroup(runner=refuse)
@@ -3454,7 +3480,7 @@ def test_the_agentboard_reader_takes_its_runner_and_never_defaults_one():
         ops_daily.read_agentboard_cgroup()
 
 
-def test_the_agentboard_command_is_read_only_and_names_the_ops_host():
+def test_the_agentboard_block_is_read_only_and_names_the_ops_host():
     """This instrument never acts on a host: `systemctl show` reads properties and nothing else.
 
     Asked as "one command, no chaining", NOT as "no acting verb appears anywhere" -- the property
@@ -3462,11 +3488,8 @@ def test_the_agentboard_command_is_read_only_and_names_the_ops_host():
     on the very name it exists to fetch. A verb only acts when the shell can reach it as a command.
     """
     # The read targets the ops host; which destination that is belongs to the fleet-table pin.
-    assert ops_daily.AGENTBOARD_COMMAND[-2] == ops_daily.ssh_alias("ops")
-    # BatchMode for the reason `UPGRADE_COMMAND` spells out: a prompt holds the read until the
-    # timeout instead of failing it.
-    assert "BatchMode=yes" in ops_daily.AGENTBOARD_COMMAND
-    body = ops_daily.AGENTBOARD_COMMAND[-1]
+    assert ops_daily.AGENTBOARD_READ.alias == ops_daily.ssh_alias("ops")
+    body = ops_daily.AGENTBOARD_READ.block
     assert body.startswith("systemctl show "), body
     # Both LITERALS: the command is built by joining AGENTBOARD_PROPERTIES, so parsing the `-p` names back out and comparing them to that tuple is a
     # set equal to itself -- it passes under any change that moves both, and `-pMemoryMax` parses to
@@ -3989,7 +4012,7 @@ def test_the_rolling_row_reaches_the_verdict_the_pass_prints(monkeypatch, capsys
     monkeypatch.setattr(ops_daily, "read_verdict", lambda *a, **k: [])
     monkeypatch.setattr(ops_daily, "read_deploys", lambda *a, **k: [])
     monkeypatch.setattr(ops_daily, "read_reminders", lambda *a, **k: ops_daily.RemindersRead())
-    monkeypatch.setattr(ops_daily, "ssh_read", _host_answering(StampEpoch=str(int(datetime.now(timezone.utc).timestamp()))))
+    monkeypatch.setattr(ops_daily, "host_read", _host_answering(StampEpoch=str(int(datetime.now(timezone.utc).timestamp()))))
     monkeypatch.setattr(ops_daily, "soak_run", _soak_answering(_a_current_soak_payload()))
 
     def answering(ok: bool, value: str):
