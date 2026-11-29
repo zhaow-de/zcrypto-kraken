@@ -208,6 +208,35 @@ def test_a_blank_site_whose_paragraph_is_kept_beside_its_ship_text_is_refused(re
     _refused(done, repo, "notes.md:4 [fix]: its line at", "outside its text")
 
 
+def test_a_blank_site_the_fold_deletes_keeps_its_line(repo):
+    done, _ = _fold(
+        repo, {"notes.md": NOTES.replace("The third paragraph says nothing a reader acts on.\n\n", "")}, _cut("notes.md:8")
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_site_two_blank_lines_above_its_paragraph_is_read_at_the_paragraph(repo):
+    notes = NOTES.replace("\n\nThe third", "\n\n\nThe third")
+    repo = _pre_reviewed(repo[0], _commit(repo[0], {"notes.md": notes}, "base"))
+    done, _ = _fold(
+        repo, {"notes.md": notes.replace("The third paragraph says nothing a reader acts on.\n\n", "")}, _cut("notes.md:6")
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_blank_site_with_nothing_after_it_keeps_its_line(repo):
+    repo = _pre_reviewed(repo[0], _commit(repo[0], {"notes.md": NOTES + "\n"}, "base"))
+    done, _ = _fold(repo, {"notes.md": NOTES.replace("The fourth paragraph stands too.\n", "") + "\n"}, _cut("notes.md:10"))
+    _refused(
+        done,
+        repo,
+        "notes.md:10 [cut]: the cut is not made: its line at",
+        "stands at notes.md:9 at",
+        "notes.md: the hunk at",
+        "line 9 (1 deleted, 0 added) touches no row's site or text",
+    )
+
+
 @pytest.mark.parametrize(
     ("files", "rows", "says"),
     [

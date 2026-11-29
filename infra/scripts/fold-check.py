@@ -129,7 +129,10 @@ def _hunks(base: str, tip: str, path: str) -> tuple[list[Hunk], list[str]]:
     return hunks, beyond
 
 
-def _snap(line: int, lines: list[str]) -> int:
+def _snap(line: int, lines: list[str], hunks: list[Hunk]) -> int:
+    # A deleted blank site keeps its line only when its hunk took a non-blank line with it.
+    if any(line in _deleted([h]) and any(lines[n - 1].strip() for n in _deleted([h])) for h in hunks):
+        return line
     return next((n for n in range(line, len(lines) + 1) if lines[n - 1].strip()), line)
 
 
@@ -430,11 +433,11 @@ def check(rows: list[Row], base: str, tip: str) -> list[str]:
     named = {r.path for r in answered}
     tip_lines = {p: _lines(tip, p) for p in named | set(changed)}
     base_lines = {p: _lines(base, p) for p in named}
-    answered = [replace(r, line=_snap(r.line, base_lines[r.path] or [])) for r in answered]
     hunks: dict[str, list[Hunk]] = {p: [] for p in named}
     for p in changed:
         hunks[p], beyond = _hunks(base, tip, p)
         fails += [f"{p}: {what}, which no ship text carries" for what in beyond]
+    answered = [replace(r, line=_snap(r.line, base_lines[r.path] or [], hunks[r.path])) for r in answered]
     spans = {r: _occurrences(tip_lines[r.path] or [], _ship_words(r.ship)) for r in answered if r.survives in SHIPS}
     at_site: dict[Row, list[tuple[int, int]]] = {}
 
