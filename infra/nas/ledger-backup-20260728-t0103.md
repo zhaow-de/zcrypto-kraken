@@ -15,3 +15,8 @@ Its 48 lines live on in the ledger, and inside the overlay every consumer replic
 ## Removal record
 
 Before the removal, 2026-11-29: each overlay tree held 2301 files, its root `reconcile-ledger.jsonl`, `reconcile-ledger.jsonl.bak-t0103` and `scan-cache.json`.
+
+- 13:19:10Z on `zcrypto-ops`, the archive-pull unit inactive and its next tick 13:42Z: the backup's sha256 read again as `19625b08…`, then the file removed together with `scan-cache.json`, the act the backup rule asks of a change to the overlay.
+- 13:19:21Z on the NAS: its sha256 read again as the same, then the file removed.
+- The 13:42Z cycle, 13:42:18Z to 13:43:07Z with exit 0, ran 47.776585 s with `zcrypto_reconcile_hours_skipped` 0.0 and rewrote `scan-cache.json`.
+- Read at 13:52Z: each tree held 2300 files, and the sha256 of their sorted file lists matched, `86d944c6059661b1`.
