@@ -1,3 +1,4 @@
+import contextlib
 import logging
 import os
 import re
@@ -17,6 +18,7 @@ os.environ["TMPDIR"] = str(TMP_ROOT)
 os.environ["GIT_CEILING_DIRECTORIES"] = str(TMP_ROOT)
 
 import cli.engine.cycle as cycle
+from cli.logging.config import _TARGET_LOGGERS
 from cli.registry import attempts
 from cli.sealed import open_sealed_directories
 from tests.retired_subjects import names_a_retired_subject
@@ -117,21 +119,56 @@ def _reset_executor_hooks():
         module.set_executor_hooks()
 
 
+@contextlib.contextmanager
+def zcrypto_logger_restored():
+    """`cli.logging.config.configure`, which the app's callback runs on every `CliRunner` invoke, gives each logger it
+    configures a handler of its own -- stdout without `-l`, the invoke's captured stream, closed when the invoke
+    returns -- and turns `propagate` off, and the app undoes neither: a later record then writes to a closed stream, and
+    `caplog` never sees it. Put back what the block found, closing what it added. A fixture wider than function scope
+    that invokes the app wraps the invoke in this: it runs before the per-test restore takes its snapshot."""
+    found = [(logger, list(logger.handlers), logger.level, logger.propagate) for logger in map(logging.getLogger, _TARGET_LOGGERS)]
+    try:
+        yield
+    finally:
+        for logger, handlers, level, propagate in found:
+            for handler in logger.handlers:
+                if handler not in handlers:
+                    handler.close()
+            logger.handlers[:] = handlers
+            logger.setLevel(level)
+            logger.propagate = propagate
+
+
 @pytest.fixture(autouse=True)
-def _restore_zcrypto_logger():
-    """`cli.logging.config.configure`, which the app's callback runs on every `CliRunner` invoke, gives the `zcrypto`
-    logger a handler of its own -- stdout without `-l`, the invoke's captured stream -- and turns `propagate` off, and
-    nothing undoes either: a later test's record then writes to a closed stream, and `caplog` never sees it. Put back
-    what the test found."""
-    logger = logging.getLogger("zcrypto")
-    handlers, level, propagate = list(logger.handlers), logger.level, logger.propagate
-    yield
-    for handler in logger.handlers:
-        if handler not in handlers:
+def _no_closed_stream_zcrypto_handler():
+    dead = [
+        (name, handler)
+        for name in _TARGET_LOGGERS
+        for handler in logging.getLogger(name).handlers
+        if getattr(getattr(handler, "stream", None), "closed", False)
+    ]
+    # Removed before the failure, so the leak fails the one test that inherits it, not every test after; a
+    # `FileHandler`'s close flushes its closed stream, which raises.
+    for name, handler in dead:
+        logging.getLogger(name).removeHandler(handler)
+        with contextlib.suppress(ValueError):
             handler.close()
-    logger.handlers[:] = handlers
-    logger.setLevel(level)
-    logger.propagate = propagate
+    if dead:
+        named = "; ".join(f"logger {name!r} carries {handler!r}" for name, handler in dead)
+        pytest.fail(
+            f"this test inherited a handler whose stream is closed -- {named}: a fixture wider than function scope "
+            f"invoked the app, or called cli.logging.config.configure, outside the per-test restore, and the next record "
+            f"on that logger writes '--- Logging error ---' to stderr. Wrap that call in tests/conftest.py's "
+            f"zcrypto_logger_restored().",
+            pytrace=False,
+        )
+
+
+# After the guard, so the snapshot this restores never holds a handler the guard removed.
+@pytest.fixture(autouse=True)
+def _restore_zcrypto_logger(_no_closed_stream_zcrypto_handler):
+    with zcrypto_logger_restored():
+        yield
 
 
 def _allowlisted(path: Path) -> frozenset[str]:

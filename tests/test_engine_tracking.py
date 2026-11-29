@@ -20,6 +20,7 @@ from typing import NamedTuple
 
 import polars as pl
 import pytest
+from conftest import zcrypto_logger_restored
 from typer.testing import CliRunner
 
 import cli.engine.tracking as tracking_module
@@ -1174,7 +1175,8 @@ class _Run(NamedTuple):
 
 def _invoke(sliced: _Slice, argv: list[str]) -> _Run:
     before = _mtimes(sliced.root)
-    result = runner.invoke(app, argv)
+    with zcrypto_logger_restored():
+        result = runner.invoke(app, argv)
     return _Run(result.exit_code, result.output, before, _mtimes(sliced.root))
 
 
