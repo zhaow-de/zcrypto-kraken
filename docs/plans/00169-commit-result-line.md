@@ -10,7 +10,7 @@ tier: full
 full CLAUDE.md — under CLAUDE.md, read as a non-prose change
 full .claude/workflows/pre-review.js — under .claude/, read as a non-prose change
 ```
-**Where the figures were measured.** Every figure below was measured with this file's fences applied, by a script that reads them from it, to a detached scratch worktree at `8a086e785` under the branch worktree's `.tmp/fixer-r3/` (never pushed, removed before this plan's commit), each left fence of a replacement matching once where its step places it, each task's command run with that tree's own `uv run` outside `CI` and `GITHUB_ACTIONS`, as the order of a commit runs it, and each task committed there through the commit-msg hooks by the message form below: Task 1's run read `280 passed in 21.56s`, Task 2's `1313 passed in 5.69s`, Task 3's `3231 passed in 41.47s` and Task 4's `32 passed in 1.06s`, each logged with the tree its commit then recorded, and `message-result-line` admitted the commits of Tasks 2-4 and Task 2's verdicts; every `grep -c` row printed `1` on its task's committed tree; each of the thirty-six arms printed `mutate-probe: KILLED (control proven, tree restored byte-identically)`; and the four tasks left the tree `c14960cc32255462a503ec20456e81df1e60d13d`. A run's duration is the implementer's own; the counts are what each Expected line holds.
+**Where the figures were measured.** Every figure below was measured with this file's fences applied, by a script that reads them from it, to a detached scratch worktree at `8a086e785` under the branch worktree's `.tmp/fixer-c2/` (never pushed, removed before this plan's commit), each left fence of a replacement matching once where its step places it, each task's command run with that tree's own `uv run` outside `CI` and `GITHUB_ACTIONS`, as the order of a commit runs it, and each task committed there through the commit-msg hooks by the message form below: Task 1's run read `280 passed in 21.45s`, Task 2's `1324 passed in 5.73s`, Task 3's `3231 passed in 41.52s` and Task 4's `32 passed in 1.08s`, each logged with the tree its commit then recorded, and `message-result-line` admitted the commits of Tasks 2-4 and Task 2's verdicts; every `grep -c` row printed `1` on its task's committed tree; each of the forty-two arms printed `mutate-probe: KILLED (control proven, tree restored byte-identically)`; and the four tasks left the tree `43136fc18d970de1b4a3e83d331635681df780e7`. A run's duration is the implementer's own; the counts are what each Expected line holds.
 ## Global Constraints
 - The spec, `docs/specs/00169-commit-result-line-design.md`, is the authority; where it is silent this plan rules, in *Rulings where the spec is silent*.
 - The worktree is `/home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/iter-216` (branch `feat/iter-216-commit-result-line`); every command runs with it as the working directory, and git takes `-C` that path. The main checkout is live.
@@ -34,7 +34,7 @@ full .claude/workflows/pre-review.js — under .claude/, read as a non-prose cha
 1. The writer changes no run: `test_the_log_changes_no_run_s_output_or_exit_code_and_its_failure_is_silent` holds `--noconftest`, a logging run, a run whose log cannot be written and a run git fails at the start of (an untracked file it cannot read) equal in exit code, stdout less durations and stderr; arms W2 and W12 drop the wrapper's suppression and the start's, and the case fails.
 2. The tree is the working tree's, in the common dir, once per run, and only a run whose tree held still and whose conftest's checkout is the top level: `test_the_logged_tree_is_the_working_tree_untracked_files_and_all`, `test_a_run_in_a_detached_worktree_logs_to_the_common_git_dir`, `test_an_xdist_run_logs_the_controller_s_summary_once`, `test_a_run_whose_tree_changes_while_it_runs_logs_nothing`, `test_a_copy_in_a_tree_that_is_no_repository_logs_nothing`.
 3. The hook compares the last run of the named command, from the top level, over the committed tree, and nothing looser: `test_an_earlier_run_s_line_is_refused_with_the_last_run_s`, `test_a_run_over_another_tree_is_refused`, `test_a_run_from_a_subdirectory_is_refused_with_its_directory`, `test_another_command_s_run_is_not_this_command_s`, and the end-to-end `test_a_commit_pasting_its_run_s_line_lands_and_one_typed_or_stale_is_refused`.
-4. The reading: `REFUSED` and `READ` are the enumeration of the message forms the hook knows (spec D4); a form a reader finds outside them is a row.
+4. The reading: `REFUSED` and `READ` are the enumeration of the message forms the hook knows, and `ENDS` of where a command's arguments end before its result line (spec D4); a form a reader finds outside them is a row.
 ---
 ### Task 1: The conftest logs each run's summary line over the tree it ran over (spec D1–D3)
 **Files:**
@@ -462,6 +462,12 @@ READ = {
         f"fix: x\n\nThe runs:\n```bash\nmkdir -p .tmp/p\ncd /w && {CMD}\n{LINE}\n```\n",
         [(6, f"cd /w && {CMD}", LINE)],
     ),
+    "a line opening with a triple-backtick span": (f"fix: x\n\n```{CMD}``` — {LINE}\n", [(3, CMD, LINE)]),
+    "a fenced record's span": (f"fix: x\n\n```\nthe record: `{LINE}`\n```\n", [(4, None, LINE)]),
+    "a result line before the command": (
+        f"fix: x\n\nThe base read 1 failed in 0.20s; {CMD} — {LINE}\n",
+        [(3, None, "1 failed in 0.20s"), (3, f"The base read 1 failed in 0.20s; {CMD}", LINE)],
+    ),
     "a comment line": (f"fix: x\n\n# `{CMD}` — {LINE}\n", [(3, CMD, LINE)]),
     "no tests ran": (
         "fix: x\n\n`uv run pytest tests/test_none.py` — no tests ran in 0.01s\n",
@@ -559,6 +565,29 @@ def test_the_words_before_the_launcher_are_not_its_arguments():
 
 def test_a_shell_tail_is_not_read_as_an_argument():
     assert _check([_run()], command=f"{CMD} 2>&1 | tail -1") == []
+
+
+# (a message's paragraph, the logged run's arguments): where a command's arguments end before its result line
+ENDS = {
+    "an arrow": (f"{CMD} -> {LINE}", ARGS),
+    "a unicode arrow": (f"{CMD} → {LINE}", ARGS),
+    "an aside": (f"{CMD} (the direct readers): {LINE}", ARGS),
+    "an aside with an apostrophe": (f"{CMD} (the file's direct reader): {LINE}", ARGS),
+    "a shell comment": (f"{CMD}    # T: the readers\n{LINE}", ARGS),
+    "a subshell": (f"(cd /w && {CMD})\n→ {LINE}", ARGS),
+    "quoted parentheses": (
+        f"uv run pytest tests/test_a.py -k \"a or (b)\" -m 'not (slow)' -> {LINE}",
+        ["tests/test_a.py", "-k", "a or (b)", "-m", "not (slow)"],
+    ),
+    "a placeholder holding a shell tail": (f"`uv run pytest $(cat T.txt | sort -u) -q` — {LINE}", ["tests/a.py", "-q"]),
+}
+
+
+@pytest.mark.parametrize(("paragraph", "args"), ENDS.values(), ids=ENDS.keys())
+def test_a_command_s_arguments_end_where_its_message_ends_them(paragraph: str, args: list[str]):
+    claims, refusals = guard.read(f"fix: x\n\n{paragraph}\n")
+    assert refusals == [] and [c.summary for c in claims] == [LINE], (claims, refusals)
+    assert guard.check(claims, [_run(args=args)], TREE) == [], claims
 
 
 def test_an_unclosed_quote_is_refused_by_name():
@@ -705,10 +734,10 @@ def test_the_hook_is_wired_at_the_commit_msg_stage_beside_message_stamps():
 line, a fenced block's lines among them, in which `uv run pytest` opens or follows a prompt's `$ `, a `&&`, a `;` or a
 `timeout <N>` -- is followed in its paragraph by its result line, and that line is the summary the last logged run of
 that command printed from the checkout's top level over the tree being committed (`git write-tree`); a result line no
-command precedes is one some run from the top level over that tree printed, or a quotation in a code span. The log is
-RUN_LOG under the common git dir, the name `tests/conftest.py` writes. A `<...>`, a `$NAME` or a `$(...)` in the command
-stands for one or more of the run's arguments; the words before `uv run` are not compared. Below git's scissors line is
-the diff `commit -v` appends."""
+command precedes is one some run from the top level over that tree printed, or a quotation in a code span outside a
+fence. The log is RUN_LOG under the common git dir, the name `tests/conftest.py` writes. A `<...>`, a `$NAME` or a
+`$(...)` in the command stands for one or more of the run's arguments, which end at ARGS_END; the words before `uv run`
+are not compared. Below git's scissors line is the diff `commit -v` appends."""
 
 from __future__ import annotations
 
@@ -721,7 +750,7 @@ import sys
 from typing import NamedTuple
 
 SCISSORS = "# ------------------------ >8 ------------------------"
-FENCE = "```"
+FENCE = re.compile(r"\s*`{3,}[\w+-]*\s*")
 RUN_LOG = "zcrypto-pytest-runs.jsonl"
 SPAN = re.compile(r"`([^`\n]*)`")
 COMMAND = re.compile(
@@ -734,7 +763,9 @@ _OUTCOME = r"(?:failed|passed|skipped|deselected|xfailed|xpassed|warnings?|error
 _COLLECTED = r"(?:\d+(?:/\d+)? tests?|no tests) collected(?: \(\d+ deselected\))?"
 SUMMARY = re.compile(rf"(?:\d+ {_OUTCOME}(?:, \d+ {_OUTCOME})*|no tests ran|{_COLLECTED}) in \d+\.\d\ds(?: \(\d+:\d\d:\d\d\))?")
 PLACEHOLDER = re.compile(r"<[^<>\n]*>|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|\$\([^()\n]*\)")
-SHELL_TAIL = re.compile(r"\s(?:\|\|?|&&|;|\d?>)")
+# Where a command's arguments end: a shell tail (`|`, `||`, `&&`, `;`, a redirect, a comment, a subshell's `)`), or the
+# arrow, dash, colon or aside a message puts before its result line; a quoted word is skipped.
+ARGS_END = re.compile(r"""("[^"]*"|'[^']*')|\s(?:\|\|?|&&|;|\d?>|#|->|→|—|–|\()|\)|:\s""")
 HOLE = "\0"
 
 
@@ -755,7 +786,7 @@ def read(raw: str) -> tuple[list[Claim], list[tuple[int, str]]]:
     for number, line in enumerate(raw.split("\n"), 1):
         if line.startswith(SCISSORS):
             break
-        if line.lstrip().startswith(FENCE):
+        if FENCE.fullmatch(line):
             fenced = not fenced
         elif line.strip():
             paragraphs[-1].append((number, line.replace("`", " ") if fenced else line))
@@ -769,10 +800,12 @@ def read(raw: str) -> tuple[list[Claim], list[tuple[int, str]]]:
         quoted = SPAN.sub(lambda m: " " * len(m.group()), text)
         events = [(m.start(), "command", m.group(1).strip()) for m in SPAN.finditer(text) if COMMAND.search(m.group(1).strip())]
         for start, _, length in starts:
-            bare = quoted[start : start + length].strip()
-            if COMMAND.search(bare):
-                cut = SUMMARY.search(bare)
-                events.append((start, "command", (bare[: cut.start()] if cut else bare).rstrip(" :—–-")))
+            whole = quoted[start : start + length]
+            bare = whole.strip()
+            if launcher := COMMAND.search(bare):
+                cut = SUMMARY.search(bare, launcher.end())
+                at = start + len(whole) - len(whole.lstrip()) + launcher.start()
+                events.append((at, "command", (bare[: cut.start()] if cut else bare).rstrip(" :—–-")))
         spans = [m.span() for m in SPAN.finditer(text)]
         for m in SUMMARY.finditer(text):
             inside = any(a < m.start() and m.end() < b for a, b in spans)
@@ -800,7 +833,9 @@ def _unanswered(line: int, command: str) -> tuple[int, str]:
 
 def _pattern(command: str) -> list[str]:
     args = command[COMMAND.search(command).end() :]
-    return shlex.split(PLACEHOLDER.sub(HOLE, SHELL_TAIL.split(args, maxsplit=1)[0]))
+    words = PLACEHOLDER.sub(HOLE, args)
+    end = next((m.start() for m in ARGS_END.finditer(words) if not m.group(1)), len(words))
+    return shlex.split(words[:end])
 
 
 def _fits(pattern: list[str], args: list[str]) -> bool:
@@ -903,7 +938,9 @@ def main(argv: list[str]) -> int:
         " commit leaves out puts every run here over another tree; a run under `CI` or `GITHUB_ACTIONS` or whose files"
         f" changed while it ran logs nothing, and so, silently, does one whose writer fails (its log `{RUN_LOG}` in the"
         " common git dir or the lock beside it not writable, or git failing) and the first run after a writer crashed"
-        " mid-line; a result line quoted from a record, not this commit's run, goes in a code span"
+        " mid-line; a command named and not run is written without its `uv run` launcher, and a result line quoted from"
+        " a record, not this commit's run, goes in a code span outside a fenced block and not as the first result line"
+        " after a named command in its paragraph"
     )
     return 1
 
@@ -940,7 +977,7 @@ read:
 ```bash
 uv run pytest tests/test_message_result_line.py tests/test_message_citations.py tests/test_message_stamps.py tests/test_plan_trailers.py tests/test_pre_push_stage.py tests/test_vendored_rrsync_integrity.py tests/test_internal_terms_not_operator_visible.py -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 4
 ```
-Expected: `1313 passed`.
+Expected: `1324 passed`.
 - [ ] **Step 5: Commit** `feat(scripts): a commit message's pytest result line is the one its run over the commit's tree printed`, by the message form above; the hook this commit adds reads its message, so a refusal is read and the line re-pasted from the run, never the command re-worded to pass.
 - [ ] **Step 6: Probe** each arm on the committed tree, its count first; every case of `tests/test_message_result_line.py` has an arm. The control deletes the script: each arm's case calls it, by name or as the commit-msg hook, and the emptied file defines nothing and refuses nothing; H10's case passes over a script that refuses nothing, so its control makes the script refuse every message, and H24's control deletes `.pre-commit-config.yaml`, which its case reads.
 | Arm | Count, its own call | Case |
@@ -956,11 +993,11 @@ Expected: `1313 passed`.
 | H9 | `grep -c -F -- '"--git-common-dir"' infra/scripts/message-result-line.py` | `linked_worktree` |
 | H10 | `grep -c -x -F -- '    if claims:' infra/scripts/message-result-line.py` | `naming_no_run_lands` |
 | H11 | `grep -c -F -- 'said = str(getattr(exc, "stderr", None) or exc).strip()' infra/scripts/message-result-line.py` | `tree_git_cannot_write` |
-| H12 | `grep -c -x -F -- '        if line.lstrip().startswith(FENCE):' infra/scripts/message-result-line.py` | `each_named_command` |
+| H12 | `grep -c -x -F -- '        if FENCE.fullmatch(line):' infra/scripts/message-result-line.py` | `each_named_command` |
 | H13 | `grep -c -F -- 'if COMMAND.search(m.group(1).strip())]' infra/scripts/message-result-line.py` | `each_named_command` |
 | H14 | `grep -c -F -- 'if here and here[-1].get("summary") == claim.summary:' infra/scripts/message-result-line.py` | `over_the_tree_is_admitted` |
 | H15 | `grep -c -F -- 'for n in range(1, len(args) + 1)' infra/scripts/message-result-line.py` | `placeholder_stands` |
-| H16 | `grep -c -F -- 'SHELL_TAIL.split(args, maxsplit=1)[0]' infra/scripts/message-result-line.py` | `shell_tail` |
+| H16 | `grep -c -F -- 'end = next((m.start() for m in ARGS_END.finditer(words) if not m.group(1)), len(words))' infra/scripts/message-result-line.py` | `shell_tail` |
 | H17 | `grep -c -x -F -- '    args = command[COMMAND.search(command).end() :]' infra/scripts/message-result-line.py` | `before_the_launcher` |
 | H18 | `grep -c -F -- 'except ValueError:' <(sed -n '/pattern = _pattern/,/except/p' infra/scripts/message-result-line.py)` | `unclosed_quote` |
 | H19 | `grep -c -F -- 'if isinstance(entry, dict) and isinstance(entry.get("args"), list)' infra/scripts/message-result-line.py` | `does_not_parse` |
@@ -969,6 +1006,12 @@ Expected: `1313 passed`.
 | H22 | `grep -c -F -- 'in sorted(refusals):' infra/scripts/message-result-line.py` | `refusal_lists_each_line` |
 | H23 | `grep -c -F -- 'subtests (?:passed' infra/scripts/message-result-line.py` | `every_outcome_word` |
 | H24 | `grep -c -x -F -- '      - id: message-result-line' .pre-commit-config.yaml` | `wired_at_the_commit_msg` |
+| H25 | `grep -c -F -- ':\s"""' infra/scripts/message-result-line.py` | `arguments_end` |
+| H26 | `grep -c -F -- 'ARGS_END = re.compile(r"""("' infra/scripts/message-result-line.py` | `arguments_end` |
+| H27 | `grep -c -x -F -- '    words = PLACEHOLDER.sub(HOLE, args)' infra/scripts/message-result-line.py` | `arguments_end` |
+| H28 | `grep -c -F -- 'cut = SUMMARY.search(bare, launcher.end())' infra/scripts/message-result-line.py` | `each_named_command` |
+| H29 | `grep -c -F -- ' + launcher.start()' infra/scripts/message-result-line.py` | `each_named_command` |
+| H30 | `grep -c -F -- 'FENCE.fullmatch(line)' infra/scripts/message-result-line.py` | `each_named_command` |
 ```bash
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/^        if pending:$/        if False:/' -- uv run pytest tests/test_message_result_line.py -k paragraph_is_refused -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/if here and here\[-1\].get("summary") == claim.summary:/if any(run.get("summary") == claim.summary for run in here):/' -- uv run pytest tests/test_message_result_line.py -k earlier_run_s_line -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
@@ -981,11 +1024,11 @@ infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --cont
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/"--git-common-dir"/"--git-dir"/' -- uv run pytest tests/test_message_result_line.py -k linked_worktree -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control 's/^    if not refusals:$/    if False:/' --mutation 's/^    if claims:$/    if True:/' -- uv run pytest tests/test_message_result_line.py -k naming_no_run_lands -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/said = str(getattr(exc, "stderr", None) or exc).strip()/said = str(exc)/' -- uv run pytest tests/test_message_result_line.py -k tree_git_cannot_write -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
-infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/^        if line.lstrip().startswith(FENCE):$/        if False:/' -- uv run pytest tests/test_message_result_line.py -k each_named_command -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
+infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/^        if FENCE.fullmatch(line):$/        if False:/' -- uv run pytest tests/test_message_result_line.py -k each_named_command -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/if COMMAND.search(m.group(1).strip())\]/if COMMAND.match(m.group(1).strip())]/' -- uv run pytest tests/test_message_result_line.py -k each_named_command -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/if here and here\[-1\].get("summary") == claim.summary:/if here and here[0].get("summary") == claim.summary:/' -- uv run pytest tests/test_message_result_line.py -k over_the_tree_is_admitted -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/for n in range(1, len(args) + 1)/for n in range(len(args) + 1)/' -- uv run pytest tests/test_message_result_line.py -k placeholder_stands -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
-infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/SHELL_TAIL.split(args, maxsplit=1)\[0\]/args/' -- uv run pytest tests/test_message_result_line.py -k shell_tail -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
+infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/end = next((m.start() for m in ARGS_END.finditer(words) if not m.group(1)), len(words))/end = len(words)/' -- uv run pytest tests/test_message_result_line.py -k shell_tail -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/^    args = command\[COMMAND.search(command).end() :\]$/    args = command[len("uv run pytest") :]/' -- uv run pytest tests/test_message_result_line.py -k before_the_launcher -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation '/pattern = _pattern/,/except/s/except ValueError:/except KeyError:/' -- uv run pytest tests/test_message_result_line.py -k unclosed_quote -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/if isinstance(entry, dict) and isinstance(entry.get("args"), list) and all(isinstance(a, str) for a in entry\["args"\]):/if isinstance(entry, dict):/' -- uv run pytest tests/test_message_result_line.py -k does_not_parse -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
@@ -994,9 +1037,15 @@ infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --cont
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/in sorted(refusals):/in reversed(refusals):/' -- uv run pytest tests/test_message_result_line.py -k refusal_lists_each_line -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/|subtests (?:passed|failed|skipped))"/)"/' -- uv run pytest tests/test_message_result_line.py -k every_outcome_word -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file .pre-commit-config.yaml --control '1,$d' --mutation 's/^      - id: message-result-line$/      - id: message-result-lines/' -- uv run pytest tests/test_message_result_line.py -k wired_at_the_commit_msg -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
+infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/|#|->|→|—|–|\\()|\\)|:\\s"""/)"""/' -- uv run pytest tests/test_message_result_line.py -k arguments_end -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
+infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/ARGS_END = re.compile(r"""([^)]*)|/ARGS_END = re.compile(r"""(\\b\\B)|/' -- uv run pytest tests/test_message_result_line.py -k arguments_end -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
+infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/^    words = PLACEHOLDER.sub(HOLE, args)$/    words = args/;s/^    return shlex.split(words\[:end\])$/    return shlex.split(PLACEHOLDER.sub(HOLE, words[:end]))/' -- uv run pytest tests/test_message_result_line.py -k arguments_end -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
+infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/cut = SUMMARY.search(bare, launcher.end())/cut = SUMMARY.search(bare)/' -- uv run pytest tests/test_message_result_line.py -k each_named_command -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
+infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/ + launcher.start()$//' -- uv run pytest tests/test_message_result_line.py -k each_named_command -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
+infra/scripts/mutate-probe.sh --file infra/scripts/message-result-line.py --control '1,$d' --mutation 's/FENCE.fullmatch(line)/FENCE.match(line)/' -- uv run pytest tests/test_message_result_line.py -k each_named_command -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 ```
 Expected: each arm's last line `mutate-probe: KILLED (control proven, tree restored byte-identically)`.
-- [ ] **Step 7: Commit the verdicts** `test(scripts): message-result-line's twenty-four probe arms, through infra/scripts/mutate-probe.sh`, by the Probes constraint.
+- [ ] **Step 7: Commit the verdicts** `test(scripts): message-result-line's thirty probe arms, through infra/scripts/mutate-probe.sh`, by the Probes constraint.
 ### Task 3: `CLAUDE.md` gives the clause the hook makes to the hook (spec D7)
 **Files:**
 - Modify: `CLAUDE.md`
