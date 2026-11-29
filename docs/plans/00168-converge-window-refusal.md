@@ -4,7 +4,7 @@
 
 **Goal:** `infra/ansible/scripts/converge.sh` reads Kraken's maintenance feed and its upcoming list whole immediately before its typed confirm and refuses, with rc 5 and nothing executed, a run on a venue-facing host while a window is open or opens within the hour, or while either cannot be read whole, unless `-e '{"kraken_window_override": "<reason>"}'` rides it; every venue-facing pass books the read in its deploy-log row as `kraken_window`, a stand-in feed or gate booked as a bypass; the confirm waits at most 15 min, which `ZCRYPTO_CONFIRM_SECONDS` can only shorten.
 
-**Architecture:** A new standard-library script, `infra/scripts/kraken-window.py`, is the gate: it reuses `infra/scripts/deploy-log-audit.py`'s feed URL, `api_impacting` (with `NOT_A_WINDOW`) and `NO_VENUE_EXPOSURE`, reads the feed and its upcoming list each in one `read()` and merges them by `id`, judges each API-impacting entry's span against the read and the hour after it and its status, and prints its record on stdout and its line on stderr (spec D2–D6). `converge.sh` runs it with the `python3` on the owner's PATH between the terminal check and the prompt, exits 5 on a refusal, admits `kraken_window_override` as an override, bounds the confirm's wait to 15 min, and hands the record to its row writer, which books a gate found through `ZCRYPTO_REPO` as a stand-in (D1, D5, D6). The tests read `file://` feeds through `ZCRYPTO_KRAKEN_FEED` (D7). `count-list.sh` retires `converges-inside-a-kraken-window` for `kraken-window-bypasses`, the fleet rule's bullet names the refusal and the new count, and the two drills pages read both lists through `order-semantics-verification.md` §1.1's command and drop the retired count, and §1.1's `STOP` takes the gate's under-way arm (D8). No decisions-log entry (D9).
+**Architecture:** A new standard-library script, `infra/scripts/kraken-window.py`, is the gate: it reuses `infra/scripts/deploy-log-audit.py`'s feed URL, `api_impacting` (with `NOT_A_WINDOW`) and `NO_VENUE_EXPOSURE`, reads the feed and its upcoming list each in one `read()` and merges them by `id`, judges each API-impacting entry's span against the read and the hour after it and its status, and prints its record on stdout and its line on stderr (spec D2–D6). `converge.sh` runs it with the `python3` on the owner's PATH between the terminal check and the prompt, exits 5 on a refusal, admits `kraken_window_override` as an override, bounds the confirm's wait to 15 min, and hands the record to its row writer, which books a gate found through `ZCRYPTO_REPO` as a stand-in (D1, D5, D6). The tests read `file://` feeds through `ZCRYPTO_KRAKEN_FEED` (D7). `count-list.sh` retires `converges-inside-a-kraken-window` for `kraken-window-bypasses`, the fleet rule's bullet names the refusal and the new count, and the two drills pages read both lists through `order-semantics-verification.md` §1.1's command and drop the retired count, and §1.1's `STOP` takes the gate's under-way arm at a read whose `START` is not later than the clock (D8). No decisions-log entry (D9).
 
 **Tech Stack:** bash, Python 3 standard library (the gate runs under the `python3` on the owner's PATH, uv's 3.14.6 at `~/.local/bin/python3` today, and stays 3.13-compatible for `/usr/bin/python3`, 3.13.5), pytest, `jq`, `infra/scripts/mutate-probe.sh`.
 
@@ -1130,7 +1130,7 @@ Three top-level pages under `infra/runbooks/`: load `.claude/skills/zcrypto-refi
 
 An induction is no converge, so no gate repeats its read: each page's read becomes §1.1's, which reads the feed and its upcoming list, as the bullet's window has it. These two lines are every read before an act no `converge.sh` runs in `infra/runbooks/`, `.claude/skills/` and `docs/reference/` that names the feed's URL alone (`git grep -n scheduled-maintenances` over the three); `drills-telemetry.md`'s W4 precondition and its line 53 defer to its line 12. Outside the set: §1.1 itself, which reads both; `capture.md`'s triage step, which reads the feed for `completed` entries on purpose; `zcrypto-bump-alloy/SKILL.md`'s two reads, before a converge, the gate repeating the one immediately before and the planning read staying the skill's own (spec D1); `docs/reference/`'s hits, records.
 
-§1.1's `STOP` is span-only, so an entry the venue still calls `in_progress` or `verifying` past its scheduled end prints `venue`, which its legend reads as outside the window, while the gate refuses it whatever its span (spec D2). Every hand read whose test is §1.1's `STOP` (`git grep -n '§1\.1'` over `infra/runbooks/`, `.claude/`, `docs/reference/` and `cli/`, and §1.1's own page): the two drills lines Step 1 rewrites, with `drills-telemetry.md`'s W4 precondition and line 53 through its line 12; `engine-procedures.md`'s hand restarts at `:540` and `:740` and its stop and start at `:1070`; §1.1's own run and §5's re-check (`order-semantics-verification.md:200`). The bullet's reboot and hand restart name no test of their own. The one `hit` line below gives §1.1 the gate's under-way arm and closes every member; the gate's hour horizon stays its own, each act's `END` bounding the span §1.1 reads.
+§1.1's `STOP` is span-only, so an entry the venue still calls `in_progress` or `verifying` past its scheduled end prints `venue`, which its legend reads as outside the window, while the gate refuses it whatever its span (spec D2). Every hand read whose test is §1.1's `STOP` (`git grep -n '§1\.1'` over `infra/runbooks/`, `.claude/`, `docs/reference/` and `cli/`, and §1.1's own page): the two drills lines Step 1 rewrites, with `drills-telemetry.md`'s W4 precondition and line 53 through its line 12; `engine-procedures.md`'s hand restarts at `:540` and `:740` and its stop and start at `:1070`; §1.1's own run and §5's re-check (`order-semantics-verification.md:200`). The bullet's reboot and hand restart name no test of their own. The `hit` line below, with its import, gives §1.1 the gate's under-way arm at a read whose `START` is not later than the clock, and closes every member: the gate reads at the run's own instant, and every member's read immediately before takes `START` as written, the minute it runs — the drills lines below say so, the induction's `START` theirs at planning time alone; `engine-procedures.md:540` and `:740` name "`START` the minute you run it", and `:1070`'s and §5's reads immediately before take §1.1's own (`order-semantics-verification.md:37`). A planning read's later `START` keeps the span test alone, since the venue's word now says nothing of a later act, and the read immediately before decides. The gate's hour horizon stays its own, each act's `END` bounding the span §1.1 reads.
 
 - [ ] **Step 1:** In `infra/runbooks/drills-order-path.md`, the text
 
@@ -1141,7 +1141,7 @@ Read `curl -fsS https://status.kraken.com/api/v2/scheduled-maintenances.json` at
 matching once, reads
 
 ```markdown
-Read both of Kraken's maintenance feeds whole with [`order-semantics-verification.md`](order-semantics-verification.md) §1.1's command, its `START` and `END` the induction's, at planning time and again immediately before each induction; an empty first feed is never evidence the window is clear (no count command: an induction writes no deploy-log row, and `converge.sh`'s refusal does not see it).
+Read both of Kraken's maintenance feeds whole with [`order-semantics-verification.md`](order-semantics-verification.md) §1.1's command, its `END` the induction's and, at planning time, its `START` too, at planning time and again immediately before each induction; an empty first feed is never evidence the window is clear (no count command: an induction writes no deploy-log row, and `converge.sh`'s refusal does not see it).
 ```
 
 and in `infra/runbooks/drills-telemetry.md` the text
@@ -1153,10 +1153,22 @@ and in `infra/runbooks/drills-telemetry.md` the text
 matching once, reads
 
 ```markdown
-(no count command: a drill's feed read is entry prose, and `converge.sh`'s refusal does not see an induction) (`.claude/rules/fleet-deploys.md`). Read both of Kraken's maintenance feeds whole with [`order-semantics-verification.md`](order-semantics-verification.md) §1.1's command, its `START` and `END` the induction's, at planning time
+(no count command: a drill's feed read is entry prose, and `converge.sh`'s refusal does not see an induction) (`.claude/rules/fleet-deploys.md`). Read both of Kraken's maintenance feeds whole with [`order-semantics-verification.md`](order-semantics-verification.md) §1.1's command, its `END` the induction's and, at planning time, its `START` too, at planning time
 ```
 
 and in `infra/runbooks/order-semantics-verification.md` the line
+
+```python
+from datetime import datetime
+```
+
+matching once, whole, reads
+
+```python
+from datetime import datetime, timezone
+```
+
+and the line
 
 ```python
         hit = venue and not ruled and t(m["scheduled_for"]) < end and t(m["scheduled_until"]) > start
@@ -1165,7 +1177,7 @@ and in `infra/runbooks/order-semantics-verification.md` the line
 matching once, reads
 
 ```python
-        hit = venue and not ruled and (m["status"] in ("in_progress", "verifying") or t(m["scheduled_for"]) < end and t(m["scheduled_until"]) > start)
+        hit = venue and not ruled and (m["status"] in ("in_progress", "verifying") and start <= datetime.now(timezone.utc) or t(m["scheduled_for"]) < end and t(m["scheduled_until"]) > start)
 ```
 
 and the text
@@ -1177,7 +1189,7 @@ A `STOP` line stops the act, the test being the converge bullet's in `.claude/ru
 matching once, reads
 
 ```markdown
-A `STOP` line stops the act, the test being the converge bullet's in `.claude/rules/fleet-deploys.md`, and an entry `in_progress` or `verifying` stops it whatever its span, since the venue's word outlasts an overrun of the scheduled end;
+A `STOP` line stops the act, the test being the converge bullet's in `.claude/rules/fleet-deploys.md`, and, at a read whose `START` is not later than the clock — `START` as written — an entry `in_progress` or `verifying` stops it whatever its span, since the venue's word outlasts an overrun of the scheduled end and says nothing of a later act;
 ```
 
 - [ ] **Step 2: Check it.** `uv run python infra/scripts/guidance-guard.py --uncounted <the page>` prints nothing and exits 0 for each page; `uv run pre-commit run --files infra/runbooks/drills-order-path.md infra/runbooks/drills-telemetry.md infra/runbooks/order-semantics-verification.md` passes with nothing rewritten; `awk '/^START=/{f=1;next} /^PY$/{f=0} f' infra/runbooks/order-semantics-verification.md | python3 -c 'import ast,sys; ast.parse(sys.stdin.read())'` exits 0. `infra/scripts/consumers.sh --tests --direct` over the three pages lists no reader of `drills-order-path.md`, `tests/test_infra_grafana_watchdog.py` for `drills-telemetry.md` and `tests/test_engine_execgate.py` for `order-semantics-verification.md`, which the per-commit run takes (`60 passed in 1.65s` in the scratch run). `infra/scripts/prove-inert.py` refuses all three pages (`exit 4` in the scratch run, a fence it cannot parse), so the message does not call the diff prose-only.
