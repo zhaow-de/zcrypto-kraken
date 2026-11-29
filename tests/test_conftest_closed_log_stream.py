@@ -14,7 +14,7 @@ HELPER = Path(__file__).resolve().parent / "zcrypto_logger.py"
 REMEDY = "Wrap that call in tests/zcrypto_logger.py's zcrypto_logger_restored()."
 
 # The module fixture runs before the per-test restore takes its snapshot, as a session fixture's invoke does, and leaves
-# what `configure` leaves: a handler, a level and `propagate` off.
+# what `configure` leaves.
 LEAKS = """\
 import io
 import logging

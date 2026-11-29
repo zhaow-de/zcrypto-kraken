@@ -12,7 +12,7 @@ def zcrypto_logger_restored():
     configures a handler of its own -- stdout without `-l`, the invoke's captured stream, closed when the invoke
     returns -- and turns `propagate` off, and the app undoes neither: a later record then writes to a closed stream, and
     `caplog` never sees it. Put back what the block found, closing what it added. A fixture wider than function scope
-    that invokes the app wraps the invoke in this: it runs before the per-test restore takes its snapshot."""
+    that invokes the app wraps the invoke in this: it runs before conftest's restore takes its snapshot."""
     found = [(logger, list(logger.handlers), logger.level, logger.propagate) for logger in map(logging.getLogger, _TARGET_LOGGERS)]
     try:
         yield
