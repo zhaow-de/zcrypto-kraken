@@ -36,7 +36,7 @@ const FINDING = {
   properties: {
     severity: { type: 'string', enum: ['Critical', 'Important', 'Minor'] },
     path: { type: 'string', description: 'repo-relative path, or a commit sha for a message finding' },
-    line: { type: 'integer', description: '1-based line, 0 when the finding has no line' },
+    line: { type: 'integer', description: '1-based line, read off a numbering command over the file at the tip (for example `git -C <repo> show <tip>:<path> | grep -n \'<words>\'`), never counted from a diff hunk\'s header; 0 when the finding has no line' },
     claim: { type: 'string', description: 'one sentence, the defect as a claim' },
     evidence: { type: 'string', description: 'what was run or read, and what it showed' },
     consequence: { type: 'string', description: 'what goes wrong if the claim stands' },

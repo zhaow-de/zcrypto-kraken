@@ -21,7 +21,7 @@ import re
 import subprocess
 import sys
 import tokenize
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 SURVIVES = ("trim", "cut", "fix", "keep")
 SHIPS = ("trim", "fix")
@@ -127,6 +127,10 @@ def _hunks(base: str, tip: str, path: str) -> tuple[list[Hunk], list[str]]:
         elif line.startswith("+"):
             hunks[-1].added.append(line[1:])
     return hunks, beyond
+
+
+def _snap(line: int, lines: list[str]) -> int:
+    return next((n for n in range(line, len(lines) + 1) if lines[n - 1].strip()), line)
 
 
 def _deleted(hunks: list[Hunk]) -> set[int]:
@@ -430,11 +434,14 @@ def check(rows: list[Row], base: str, tip: str) -> list[str]:
     for p in changed:
         hunks[p], beyond = _hunks(base, tip, p)
         fails += [f"{p}: {what}, which no ship text carries" for what in beyond]
+    answered = [replace(r, line=_snap(r.line, base_lines[r.path] or [])) for r in answered]
     spans = {r: _occurrences(tip_lines[r.path] or [], _ship_words(r.ship)) for r in answered if r.survives in SHIPS}
     at_site: dict[Row, list[tuple[int, int]]] = {}
 
     for r in answered:
         tag = f"{r.site} [{r.survives}]"
+        if not r.site.endswith(f":{r.line}"):
+            tag += f", a blank site read at {r.path}:{r.line}"
         if r.survives == "cut" and _ship_words(r.ship):
             fails.append(f"{tag}: a cut ships nothing, and this row carries text")
         if r.survives in SHIPS and not _ship_words(r.ship):
