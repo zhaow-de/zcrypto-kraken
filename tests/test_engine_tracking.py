@@ -20,7 +20,6 @@ from typing import NamedTuple
 
 import polars as pl
 import pytest
-from conftest import zcrypto_logger_restored
 from typer.testing import CliRunner
 
 import cli.engine.tracking as tracking_module
@@ -43,6 +42,7 @@ from cli.engine.tracking import (
 from cli.ohlc.dataset import write_parquet
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 from tests import basket_fixture
+from tests.zcrypto_logger import zcrypto_logger_restored
 
 pytestmark = pytest.mark.data
 

@@ -22,6 +22,7 @@ from cli.logging.config import _TARGET_LOGGERS
 from cli.registry import attempts
 from cli.sealed import open_sealed_directories
 from tests.retired_subjects import names_a_retired_subject
+from tests.zcrypto_logger import zcrypto_logger_restored
 
 _REAL_LOG_PATH, _REAL_ALLOWED_LOG_IDS = attempts.log_path, attempts.allowed_log_ids
 SLOW_CASES = Path(__file__).resolve().parent / "slow-cases.txt"
@@ -119,26 +120,6 @@ def _reset_executor_hooks():
         module.set_executor_hooks()
 
 
-@contextlib.contextmanager
-def zcrypto_logger_restored():
-    """`cli.logging.config.configure`, which the app's callback runs on every `CliRunner` invoke, gives each logger it
-    configures a handler of its own -- stdout without `-l`, the invoke's captured stream, closed when the invoke
-    returns -- and turns `propagate` off, and the app undoes neither: a later record then writes to a closed stream, and
-    `caplog` never sees it. Put back what the block found, closing what it added. A fixture wider than function scope
-    that invokes the app wraps the invoke in this: it runs before the per-test restore takes its snapshot."""
-    found = [(logger, list(logger.handlers), logger.level, logger.propagate) for logger in map(logging.getLogger, _TARGET_LOGGERS)]
-    try:
-        yield
-    finally:
-        for logger, handlers, level, propagate in found:
-            for handler in logger.handlers:
-                if handler not in handlers:
-                    handler.close()
-            logger.handlers[:] = handlers
-            logger.setLevel(level)
-            logger.propagate = propagate
-
-
 @pytest.fixture(autouse=True)
 def _no_closed_stream_zcrypto_handler():
     dead = [
@@ -153,12 +134,16 @@ def _no_closed_stream_zcrypto_handler():
         logging.getLogger(name).removeHandler(handler)
         with contextlib.suppress(ValueError):
             handler.close()
+    # `configure` set the level and `propagate` with the handler; both go back to a fresh `logging.Logger`'s.
+    for logger in {logging.getLogger(name) for name, _ in dead}:
+        logger.setLevel(logging.NOTSET)
+        logger.propagate = True
     if dead:
         named = "; ".join(f"logger {name!r} carries {handler!r}" for name, handler in dead)
         pytest.fail(
             f"this test inherited a handler whose stream is closed -- {named}: a fixture wider than function scope "
             f"invoked the app, or called cli.logging.config.configure, outside the per-test restore, and the next record "
-            f"on that logger writes '--- Logging error ---' to stderr. Wrap that call in tests/conftest.py's "
+            f"on that logger writes '--- Logging error ---' to stderr. Wrap that call in tests/zcrypto_logger.py's "
             f"zcrypto_logger_restored().",
             pytrace=False,
         )
