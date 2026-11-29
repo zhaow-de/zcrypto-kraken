@@ -819,7 +819,6 @@ def _host_run(alias: str, block: str) -> str:
             timeout=_HOST_RUN_SECONDS + _HOST_RUN_GRACE,
             check=True,
         ).stdout
-    # The wrapper names a refusal's rule, a record failure and its own timeout on stderr; the rc alone says none of them.
     except subprocess.CalledProcessError as exc:
         raise subprocess.SubprocessError(f"{exc} {' '.join((exc.stderr or '').split())}".rstrip()) from exc
 

@@ -2959,8 +2959,7 @@ _HOST_RUN_SH = (ops_daily.REPO_ROOT / "infra/scripts/host-run.sh").read_text()
 
 def _assert_the_wrapper_route(call, alias, block):
     """Spelt out rather than compared against `host_run_argv`, which a raw `ssh` argv would carry with it:
-    a read past the wrapper is neither judged nor recorded. The `--timeout` is put to the wrapper's own
-    test, read from host-run.sh: one it refuses is rc 64 and no read."""
+    a read past the wrapper is neither judged nor recorded."""
     argv, kwargs = call
     assert tuple(argv[:2]) == (str(ops_daily.REPO_ROOT / "infra/scripts/host-run.sh"), "--timeout"), argv
     assert tuple(argv[3:]) == (alias,), argv
@@ -2974,9 +2973,7 @@ def _assert_the_wrapper_route(call, alias, block):
 
 
 def test_the_judge_admits_every_block_ops_daily_hands_the_wrapper(monkeypatch):
-    """The route cases fake `subprocess.run`, so they pass whether or not the judge would refuse a block:
-    here the real judge reads each fixed block on its alias, and the resolver's block over every read-safe
-    root on every alias the classifier can hand it. The judge is pure; nothing reaches a host."""
+    """The route cases fake `subprocess.run`, so they pass whether or not the judge would refuse a block."""
     aliases = host_run_sh.fleet_ssh_aliases((ops_daily.REPO_ROOT / "docs/reference/fleet.md").read_text())
     names = set(aliases) | set(aliases.values()) | {ops_daily.host_label(h) for h in aliases}
     handed = {ops_daily.ssh_alias(name) for name in names}
