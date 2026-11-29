@@ -190,6 +190,24 @@ def test_an_old_site_kept_beside_its_ship_text_is_refused(repo):
     _refused(done, repo, "a.py:5 [trim]: its line at", "outside its text")
 
 
+BLANK_SITES = [
+    dict(row, site={"notes.md:5": "notes.md:4", "notes.md:7": "notes.md:6"}.get(row["site"], row["site"])) for row in ROWS
+]
+
+
+def test_a_site_on_the_blank_line_above_its_paragraph_is_read_at_the_paragraph(repo):
+    done, _ = _fold(repo, {"a.py": FOLDED_A, "notes.md": FOLDED_NOTES}, BLANK_SITES)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_blank_site_whose_paragraph_is_kept_beside_its_ship_text_is_refused(repo):
+    # The ship text replaces the blank site itself: read at that line, the site would stand inside its text and pass.
+    kept = NOTES.replace("\n\nThe second paragraph", "\nThe second paragraph has a true claim in it.\nThe second paragraph", 1)
+    rows = [row for row in BLANK_SITES if row["survives"] == "fix"]
+    done, _ = _fold(repo, {"notes.md": kept}, rows)
+    _refused(done, repo, "notes.md:4 [fix]: its line at", "outside its text")
+
+
 @pytest.mark.parametrize(
     ("files", "rows", "says"),
     [

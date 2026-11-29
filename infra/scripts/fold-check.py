@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """A fold made of a pre-review's ship texts alone, checked in place of a fresh pre-review of its tip.
 
-Run from the repository; <base> in --range is the tip the pre-review read, where each row's site line is counted, and
-the report dir's ledger holds that pre-review's row at <base>. Every line a hunk deletes must be prose at <base>, as
-`_prose` reads its file's class.
+Run from the repository; <base> in --range is the tip the pre-review read, where each row's site line is counted, a blank
+one read at the next line that is not, and the report dir's ledger holds that pre-review's row at <base>. Every line a
+hunk deletes must be prose at <base>, as `_prose` reads its file's class.
 Not read: which prose a hunk deletes beside a site -- a row gives a site's first line, not its extent.
 Exit: 0 passed and recorded; 1 a row or a change fails, or no pre-review row at <base>, each printed, nothing written;
 2 usage, or git refused.
@@ -21,7 +21,7 @@ import re
 import subprocess
 import sys
 import tokenize
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 SURVIVES = ("trim", "cut", "fix", "keep")
 SHIPS = ("trim", "fix")
@@ -127,6 +127,10 @@ def _hunks(base: str, tip: str, path: str) -> tuple[list[Hunk], list[str]]:
         elif line.startswith("+"):
             hunks[-1].added.append(line[1:])
     return hunks, beyond
+
+
+def _snap(line: int, lines: list[str]) -> int:
+    return next((n for n in range(line, len(lines) + 1) if lines[n - 1].strip()), line)
 
 
 def _deleted(hunks: list[Hunk]) -> set[int]:
@@ -426,6 +430,7 @@ def check(rows: list[Row], base: str, tip: str) -> list[str]:
     named = {r.path for r in answered}
     tip_lines = {p: _lines(tip, p) for p in named | set(changed)}
     base_lines = {p: _lines(base, p) for p in named}
+    answered = [replace(r, line=_snap(r.line, base_lines[r.path] or [])) for r in answered]
     hunks: dict[str, list[Hunk]] = {p: [] for p in named}
     for p in changed:
         hunks[p], beyond = _hunks(base, tip, p)
