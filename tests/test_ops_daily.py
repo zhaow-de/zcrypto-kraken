@@ -3495,11 +3495,9 @@ def test_the_agentboard_block_is_read_only_and_names_the_ops_host():
     assert ops_daily.AGENTBOARD_READ.alias == ops_daily.ssh_alias("ops")
     body = ops_daily.AGENTBOARD_READ.block
     assert body.startswith("systemctl show "), body
-    # Both LITERALS: the block is built by joining AGENTBOARD_PROPERTIES, so parsing the `-p` names back out and comparing them to that tuple is a
-    # set equal to itself -- it passes under any change that moves both, and `-pMemoryMax` parses to
-    # the same name as `-p MemoryMax`. The tuple's ORDER is load-bearing on its own: the reader unpacks
-    # it positionally, and a name added without one in that unpack raises, which `_UNREACHABLE` turns
-    # into the daily `unreadable` this check exists to prevent.
+    # Both LITERALS: the block is built by joining AGENTBOARD_PROPERTIES, so parsing the `-p` names back
+    # out and comparing them to that tuple is a set equal to itself -- it passes under any change that
+    # moves both, and `-pMemoryMax` parses to the same name as `-p MemoryMax`.
     assert ops_daily.AGENTBOARD_PROPERTIES == ("MemoryMax", "MemoryHigh", "MemoryPeak", "NRestarts"), (
         "read_agentboard_cgroup unpacks these positionally as hard, soft, peak, restarts -- move both"
     )
