@@ -766,14 +766,11 @@ AGENTBOARD_PROPERTIES = ("MemoryMax", "MemoryHigh", "MemoryPeak", "NRestarts")
 
 @dataclass(frozen=True)
 class HostRead:
-    """One read-only block and the ssh alias `infra/scripts/host-run.sh` runs it on."""
-
     alias: str
     block: str
 
 
-# Every host read goes through the wrapper, which judges the block, records the run and fails a prompt
-# rather than waiting on one.
+# Every host read goes through the wrapper.
 HOST_RUN = REPO_ROOT / "infra/scripts/host-run.sh"
 # The wrapper's `--timeout`. The local bound sits above it by the wrapper's kill grace and its two
 # record locks, so a slow read ends as the wrapper's own rc 124 with its end line written, never killed
@@ -787,7 +784,6 @@ def host_run_argv(alias: str) -> tuple[str, ...]:
 
 
 def host_run_source(read: HostRead) -> str:
-    """The route a host read ran, as a check's source: the wrapper's line with its block on stdin."""
     return f"infra/scripts/host-run.sh --timeout {_HOST_RUN_SECONDS} {read.alias} <<< {shlex.quote(read.block)}"
 
 
@@ -800,8 +796,7 @@ AGENTBOARD_READ = HostRead(
 
 # One block for every value, and every key printed unconditionally: an absent file then reads as an
 # empty VALUE, where a conditional `echo` would leave a missing key indistinguishable from a command
-# that never ran. Read-only by construction -- `systemctl show`, `stat`, `test`, `tr` -- because this
-# instrument never acts on a host.
+# that never ran.
 UPGRADE_READ = HostRead(
     UPGRADE_HOST,
     f"systemctl show {UPGRADE_UNIT} -p Result -p ExecMainStatus -p ExecMainExitTimestamp; "
@@ -821,8 +816,7 @@ def _host_run(alias: str, block: str) -> str:
 
 
 def host_read(read: HostRead) -> str:
-    """The live runner: one read-only block's stdout through the wrapper, timeout-guarded, non-zero
-    raising -- the wrapper's refusal (65) and its timeout (124) included."""
+    """The live runner: one read-only block's stdout through the wrapper, timeout-guarded, non-zero raising."""
     return _host_run(read.alias, read.block)
 
 

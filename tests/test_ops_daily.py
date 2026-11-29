@@ -2954,7 +2954,6 @@ def _assert_the_wrapper_route(call, alias, block):
     assert tuple(argv[3:]) == (alias,), argv
     assert kwargs["input"] == block, kwargs
     assert kwargs["check"] is True, kwargs
-    # Above the wrapper's own bound, so a slow read ends as the wrapper's rc 124 with its run recorded.
     assert kwargs["timeout"] > int(argv[2]), (argv, kwargs)
 
 
@@ -3093,7 +3092,7 @@ def test_an_exit_timestamp_absent_from_the_answer_stays_unreadable():
         subprocess.TimeoutExpired("host-run.sh", 60),
         OSError("host-run.sh: no such file"),
     ],
-    ids=["refused", "wrapper timeout", "ssh failed", "timeout", "unreachable"],
+    ids=["refused", "wrapper timeout", "ssh failed", "timeout", "no wrapper"],
 )
 def test_a_host_the_pass_could_not_reach_is_unreadable_never_a_failed_patch(failure):
     """Every way the live runner can fail is exit 2, the code for a source that could not be read: a
