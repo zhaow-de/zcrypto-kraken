@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** `infra/ansible/scripts/converge.sh` reads Kraken's maintenance feed and its upcoming list whole immediately before its typed confirm and refuses, with rc 5 and nothing executed, a run on a venue-facing host while a window is open or opens within the hour, or while either cannot be read whole, unless `-e '{"kraken_window_override": "<reason>"}'` rides it; every venue-facing pass books the read in its deploy-log row as `kraken_window`, a read of a stand-in feed booked as a bypass; the confirm waits at most 15 min.
+**Goal:** `infra/ansible/scripts/converge.sh` reads Kraken's maintenance feed and its upcoming list whole immediately before its typed confirm and refuses, with rc 5 and nothing executed, a run on a venue-facing host while a window is open or opens within the hour, or while either cannot be read whole, unless `-e '{"kraken_window_override": "<reason>"}'` rides it; every venue-facing pass books the read in its deploy-log row as `kraken_window`, a stand-in feed or gate booked as a bypass; the confirm waits at most 15 min, which `ZCRYPTO_CONFIRM_SECONDS` can only shorten.
 
-**Architecture:** A new standard-library script, `infra/scripts/kraken-window.py`, is the gate: it reuses `infra/scripts/deploy-log-audit.py`'s feed URL, `api_impacting` (with `NOT_A_WINDOW`) and `NO_VENUE_EXPOSURE`, reads the feed and its upcoming list each in one `read()` and merges them by `id`, judges each API-impacting entry's span against the read and the hour after it and its status, and prints its record on stdout and its line on stderr (spec D2–D6). `converge.sh` runs it with the `python3` on the owner's PATH between the terminal check and the prompt, exits 5 on a refusal, admits `kraken_window_override` as an override, bounds the confirm's wait to 15 min, and hands the record to its row writer (D1, D5, D6). The tests read `file://` feeds through `ZCRYPTO_KRAKEN_FEED` (D7). `count-list.sh` retires `converges-inside-a-kraken-window` for `kraken-window-bypasses`, the fleet rule's bullet names the refusal and the new count, and the two drills pages drop the retired count (D8). No decisions-log entry (D9).
+**Architecture:** A new standard-library script, `infra/scripts/kraken-window.py`, is the gate: it reuses `infra/scripts/deploy-log-audit.py`'s feed URL, `api_impacting` (with `NOT_A_WINDOW`) and `NO_VENUE_EXPOSURE`, reads the feed and its upcoming list each in one `read()` and merges them by `id`, judges each API-impacting entry's span against the read and the hour after it and its status, and prints its record on stdout and its line on stderr (spec D2–D6). `converge.sh` runs it with the `python3` on the owner's PATH between the terminal check and the prompt, exits 5 on a refusal, admits `kraken_window_override` as an override, bounds the confirm's wait to 15 min, and hands the record to its row writer, which books a gate found through `ZCRYPTO_REPO` as a stand-in (D1, D5, D6). The tests read `file://` feeds through `ZCRYPTO_KRAKEN_FEED` (D7). `count-list.sh` retires `converges-inside-a-kraken-window` for `kraken-window-bypasses`, the fleet rule's bullet names the refusal and the new count, and the two drills pages drop the retired count (D8). No decisions-log entry (D9).
 
 **Tech Stack:** bash, Python 3 standard library (the gate runs under the `python3` on the owner's PATH, uv's 3.14.6 at `~/.local/bin/python3` today, and stays 3.13-compatible for `/usr/bin/python3`, 3.13.5), pytest, `jq`, `infra/scripts/mutate-probe.sh`.
 
@@ -18,7 +18,7 @@ full infra/ansible/scripts/converge.sh — under infra/ansible/, read as a non-p
 full .claude/rules/fleet-deploys.md — under .claude/, read as a non-prose change
 ```
 
-**The decisions.** The owner's rulings of 2026-11-29 decide the unread feed, the upcoming list and a `completed` entry inside its span (spec *The ruling*); every other decision is the spec's, D1–D9, none open for the owner. Every figure below was measured with this file's fences applied, by a script that reads them from it, to a detached scratch worktree at `8a086e785` (`.tmp/author/wt2` in the branch's worktree, never pushed and removed before this plan was committed), each left fence of a replacement matching once and each task committed there, the commands run with that tree's own `uv run`; its tip's tree is byte for byte the one the fences were drafted in (`git diff --stat` between the two printed nothing), and every probe arm ran in both. The review round's fixes were measured the same way, in a second scratch worktree at `8a086e785` (`.tmp/fix/wt`, never pushed), the fences applied from this file reproducing the fixed files byte for byte and every arm re-run there; every figure is in the step that states it.
+**The decisions.** The owner's rulings of 2026-11-29 decide the unread feed, the upcoming list and a `completed` entry inside its span (spec *The ruling*); every other decision is the spec's, D1–D9, none open for the owner. Every figure below was measured with this file's fences applied, by a script that reads them from it, to a detached scratch worktree at `8a086e785` (`.tmp/author/wt2` in the branch's worktree, never pushed and removed before this plan was committed), each left fence of a replacement matching once and each task committed there, the commands run with that tree's own `uv run`; its tip's tree is byte for byte the one the fences were drafted in (`git diff --stat` between the two printed nothing), and every probe arm ran in both. The review round's fixes were measured the same way, in a second scratch worktree at `8a086e785` (`.tmp/fix/wt`, never pushed), the fences applied from this file reproducing the fixed files byte for byte and every arm re-run there, and its second cycle's in a third (`.tmp/fix-c1/wt`, never pushed), every Task 2 and Task 3 arm re-run there; every figure is in the step that states it.
 
 ## Global Constraints
 
@@ -37,7 +37,7 @@ full .claude/rules/fleet-deploys.md — under .claude/, read as a non-prose chan
 
 - **The gate is its own script, not a third arm of `deploy-log-audit.py`**, whose docstring says both its arms are counts and neither a gate; it loads that module by path, as `infra/runbooks/order-semantics-verification.md` §1.1's command does, so the window's test keeps one copy.
 - **The gate decides venue exposure, not `converge.sh`**, so the one constant stays in Python; a host in `NO_VENUE_EXPOSURE` costs one `python3` start and no read.
-- **The record travels on stdout, the operator's line on stderr**, and `converge.sh` captures the record with `$(…)`, so no temporary file is added beside the engine window's and no `trap` changes; an empty capture — a host with no venue exposure — books no key.
+- **The record travels on stdout, the operator's line on stderr**, and `converge.sh` captures the record with `$(…)`, so no temporary file is added beside the engine window's and no `trap` changes; an empty capture — a host with no venue exposure — books no record of the gate's.
 - **The remedy names the override in every refusal**, the reason's shape in the refusal of a reason that is none; the exit is 5 for a refusal and for a gate that could not run (`python3` missing, the script unreadable), which reads the same to the operator: refused before the confirm, nothing executed.
 - **`run_recording` restores what it found** in place of popping its keys, since the autouse fixture now sets `ZCRYPTO_REPO`, which `THIS_TREE` also carries.
 - **Placement:** the gate's call directly above the confirm's `printf`; the autouse fixture directly after `_no_deploy_log_above_tmp_path`; the new converge cases appended at the end of `tests/test_converge_sh.py` under their own section header; `c_kraken_window_bypasses` where `c_converges_inside_a_kraken_window` stood, and its `emit` in that entry's place; the `WINDOWED` entry directly above `"capture-hosts-converged-within-an-hour"`, its case directly above `test_a_deploy_log_count_with_no_closed_round_is_an_error_and_all_still_counts`.
@@ -47,15 +47,15 @@ full .claude/rules/fleet-deploys.md — under .claude/, read as a non-prose chan
 
 - Create `infra/scripts/kraken-window.py` (executable) and `tests/test_kraken_window.py`.
 - Modify `infra/ansible/scripts/converge.sh`: the header's exit codes, `OVERRIDES`, the operand check's comment, the gate's call, the row writer's argument and its `kraken_window`.
-- Modify `tests/test_converge_sh.py`: the `datetime` import, the autouse fixture, `run_recording`'s restore, one `OUTSIDE` row, one row of `test_the_record_file_is_removed_on_every_exit_path`, ten case functions of twenty-four cases.
+- Modify `tests/test_converge_sh.py`: the `datetime` import, the autouse fixture, `run_recording`'s restore, one `OUTSIDE` row, one row of `test_the_record_file_is_removed_on_every_exit_path`, twelve case functions of thirty cases.
 - Modify `infra/scripts/count-list.sh` and `tests/test_count_list.py`; `.claude/rules/fleet-deploys.md`; `infra/runbooks/drills-order-path.md` and `infra/runbooks/drills-telemetry.md`.
 
 ## Review Focus
 
 1. The window test is the rule's, in one copy: `api_impacting` with `NOT_A_WINDOW`, then span against `[read, read + 3600 s]` or status `in_progress`/`verifying` — `test_a_window_is_an_api_impacting_entry_over_the_run_or_under_way`, eleven cases.
 2. Every shape of a feed or upcoming list not read whole refuses, and nothing a failure can raise escapes as a traceback — `test_a_feed_not_read_whole_refuses_a_venue_facing_run`, `test_an_upcoming_list_not_read_whole_refuses_a_venue_facing_run`, `test_a_body_short_of_its_length_is_an_unread_feed`, `test_an_api_impacting_entry_without_a_readable_span_is_an_unread_feed`, `test_an_entry_the_window_test_cannot_read_is_an_unread_feed`, and through `converge.sh` the `unreadable` and `empty` arms of `test_a_venue_facing_run_is_refused_before_the_confirm_and_books_no_row`. The gate's every touch of a value the venue wrote, and the handler that holds it: the body's read and parse (`read_feed`'s `except Exception`); the reply's shape, an object, a list, its entries objects (`read_feed`'s checks); the merge by `id` (`read_feeds`, a list membership test that raises on no JSON value); `api_impacting`'s `id` lookup in `NOT_A_WINDOW`, its `components` walk and its regex over `name`, component names and update bodies (`windows_over`'s first `try`); the span's parse, its offsets and its comparison, and the `status` membership test (`windows_over`'s second `try`); `_named` and the record's `windows`, `.get` on an object and an f-string, which raise on no JSON value.
-3. The read sits where nothing but a run reaching the confirm can trigger it — `test_a_check_or_a_run_with_no_terminal_reads_no_feed` — and refuses before the prompt with no row — the twelve refusal cases; the confirm waits at most 15 min, less than the horizon — `test_a_confirm_not_typed_in_time_aborts_with_nothing_executed`, `test_the_confirm_waits_less_than_the_gates_horizon`.
-4. Every bypass is booked and counted — `test_the_override_admits_a_window_only_with_a_reason`, `test_an_override_over_a_clear_read_admitted_nothing`, `test_the_override_admits_a_feed_the_window_test_cannot_read`, `test_the_override_admits_the_run_and_the_row_books_that_it_did`, a stand-in feed's `feed_substituted` in `test_a_clear_feed_admits_the_run_and_records_the_read` and `test_only_kraken_s_own_feed_is_booked_as_no_substitute`, and the count's `test_kraken_window_bypasses_counts_an_overridden_or_stand_in_read_and_nothing_else`.
+3. The read sits where nothing but a run reaching the confirm can trigger it — `test_a_check_or_a_run_with_no_terminal_reads_no_feed` — and refuses before the prompt with no row — the twelve refusal cases; the confirm waits at most 15 min, less than the horizon, and its prompt names the wait — `test_a_confirm_not_typed_in_time_aborts_with_nothing_executed`, `test_the_confirm_waits_less_than_the_gates_horizon`, `test_the_confirm_s_wait_can_only_shorten`.
+4. Every bypass is booked and counted — `test_the_override_admits_a_window_only_with_a_reason`, `test_an_override_over_a_clear_read_admitted_nothing`, `test_the_override_admits_a_feed_the_window_test_cannot_read`, `test_the_override_admits_the_run_and_the_row_books_that_it_did`, a stand-in feed's `feed_substituted` in `test_a_clear_feed_admits_the_run_and_records_the_read` and `test_only_kraken_s_own_feed_is_booked_as_no_substitute`, a stand-in gate's `gate_substituted` in `test_a_gate_found_through_zcrypto_repo_is_booked_as_a_stand_in`, and the count's `test_kraken_window_bypasses_counts_an_overridden_or_stand_in_read_and_nothing_else`. The variables a test sets that `converge.sh` or its gate honours, each of which would move the verdict or what it judges unbooked: `ZCRYPTO_KRAKEN_FEED`, the feed read, booked as `feed_substituted`; `ZCRYPTO_REPO`, the gate itself, booked as `gate_substituted` by the row writer whatever the gate printed; `ZCRYPTO_CONFIRM_SECONDS`, the confirm's wait, which can only shorten it, so the pass still starts inside the horizon. `ZCRYPTO_ANSIBLE_DIR` and `ZCRYPTO_DEPLOY_LOG` move neither the gate nor its verdict.
 5. No case reaches Kraken: the autouse fixture, and the census of spec D7.
 
 ---
@@ -68,7 +68,7 @@ full .claude/rules/fleet-deploys.md — under .claude/, read as a non-prose chan
 
 **Interfaces:**
 - Consumes: `deploy-log-audit.py`'s `FEED_URL`, `FEED_TIMEOUT_SECONDS`, `USER_AGENT`, `at`, `api_impacting`, `NO_VENUE_EXPOSURE`; `pins-converged.py`'s `inventory_groups` (the test alone).
-- Produces: `kraken-window.py --limit <host> [--operands <RS-joined -e operands>]`, exit 0 admit and 1 refuse; stdout, on a venue-facing host, the record `{"feed", "feed_substituted", "override", "read_at", "verdict", "windows"}`; `ZCRYPTO_KRAKEN_FEED`; `kraken_window_override`; `HORIZON_SECONDS`. Task 2 calls it and holds its confirm under `HORIZON_SECONDS`, Task 3 counts its record's `override` and `feed_substituted`.
+- Produces: `kraken-window.py --limit <host> [--operands <RS-joined -e operands>]`, exit 0 admit and 1 refuse; stdout, on a venue-facing host, the record `{"feed", "feed_substituted", "override", "read_at", "verdict", "windows"}`; `ZCRYPTO_KRAKEN_FEED`; `kraken_window_override`; `HORIZON_SECONDS`. Task 2 calls it and holds its confirm under `HORIZON_SECONDS`, Task 3 counts its record's `override` and `feed_substituted`, and the `gate_substituted` Task 2's row writer adds.
 
 - [ ] **Step 1: Create `infra/scripts/kraken-window.py`**, then `chmod +x infra/scripts/kraken-window.py`, its own call:
 
@@ -542,7 +542,7 @@ Each printed `mutate-probe: KILLED (control proven, tree restored byte-identical
 
 **Interfaces:**
 - Consumes: Task 1's `kraken-window.py` and its record.
-- Produces: rc 5; the confirm's 15-minute wait, `ZCRYPTO_CONFIRM_SECONDS` its test's; `kraken_window_override` in `OVERRIDES`; the row's `kraken_window`, which Task 3 counts.
+- Produces: rc 5; the confirm's wait, `CONFIRM_SECONDS`, which `ZCRYPTO_CONFIRM_SECONDS` can only shorten and the prompt names; `kraken_window_override` in `OVERRIDES`; the row's `kraken_window`, with `gate_substituted` when `ZCRYPTO_REPO` is set, which Task 3 counts.
 
 - [ ] **Step 1: `infra/ansible/scripts/converge.sh`.** Each left fence below matches once and is replaced by the fence after it.
 
@@ -583,7 +583,12 @@ KWIN="$(python3 "$REPO/infra/scripts/kraken-window.py" --limit "$LIMIT" --operan
   echo "converge.sh: refused before the confirm — nothing executed" >&2
   exit 5
 }
-printf 'Type the --limit value (%s) to converge, anything else aborts: ' "$LIMIT" > /dev/tty
+# The confirm waits at most CONFIRM_SECONDS, so the pass starts inside the gate's horizon. ZCRYPTO_CONFIRM_SECONDS
+# can only shorten the wait: a value above it, or one `[` cannot compare as an integer, waits CONFIRM_SECONDS.
+CONFIRM_SECONDS=900
+WAIT="${ZCRYPTO_CONFIRM_SECONDS:-$CONFIRM_SECONDS}"
+[ "$WAIT" -le "$CONFIRM_SECONDS" ] 2>/dev/null || WAIT="$CONFIRM_SECONDS"
+printf 'Type the --limit value (%s) within %s s to converge, anything else aborts: ' "$LIMIT" "$WAIT" > /dev/tty
 ```
 
 ```bash
@@ -591,8 +596,7 @@ IFS= read -r reply < /dev/tty || reply=""
 ```
 
 ```bash
-# The confirm waits at most 15 min, so the pass starts inside the gate's horizon; a test shortens the wait.
-IFS= read -r -t "${ZCRYPTO_CONFIRM_SECONDS:-900}" reply < /dev/tty || reply=""
+IFS= read -r -t "$WAIT" reply < /dev/tty || reply=""
 ```
 
 ```bash
@@ -600,7 +604,7 @@ python3 - "$LOG" "$PLAYBOOK" "$LIMIT" "$TAGS" "$REV" "$DIRTY" "$rc" "$EV" "$ADIR
 ```
 
 ```bash
-python3 - "$LOG" "$PLAYBOOK" "$LIMIT" "$TAGS" "$REV" "$DIRTY" "$rc" "$EV" "$ADIR" "$SKIP" "$WREC" "$KWIN" -- "$PLAYBOOK" "$@" <<'PYREC' || echo "converge.sh: RECORD FAILED — append the line above to docs/reference/deploy-log.jsonl by hand" >&2
+python3 - "$LOG" "$PLAYBOOK" "$LIMIT" "$TAGS" "$REV" "$DIRTY" "$rc" "$EV" "$ADIR" "$SKIP" "$WREC" "$KWIN" "${ZCRYPTO_REPO:-}" -- "$PLAYBOOK" "$@" <<'PYREC' || echo "converge.sh: RECORD FAILED — append the line above to docs/reference/deploy-log.jsonl by hand" >&2
 ```
 
 ```python
@@ -608,7 +612,7 @@ log, playbook, limit, tags, rev, dirty, rc, ev, adir, skip, wrec = sys.argv[1:12
 ```
 
 ```python
-log, playbook, limit, tags, rev, dirty, rc, ev, adir, skip, wrec, kwin = sys.argv[1:13]
+log, playbook, limit, tags, rev, dirty, rc, ev, adir, skip, wrec, kwin, zcrypto_repo = sys.argv[1:14]
 ```
 
 ```python
@@ -628,7 +632,10 @@ if kwin:
     if isinstance(parsed, dict):
         rec["kraken_window"] = parsed
     else:
-        print(f"converge.sh: KRAKEN WINDOW RECORD UNREADABLE — the row goes without `kraken_window`: {kwin!r}", file=sys.stderr)
+        print(f"converge.sh: KRAKEN WINDOW RECORD UNREADABLE — the row goes without the gate's record: {kwin!r}", file=sys.stderr)
+# A gate found through ZCRYPTO_REPO is another tree's, not this one's: a bypass booked whatever it printed, on any host.
+if zcrypto_repo:
+    rec.setdefault("kraken_window", {})["gate_substituted"] = True
 ```
 
 - [ ] **Step 2: `tests/test_converge_sh.py`.** Each left fence matches once and is replaced by the fence after it.
@@ -803,7 +810,8 @@ def test_a_host_with_no_venue_exposure_reads_no_feed_and_books_no_read(tmp_path,
     monkeypatch.setenv("ZCRYPTO_KRAKEN_FEED", (tmp_path / "no-such-feed.json").as_uri())
     rc, out, log = run_recording(tmp_path, ["site.yml", "--limit", "zcrypto-mon"], reply="zcrypto-mon")
     assert rc == 0, out
-    assert "kraken_window" not in json.loads(log.read_text().splitlines()[0])
+    # The autouse fixture's ZCRYPTO_REPO books the stand-in gate's mark; no read is booked beside it.
+    assert json.loads(log.read_text().splitlines()[0])["kraken_window"] == {"gate_substituted": True}
 
 
 @pytest.mark.parametrize(("args", "rc"), [(["--check"], 0), ([], 3)])
@@ -814,14 +822,24 @@ def test_a_check_or_a_run_with_no_terminal_reads_no_feed(tmp_path, monkeypatch, 
     assert "Kraken" not in r.stderr, r.stderr
 
 
+def _confirm_seconds() -> int:
+    return int(re.search(r"^CONFIRM_SECONDS=([0-9]+)$", SCRIPT.read_text(), re.MULTILINE).group(1))
+
+
 def test_the_confirm_waits_less_than_the_gates_horizon():
     spec = importlib.util.spec_from_file_location(
         "kraken_window_for_the_confirm", SCRIPT.parents[2] / "scripts" / "kraken-window.py"
     )
     gate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gate)
-    waits = int(re.search(r"ZCRYPTO_CONFIRM_SECONDS:-([0-9]+)", SCRIPT.read_text()).group(1))
-    assert waits < gate.HORIZON_SECONDS, (waits, gate.HORIZON_SECONDS)
+    assert _confirm_seconds() < gate.HORIZON_SECONDS, (_confirm_seconds(), gate.HORIZON_SECONDS)
+
+
+@pytest.mark.parametrize(("asked", "waits"), [("86400", None), ("not a number", None), ("30", 30)])
+def test_the_confirm_s_wait_can_only_shorten(tmp_path, asked, waits):
+    rc, out, _log = run_recording(tmp_path, ["site.yml", "--limit", "zcrypto-red"], env={"ZCRYPTO_CONFIRM_SECONDS": asked})
+    assert rc == 0, out
+    assert f"(zcrypto-red) within {waits or _confirm_seconds()} s to converge" in out, out
 
 
 def test_a_confirm_not_typed_in_time_aborts_with_nothing_executed(tmp_path, monkeypatch):
@@ -845,7 +863,14 @@ def test_a_gate_record_that_is_no_object_is_said_and_not_booked(tmp_path, printe
     rc, out, log = run_recording(tmp_path, ["site.yml", "--limit", "zcrypto-red"], env=_a_gate_printing(tmp_path, printed))
     assert rc == 0, out
     assert "KRAKEN WINDOW RECORD UNREADABLE" in out, out
-    assert "kraken_window" not in json.loads(log.read_text().splitlines()[0])
+    assert json.loads(log.read_text().splitlines()[0])["kraken_window"] == {"gate_substituted": True}
+
+
+@pytest.mark.parametrize("printed", ["", "{}", '{"gate_substituted": false, "verdict": "clear"}'])
+def test_a_gate_found_through_zcrypto_repo_is_booked_as_a_stand_in(tmp_path, printed):
+    rc, out, log = run_recording(tmp_path, ["site.yml", "--limit", "zcrypto-red"], env=_a_gate_printing(tmp_path, printed))
+    assert rc == 0, out
+    assert json.loads(log.read_text().splitlines()[0])["kraken_window"]["gate_substituted"] is True
 
 
 def test_a_gate_that_cannot_run_refuses_before_the_confirm(tmp_path):
@@ -855,9 +880,9 @@ def test_a_gate_that_cannot_run_refuses_before_the_confirm(tmp_path):
     assert not log.exists()
 ```
 
-- [ ] **Step 3: Run the file.** `uv run pytest tests/test_converge_sh.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt` prints `154 passed, 99 warnings in 19.10s` (at `8a086e785`: `128 passed, 77 warnings in 10.18s`).
+- [ ] **Step 3: Run the file.** `uv run pytest tests/test_converge_sh.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt` prints `160 passed, 105 warnings in 20.47s` (at `8a086e785`: `128 passed, 77 warnings in 10.18s`).
 
-- [ ] **Step 4: Commit** `feat(infra): converge.sh refuses a venue-facing run inside a Kraken window before its confirm`, after the gate and the per-commit run, its task test file `tests/test_converge_sh.py` (`4591 passed, 1 skipped, 147 warnings in 283.90s (0:04:43)` in the scratch run).
+- [ ] **Step 4: Commit** `feat(infra): converge.sh refuses a venue-facing run inside a Kraken window before its confirm`, after the gate and the per-commit run, its task test file `tests/test_converge_sh.py` (`4597 passed, 1 skipped, 153 warnings in 260.07s (0:04:20)` in the scratch run).
 
 - [ ] **Step 5: Probes**, on Step 4's tree, the file `infra/ansible/scripts/converge.sh`, the test file `tests/test_converge_sh.py`:
 
@@ -868,8 +893,11 @@ def test_a_gate_that_cannot_run_refuses_before_the_confirm(tmp_path):
 | 2c the read not booked | `        rec["kraken_window"] = parsed` | `s/^        rec\["kraken_window"\] = parsed$/        pass/` | `test_a_window_beyond_the_horizon_admits_the_run_and_the_row_books_the_read` |
 | 2d the read moved above the preview | `echo "== preview: --check --diff =="` | `s/^echo "== preview: --check --diff =="$/python3 "$REPO\/infra\/scripts\/kraken-window.py" --limit "$LIMIT" >\/dev\/null \|\| exit 5\necho "== preview: --check --diff =="/` | `test_a_check_or_a_run_with_no_terminal_reads_no_feed` |
 | 2e a record that is no object booked | `    if isinstance(parsed, dict):` | `s/^    if isinstance(parsed, dict):$/    if parsed is not None:/` | `test_a_gate_record_that_is_no_object_is_said_and_not_booked` |
-| 2f the confirm's wait unbounded | ` -t "${ZCRYPTO_CONFIRM_SECONDS:-900}"` | `s/ -t "${ZCRYPTO_CONFIRM_SECONDS:-900}"//` | `test_a_confirm_not_typed_in_time_aborts_with_nothing_executed` |
-| 2g the wait past the horizon | `ZCRYPTO_CONFIRM_SECONDS:-900` | `s/ZCRYPTO_CONFIRM_SECONDS:-900/ZCRYPTO_CONFIRM_SECONDS:-3600/` | `test_the_confirm_waits_less_than_the_gates_horizon` |
+| 2f the confirm's wait unbounded | ` -t "$WAIT"` | `s/ -t "$WAIT"//` | `test_a_confirm_not_typed_in_time_aborts_with_nothing_executed` |
+| 2g the wait past the horizon | `CONFIRM_SECONDS=900` | `s/^CONFIRM_SECONDS=900$/CONFIRM_SECONDS=3600/` | `test_the_confirm_waits_less_than_the_gates_horizon` |
+| 2h the wait lengthened past its bound | `[ "$WAIT" -le "$CONFIRM_SECONDS" ] 2>/dev/null \|\| WAIT="$CONFIRM_SECONDS"` | `s/^\[ "$WAIT" -le "$CONFIRM_SECONDS" \] 2>\/dev\/null \|\| WAIT="$CONFIRM_SECONDS"$/:/` | `test_the_confirm_s_wait_can_only_shorten` |
+| 2i a stand-in gate not booked | `    rec.setdefault("kraken_window", {})["gate_substituted"] = True` | `s/^    rec.setdefault("kraken_window", {})\["gate_substituted"\] = True$/    pass/` | `test_a_gate_found_through_zcrypto_repo_is_booked_as_a_stand_in` |
+| 2j `ZCRYPTO_REPO` not handed to the writer | ` "$KWIN" "${ZCRYPTO_REPO:-}"` | `s/ "$KWIN" "${ZCRYPTO_REPO:-}"/ "$KWIN" ""/` | `test_a_gate_found_through_zcrypto_repo_is_booked_as_a_stand_in` |
 
 The table escapes each `|` as `\|`; the command takes it bare. Each printed `mutate-probe: KILLED (control proven, tree restored byte-identically)` in the scratch run. Commit the verdicts `test(infra): converge.sh's Kraken window probe verdicts`.
 
@@ -880,7 +908,7 @@ The table escapes each `|` as `\|`; the command takes it bare. Each printed `mut
 - Test: `tests/test_count_list.py`
 
 **Interfaces:**
-- Consumes: the row's `kraken_window.override` and `kraken_window.feed_substituted` (Task 2).
+- Consumes: the row's `kraken_window.override`, `kraken_window.feed_substituted` and `kraken_window.gate_substituted` (Task 2).
 - Produces: the entry `kraken-window-bypasses`, which Task 4's bullet names.
 
 - [ ] **Step 1: `infra/scripts/count-list.sh`.** Each left fence matches once and is replaced by the fence after it.
@@ -900,12 +928,12 @@ c_converges_inside_a_kraken_window() {
 
 ```bash
 # The Kraken window's bypasses: the rows whose `kraken_window` books that the override admitted the run, or that the
-# feed read was a stand-in for Kraken's (`ZCRYPTO_KRAKEN_FEED`), a bypass no override names.
+# feed (`ZCRYPTO_KRAKEN_FEED`) or the gate (`ZCRYPTO_REPO`) was a stand-in, a bypass no override names.
 # retire when: infra/scripts/kraken-window.py is gone — no Kraken window gate left to bypass
 c_kraken_window_bypasses() {
   local since
   since="$(round_closed_at)" || return 2
-  jq -c --arg since "$since" 'select(($since == "" or (.ts | fromdate) >= ($since | fromdate)) and (.kraken_window.override == true or .kraken_window.feed_substituted == true))' "${COUNT_LIST_DEPLOY_LOG:-docs/reference/deploy-log.jsonl}" | wc -l
+  jq -c --arg since "$since" 'select(($since == "" or (.ts | fromdate) >= ($since | fromdate)) and (.kraken_window.override == true or .kraken_window.feed_substituted == true or .kraken_window.gate_substituted == true))' "${COUNT_LIST_DEPLOY_LOG:-docs/reference/deploy-log.jsonl}" | wc -l
 }
 ```
 
@@ -973,6 +1001,7 @@ def test_a_deploy_log_count_with_no_closed_round_is_an_error_and_all_still_count
         pytest.param(
             {"verdict": "clear", "windows": [], "override": False, "feed_substituted": True}, 1, id="read-from-a-stand-in-feed"
         ),
+        pytest.param({"gate_substituted": True}, 1, id="judged-by-a-stand-in-gate"),
         pytest.param({"verdict": "clear", "windows": [], "override": False, "feed_substituted": False}, 0, id="a-clear-read"),
         pytest.param(
             {"verdict": "window", "windows": ["w1ndow000000"], "override": False, "feed_substituted": False},
@@ -995,16 +1024,17 @@ def test_kraken_window_bypasses_counts_an_overridden_or_stand_in_read_and_nothin
 def test_a_deploy_log_count_with_no_closed_round_is_an_error_and_all_still_counts(tmp_path, entry):
 ```
 
-- [ ] **Step 3: Commit** `feat(scripts): kraken-window-bypasses replaces the count converge.sh's refusal retires`, after the gate and the per-commit run, its task test file `tests/test_count_list.py` (`1 failed, 1116 passed, 1 deselected, 99 warnings in 110.44s (0:01:50)` in the scratch run, the one failure the corpus case below). `tests/test_count_list.py::test_the_corpus_names_every_entry_but_the_two_the_script_carries_on_its_own` is red at this commit by construction — the corpus still names `converges-inside-a-kraken-window` — until Task 4's bullet lands; the message says so.
+- [ ] **Step 3: Commit** `feat(scripts): kraken-window-bypasses replaces the count converge.sh's refusal retires`, after the gate and the per-commit run, its task test file `tests/test_count_list.py` (`1 failed, 1123 passed, 1 deselected, 105 warnings in 102.99s (0:01:42)` in the scratch run, the one failure the corpus case below). `tests/test_count_list.py::test_the_corpus_names_every_entry_but_the_two_the_script_carries_on_its_own` is red at this commit by construction — the corpus still names `converges-inside-a-kraken-window` — until Task 4's bullet lands; the message says so.
 
 - [ ] **Step 4: Probes**, on Step 3's tree, the file `infra/scripts/count-list.sh`, the test file `tests/test_count_list.py`, each arm's line `322`:
 
 | Arm | Pattern | Mutation | `-k` |
 |---|---|---|---|
-| 3a the bypass conjunct dropped | ` and (.kraken_window.override == true or .kraken_window.feed_substituted == true)` | `322s/ and (\.kraken_window\.override == true or \.kraken_window\.feed_substituted == true)//` | `test_kraken_window_bypasses_counts_an_overridden_or_stand_in_read_and_nothing_else` |
+| 3a the bypass conjunct dropped | ` and (.kraken_window.override == true or .kraken_window.feed_substituted == true or .kraken_window.gate_substituted == true)` | `322s/ and (\.kraken_window\.override == true or \.kraken_window\.feed_substituted == true or \.kraken_window\.gate_substituted == true)//` | `test_kraken_window_bypasses_counts_an_overridden_or_stand_in_read_and_nothing_else` |
 | 3b the round's window dropped | `select(($since == "" or (.ts \| fromdate) >= ($since \| fromdate)) and (.kraken_window` | `322s/select((\$since == "" or (\.ts \| fromdate) >= (\$since \| fromdate)) and /select(/` | `test_a_deploy_log_count_reads_the_rows_since_the_round_closed_and_every_row_under_all and kraken` |
 | 3c a stand-in feed not counted | ` or .kraken_window.feed_substituted == true` | `322s/ or \.kraken_window\.feed_substituted == true//` | `test_kraken_window_bypasses_counts_an_overridden_or_stand_in_read_and_nothing_else` |
 | 3d the override not counted | `.kraken_window.override == true or ` | `322s/\.kraken_window\.override == true or //` | `test_kraken_window_bypasses_counts_an_overridden_or_stand_in_read_and_nothing_else` |
+| 3e a stand-in gate not counted | ` or .kraken_window.gate_substituted == true` | `322s/ or \.kraken_window\.gate_substituted == true//` | `test_kraken_window_bypasses_counts_an_overridden_or_stand_in_read_and_nothing_else` |
 
 The table escapes each `|` as `\|`; the command takes it bare. Each printed `mutate-probe: KILLED (control proven, tree restored byte-identically)` in the scratch run. Commit the verdicts `test(scripts): kraken-window-bypasses' probe verdicts`.
 
@@ -1023,7 +1053,7 @@ Load `.claude/skills/zcrypto-refine-rules/SKILL.md` first and read *Before you w
 
 - [ ] **Step 2: Check it.** `infra/scripts/count-list.sh ambient-bytes` prints `ambient-bytes	19651` (`ambient-bytes	19656` at `8a086e785`), so the commit carries no `Ambient grows by` line; `uv run python infra/scripts/guidance-guard.py --uncounted .claude/rules/fleet-deploys.md` prints nothing and exits 0.
 
-- [ ] **Step 3: Commit** `claude(rules): the Kraken window bullet names converge.sh's refusal, its bypass and its count`, after the gate and the per-commit run, which reads `632 passed, 1 deselected, 99 warnings in 34.46s` in the scratch run; the message says the corpus test Task 3 left red is green at this commit.
+- [ ] **Step 3: Commit** `claude(rules): the Kraken window bullet names converge.sh's refusal, its bypass and its count`, after the gate and the per-commit run, which reads `639 passed, 1 deselected, 105 warnings in 32.28s` in the scratch run; the message says the corpus test Task 3 left red is green at this commit.
 
 ### Task 5: The drills pages name no retired count (spec D8)
 
