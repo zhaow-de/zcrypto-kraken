@@ -33,7 +33,7 @@ const CHECKOUT = worktree
 const PROSE = {
   type: 'object',
   properties: {
-    site: { type: 'string', description: 'path:line at the tip; a long site graded paragraph by paragraph returns one row per paragraph, each at its own first line' },
+    site: { type: 'string', description: 'path:line at the tip, the line read off a numbering command over that file (for example `git -C <repo> show <tip>:<path> | grep -n \'<words>\'`), never counted from a diff hunk\'s header; a long site graded paragraph by paragraph returns one row per paragraph, each at its own first line' },
     survives: { type: 'string', enum: ['trim', 'cut', 'fix', 'keep'] },
     correct: { type: 'boolean', description: 'false when a claim in it is false of the tree' },
     duplicateOf: { type: 'string', description: 'path:line of the sibling that already carries the claim, whatever carries it — or empty' },
