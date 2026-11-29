@@ -205,14 +205,21 @@ def test_a_blank_site_whose_paragraph_is_kept_beside_its_ship_text_is_refused(re
     kept = NOTES.replace("\n\nThe second paragraph", "\nThe second paragraph has a true claim in it.\nThe second paragraph", 1)
     rows = [row for row in BLANK_SITES if row["survives"] == "fix"]
     done, _ = _fold(repo, {"notes.md": kept}, rows)
-    _refused(done, repo, "notes.md:4 [fix]: its line at", "outside its text")
+    _refused(done, repo, "notes.md:4 [fix], a blank site read at notes.md:5: its line at", "outside its text")
 
 
-def test_a_blank_site_the_fold_deletes_keeps_its_line(repo):
+def test_a_cut_on_the_blank_line_between_two_paragraphs_refuses_a_fold_of_the_one_above(repo):
     done, _ = _fold(
         repo, {"notes.md": NOTES.replace("The third paragraph says nothing a reader acts on.\n\n", "")}, _cut("notes.md:8")
     )
-    assert done.returncode == 0, done.stdout + done.stderr
+    _refused(
+        done,
+        repo,
+        "notes.md:8 [cut], a blank site read at notes.md:9: the cut is not made: its line at",
+        "stands at notes.md:7 at",
+        "notes.md: the hunk at",
+        "line 7 (2 deleted, 0 added) touches no row's site or text",
+    )
 
 
 def test_a_site_two_blank_lines_above_its_paragraph_is_read_at_the_paragraph(repo):
