@@ -36,7 +36,6 @@ def test_logs_after(capsys):
     assert "Logging error" not in capsys.readouterr().err
 """
 
-# A test's own closed-stream handler is the per-test restore's to remove, and the next test inherits nothing.
 OWN = """\
 import io
 import logging
