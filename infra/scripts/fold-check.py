@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """A fold made of a pre-review's ship texts alone, checked in place of a fresh pre-review of its tip.
 
-Run from the repository; <base> in --range is the tip the pre-review read, where each row's site line is counted, a blank
-one read at the next line that is not, and the report dir's ledger holds that pre-review's row at <base>. Every line a
-hunk deletes must be prose at <base>, as `_prose` reads its file's class.
+Run from the repository; <base> in --range is the tip the pre-review read, where each row's site line is counted, and
+the report dir's ledger holds that pre-review's row at <base>. Every line a hunk deletes must be prose at <base>, as
+`_prose` reads its file's class.
 Not read: which prose a hunk deletes beside a site -- a row gives a site's first line, not its extent.
 Exit: 0 passed and recorded; 1 a row or a change fails, or no pre-review row at <base>, each printed, nothing written;
 2 usage, or git refused.
