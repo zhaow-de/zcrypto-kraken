@@ -254,6 +254,8 @@ _NO_VENUE_ORDER_ID = "no Kraken order id is recorded for it, so a restart cannot
 # The spot sell check's and the mixed-inventory check's one refusal while `_venue_book` is None.
 _BALANCES_UNREAD = "the venue's balances have not been read in this process"
 
+# --- the hooks: module-level, installed by command.run() ------------------------------------------
+
 # Module-level, None-safe, installed by command.run() -- the `cycle.set_metrics_sink` pattern. Left
 # unset (the default), every call below is a no-op, so a one-shot subcommand or a test that never
 # installs them runs unaffected.
@@ -359,6 +361,9 @@ def _set_boundary_not_drafted(flag: bool) -> None:
         _metrics.set_boundary_not_drafted(flag)
     except Exception:
         logger.exception("executor metrics hook raised -- continuing")
+
+
+# --- the pure helpers -----------------------------------------------------------------------------
 
 
 def _liquidity(side) -> str:
@@ -563,6 +568,9 @@ def _row_label(row: dict, venue_order_id: str | None) -> str:
     txid an operator finds it under on Kraken's own pages when the row recorded one."""
     own = row["client_order_id"]
     return own if venue_order_id is None else f"{own} (Kraken {venue_order_id})"
+
+
+# --- the venue reads ------------------------------------------------------------------------------
 
 
 def _log_resting_outside_the_cache(label: str, report) -> None:
@@ -926,6 +934,9 @@ def read_instrument_statuses(*, base_url: str | None = None) -> dict[str, str]:
     return statuses
 
 
+# --- the journal readers --------------------------------------------------------------------------
+
+
 def _cycle_records_through(journal_dir: Path, until: datetime) -> dict[datetime, CycleRecord]:
     """Every success record stamped at or before `until`, keyed by the boundary it names.
 
@@ -994,6 +1005,9 @@ def _stage(record: CycleRecord) -> CycleStages:
         nav=record.nav,
         held=None if record.held is None else dict(record.held),
     )
+
+
+# --- the intent types and the executor ------------------------------------------------------------
 
 
 @dataclass
@@ -1713,6 +1727,8 @@ class ProbeExecutor:
             else "the re-read pass has settled",
         )
 
+    # --- the startup pass: stranded rows, adoption and the settle ------------------------------
+
     def _stranded_rows(self) -> str:
         """The rows a disarmed engine's lift waits on: the open rows less those this process marked unmatched,
         which the pass leaves out too. Wider than the pass's population, the rows a mint closed: an order whose
@@ -2087,6 +2103,8 @@ class ProbeExecutor:
         except Exception:
             return False
         return _minted_terminal(order)
+
+    # --- the startup reconciliation of the adopted rows ----------------------------------------
 
     def _reconcile_adopted_rows(self, rows: dict, venue_orders: dict | None, *, recancel: bool = False) -> None:
         """The startup reconciliation sweep (spec 00098 D7): every open ledgered row, compared
@@ -2810,6 +2828,8 @@ class ProbeExecutor:
             f"{ledgered:.10g} this engine recorded and closed it on"
         )
         return False
+
+    # --- the plan's pickup ---------------------------------------------------------------------
 
     def _pickup(self, now: datetime) -> None:
         path = exec_dir(self._state_dir) / PLAN_FILENAME
