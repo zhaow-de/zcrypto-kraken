@@ -9,8 +9,8 @@ import pytest
 
 from tests import alloy_part
 from tests.alloy_part import ROLES, SITE, TAG
+from tests.ansible_tasks import ANSIBLE, REPO, load_tasks
 from tests.test_alloy_version import alloy_version
-from tests.test_infra_converge_guards import ANSIBLE, REPO, load_tasks
 from tests.test_pins_converged import pins
 
 

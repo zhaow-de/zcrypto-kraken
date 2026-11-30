@@ -205,6 +205,20 @@ class KrakenLoopback:
     books: dict[str, dict[str, Any]] = field(default_factory=dict)
     # BalanceEx rows by the venue's own asset code (`ZEUR`, `SOL`).
     balances: dict[str, dict[str, str]] = field(default_factory=dict)
+    # The TradeBalance answer, whatever `asset` a request names: `mf` is the free margin, `e` the equity.
+    trade_balance: dict[str, str] = field(
+        default_factory=lambda: {
+            "eb": "1000.0",
+            "tb": "1000.0",
+            "m": "0.0",
+            "uv": "0.0",
+            "n": "0.0",
+            "c": "0.0",
+            "v": "0.0",
+            "e": "1000.0",
+            "mf": "1000.0",
+        }
+    )
     # Endpoint name -> the Kraken error string it answers with instead of a result.
     errors: dict[str, str] = field(default_factory=dict)
     # Endpoint name -> seconds its answer waits, for a caller's own bound to fire first.
@@ -272,17 +286,7 @@ class KrakenLoopback:
         if path == "/0/private/GetWebSocketsToken":
             return {"token": "loopback-ws-token", "expires": 900}, []
         if path == "/0/private/TradeBalance":
-            return {
-                "eb": "1000.0",
-                "tb": "1000.0",
-                "m": "0.0",
-                "uv": "0.0",
-                "n": "0.0",
-                "c": "0.0",
-                "v": "0.0",
-                "e": "1000.0",
-                "mf": "1000.0",
-            }, []
+            return dict(self.trade_balance), []
         if path == "/0/private/TradesHistory":
             trades = self._since(self.trades, form, "time")
             offset = int(form.get("ofs", "0"))
@@ -485,9 +489,12 @@ def exec_trade(
     exec_id: str,
     trade_id: int,
     side: str = "buy",
+    with_order_qty: bool = False,
 ) -> dict[str, Any]:
     """The `trade` execution frame for one fill of `last_qty`, carrying both halves upstream parses: the
-    status half (`order_status`, `cum_qty`) and the fill half (`exec_id`, `last_qty`)."""
+    status half (`order_status`, `cum_qty`) and the fill half (`exec_id`, `last_qty`). It carries no
+    `order_qty`, as neither Kraken's one documented `trade` example nor its live `trade` frames do (T0226's
+    resolution); `with_order_qty` True adds it."""
     data = {
         "exec_type": "trade",
         "order_id": txid,
@@ -509,6 +516,8 @@ def exec_trade(
         "liquidity_ind": "m",
         "fees": [{"asset": "EUR", "qty": 0.0}],
     }
+    if not with_order_qty:
+        del data["order_qty"]
     if cl_ord_id is not None:
         data["cl_ord_id"] = cl_ord_id
     return data

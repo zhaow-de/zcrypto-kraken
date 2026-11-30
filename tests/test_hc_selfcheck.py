@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from tests import role_render, selfcheck_driver
-from tests.test_infra_converge_guards import load_tasks
+from tests.ansible_tasks import load_tasks
 
 REPO = Path(__file__).resolve().parents[1]
 ROLE = REPO / "infra/ansible/roles/hc"

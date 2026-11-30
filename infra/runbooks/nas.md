@@ -1,6 +1,6 @@
 # NAS — the durable archive and its pull loop
 
-Every signal here comes from one Synology DSM box (`ssh nas`) running two containers: `zcrypto-archive-pull`, whose in-container loop (`infra/nas/pull-entrypoint.sh`) pulls the capture mirrors, the engine journal and the ops-node trees into `/volume1/ZhaoCrypto`, and the dead-man node's backups into the stack's `hc-backups/`, once per `ARCHIVE_PULL_INTERVAL` (3600 s) plus work, hash-verifying five of its eight channels (the journal pull is `--no-verify`, the `hot` and `hc backup` pulls raw `rsync`s), and `grafana-alloy`, which ships the host metrics and both containers' journald lines. `docker` on this host is `/usr/local/bin/docker`, needs `sudo`, and is **not** on a non-interactive ssh `PATH` — called bare, `docker ps` prints nothing and reads as "no containers" rather than "command not found". The mirror is the only backup of unbackfillable L2: no procedure here deletes archive data.
+Every signal here comes from one Synology DSM box (`ssh nas`) running two containers: `zcrypto-archive-pull`, whose in-container loop (`infra/nas/pull-entrypoint.sh`) pulls the capture mirrors, the engine journal and the ops-node trees into `/volume1/ZhaoCrypto`, and the dead-man node's backups into the stack's `hc-backups/`, once per `ARCHIVE_PULL_INTERVAL` (3600 s) plus work, hash-verifying five of its nine channels (the journal pull is `--no-verify`, the `hot`, `hc backup` and `vintages` pulls raw `rsync`s, the `vintages` copy re-hashed by `zcrypto vintage verify --custody` after each pull), and `grafana-alloy`, which ships the host metrics and both containers' journald lines. `docker` on this host is `/usr/local/bin/docker`, needs `sudo`, and is **not** on a non-interactive ssh `PATH` — called bare, `docker ps` prints nothing and reads as "no containers" rather than "command not found". The mirror is the only backup of unbackfillable L2: no procedure here deletes archive data.
 
 ______________________________________________________________________
 
@@ -18,7 +18,7 @@ With **no value** on the page the series itself is gone — `noDataState` is `Al
 
 ### What it means
 
-`/volume1` is the whole box: the archive (`/volume1/ZhaoCrypto` — the seven trees the pull writes, `capture-segments/`, `capture-segments-red/`, `capture-reconciled/`, `engine-journal/`, `liquidations/`, `l2-panel/`, `hot/`, plus the hand-downloaded Kraken history dumps `kraken-ohlcvt-updates/` and `kraken-trades/`, and the monthly bookkeeping's `kraken-statements/`), the docker stack with its textfiles, Alloy's storage and the dead-man node's backups (`/volume1/docker/zcrypto-archive`), and DSM's own docker image root `/volume1/@docker`.
+`/volume1` is the whole box: the archive (`/volume1/ZhaoCrypto` — the eight trees the pull writes, `capture-segments/`, `capture-segments-red/`, `capture-reconciled/`, `engine-journal/`, `liquidations/`, `l2-panel/`, `hot/`, `vintages/`, plus the hand-downloaded Kraken history dumps `kraken-ohlcvt-updates/` and `kraken-trades/`, and the monthly bookkeeping's `kraken-statements/`), the docker stack with its textfiles, Alloy's storage and the dead-man node's backups (`/volume1/docker/zcrypto-archive`), and DSM's own docker image root `/volume1/@docker`.
 
 Nothing has failed yet and the loop keeps pulling. When the volume actually fills, three things break at once: `zcrypto archive pull`'s rsyncs fail (loud — `NAS · archive-pull ERROR logs`), `zcrypto engine gate-export` cannot write `gate.prom` (`Gate · exporter stale`), and the gate's scoring-cache save degrades quietly rather than loudly.
 
@@ -131,11 +131,12 @@ One step of the loop failed and the loop continued; the message names the step �
 | `archive pull: publishing the verify cost failed path=…` | same | the channel's `.prom` under `/textfile` could not be written, so its `zcrypto_archive_pull_*` freeze at their last values; the verdict is unaffected |
 | `archive pull: ARCHIVE_SSH_KEY is not set; cannot establish the ssh transport` | same | the channel's key variable arrived empty — a fault in the rendered `.env`, not a host-key problem |
 | `capture pull failed` / `secondary capture pull failed` / `journal pull failed` / `liquidations pull failed` / `panel pull failed` / `reconciled pull failed` / `hot pull failed` / `hc backup pull failed` / `gate-export failed` / `pull-status write failed`, each `(source=… dest=…), continuing` — the last two carry `dest=` alone | `infra/nas/pull-entrypoint.sh` | the wrapper's record of the failed step — and the **only** one when the process was killed (OOM, signal) before it could log for itself |
+| `vintages pull failed (source=… dest=…), continuing` / `vintages verify failed (dest=…), continuing` | `infra/nas/pull-entrypoint.sh` | the custody copy of the ops recorder's vintages: its pull's transport failed, or `zcrypto vintage verify --custody` found a break in the copy: its `vintage verify <kind> path=…` ERROR lines name each break, and the `vintage verify complete … breaks=N` summary, logged at ERROR, sits just above the wrapper's line (an exit 2, a usage error or an image without the `vintage` group, carries neither); the verify runs after a failed pull too, over the newest 4 ticks and the loop's 1/24 slice |
 | `could not write gate textfile …` | `gate_export` in `cli/engine/command.py` | the textfile dir is unwritable or the volume is full; `Gate · exporter stale` follows if it persists |
 
 On a verified channel, rsync's 24 (files vanished mid-pull) logs a WARNING that pages nothing, `archive pull: rsync reported vanished source files … returncode=24; verifying what arrived`; a bad transfer among what arrived reports as `verify failed`, and a file rsync's `has vanished:` lines name that the mirror lacks never arrived, which no verify sees. The journal's pull logs the same WARNING, and gate-export's replay is its check; the `hot` channel reports a 24 at ERROR as `hot pull failed`. An archive-pull image that still logs it at ERROR as `rsync failed … returncode=24` skipped that pass's verify: under the deployed `incremental` scope its transfers are hashed only when their slice comes round.
 
-`reconciled channel unwired …` is a WARNING, so an unwired overlay channel pages nothing while custody stops re-acquiring it. The `hot` and `hc backup` channels' ERROR lines are their only record — raw `rsync` emits no `pull complete`, so the dead-man never watches them. An `hc backup pull failed` line is read by `hc.md#hc-backup` step 5.
+`reconciled channel unwired …` is a WARNING, so an unwired overlay channel pages nothing while custody stops re-acquiring it. `vintages channel unwired (VINTAGES_SOURCE unset): custody is not acquiring the recorder's ticks` is an ERROR and pages, each pass, since the recorder's ticks cannot be backfilled. The `hot`, `hc backup` and `vintages` channels' ERROR lines are their only record — raw `rsync` emits no `pull complete`, so the dead-man never watches them. An `hc backup pull failed` line is read by `hc.md#hc-backup` step 5.
 
 A single `verify failed` is not itself a finding: a pull whose copies of the final and its `.sha256` straddled a source-side rebuild of that hour mismatches once; under the deployed `incremental` scope the next pass re-hashes it if rsync re-sends the parquet, and a parquet rsync leaves alone is re-hashed when its slice rotates round, within 24 uninterrupted cycles. A repeat on the same path, or any failure on a **capture** channel, means the unbackfillable mirror is not advancing.
 
@@ -147,7 +148,7 @@ A single `verify failed` is not itself a finding: a pull whose copies of the fin
    sudo /usr/local/bin/docker logs --since 2h zcrypto-archive-pull 2>&1 | grep -B3 -A3 -E 'ERROR|CRITICAL'
    ```
    A duration, never a bare clock time (no count command: the `--since` operand is the operator's at the prompt, not a line in the tree). An empty result after a firing alert is a parse or scoping error on your part, not an all-clear.
-2. **`rsync failed`** → name the channel from `dest=`: `source=` names the host, which several channels share. The capture and journal channels reach the VPS on port 10022, and the hc backup channel the dead-man node on 10022; the liquidations, panel, reconciled and hot channels reach the ops node on port 22. The channels' ssh is pinned to IPv4 (`AddressFamily=inet`), the NAS having no IPv6 route. Each has its own least-privilege key under `/volume1/docker/zcrypto-archive/keys/`, and host-key checking is strict (`StrictHostKeyChecking=yes`, pinned `keys/known_hosts`), so a rebuilt or reinstalled source host fails the pull closed until that file is re-seeded — DSM ships no `ssh-keyscan`, so run `ssh-keyscan -p <port> <host>` from a machine that has one and copy the output in (`infra/nas/README.md`, bootstrap step 4). A permission failure on the far side instead means that host's `rrsync` forced-command entry lost the NAS's public key — a converge of that host's role, not a NAS fix.
+2. **`rsync failed`** → name the channel from `dest=`: `source=` names the host, which several channels share. The capture and journal channels reach the VPS on port 10022, and the hc backup channel the dead-man node on 10022; the liquidations, panel, reconciled, hot and vintages channels reach the ops node on port 22. The channels' ssh is pinned to IPv4 (`AddressFamily=inet`), the NAS having no IPv6 route. Each has its own least-privilege key under `/volume1/docker/zcrypto-archive/keys/`, and host-key checking is strict (`StrictHostKeyChecking=yes`, pinned `keys/known_hosts`), so a rebuilt or reinstalled source host fails the pull closed until that file is re-seeded — DSM ships no `ssh-keyscan`, so run `ssh-keyscan -p <port> <host>` from a machine that has one and copy the output in (`infra/nas/README.md`, bootstrap step 4). A permission failure on the far side instead means that host's `rrsync` forced-command entry lost the NAS's public key — a converge of that host's role, not a NAS fix.
 3. **`verify failed` on the same path a second time** (the repeat lands on the next pass if rsync re-sent the parquet; otherwise when its slice rotates round, within 24 uninterrupted cycles) → decide which copy is wrong before deleting anything. The mirror copy can be re-fetched **only while the source still holds that hour** (no count command: a property of rsync — a pull copies what the source still holds): capture hosts prune their local segments at 14 days (`capture_retention_days`, `zcrypto-capture-prune` at 03:17). Confirm the source first —
    ```
    ssh zcrypto sudo ls -l /var/lib/zcrypto-capture/<BASE>/<QUOTE>/<kind>/<YYYY>/<MM>/<DD>/
@@ -155,6 +156,7 @@ A single `verify failed` is not itself a finding: a pull whose copies of the fin
    (`ssh red` for the secondary's tree) — and only then delete the failing file under `/volume1/ZhaoCrypto/capture-segments…` so the next pass re-fetches it. This deletion is necessary because `rsync -a` skips on matching size and mtime: a file corrupted in place is never re-transferred on its own. If the source no longer holds the hour, **do not delete the mirror copy** — it is the only copy left, corrupt or not; treat it as a reconcile question (`infra/runbooks/ops.md`).
 4. **A Python traceback at ERROR** is a defect, not a transient. Capture it, check `docs/reference/fleet-pins.md` for a NAS re-pin in the window, and hand it back — rolling a pin is an attended action through the rollout skill.
 5. **Verify the next pass is clean**, one pull period later: `sudo /usr/local/bin/docker logs --since 2h zcrypto-archive-pull 2>&1 | grep 'pull complete source='` shows `failed=0` for every verified channel (no count command: a per-pass log read; the channels are `infra/nas/pull-entrypoint.sh`'s `--channel` calls). Count the lines you got before calling it clean. The liquidations, panel and reconciled channels share one `source=`: pick each out by its `channel=`, or, on an image whose lines carry none, by `pull-entrypoint.sh`'s call order (liquidations, panel, reconciled), which holds only in a pass that logged all three.
+6. **`vintages verify failed`** → the remedy is `ops-node.md`'s restore part, *Restoring a damaged file from the other copy* under `ops-node.md#zcrypto-ops-vintage-not-recorded`, from the ops copy and with the published bytes alone. Then read the NAS copy whole from the workstation, with `--custody` as each read of the NAS copy runs it (no count command: a read by hand leaves no trace in the tree): `zcrypto vintage verify --root /mnt/zhao-crypto/vintages --custody`. Its summary line, `vintage verify complete ticks=… head=… head_tick_json_sha256=…`, is compared by value with the ops record's newest tick, its stamp and its `tick.json` sha256, not by the exit code alone: an empty or lagging copy also exits 0, while a destination no pull has created yet exits 1 with a `missing root` break, which says the channel has not landed a byte, not that the copy is damaged. The same read is the arrival proof after a first wiring or a `vintages pull failed` run of passes.
 
 ### Retire when
 
@@ -236,9 +238,53 @@ Nothing fired. You are putting a file onto the NAS (`ssh nas`) — or a copy tha
 
 1. **Transfer without the prefix**: `scp <file> nas:/ZhaoCrypto/...`, never `nas:/volume1/ZhaoCrypto/...` (no count command: a transfer is an operator act; the chroot is DSM's, recorded in `infra/nas/README.md`). Commands you then run inside an `ssh nas` session keep it — the same file is `/volume1/ZhaoCrypto/...` there.
 2. **Into `hot/`, use the sanctioned program**: `uv run zcrypto data push` from the workstation, which sends that node's authored sets to the configured `push_dest`. Never write through the NFS mount, where a soft-mounted write can corrupt on a timeout (no count command: a write through the mount leaves no record in the tree).
-3. **A published file is replaced by minting a sibling, never by pushing over it** (no count command: `-no-overwrite` in `infra/ansible/roles/nas/tasks/main.yml` turns a push over it into a skip) — a second push of the same name is one of the silent skips above.
+3. **A published file is replaced by minting a sibling, never by pushing over it** (no count command: `-no-overwrite` in `infra/ansible/roles/nas/tasks/main.yml` turns a push over it into a skip) — a second push of the same name is one of the silent skips above. A bare `uv run zcrypto data rebuild <SET>` keeps the sibling local: `--push` publishes it as it is minted, or step 2's `data push` sends it once its own name is in `authored_sets`.
 4. **Confirm by listing the destination, not by the copy's exit status**: `ssh nas ls -l /volume1/ZhaoCrypto/<path>` — over the shell, so with the prefix.
 
 ### Retire when
 
 `infra/ansible/roles/nas/tasks/main.yml` no longer installs the hot-push key with `-no-overwrite` pinned at `/volume1/ZhaoCrypto/hot`, or `nas` is no longer the DSM box whose sftp chroot `infra/nas/README.md` records — either one removes the asymmetry every step above exists for.
+
+______________________________________________________________________
+
+<a name="nas-dsm-update"></a>
+
+## NAS DSM updates — PROCEDURE
+
+### What you are seeing
+
+DSM reports an update, or the NAS rebooted with no one at it.
+
+### What it means
+
+**The owner's ruling of 2026-11-21 is that DSM installs updates itself on a schedule** (its entry of that date in `docs/research/14.phase6-decisions.md`). DSM owns the OS (`docs/reference/fleet.md`'s hosts table), so the schedule lives in DSM's own update settings, which the owner enters, not in this repo. On 2026-11-21 the owner read them as installing automatically, weekly, at DSM's default of Saturday 04:05, and moved the time to the slot below; the 2026-11-20 update was installed by hand, at 17:22Z.
+
+**The slot is Saturday 14:25Z, weekly**, set by the owner in DSM on 2026-11-21 as "Saturday, 14:25". The NAS keeps UTC: the nas role's first task refuses to converge a NAS whose `date +%z` is not `+0000` (`infra/ansible/roles/nas/tasks/main.yml`), and DSM's Regional Options read "(GMT+00:00) Greenwich Mean Time", so DSM's times are UTC. DSM's default, Saturday 04:05, ran at 04:05Z: five minutes after the 04Z boundary, across ops' 04:12 archive pull and 04:22 panel, and at night for a page. 14:25Z sits at least 1 h from the 12Z and 16Z boundaries and off the hour, and a page during it lands in daytime. It starts between ops' NAS readers, the :22 panel and the :42 archive pull; an update still running at 14:42Z meets the archive pull, which then skips its writer cycle, logging `writer cycle SKIPPED (fail-closed gate)` at WARNING with rc 0, and runs again at :12. It is clear of the gate export's late-mirror window after 20:30Z (`gate.md`).
+
+**An update takes 10–20 minutes and can reboot twice.** On 2026-11-20 the NAS was down 17:25–17:28Z, then again 17:36–17:42Z for a newer update. While it is down:
+
+- `NAS · /volume1 free space low` and `NAS · load high` warn about 10 minutes in: the series go stale after about 5 minutes, and from there no data counts as alerting for the rules' 5-minute hold.
+- `Fleet · Alloy dark — NAS` pages critical about 15 minutes in, its own comment in `infra/grafana/alerts.yaml` reading staleness at about 5 minutes on top of its 10-minute hold.
+- `zcrypto-fleet-daemon-restarted` fires on the NAS when its Alloy restarts: there the rule reads Alloy's own process, `integrations/self`, alone.
+
+The outages of 2026-11-20, 3 and 6 minutes long, fired only the last; the other NAS rules went Pending and back (`zcrypto-zebra`'s daily-pass reading of 2026-11-21).
+
+**Both containers restart themselves** (`restart: unless-stopped`). A reboot restarts the same container and does not recreate it, so the pull container's `/tmp/gate-cache.json` survives and the next gate export runs warm: 432 s on 2026-11-20, not the cold replay a recreate costs.
+
+**Ops reads the NAS through a soft NFS mount.** Its :12/:42 archive pull, :22 panel and :52 tape bars either ride out a short outage on the mount's retries or fail once and run again at their next tick. Once ops' Alloy runs `infra/ansible/roles/ops/files/config.alloy`'s `fs_types_exclude`, ops' own node scrape leaves the mount unstat'd, so a down NAS no longer times out the whole scrape; before that converge it did, `up` 0 for each outage of 2026-11-20.
+
+### What to do
+
+**The schedule is DSM's, at the slot.** DSM's update settings read "Saturday, 14:25"; after any change to DSM's settings or its time zone, read them back against the slot.
+
+After an update, read it back by outcome:
+
+1. **The NAS is back by value.** `up{host="nas"}` reads 1, and the three NAS rules above are Normal again.
+2. **The containers came back on their own.** On the NAS: `ssh nas 'uptime; sudo /usr/local/bin/docker ps --format "{{.Names}} {{.Status}}"; for c in zcrypto-archive-pull grafana-alloy; do sudo /usr/local/bin/docker inspect --format "$c {{.State.StartedAt}} restarts={{.RestartCount}}" $c; done; sudo /usr/local/bin/docker exec zcrypto-archive-pull ls -l /tmp/gate-cache.json'` — both Up, the gate cache still on disk.
+3. **The pulls and the export resumed.** The next archive-pull cycle logs `pull complete … failed=0` for each verified channel, and `zcrypto_gate_export_timestamp_seconds` advances.
+4. **Ops' next writer cycle ran clean.** A unit result of `success` also covers a skipped cycle, and a failed cycle logs `reconcile complete` too, so count the clean line over the minutes since the reboot, `<M>`: `uv run python infra/scripts/grafana-query.py --loki 'sum(count_over_time({host="ops"} |= "reconcile complete" |= "failures=0 " [<M>m]))'` reads at least 1 once a `:12` or `:42` run after the reboot has completed clean. A `writer cycle SKIPPED` WARNING in the same window is a cycle skipped while the NAS was down.
+5. **A change to the slot or the policy is the owner's word**, and this section changes with it.
+
+### Retire when
+
+The owner sets DSM to notify-only, or `nas` is no longer the DSM box `docs/reference/fleet.md`'s hosts table names.

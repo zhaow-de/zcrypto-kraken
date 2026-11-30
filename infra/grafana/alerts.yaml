@@ -1614,7 +1614,8 @@ rules:
       # PERMANENT LOSS. Residual seconds are silence that NEITHER mirror covered -- both_streams_silent
       # (the fleet went dark together) or total_loss (the hour is on neither host). No later cycle can
       # heal it: there is no witness, and L2 is unbackfillable. Any increase at all is worth waking up
-      # for, hence `> 0` rather than a tolerance.
+      # for, hence `> 0` rather than a tolerance. A venue halt the mirrors prove lost nothing books to
+      # zcrypto_reconcile_venue_halt_seconds_total instead, which no rule reads: it is not loss.
       #
       # The counter is derived by SUMMING an append-only ledger, so it normally only grows. The one
       # thing that DECREASES it is a deliberate ledger correction. Prometheus reads that decrease as a
@@ -1650,7 +1651,7 @@ rules:
     execErrState: Alerting
     for: 0s
     annotations:
-      summary: "Permanent L2 loss: silence NEITHER capture host covered -- unhealable, the data is gone. The counter books ABSENCE of data, not fault: a venue outage lands here exactly like a capture failure. TRIAGE FIRST -- read the verdict on the hour's both_streams_silent ledger record, or zcrypto_reconcile_dark_episode_seconds_total by verdict: venue_silent = the silence was upstream of both hosts; capture_divergent = one host missed what the other got, investigate the fleet; undetermined = treat as loss. Full steps, including the venue-status cross-check: Runbook: infra/runbooks/ops.md#zcrypto-reconcile-residual-gap"
+      summary: "Permanent L2 loss: silence NEITHER capture host covered -- unhealable, the data is gone. A venue halt the reconciler proves lost nothing -- every book stream came back on both capture hosts with no reconnect, on one with no resync, no pair traded across it, and no pair printed for at least four minutes around it -- never lands here: it books to zcrypto_reconcile_venue_halt_seconds_total, which pages nothing. Any other venue outage lands here exactly like a capture failure: the counter books ABSENCE of data, not fault. TRIAGE FIRST -- read the verdict on the hour's both_streams_silent ledger record, or zcrypto_reconcile_dark_episode_seconds_total by verdict: venue_silent = the silence was upstream of both hosts; capture_divergent = one host missed what the other got, investigate the fleet; undetermined = treat as loss. Full steps, including the venue-status cross-check: Runbook: infra/runbooks/ops.md#zcrypto-reconcile-residual-gap"
       __dashboardUid__: "zcrypto-integrity"
       __panelId__: "202"
       unit: "seconds of unrecoverable silence"
@@ -2000,6 +2001,52 @@ rules:
       unit: "seconds since the verified replay last succeeded"
     labels:
       severity: warning
+    notification_settings:
+      receiver: metrics
+
+  - uid: zcrypto-ops-vintage-not-recorded
+    title: "Ops · vintage source not recorded"
+    ruleGroup: zcrypto-ops
+    folderUID: "${GRAFANA_ALERT_FOLDER_UID}"
+    orgId: 1
+    condition: C
+    data:
+      # One instance per source. The gauge is capped at 19:57 UTC of its fetch's day, so a late hand
+      # start still lets the next day page before that day's midnight.
+      - refId: A
+        queryType: ""
+        relativeTimeRange: {from: 600, to: 0}
+        datasourceUid: "${GRAFANA_PROM_DS_UID}"
+        model:
+          expr: time() - zcrypto_vintage_last_ok_timestamp_seconds
+          instant: true
+          refId: A
+      - refId: C
+        queryType: ""
+        relativeTimeRange: {from: 0, to: 0}
+        datasourceUid: "__expr__"
+        model:
+          datasource: {type: "__expr__", uid: "__expr__"}
+          type: threshold
+          expression: "A"
+          refId: C
+          conditions:
+            - evaluator: {type: gt, params: [90000]}  # 25h -- one failed tick never crosses it
+    # No series at all = the textfile, Alloy or the host is gone. That IS the alarm, so this rule is
+    # pushed only once every source's series exists and reads under the bar.
+    noDataState: Alerting
+    execErrState: Alerting
+    for: 5m
+    annotations:
+      summary: "A recorded free source has had no good fetch for 25 hours, a fetch that ended after 19:57 UTC counted from 19:57, or the ops node publishes no recorder gauge at all. Unless a good fetch lands before 00:00 UTC, today's snapshot of that source is lost for good. The condition books absence, not fault: a provider outage lands here exactly like a stopped recorder, so read the source's outcome in the newest tick before acting. Runbook: infra/runbooks/ops-node.md#zcrypto-ops-vintage-not-recorded"
+      __dashboardUid__: "zcrypto-integrity"
+      __panelId__: "701"
+      unit: "seconds since the source's last good fetch, capped at 19:57 UTC of its day"
+    labels:
+      # Critical by the owner's ruling: a missed day is truth lost, not freshness -- no later tick can
+      # record it, whoever caused the miss. No repeat_interval of its own: a standing page re-notifies
+      # at the default 4h until triage sets a per-source silence.
+      severity: critical
     notification_settings:
       receiver: metrics
 
@@ -2505,7 +2552,7 @@ rules:
     execErrState: Alerting
     for: 30m
     annotations:
-      summary: "The ops node's root filesystem has been below 15% free for 30+ minutes. It holds the ops timers' images and state, the reconcile ledger among it, and the operator's checkouts with their datasets; on a full disk the timers' writes fail. Removing anything is the operator's decision. Runbook: infra/runbooks/ops-node.md#zcrypto-ops-disk-low"
+      summary: "The ops node's root filesystem has been below 15% free for 30+ minutes. It holds the ops timers' images and state, the reconcile ledger among it, the on-chain node's blocks, index and chain, none of them to remove (infra/runbooks/ops-node.md#onchain-node), and the operator's checkouts with their datasets; on a full disk the timers' writes fail. Removing anything is the operator's decision. Runbook: infra/runbooks/ops-node.md#zcrypto-ops-disk-low"
       __dashboardUid__: "zcrypto-fleet"
       __panelId__: "301"
       unit: "of the root filesystem still free (a fraction, not a percent)"
@@ -3007,7 +3054,7 @@ rules:
     # no gap between 15-minute publishes to ride out.
     for: 15m
     annotations:
-      summary: "A host that does not reboot itself -- a capture host or the ops node -- has a pending reboot (/run/reboot-required). A capture host: schedule it -- secondary first, verify it boots and captures, then the primary; off any 4h engine-cycle boundary, in the traffic trough, hosts >= 1h apart; expect a ~83s capture gap, containers self-restart. The ops node: no capture gap; reboot it by hand in its 02:25 UTC slot, then check its containers came back resolving names. Guidance in docs/reference/fleet.md. Runbook: infra/runbooks/hosts.md#zcrypto-capture-reboot-pending"
+      summary: "A host that does not reboot itself -- a capture host or the ops node -- has a pending reboot (/run/reboot-required). A capture host: schedule it -- secondary first, verify it boots and captures, then the primary; off any 4h engine-cycle boundary, in the traffic trough, hosts >= 1h apart; expect a ~83s capture gap, containers self-restart. The ops node: no capture gap; in its 02:25 UTC slot stop the on-chain containers that run, reboot it by hand, then start the ones you stopped, zcrypto-onchain-bitcoind before zcrypto-onchain-bitview, and read that the on-chain containers running are exactly those, any other state waiting for the owner's word (infra/runbooks/ops-node.md#onchain-node), and check its containers came back resolving names. Guidance in docs/reference/fleet.md. Runbook: infra/runbooks/hosts.md#zcrypto-capture-reboot-pending"
       __dashboardUid__: "zcrypto-fleet"
       __panelId__: "503"
     labels:
@@ -3502,8 +3549,7 @@ rules:
         EVERY book stream on this capture host has been silent for minutes — not one message on
         any pair, so this is the whole feed rather than one quiet leg. The socket stays connected, the
         keepalive keeps completing round trips and the dead-man keeps pinging right through this —
-        none of them can see it. L2 is unbackfillable and every
-        second here is permanent loss. Check the venue's published maintenance calendar FIRST — every
+        none of them can see it. L2 is unbackfillable, and every second here is permanent loss unless the reconciler later proves it a venue halt that lost nothing, which books as a halt and pages nothing. Check the venue's published maintenance calendar FIRST — every
         firing of this rule so far has been one — then the capture container on the named host. The
         reconciler cannot say what was lost for about two hours; until then the capture log's gap start
         and gap end lines are the sharpest bound available, and both hosts showing the same window is
@@ -5623,10 +5669,13 @@ rules:
         datasourceUid: "${GRAFANA_PROM_DS_UID}"
         model:
           # `or on() vector(0)` reads a stopped proxy, whose static target then carries no series, as 0
-          # rather than NoData. The threshold is the frontend's own routing bound, `nbsrv(nodeN) ge 2` in
-          # roles/engine/templates/haproxy.cfg.j2, which tests/test_infra_alert_rules.py holds equal.
+          # rather than NoData. The value is the cache frontend's routing rule in
+          # roles/engine/templates/haproxy.cfg.j2 -- a node's Sentinel votes, counted while a route server
+          # is up -- and the threshold its `nbsrv(votes-nodeN) ge 2`, which tests/test_infra_alert_rules.py
+          # holds equal. A node with two votes contradicts every other node's route, so the two maxima
+          # pair as the rule's per-node conjunction does.
           expr: >-
-            max(haproxy_backend_active_servers{host="zcrypto"}) or on() vector(0)
+            (max(haproxy_backend_active_servers{host="zcrypto", proxy=~"votes-node[0-9]+"}) and on() (max(haproxy_backend_active_servers{host="zcrypto", proxy=~"node[0-9]+"}) >= 1)) or on() vector(0)
           instant: true
           refId: A
       - refId: C
@@ -5642,14 +5691,14 @@ rules:
             - evaluator: {type: lt, params: [2]}
     noDataState: OK
     execErrState: Alerting
-    # A failover leaves the frontend without a backend for the seconds the Sentinels take to name the
-    # new primary and the checks to pass twice; 2m clears one.
+    # A failover leaves no route until up to about nine seconds after the first Sentinel switches;
+    # 2m clears one.
     for: 2m
     annotations:
-      summary: "For 2+ minutes no backend of the engine's cache proxy has two Sentinel checks passing, the frontend's routing bound, so the engine's cache writes have nowhere to land: the set has no primary its quorum names, the proxy cannot reach two Sentinels over the mesh, or the proxy container is down. Nothing is replayed once the link returns, so the store is behind from the first dropped write and the engine's next restart is taken flat. Runbook: infra/runbooks/cache.md#zcrypto-cache-proxy-no-backend"
+      summary: "For 2+ minutes the engine's cache proxy has had no node to route a new session to: no node held two Sentinel votes while a route was up -- the set has no primary its quorum names, the proxy reaches fewer than two Sentinels over the mesh, its own route checks fail, or the proxy container is down. A session already open may still be writing; a new one, and so any engine start, has no route. A write the engine cannot deliver is not replayed, so once one has failed the store is behind and the engine's next restart is taken flat. Runbook: infra/runbooks/cache.md#zcrypto-cache-proxy-no-backend"
       __dashboardUid__: "zcrypto-cache"
       __panelId__: "402"
-      unit: "Sentinel checks passing on the most-agreed backend"
+      unit: "Sentinel votes on the node the proxy routes to"
     labels:
       severity: critical
     notification_settings:
@@ -5704,8 +5753,10 @@ rules:
             - evaluator: {type: gt, params: [0]}  # the math node is 1 iff BOTH halves hold
     noDataState: OK
     execErrState: Alerting
-    # The library reconnects lazily, on the engine's next write: an idle engine between cycles holds no
-    # session for minutes after a cut, and 15m is the longest an armed engine stays silent.
+    # The library reconnects lazily, on the engine's next write, and the engine writes only around an order
+    # and at its start: after a cut the page stands until its next order or restart, boundaries that place
+    # nothing included. A check recovering re-makes no session; 15m rides out a cut that an order's writes
+    # or a restart re-make within it.
     for: 15m
     annotations:
       summary: "The engine has been reporting for 15+ minutes while the cache proxy carries no session from it: the link was cut -- a failover's shutdown of sessions, a proxy restart, the mesh interface restarted -- and the library reconnects only on the engine's next write, which it drops. The writer's session returns at the write after that; the store is behind by what the cut cost, nothing replays it, and the engine's next restart is taken flat. Runbook: infra/runbooks/cache.md#zcrypto-cache-proxy-no-engine-session"

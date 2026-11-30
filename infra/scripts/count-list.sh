@@ -316,12 +316,25 @@ c_canary_bypasses() {
 # COUNT_LIST_FEED_SNAPSHOT is the snapshot arm of the audit: set it and the count reads a recorded
 # feed instead of the network, which is how a test runs this line and how a rolled feed keeps its
 # coverage. Unset, the count is the live feed, as the corpus states it.
-# retire when: infra/ansible/scripts/converge.sh reads the scheduled-maintenances feed whole and refuses a venue-facing run inside a window, the refusal replacing this count
+# retire when: the fleet rule's Kraken window bullet is gone — kraken-window.py judges its read, never the row, so a window published after the read, or a pass outlasting the gate's horizon, still lands a row inside one
 c_converges_inside_a_kraken_window() {
   local feed=()
   if [ -n "${COUNT_LIST_FEED_SNAPSHOT:-}" ]; then feed=(--from-snapshot "$COUNT_LIST_FEED_SNAPSHOT"); fi
   # `--venue-facing` is the rule's own set; the audit's unnarrowed arm still reports every row.
   uv run python infra/scripts/deploy-log-audit.py maintenance --venue-facing "${feed[@]}" | sed -n 's/^rows inside an API-impacting window \([0-9][0-9]*\) of .*/\1/p'
+}
+
+# A row on a venue-facing host that books no `kraken_window` is a bypass no override names, a row appended by hand among
+# them, counted from the gate's merge into `develop`, never before it.
+# The constant is read at run time: a change to it re-judges rows, so the change that makes it reads this count before and after.
+# retire when: infra/scripts/kraken-window.py is gone — no Kraken window gate left to bypass
+c_kraken_window_bypasses() {
+  local since quiet added landed=""
+  since="$(round_closed_at)" || return 2
+  quiet="$(uv run python -c 'import importlib.util, json; s = importlib.util.spec_from_file_location("audit", "infra/scripts/deploy-log-audit.py"); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); print(json.dumps(sorted(m.NO_VENUE_EXPOSURE)))')" || return 2
+  added="$(git log --first-parent --diff-filter=A --format=%cI develop -- infra/scripts/kraken-window.py | tail -n 1)" || return 2
+  if [ -n "$added" ]; then landed="$(date -u -d "$added" +%Y-%m-%dT%H:%M:%SZ)" || return 2; fi
+  jq -s --arg since "$since" --arg landed "$landed" --argjson quiet "$quiet" 'map(select(($since == "" or (.ts | fromdate) >= ($since | fromdate)) and (.kraken_window.override == true or .kraken_window.feed_substituted == true or .kraken_window.gate_substituted == true or ($landed != "" and (.ts | fromdate) >= ($landed | fromdate) and (has("kraken_window") | not) and (.limit | IN($quiet[]) | not))))) | length' "${COUNT_LIST_DEPLOY_LOG:-docs/reference/deploy-log.jsonl}"
 }
 
 # shellcheck disable=SC2016  # the backticks are the drill-log row's literal Markdown fences
@@ -354,15 +367,6 @@ c_engine_window_overrides() {
   since="$(round_closed_at)" || return 2
   if [ -n "$since" ]; then window=(--since "$since"); fi
   uv run python infra/scripts/deploy-log-audit.py engine-window --log "${COUNT_LIST_DEPLOY_LOG:-docs/reference/deploy-log.jsonl}" "${window[@]}" | sed -n 's/^engine rows .* overridden \([0-9][0-9]*\) inferred .*/\1/p'
-}
-
-# A watch number, not a gate: the band's successful rows that carry no well-formed `window`, whose admission can only be inferred.
-# retire when: every engine row since the floor carries a well-formed window — infra/ansible/scripts/converge.sh writes it on each engine run, nothing left to infer
-c_engine_rows_on_the_completion_floor() {
-  local since window=()
-  since="$(round_closed_at)" || return 2
-  if [ -n "$since" ]; then window=(--since "$since"); fi
-  uv run python infra/scripts/deploy-log-audit.py engine-window --log "${COUNT_LIST_DEPLOY_LOG:-docs/reference/deploy-log.jsonl}" "${window[@]}" | sed -n 's/^engine rows .*of which on the completion floor \([0-9][0-9]*\)$/\1/p'
 }
 
 # The window opens at the log's first row carrying a `preflight`, the rows before it gated by the capture bake. An empty
@@ -545,6 +549,15 @@ c_pins_not_yet_converged() { uv run python infra/scripts/pins-converged.py; }
 # retire when: Alloy leaves the fleet — infra/ansible/group_vars/observed/alloy.yml gone, or the observed group empty in infra/ansible/inventory/hosts.yml
 c_hosts_off_the_fleets_alloy_version() { uv run python infra/scripts/alloy-version.py off-fleet; }
 
+# The tracked Python files past docs/specs/00170-large-files-design.md's one-read proxy, the sizes under which that spec
+# owes no measure; a data-heavy module elsewhere is read as logic here, and a file past the proxy and under a measured
+# read counts too, so the number is one to watch and never the list of files to split.
+# retire when: that spec's unit is retired, the read a reader takes in at once no longer its measure
+c_python_files_over_one_read() {
+  git ls-files -z -- '*.py' | xargs -0 -r stat -c '%s %n' \
+    | awk '{ size = $1; sub(/^[0-9]+ /, ""); if (size >= ($0 ~ /^tests\// ? 45000 : 60000)) n++ } END { print n + 0 }'
+}
+
 main() {
   wanted=("$@")
   cd "$(git rev-parse --show-toplevel)" || exit 2
@@ -567,11 +580,11 @@ main() {
   emit "skip-gate-contract" c_skip_gate_contract
   emit "canary-bypasses-on-the-primary" c_canary_bypasses
   emit "converges-inside-a-kraken-window" c_converges_inside_a_kraken_window
+  emit "kraken-window-bypasses" c_kraken_window_bypasses
   emit "drills-on-the-primary" c_drills_on_the_primary
   emit "un-tagged-primary-runs" c_un_tagged_primary_runs
   emit "engine-rows-outside-the-gap" c_engine_rows_outside_the_gap
   emit "engine-window-overrides" c_engine_window_overrides
-  emit "engine-rows-on-the-completion-floor" c_engine_rows_on_the_completion_floor
   emit "engine-preflight-overrides" c_engine_preflight_overrides
   emit "nas-rows-without-compat" c_nas_rows_without_compat
   emit "image-removals-outside-the-pruner" c_image_removals_outside_the_pruner
@@ -596,6 +609,7 @@ main() {
   emit "pins-not-yet-converged" c_pins_not_yet_converged
   emit "pinned-leaves-the-edge-renders" c_pinned_leaves_the_edge_renders
   emit "hosts-off-the-fleets-alloy-version" c_hosts_off_the_fleets_alloy_version
+  emit "python-files-over-one-read" c_python_files_over_one_read
 
   local w
   for w in "${wanted[@]}"; do

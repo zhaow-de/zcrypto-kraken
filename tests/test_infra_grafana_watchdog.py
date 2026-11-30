@@ -9,7 +9,7 @@ import subprocess
 import pytest
 import yaml
 
-from tests.test_infra_converge_guards import iter_tasks, load_tasks
+from tests.ansible_tasks import iter_tasks, load_tasks
 from tests.test_infra_shell_templates_render import ansible_render, role_variables
 
 REPO = pathlib.Path(__file__).resolve().parent.parent

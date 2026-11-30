@@ -4,9 +4,9 @@ Every observed change in which of the deployable's sleeves carry exposure, with 
 
 The deployable (registry record 47, superseding 44) combines three sleeves — **B**, **A1**, **A2** — at fixed one-third weights, which the exposure governor scales down. A sleeve sitting flat contributes zero and costs nothing to carry; it re-arms on its own signal, with no deploy and no config change. So the book's *structure* changes without anything in this repo changing, and nothing but this file records that it did.
 
-**Why the file exists.** The `zcrypto-engine-sleeve-count-changed` alert ages out within a day and is not a record; its runbook's step 4 writes each transition here, and a later go-live gate reads this history, not the alert.
+**Why the file exists.** The `zcrypto-engine-sleeve-count-changed` alert is not a record: its runbook's step 4 writes each transition here, and a later go-live gate reads this history.
 
-**How to add a row.** Read the transition off the series rather than reconstructing it: `zcrypto_engine_active_sleeves` for the count and `zcrypto_engine_sleeve_gross` for the per-sleeve figures, bracketing the 4-hourly cycle that published the step (cycles publish a few minutes past the boundary). Record the last pre-transition cycle and the first post-transition one, at full precision. `zcrypto_engine_sleeve_gross` is each sleeve's **own** gross, before the ⅓ combination weight and before the governor. Do **not** derive the book from it: the ⅓ combination nets opposing sleeve positions away asset by asset, so the combined gross is not in general the summed sleeve gross ÷ 3 (`cli/engine/feeders.py::cancellation_ratio` exists to name how much survives). Read the book directly instead — `sum(abs(zcrypto_engine_target_weight))`, which is the final governed book after combination, caps and limits, and equals the journal record's `sum|final_targets|`.
+**How to add a row.** Read the transition off the series rather than reconstructing it: `zcrypto_engine_active_sleeves` for the count and `zcrypto_engine_sleeve_gross` for the per-sleeve figures, bracketing the 4-hourly cycle that published the step (cycles publish a few minutes past the boundary). Record the last pre-transition cycle and the first post-transition one, at full precision. `zcrypto_engine_sleeve_gross` is each sleeve's **own** gross, before the ⅓ combination weight and before the governor. Do **not** derive the book from it: the ⅓ combination nets opposing sleeve positions away asset by asset, so the combined gross is not in general the summed sleeve gross ÷ 3 (`cli/engine/feeders.py::cancellation_ratio` exists to name how much survives). Read the book directly instead — `sum(abs(zcrypto_engine_target_weight))`, the final governed book after combination, caps and limits, within one ulp of the journal record's `sum|final_targets|`.
 
 ## Transitions
 
@@ -89,3 +89,63 @@ The book equals the summed sleeve gross ÷ 6 on both sides, to within one ulp.
 | **final book gross** (Σ\|target weight\|, governed) | **0.06298316518937011** | **0.054174962747651614** |
 
 The book equals the summed sleeve gross ÷ 6 on both sides, to within one ulp. A2's step is about a quarter of the book's fall at this cycle: B and A1 fell with it.
+
+### 2026-11-09 — A2 re-arms; the three sleeves again
+
+| | last pre-transition cycle<br>2026-11-09 12Z | first post-transition cycle<br>2026-11-09 16Z |
+| --- | --- | --- |
+| `zcrypto_engine_active_sleeves` | 2 | **3** |
+| `sleeve_gross{sleeve="B"}` | 0.21115017275314488 | 0.21115017275314488 |
+| `sleeve_gross{sleeve="A1"}` | 0.0813969207123157 | 0.0813969207123157 |
+| `sleeve_gross{sleeve="A2"}` | 0 | 0.00805303780452022 |
+| **final book gross** (Σ\|target weight\|, governed) | **0.048757848910910104** | **0.05010002187833014** |
+
+The book equals the summed sleeve gross ÷ 6 on both sides, to within one ulp. This is the first change of composition inside rung 3's tracking series, whose birth, 2026-11-09 00Z, fell on two sleeves. The band in force (`docs/research/14.phase6-decisions.md`, rung 3's gate read 6) is read over the box's whole window, which carries both compositions, so as at 2026-10-27 no separate re-derivation follows.
+
+### 2026-11-11 — B goes flat; the book runs on A1 and A2
+
+| | last pre-transition cycle<br>2026-11-10 20Z | first post-transition cycle<br>2026-11-11 00Z |
+| --- | --- | --- |
+| `zcrypto_engine_active_sleeves` | 3 | **2** |
+| `sleeve_gross{sleeve="B"}` | 0.21129528130350228 | 0 |
+| `sleeve_gross{sleeve="A1"}` | 0.088225435982652 | 0.0743129249240008 |
+| `sleeve_gross{sleeve="A2"}` | 0.008058035667649899 | 0.008054022895045664 |
+| **final book gross** (Σ\|target weight\|, governed) | **0.0512631254923007** | **0.013727824636507742** |
+
+The book equals the summed sleeve gross ÷ 6 on both sides, to within one ulp. The band in force (`docs/research/14.phase6-decisions.md`, rung 3's gate read 6) was derived over the box's window, which carries no stretch with B flat, so it does not carry this composition: `infra/runbooks/engine.md`'s `zcrypto-engine-sleeve-count-changed` step 3 re-derives it, and the expected order notionals, before the next go-live decision reads them.
+
+### 2026-11-13 — A2 goes flat; the book runs on A1 alone
+
+| | last pre-transition cycle<br>2026-11-13 00Z | first post-transition cycle<br>2026-11-13 04Z |
+| --- | --- | --- |
+| `zcrypto_engine_active_sleeves` | 2 | **1** |
+| `sleeve_gross{sleeve="B"}` | 0 | 0 |
+| `sleeve_gross{sleeve="A1"}` | 0.057346588290275925 | 0.057346588290275925 |
+| `sleeve_gross{sleeve="A2"}` | 0.008051960364055574 | 0 |
+| **final book gross** (Σ\|target weight\|, governed) | **0.01089975810905525** | **0.009557764715045988** |
+
+The book equals the summed sleeve gross ÷ 6 on both sides, to within one ulp. A1 did not move at the step, so A2's is the book's whole fall, and the only target it moved was AVAX/EUR's. This is the first composition on A1 alone the ledger records. The band in force (`docs/research/14.phase6-decisions.md`, rung 3's gate read 6) was derived over the box's window, which carries no stretch with B flat, so it does not carry this composition either: `infra/runbooks/engine.md`'s `zcrypto-engine-sleeve-count-changed` step 3 re-derives it, and the expected order notionals, before the next go-live decision reads them. On the owner's word of 2026-11-14 that work starts at the weekly read of 2026-11-16; a band the gate can rest on needs at least three complete ISO weeks in this composition (step 3), and A1 alone began inside 2026-W46, so none exists before Sunday 2026-12-06 closes W49.
+
+### 2026-11-20 — A1 goes flat; no sleeve carries the book
+
+| | last pre-transition cycle<br>2026-11-19 20Z | first post-transition cycle<br>2026-11-20 00Z |
+| --- | --- | --- |
+| `zcrypto_engine_active_sleeves` | 1 | **0** |
+| `sleeve_gross{sleeve="B"}` | 0 | 0 |
+| `sleeve_gross{sleeve="A1"}` | 0.005152859177003625 | 0 |
+| `sleeve_gross{sleeve="A2"}` | 0 | 0 |
+| **final book gross** (Σ\|target weight\|, governed) | **0.0008588098628339375** | **0** |
+
+At the pre-transition cycle the book is A1's gross ÷ 6 exactly, its one target AVAX/EUR's; after it the book holds no target. This is the first composition with no sleeve active that the ledger records. A1 had fallen at every 00Z step since 2026-11-14: 0.05355545345548742, 0.03661956074485083, 0.031921492866306515, 0.01472858401850735, 0.010257245406077716, 0.005152859177003625, then 0. The 00Z boundary sold the AVAX/EUR leg, 0.59949627 of the venue's 0.59949628, at a limit of 6.393 as a maker, fee EUR 0.01533 (Kraken `ONFPU6-PGW2A-RSRAZU`, trade `TU7L3S-VLQZF-W6MJ7G`); the 1e-08 left is under the pair's `ordermin`. A flat book is a legitimate state, not an emergency (`infra/runbooks/engine.md`'s `zcrypto-engine-sleeve-count-changed` step 5), and each sleeve re-arms on its own signal. The A1-alone composition ran from 2026-11-13 04Z (ISO week 46) to 2026-11-19 20Z (week 47) and closed with no complete ISO week, so the band step 3 would derive in it, which the 2026-11-13 row dates to W49's close, cannot be derived. What step 3 owes a flat book went to the owner at the weekly read of 2026-11-23: `[iter-206]` in `docs/research/14.phase6-decisions.md` rules that a cycle with no active sleeve does not score.
+
+### 2026-11-23 — A2 re-arms; the book runs on A2 alone
+
+| | last pre-transition cycle<br>2026-11-23 12Z | first post-transition cycle<br>2026-11-23 16Z |
+| --- | --- | --- |
+| `zcrypto_engine_active_sleeves` | 0 | **1** |
+| `sleeve_gross{sleeve="B"}` | 0 | 0 |
+| `sleeve_gross{sleeve="A1"}` | 0 | 0 |
+| `sleeve_gross{sleeve="A2"}` | 0 | 0.031380129843995276 |
+| **final book gross** (Σ\|target weight\|, governed) | **0** | **0.005230021640665879** |
+
+Its three targets, ADA/EUR, LINK/EUR and SOL/EUR, were each `carried` under its buy floor, so the 16Z boundary placed nothing. A2 alone began inside 2026-W48, so a band step 3 can rest on needs W49 to W51 and exists no earlier than Sunday 2026-12-20 closes W51.

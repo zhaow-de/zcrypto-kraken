@@ -440,3 +440,37 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #838 | 2026-11-08 | docs(reference): rung 3's live spot-lot restore and the arming baselines | — | 00092 | — |
 | #840 | 2026-11-08 | docs(topics): T0226 carries the #5315 capture's triggered fill | — | — | T0226 |
 | #841 | 2026-11-08 | docs(topics): T0227, the gate level published before the holds fold | — | — | — |
+| #850 | 2026-11-11 | docs(topics): T0016's C3 data-source findings, and T0228 registered | — | — | T0016 |
+| #854 | 2026-11-12 | fix(engine): one Sentinel blip no longer cuts the cache proxy sessions | — | 00159 | — |
+| #855 | 2026-11-12 | docs: the cache proxy quorum route rollout records | — | 00159 | — |
+| #856 | 2026-11-12 | docs(open-topics): T0230, the margin floor's free margin read at connect | — | — | T0230 |
+| #857 | 2026-11-12 | feat(vintage): the C3 forward recorder, its custody and versions table | — | 00158 | — |
+| #862 | 2026-11-16 | docs(reference): rung 3's rollout records — pins, drills and rulings | — | 00092 | — |
+| #863 | 2026-11-16 | feat(engine): a refused cancel settles an order Kraken closed short | — | 00160 | T0229 |
+| #865 | 2026-11-17 | fix(engine): the startup pass cancels a restored remainder by its txid | — | 00161 | T0226 |
+| #866 | 2026-11-17 | fix(engine): the boundary sink leaves the gate level to the executor | — | — | T0227 |
+| #867 | 2026-11-18 | fix(engine): the margin floor reads Kraken's free margin at the pickup | — | 00162 | T0230 |
+| #868 | 2026-11-18 | fix(archive): a proven venue halt books as a halt, never as L2 loss | — | 00163 | — |
+| #870 | 2026-11-18 | docs: T0226 resolved by its attended session and its triggered fill | — | — | T0226 |
+| #871 | 2026-11-19 | fix(scripts): iter-201 — a feed announcement ruled not a Kraken window | iter-201 | — | — |
+| #875 | 2026-11-21 | fix(ops): iter-202 — DSM updates on a schedule, ops' scrape off the NFS | iter-202 | — | — |
+| #879 | 2026-11-21 | docs(runbooks): iter-203 — the no-session page waits on the next order | iter-203 | — | — |
+| #881 | 2026-11-21 | docs(runbooks): T0158 — A2 re-cut for a spot fill, restart rule re-trued | — | — | T0158 |
+| #882 | 2026-11-22 | feat(onchain): iter-204 — BTC's on-chain series and its A1-gate reading | iter-204 | 00164 | T0228 |
+| #883 | 2026-11-23 | fix(scripts): iter-205 — Kraken's re-posted notice ruled not a window | iter-205 | — | — |
+| #885 | 2026-11-23 | fix(engine): iter-206 — the weekly tracking report scores no flat cycle | iter-206 | — | — |
+| #886 | 2026-11-23 | fix(scripts): iter-207 — mutate-probe refuses an unparseable mutation | iter-207 | — | — |
+| #889 | 2026-11-23 | docs(reference): T0158 — the drill day, F2's re-run and A2 pass | — | — | T0158 |
+| #890 | 2026-11-24 | fix(ops): iter-208 — the on-chain node's memory 16g and dbcache 8192 MiB | iter-208 | 00164 | — |
+| #894 | 2026-11-24 | feat(research): iter-209 — C3 BTC on-chain regime read (reading 10) | iter-209 | 00164 | T0228 |
+| #895 | 2026-11-25 | feat(research): iter-210 — C3 trial 1: aSOPR's low tail as a re-entry | iter-210 | 00165 | T0228 |
+| #896 | 2026-11-25 | docs(research): iter-211 — C3 trial 2 not run, C3 held to 2027-12-13 | iter-211 | 00166 | T0228 |
+| #898 | 2026-11-25 | ci: T0085 — the capture image builds linux/arm64 again | — | — | T0085 |
+| #899 | 2026-11-26 | fix(scripts): iter-212 — Kraken's count-change notice ruled not a window | iter-212 | — | — |
+| #904 | 2026-11-27 | ci(test-suite): T0231 — the cache restart harness in its own CI step | — | — | T0231 |
+| #905 | 2026-11-27 | fix(engine): iter-213 — the cover WARNING names Kraken's order report | iter-213 | — | — |
+| #906 | 2026-11-27 | feat(archive): iter-214 — a fleet-dark hour waits for a late trades file | iter-214 | 00167 | — |
+| #909 | 2026-11-29 | docs(infra): the 2026-07-28 ledger backup's record, both copies removed | — | — | — |
+| #914 | 2026-11-30 | feat(scripts): iter-216 — a commit message's result line matches its run | iter-216 | 00169 | — |
+| #915 | 2026-11-30 | feat(infra): iter-215 — converge refuses a run inside a Kraken window | iter-215 | 00168 | — |
+| #917 | 2026-11-30 | refactor(tests): 00170 — large files to one read, splits proven moves | — | 00170 | — |

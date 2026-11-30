@@ -1,8 +1,10 @@
 """converge.sh: preview-first, typed-limit confirm, then the real pass (spec 00083 D1)."""
 
+import datetime
 import importlib.util
 import os
 import pty
+import select
 import shutil
 import signal
 import stat
@@ -45,6 +47,14 @@ def _no_deploy_log_above_tmp_path(tmp_path):
     yield
     wrote = sorted(str(log) for log in logs if (log.read_bytes() if log.exists() else None) != before[log])
     assert not wrote, f"a real pass wrote {wrote}: pin ZCRYPTO_DEPLOY_LOG in tmp_path"
+
+
+@pytest.fixture(autouse=True)
+def _the_feed_is_a_file_never_kraken(tmp_path, monkeypatch):
+    """Every runner here hands the child pytest's `os.environ`, so a run past the preview reads this clear feed and no
+    case reaches status.kraken.com; `ZCRYPTO_REPO` is this checkout, the harness's copy of the script sitting outside it."""
+    monkeypatch.setenv("ZCRYPTO_KRAKEN_FEED", _feed(tmp_path / "clear-feed", _entry(-180, 60)))
+    monkeypatch.setenv("ZCRYPTO_REPO", str(SCRIPT.parents[3]))
 
 
 def run_no_tty(script, args, env=None):
@@ -98,7 +108,7 @@ def run_with_ctty_but_piped_stdin(script, args, piped_reply, deadline=3.0):
     read `reply` from stdin instead of /dev/tty passes all of them (measured).
 
     Returns the exit code, or None if the process was still running at the deadline (blocked on
-    /dev/tty -- the correct behavior). Kills it either way.
+    /dev/tty -- the correct behavior), with what the child wrote to its terminal. Kills it either way.
     """
     r, w = os.pipe()
     pid, master = pty.fork()  # child: the pty slave is fd 0/1/2 AND the controlling terminal
@@ -113,25 +123,41 @@ def run_with_ctty_but_piped_stdin(script, args, piped_reply, deadline=3.0):
     os.close(r)
     os.write(w, piped_reply.encode() + b"\n")
     os.close(w)
-    status, until = None, time.monotonic() + deadline
+    out, status, until = b"", None, time.monotonic() + deadline
     while time.monotonic() < until:
+        out += _drain(master, 0.05)
         wpid, st = os.waitpid(pid, os.WNOHANG)
         if wpid:
             status = st
             break
-        time.sleep(0.05)
     if status is None:
         os.kill(pid, signal.SIGKILL)
         os.waitpid(pid, 0)
+    out += _drain(master, 0)
     os.close(master)
-    return None if status is None else os.waitstatus_to_exitcode(status)
+    return None if status is None else os.waitstatus_to_exitcode(status), out.decode(errors="replace")
+
+
+def _drain(fd, wait):
+    """What the pty holds now, waiting at most `wait` s for the first byte; a closed slave reads as nothing."""
+    got = b""
+    while select.select([fd], [], [], wait)[0]:
+        try:
+            chunk = os.read(fd, 1024)
+        except OSError:
+            break
+        if not chunk:
+            break
+        got += chunk
+        wait = 0
+    return got
 
 
 def test_pipe_cannot_drive_the_confirm(tmp_path, monkeypatch):
     # The child is killed at the confirm, so its trap never removes the record file; this keeps that file in tmp_path.
     monkeypatch.setenv("TMPDIR", str(tmp_path))
     script = make_harness(tmp_path)
-    rc = run_with_ctty_but_piped_stdin(script, ["site.yml", "--limit", "zcrypto-red"], "zcrypto-red")
+    rc, _out = run_with_ctty_but_piped_stdin(script, ["site.yml", "--limit", "zcrypto-red"], "zcrypto-red")
     # rc 3 (aborted) and None (still waiting on the silent /dev/tty) are both correct; 0 means the
     # pipe answered the confirm and the real pass ran.
     assert rc != 0
@@ -228,13 +254,17 @@ def run_recording(tmp_path, args, reply="zcrypto-red", env=None, run_sh=None):
         (tmp_path / "run.sh").write_text(run_sh)
     log = tmp_path / "deploy-log.jsonl"
     full_env = {"ZCRYPTO_DEPLOY_LOG": str(log), **(env or {})}
+    saved = {k: os.environ.get(k) for k in full_env}
     for k, v in full_env.items():
         os.environ[k] = v
     try:
         rc, out = run_with_tty(script, args, reply)
     finally:
-        for k in full_env:
-            os.environ.pop(k, None)
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
     return rc, out, log
 
 
@@ -646,6 +676,45 @@ PUBLISHED = [
             "pins_override": "the node runs a digest fleet-pins.md does not yet record",
         },
     ),
+    # The ops converge that installs the on-chain node and its index, handing both local image ids.
+    (
+        [
+            "--limit",
+            "zcrypto-ops",
+            "-e",
+            f"ops_image_digest={DIGEST}",
+            "-e",
+            "liquidations_decision=roll-after",
+            "-e",
+            f"ops_bitcoind_image_id={DIGEST}",
+            "-e",
+            f"ops_bitview_image_id={DIGEST}",
+        ],
+        "zcrypto-ops",
+        "",
+        {
+            "ops_image_digest": DIGEST,
+            "liquidations_decision": "roll-after",
+            "ops_bitcoind_image_id": DIGEST,
+            "ops_bitview_image_id": DIGEST,
+        },
+    ),
+    # The on-chain node's release read re-hands the running poller's digest, so it carries no liquidations decision.
+    (
+        [
+            "--limit",
+            "zcrypto-ops",
+            "-e",
+            f"ops_image_digest={DIGEST}",
+            "-e",
+            f"ops_bitcoind_image_id={DIGEST}",
+            "-e",
+            f"ops_bitview_image_id={DIGEST}",
+        ],
+        "zcrypto-ops",
+        "",
+        {"ops_image_digest": DIGEST, "ops_bitcoind_image_id": DIGEST, "ops_bitview_image_id": DIGEST},
+    ),
 ]
 
 
@@ -765,6 +834,11 @@ OUTSIDE = [
     (["-e", "rebootstrap=true"], "a variable only a bootstrap run would carry", "not in this script's key set"),
     (["-e", "canary_override=why this cannot wait"], "an override as k=v, which truncates at the space", "an override is a reason"),
     (["-e", "alloy_override=a reason"], "the Alloy override as k=v, which truncates at the space", "an override is a reason"),
+    (
+        ["-e", "kraken_window_override=a reason"],
+        "the Kraken override as k=v, which truncates at the space",
+        "an override is a reason",
+    ),
     (["-e", "alloy_deb_version=1.20.0-1"], "an apt host's Alloy version with no reason beside it", "beside"),
     (["-e", '{canary_override: "why this cannot wait"}'], "the YAML-flow dialect ansible reads and this cannot", "not JSON"),
     (["-e", '{"capture_image_digest": "sha256:a reason"}'], "a braced operand that is not an override", "is not an override name"),
@@ -1241,6 +1315,7 @@ def test_a_relative_tmpdir_still_books_the_window_and_leaves_no_file(tmp_path, m
         ([], None, {}, 3),
         ([], "zcrypto-ops", {}, 3),
         ([], "zcrypto", {"FAKE_RUN_RC_REAL": "7"}, 7),
+        ([], "zcrypto", {"ZCRYPTO_KRAKEN_FEED": "file:///nonexistent/feed.json"}, 5),
     ],
 )
 def test_the_record_file_is_removed_on_every_exit_path(tmp_path, args, reply, env, rc):
@@ -1272,3 +1347,179 @@ def test_an_operator_cannot_name_the_record_file(tmp_path, operand):
     assert invocations(tmp_path) == []
     refusal = next(line for line in r.stderr.splitlines() if line.startswith("converge.sh:"))
     assert "zcrypto_window_record is this script's own" in refusal, refusal
+
+
+# --- Kraken's maintenance feed: read whole before the confirm, a venue-facing run refused inside a window ----------
+
+
+def _feed(directory, *entries) -> str:
+    """The feed's `file://` URL, its upcoming list written empty beside it where the gate reads that list."""
+    (directory / "feed").mkdir(parents=True, exist_ok=True)
+    (directory / "feed" / "upcoming.json").write_text(json.dumps({"scheduled_maintenances": []}))
+    path = directory / "feed.json"
+    path.write_text(json.dumps({"scheduled_maintenances": list(entries)}))
+    return path.as_uri()
+
+
+def _entry(begins_in_min: int, lasts_min: int, *, status: str = "scheduled") -> dict:
+    begins = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=begins_in_min)
+    ends = begins + datetime.timedelta(minutes=lasts_min)
+    return {
+        "id": "w1ndow000000",
+        "name": "Spot WebSocket API maintenance",
+        "status": status,
+        "components": [{"name": "WebSocket API"}],
+        "scheduled_for": begins.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        "scheduled_until": ends.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+    }
+
+
+REASON = "the secondary's capture is down and its fix cannot wait for the window"
+
+
+@pytest.mark.parametrize(
+    "feed",
+    [
+        pytest.param(lambda tmp_path: _feed(tmp_path, _entry(-10, 60, status="in_progress")), id="open-now"),
+        pytest.param(lambda tmp_path: _feed(tmp_path, _entry(30, 60)), id="opens-within-the-horizon"),
+        pytest.param(lambda tmp_path: (tmp_path / "no-such-feed.json").as_uri(), id="unreadable"),
+        pytest.param(lambda tmp_path: _feed(tmp_path), id="empty"),
+    ],
+)
+@pytest.mark.parametrize("limit", ["zcrypto", "zcrypto-red", "zcrypto-ops"])
+def test_a_venue_facing_run_is_refused_before_the_confirm_and_books_no_row(tmp_path, monkeypatch, feed, limit):
+    monkeypatch.setenv("ZCRYPTO_KRAKEN_FEED", feed(tmp_path))
+    rc, out, log = run_recording(tmp_path, ["site.yml", "--limit", limit], reply=limit)
+    assert rc == 5, out
+    assert "REFUSED" in out and "kraken_window_override" in out, out
+    assert "Type the --limit value" not in out, out
+    assert len(invocations(tmp_path)) == 1  # the preview alone
+    assert not log.exists()
+
+
+def test_a_window_beyond_the_horizon_admits_the_run_and_the_row_books_the_read(tmp_path, monkeypatch):
+    feed = _feed(tmp_path, _entry(90, 60))
+    monkeypatch.setenv("ZCRYPTO_KRAKEN_FEED", feed)
+    rc, out, log = run_recording(tmp_path, ["site.yml", "--limit", "zcrypto-red"])
+    assert rc == 0, out
+    assert len(invocations(tmp_path)) == 2
+    booked = json.loads(log.read_text().splitlines()[0])["kraken_window"]
+    assert (booked["verdict"], booked["windows"], booked["override"], booked["feed"]) == ("clear", [], False, feed), booked
+
+
+@pytest.mark.parametrize(
+    ("feed", "verdict", "windows"),
+    [
+        pytest.param(lambda tmp_path: _feed(tmp_path, _entry(-10, 60)), "window", ["w1ndow000000"], id="window"),
+        pytest.param(lambda tmp_path: (tmp_path / "no-such-feed.json").as_uri(), "unreadable", [], id="unreadable"),
+    ],
+)
+def test_the_override_admits_the_run_and_the_row_books_that_it_did(tmp_path, monkeypatch, feed, verdict, windows):
+    monkeypatch.setenv("ZCRYPTO_KRAKEN_FEED", feed(tmp_path))
+    rc, out, log = run_recording(
+        tmp_path, ["site.yml", "--limit", "zcrypto-red", "-e", json.dumps({"kraken_window_override": REASON})]
+    )
+    assert rc == 0, out
+    assert f"kraken_window_override accepted: {REASON}" in out, out
+    rec = json.loads(log.read_text().splitlines()[0])
+    assert rec["extra_vars"] == {"kraken_window_override": REASON}, rec
+    booked = rec["kraken_window"]
+    assert (booked["verdict"], booked["windows"], booked["override"]) == (verdict, windows, True), booked
+
+
+def test_an_override_that_is_no_reason_is_refused_inside_a_window(tmp_path, monkeypatch):
+    monkeypatch.setenv("ZCRYPTO_KRAKEN_FEED", _feed(tmp_path, _entry(-10, 60)))
+    rc, out, log = run_recording(
+        tmp_path, ["site.yml", "--limit", "zcrypto-red", "-e", json.dumps({"kraken_window_override": "urgent"})]
+    )
+    assert rc == 5, out
+    assert "is a reason of more than 8 characters" in out, out
+    assert not log.exists()
+
+
+def test_a_host_with_no_venue_exposure_reads_no_feed_and_books_no_read(tmp_path, monkeypatch):
+    monkeypatch.setenv("ZCRYPTO_KRAKEN_FEED", (tmp_path / "no-such-feed.json").as_uri())
+    rc, out, log = run_recording(tmp_path, ["site.yml", "--limit", "zcrypto-mon"], reply="zcrypto-mon")
+    assert rc == 0, out
+    # The autouse fixture's ZCRYPTO_REPO books the stand-in gate's mark; no read is booked beside it.
+    assert json.loads(log.read_text().splitlines()[0])["kraken_window"] == {"gate_substituted": True}
+
+
+@pytest.mark.parametrize(("args", "rc"), [(["--check"], 0), ([], 3)])
+def test_a_check_or_a_run_with_no_terminal_reads_no_feed(tmp_path, monkeypatch, args, rc):
+    monkeypatch.setenv("ZCRYPTO_KRAKEN_FEED", (tmp_path / "no-such-feed.json").as_uri())
+    r = run_no_tty(make_harness(tmp_path), ["site.yml", "--limit", "zcrypto-red", *args])
+    assert r.returncode == rc, r.stderr
+    assert "Kraken" not in r.stderr, r.stderr
+
+
+def _confirm_seconds() -> int:
+    return int(re.search(r"^CONFIRM_SECONDS=([0-9]+)$", SCRIPT.read_text(), re.MULTILINE).group(1))
+
+
+def test_the_confirm_waits_less_than_the_gates_horizon():
+    spec = importlib.util.spec_from_file_location(
+        "kraken_window_for_the_confirm", SCRIPT.parents[2] / "scripts" / "kraken-window.py"
+    )
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    assert gate.HORIZON_SECONDS - _confirm_seconds() >= 45 * 60, (_confirm_seconds(), gate.HORIZON_SECONDS)
+
+
+@pytest.mark.parametrize(("asked", "waits"), [("86400", None), ("not a number", None), ("30", 30)])
+def test_the_confirm_s_wait_can_only_shorten(tmp_path, asked, waits):
+    rc, out, _log = run_recording(tmp_path, ["site.yml", "--limit", "zcrypto-red"], env={"ZCRYPTO_CONFIRM_SECONDS": asked})
+    assert rc == 0, out
+    assert f"(zcrypto-red) within {waits or _confirm_seconds()} s to converge" in out, out
+
+
+def test_a_confirm_not_typed_in_time_aborts_with_nothing_executed(tmp_path, monkeypatch):
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setenv("ZCRYPTO_CONFIRM_SECONDS", "1")
+    script = make_harness(tmp_path)
+    rc, out = run_with_ctty_but_piped_stdin(script, ["site.yml", "--limit", "zcrypto-red"], "zcrypto-red", deadline=10.0)
+    assert rc == 3, out
+    assert "no confirm typed within 1 s" in out, out
+    assert len(invocations(tmp_path)) == 1  # the preview alone
+
+
+def _a_gate_printing(tmp_path, printed: str) -> dict:
+    gate = tmp_path / "tree" / "infra" / "scripts" / "kraken-window.py"
+    gate.parent.mkdir(parents=True)
+    gate.write_text(f"print({printed!r})\n")
+    return {"ZCRYPTO_REPO": str(tmp_path / "tree")}
+
+
+@pytest.mark.parametrize("printed", ["not json", "[]"])
+def test_a_gate_record_that_is_no_object_is_said_and_not_booked(tmp_path, printed):
+    rc, out, log = run_recording(tmp_path, ["site.yml", "--limit", "zcrypto-red"], env=_a_gate_printing(tmp_path, printed))
+    assert rc == 0, out
+    assert "KRAKEN WINDOW RECORD UNREADABLE" in out, out
+    assert json.loads(log.read_text().splitlines()[0])["kraken_window"] == {"gate_substituted": True}
+
+
+@pytest.mark.parametrize("printed", ["", "{}", '{"gate_substituted": false, "verdict": "clear"}'])
+def test_a_gate_found_through_zcrypto_repo_is_booked_as_a_stand_in(tmp_path, printed):
+    rc, out, log = run_recording(tmp_path, ["site.yml", "--limit", "zcrypto-red"], env=_a_gate_printing(tmp_path, printed))
+    assert rc == 0, out
+    assert json.loads(log.read_text().splitlines()[0])["kraken_window"]["gate_substituted"] is True
+
+
+def test_a_run_without_zcrypto_repo_books_no_stand_in_gate(tmp_path, monkeypatch):
+    _clear_deploy_env(monkeypatch)
+    monkeypatch.delenv("ZCRYPTO_REPO")
+    log = tmp_path / "deploy-log.jsonl"
+    monkeypatch.setenv("ZCRYPTO_DEPLOY_LOG", str(log))
+    _a_gate_printing(tmp_path, '{"verdict": "clear"}')
+    harness = tmp_path / "tree" / "a" / "b" / "c"
+    harness.mkdir(parents=True)
+    rc, out = run_with_tty(make_harness(harness), ["site.yml", "--limit", "zcrypto-red"], "zcrypto-red")
+    assert rc == 0, out
+    assert json.loads(log.read_text().splitlines()[0])["kraken_window"] == {"verdict": "clear"}
+
+
+def test_a_gate_that_cannot_run_refuses_before_the_confirm(tmp_path):
+    rc, out, log = run_recording(tmp_path, ["site.yml", "--limit", "zcrypto-red"], env={"ZCRYPTO_REPO": str(tmp_path / "no-tree")})
+    assert rc == 5, out
+    assert "refused before the confirm" in out and "Type the --limit value" not in out, out
+    assert not log.exists()

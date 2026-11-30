@@ -85,7 +85,17 @@ from cli.engine.execledger import (
 from cli.engine.feeders import CycleStages
 from cli.engine.instruments import EUR_CODES, INSTRUMENT_IDS, BelowMinimum, SizedOrder, size_order
 from cli.engine.journal import CycleRecord, from_json, require_comparable_cycle_ts, validate_record
-from cli.engine.probeplan import MODES, PLAN_FILENAME, ProbeIntent, ProbePlanError, parse_plan, plan_refusals
+from cli.engine.probeplan import (
+    MODES,
+    PLAN_FILENAME,
+    ProbeIntent,
+    ProbePlanError,
+    _extends_margin,
+    extends_margin,
+    margin_floor_refusals,
+    parse_plan,
+    plan_refusals,
+)
 from cli.engine.store import BASKET
 from cli.engine.tracking import extract_fills, realized_drift
 from cli.engine.venuestate import (
@@ -219,9 +229,10 @@ _SYMBOL_BY_INSTRUMENT_ID = {instrument_id: symbol for symbol, instrument_id in I
 # The one symbol a traded coin's spot balance is counted under by the venue's holdings read, its EUR pair, so a base
 # with two pairs is counted once.
 _SPOT_SYMBOL_BY_BASE = {symbol.split("/")[0]: symbol for symbol in INSTRUMENT_IDS if symbol.endswith("/EUR")}
-# The startup pass's one read of the venue's orders runs on the node's main thread, so this bound is
-# also the longest the pass can hold that thread. The client's own request timeout is no bound: it
-# retries with backoff underneath it.
+# The startup pass's and the re-read pass's reads of the venue's orders run on the node's main thread,
+# on the tick, and the refused cancel's settle's on an order event inside a running plan, so this bound
+# is also the longest any of them can hold that thread. The client's own request timeout is no bound:
+# it retries with backoff underneath it.
 _VENUE_READ_TIMEOUT_SECONDS = 30.0
 # How far before the earliest row's boundary that read reaches. A row's order is submitted after the
 # boundary it is filed under; the margin covers clock skew against the venue, not a real gap.
@@ -242,6 +253,8 @@ _GATE_REFRESH = timedelta(seconds=60)
 _NO_VENUE_ORDER_ID = "no Kraken order id is recorded for it, so a restart cannot match it to a venue order"
 # The spot sell check's and the mixed-inventory check's one refusal while `_venue_book` is None.
 _BALANCES_UNREAD = "the venue's balances have not been read in this process"
+
+# --- the hooks: module-level, installed by command.run() ------------------------------------------
 
 # Module-level, None-safe, installed by command.run() -- the `cycle.set_metrics_sink` pattern. Left
 # unset (the default), every call below is a no-op, so a one-shot subcommand or a test that never
@@ -348,6 +361,9 @@ def _set_boundary_not_drafted(flag: bool) -> None:
         _metrics.set_boundary_not_drafted(flag)
     except Exception:
         logger.exception("executor metrics hook raised -- continuing")
+
+
+# --- the pure helpers -----------------------------------------------------------------------------
 
 
 def _liquidity(side) -> str:
@@ -554,12 +570,15 @@ def _row_label(row: dict, venue_order_id: str | None) -> str:
     return own if venue_order_id is None else f"{own} (Kraken {venue_order_id})"
 
 
+# --- the venue reads ------------------------------------------------------------------------------
+
+
 def _log_resting_outside_the_cache(label: str, report) -> None:
     """A venue report stands in for a Cache order only when the Cache holds none under the row's
     ids, so a report that is not terminal names an order resting at Kraken that startup
-    reconciliation dropped (`_cancel_resting` says how). Every cancel this process can issue goes
-    through the Cache, so neither the startup pass nor a kill trip reaches it, and the operator is
-    the only one who can."""
+    reconciliation dropped (`_cancel_resting` says how). The startup pass cancels what the Cache holds
+    -- through it, or by txid a restored copy the library closed (`_cancel_closed_copy`) -- and a kill
+    trip what the Cache holds open, so neither reaches it, and the operator is the only one who can."""
     if report.order_status in _ADOPTED_TERMINAL_STATES:
         return
     logger.critical(
@@ -586,17 +605,22 @@ def read_venue_orders(since: datetime, *, base_url: str | None = None) -> list:
     has sent anything -- before its own cancels, and no plan is picked up before the pass has run --
     and never retries it; the re-read pass reads again on a tick with no intent live and no order
     of this process in flight in the Cache's terms (`_nothing_in_flight`), and `cancel_venue_order`
-    follows it on the same terms. What that gate cannot see is the execution client's own signed
-    token request while its socket is still reconnecting: a collision there costs the library one
-    reconnect attempt or this pass one try, and the library's retry of an `Invalid nonce` is
-    unmeasured.
+    follows it on the same terms -- at startup, after this read and before the classification's cancels
+    through the strategy handle; the refused cancel's settle (`_settle_refused_cancel`) reads once at
+    the refusal, its intent live, with the engine armed and no order of this process in flight on
+    those terms. What those gates cannot see is the execution client's own signed token request while
+    its socket is still reconnecting, or at startup the cancels a kill trip earlier in the same sweep
+    has sent through the strategy handle: a collision there costs the library one reconnect attempt,
+    the trip one of its cancels, the startup's cancel by txid its one send, refused with the CRITICAL
+    that names the hand cancel, or the reader one try, and the library's retry of an `Invalid nonce`
+    is unmeasured.
 
     The listing is cached into the client first because the order read resolves every row through
     that cache and its altname index: an open order it cannot resolve fails the whole read, and a
     closed one it cannot resolve is skipped. `asyncio.run` needs no event loop running on the calling
-    thread: the node runs the strategy's timer callbacks on its main thread, with no asyncio loop
-    running there. If that ever changes, this raises and the caller fails closed. Anything short of a
-    complete answer inside `_VENUE_READ_TIMEOUT_SECONDS` raises."""
+    thread: the node runs the strategy's timer callbacks and order events on its main thread, with
+    no asyncio loop running there. If that ever changes, this raises and the caller fails closed.
+    Anything short of a complete answer inside `_VENUE_READ_TIMEOUT_SECONDS` raises."""
     # Imported here rather than at the top: node.py imports this module.
     from cli.engine.node import _ACCOUNT_ID
 
@@ -631,7 +655,8 @@ def read_venue_fills(since: datetime, *, base_url: str | None = None) -> list:
 def cancel_venue_order(venue_order_id: str, instrument_id: str, *, base_url: str | None = None) -> None:
     """Cancel one order at the venue by its txid, on a client of its own (`_bare_client`) and on
     `read_venue_orders`' terms: the re-read pass's cancel of an order the Cache holds closed by a
-    terminal this engine minted, which the strategy handle refuses to cancel
+    terminal this engine minted, and the startup pass's of a restored order whose copy the library
+    closed while Kraken lists it open, both of which the strategy handle refuses to cancel
     (`Cannot cancel order: state is ...`, sent nowhere). The listing is cached first because the client
     resolves the pair through it. Returns on the venue's answer without reading its `count` --
     `{"count": 0}` and `{"count": 1}` return alike, which the loopback cases pin -- and raises on a
@@ -865,6 +890,26 @@ def read_venue_positions(*, base_url: str | None = None) -> dict[str, float]:
     return _margin_positions(asyncio.run(asyncio.wait_for(_read(), timeout=_VENUE_READ_TIMEOUT_SECONDS)))
 
 
+def read_free_margin(*, base_url: str | None = None) -> float:
+    """Kraken's free margin in EUR, TradeBalance's `mf` for `_MARGIN_BALANCE_ASSET`, on a client of its own
+    (`_bare_client`) and on `read_venue_holdings`' terms: the margin floor's figure (`_margin_floor_refusals`). One
+    private call. An answer labelled other than EUR raises -- the client labels it by the asset asked, an omitted one
+    reading USD -- and so do a Kraken error, an `mf` missing or unparseable, and anything short of an answer inside
+    `_VENUE_READ_TIMEOUT_SECONDS`."""
+    from cli.engine.node import _MARGIN_BALANCE_ASSET
+
+    client = _bare_client(base_url)
+
+    async def _read():
+        return await client.request_margin_metrics(asset=_MARGIN_BALANCE_ASSET)
+
+    metrics = asyncio.run(asyncio.wait_for(_read(), timeout=_VENUE_READ_TIMEOUT_SECONDS))
+    asset = None if metrics is None else metrics.get("asset")
+    if asset != "EUR":
+        raise EngineError(f"the venue's trade balance answered in {asset!r}, not EUR -- the margin floor is measured in EUR")
+    return float(metrics["free_margin"])
+
+
 def read_instrument_statuses(*, base_url: str | None = None) -> dict[str, str]:
     """Each `INSTRUMENT_IDS` symbol's status as the venue lists it, on a client of its own (`_bare_client`): the name of
     the `MarketStatusAction` the client reads Kraken's per-pair `status` as -- `TRADING` for `online`, `HALT` for
@@ -887,6 +932,9 @@ def read_instrument_statuses(*, base_url: str | None = None) -> dict[str, str]:
         if symbol is not None:
             statuses[symbol] = action.name
     return statuses
+
+
+# --- the journal readers --------------------------------------------------------------------------
 
 
 def _cycle_records_through(journal_dir: Path, until: datetime) -> dict[datetime, CycleRecord]:
@@ -957,6 +1005,9 @@ def _stage(record: CycleRecord) -> CycleStages:
         nav=record.nav,
         held=None if record.held is None else dict(record.held),
     )
+
+
+# --- the intent types and the executor ------------------------------------------------------------
 
 
 @dataclass
@@ -1108,6 +1159,9 @@ class _ActiveIntent:
     # one that priced it.
     quote_seq: int = 0
     priced_seq: int = 0
+    # The live order's Kraken txid, from its acceptance: the name the refused-cancel arm reads Kraken's record of the
+    # order by (`_settle_refused_cancel`). None until the acceptance lands, and again for each new order.
+    venue_order_id: str | None = None
 
 
 class ProbeExecutor:
@@ -1118,7 +1172,8 @@ class ProbeExecutor:
     `.subscribe_quotes(id)`, `.unsubscribe_quotes(id)`.
 
     `venue_orders` is `read_venue_orders`' signature, `venue_cancel` is `cancel_venue_order`'s,
-    `venue_holdings` is `read_venue_book`' and `instrument_statuses` is `read_instrument_statuses`'.
+    `venue_holdings` is `read_venue_book`', `venue_free_margin` is `read_free_margin`'s and
+    `instrument_statuses` is `read_instrument_statuses`'.
     None, the engine's construction, reads the module's own at call time, so a test can replace it
     before any executor exists.
     """
@@ -1135,6 +1190,7 @@ class ProbeExecutor:
         venue_holdings=None,
         venue_fills=None,
         venue_positions=None,
+        venue_free_margin=None,
         instrument_statuses=None,
     ) -> None:
         self._client = client
@@ -1144,7 +1200,7 @@ class ProbeExecutor:
         # it returns -- `OrderPendingCancel` from `cancel_order`, `OrderInitialized` from
         # `submit_order` -- it raises `Already mutably borrowed`, the strategy's PyO3 cell being held
         # by that command, while the Cache itself is free and a handle taken earlier reads it
-        # (tests/test_engine_executor.py measures both against a real engine).
+        # (tests/test_engine_executor_events.py measures both against a real engine).
         self._cache = client.cache
         self._strategy_id = client.strategy_id
         self._gate = gate
@@ -1155,6 +1211,7 @@ class ProbeExecutor:
         self._venue_holdings = venue_holdings
         self._venue_fills = venue_fills
         self._venue_positions = venue_positions
+        self._venue_free_margin = venue_free_margin
         self._instrument_statuses = instrument_statuses
         # The pass's trade-history read (`_trades_cover`), reset at each pass by `_reset_fills_read`.
         self._venue_fills_read: dict[str, float] | None = None
@@ -1213,6 +1270,9 @@ class ProbeExecutor:
         self._plan_cycle_ts: datetime | None = None
         # The running plan's submission window, None for a drill plan: `_start_intent` carries an intent past its close.
         self._plan_window_close: datetime | None = None
+        # The running plan's failed free-margin read, its reason, or None: `_start_intent` refuses each of the
+        # plan's margin opens by it.
+        self._free_margin_unread: str | None = None
         # The boundary's cycle plan armed and not yet drafted (`_arm_cycle_draft`), and whether the first tick after the
         # startup pass has looked for one a previous process armed and never recorded (`_rearm_cycle_draft`).
         self._pending_draft: _PendingDraft | None = None
@@ -1259,8 +1319,9 @@ class ProbeExecutor:
         self._marked: set[tuple[str, str]] = set()
         # Restored rows a report of this process vouched for since their last fill or mint: the only ones whose intent is written.
         self._answered: set[str] = set()
-        # The restored rows a fill reached and the re-read pass has not repaired since: the credit is
-        # nothing (`_fill_credit`) and the pass repairs the row from the venue's cumulative figure.
+        # The restored rows a fill reached, or the startup pass cancelled by its txid (`_cancel_closed_copy`), and
+        # the re-read pass has not repaired since: a fill's credit is nothing (`_fill_credit`) and the pass repairs
+        # the row from the venue's cumulative figure.
         self._restored_fills: set[str] = set()
         # The realized PnL the Cache held per instrument at construction, what a restored position
         # carried in from a previous run, subtracted from the gauge so it reads this process's own.
@@ -1666,6 +1727,8 @@ class ProbeExecutor:
             else "the re-read pass has settled",
         )
 
+    # --- the startup pass: stranded rows, adoption and the settle ------------------------------
+
     def _stranded_rows(self) -> str:
         """The rows a disarmed engine's lift waits on: the open rows less those this process marked unmatched,
         which the pass leaves out too. Wider than the pass's population, the rows a mint closed: an order whose
@@ -1728,7 +1791,7 @@ class ProbeExecutor:
         BEFORE it is dispatched, so the fill is resident in the reconciled order's own `filled_qty`
         by the time this runs, and that is what `_reconcile_adopted_rows` reads. That ordering is a
         measurement, not a reading: the execution engine is compiled and offers no source, so
-        tests/test_engine_executor.py drives a real order through a real engine and reads the Cache
+        tests/test_engine_executor_events.py drives a real order through a real engine and reads the Cache
         from inside the handler.
 
         The classification population below is `orders_open`, but the row sweep is NOT: with the cache
@@ -1741,7 +1804,10 @@ class ProbeExecutor:
         previous process (spec 00120 D6, D7): the sweep takes the venue's report over the Cache's copy for
         every order of the restored set (`_venue_answers`); one the venue reports closed has its row
         written from the report and is sent no cancel, its stale open copy left in the Cache, and one it
-        reports open is classified as an adopted one is -- cancelled unless its row is a ledgered reducer.
+        reports open is cancelled by txid in the sweep when the library closed its copy, whatever its row's
+        `reduce_only` (`_cancel_closed_copy`; a copy a minted terminal closed `_cached_order` withholds, and
+        the sweep's tail names its hand cancel), and otherwise classified as an adopted one is -- cancelled
+        unless its row is a ledgered reducer.
 
         LAST, the window's `pending` intents are settled (`_settle_pending_intents` names the ones it leaves `pending`).
         """
@@ -1907,8 +1973,9 @@ class ProbeExecutor:
         `orders_inflight`, the set the library's in-flight check queries -- so the pass's signed
         requests race nothing of the execution client's: `_active` None alone leaves the startup
         pass's cancels of adopted orders, and a trip's, PENDING_CANCEL with no intent live. A Cache
-        that cannot be read holds the pass, and under the cache the pickup of a plan with an opening
-        intent (`_accept_plan`) until the read answers, when its expiry refuses the file; never a plan otherwise."""
+        that cannot be read holds the pass, and the pickup of a plan with a margin open (`extends_margin`), or under the
+        cache an opening intent (`_accept_plan`), until the read answers, when its expiry refuses the file; never a plan
+        otherwise."""
         try:
             return self._active is None and not list(self._cache.orders_inflight(venue=_VENUE))
         except Exception:
@@ -1956,8 +2023,9 @@ class ProbeExecutor:
                 if (self._minted_closed(row) or row["client_order_id"] in self._restored_fills) and not self._marked_here(row)
             }
             # A restored row a fill reached and a terminal then closed before this pass -- the venue's
-            # cancel ack, an expiry -- is in the window's closed rows: its credit-0 fill is repaired
-            # here all the same (spec 00120 D8), and its intent waits for that repair.
+            # cancel ack, an expiry -- or one the startup pass cancelled by its txid (`_cancel_closed_copy`)
+            # is in the window's closed rows: its fill, credited nothing (spec 00120 D8) or dropped by the
+            # library against the closed copy, is repaired here all the same, and its intent waits for that repair.
             rows.update(
                 {
                     row["client_order_id"]: (boundary, row)
@@ -2036,6 +2104,8 @@ class ProbeExecutor:
             return False
         return _minted_terminal(order)
 
+    # --- the startup reconciliation of the adopted rows ----------------------------------------
+
     def _reconcile_adopted_rows(self, rows: dict, venue_orders: dict | None, *, recancel: bool = False) -> None:
         """The startup reconciliation sweep (spec 00098 D7): every open ledgered row, compared
         against its order's own quantity and status, before anything is classified -- and the
@@ -2059,7 +2129,9 @@ class ProbeExecutor:
         is an order reconciliation dropped, which `_log_resting_outside_the_cache` logs CRITICAL at
         startup; the re-read pass cancels it instead (`_recancel`), by txid on the bare client, since
         the row is this engine's own record of an order it placed or adopted and the Cache's closed
-        copy is why no cancel through the strategy handle reaches it.
+        copy is why no cancel through the strategy handle reaches it. At startup a restored row whose
+        copy the library closed while its report reads open is cancelled the same way
+        (`_cancel_closed_copy`), after the pass's one read and before the classification.
 
         A row neither answers is never given a venue truth nobody read: `_mark_unmatched` marks it by
         its ledger state unless the venue read it needed failed, which `_read_venue_orders` has already
@@ -2087,10 +2159,26 @@ class ProbeExecutor:
                     order = self._cached_order(row, venue_order_id)
                     report = None if venue_orders is None or venue_order_id is None else venue_orders.get(venue_order_id)
                     restored = order is not None and self._venue_answers(row, finished=False)
+                    if (
+                        restored
+                        and report is not None
+                        and not recancel
+                        and order.status in _ADOPTED_TERMINAL_STATES
+                        and report.order_status not in _ADOPTED_TERMINAL_STATES
+                    ):
+                        self._cancel_closed_copy(
+                            boundary,
+                            row,
+                            venue_order_id,
+                            report,
+                            order_id=str(order.client_order_id),
+                            cache_status=order.status.name,
+                        )
+                        continue
                     if restored and report is not None:
                         # A restored order the venue answered for: the report over the Cache's copy, the
                         # previous process's view (spec 00120 D6), and no re-cancel -- a restored order is
-                        # cancelled or kept by the startup's classification.
+                        # cancelled or kept by the startup's classification, or above where its copy reads closed.
                         answered = self._reconcile_adopted_row(
                             boundary,
                             row,
@@ -2098,6 +2186,7 @@ class ProbeExecutor:
                             report.order_status,
                             order_id=str(order.client_order_id),
                             venue_order_id=venue_order_id,
+                            from_report=True,
                         )
                         self._answer(client_order_id, answered)
                         if recancel:
@@ -2112,6 +2201,7 @@ class ProbeExecutor:
                             order.status,
                             order_id=str(order.client_order_id),
                             venue_order_id=venue_order_id or _venue_order_id_of(order),
+                            from_report=False,
                         )
                         continue
                     # A restored row no report answered for takes the tail below as a row outside the restored set does,
@@ -2147,6 +2237,7 @@ class ProbeExecutor:
                         report.order_status,
                         order_id=order_id,
                         venue_order_id=venue_order_id,
+                        from_report=True,
                     )
                     if self._restored_row(row):
                         self._answer(client_order_id, answered)
@@ -2161,38 +2252,79 @@ class ProbeExecutor:
         except Exception:
             logger.critical("the startup reconciliation sweep raised -- classifying resting orders anyway", exc_info=True)
 
-    def _recancel(self, boundary: datetime, row: dict, venue_order_id: str, report, *, order_id: str | None = None) -> bool:
-        """The re-read pass's cancel of an order the venue still reports open: the report's fills
+    def _cancel_closed_copy(
+        self, boundary: datetime, row: dict, venue_order_id: str, report, *, order_id: str, cache_status: str
+    ) -> None:
+        """The startup pass's cancel of a restored order Kraken reports open while its Cache copy reads closed
+        (`cache_status`): a `trade` frame with no `order_qty` rewrites a restored copy to its filled quantity and
+        FILLED, and a double booking can carry one to FILLED ahead of Kraken's figure. The strategy handle sends
+        nothing for a closed order and the classification reads the open orders alone, so the cancel goes by txid
+        (`_recancel`). A fill racing it is one the library drops against the closed copy, so the row then waits for
+        the re-read pass's read, which books it and writes the intent -- whether the cancel went, raised or could
+        not be journaled: a remainder that fills whole before the cancel arrives leaves Kraken nothing open to
+        cancel, and only that read books it in this process."""
+        self._recancel(boundary, row, venue_order_id, report, order_id=order_id, cache_status=cache_status)
+        self._restored_fills.add(row["client_order_id"])
+        self._arm_reread_after_mint()
+
+    def _recancel(
+        self,
+        boundary: datetime,
+        row: dict,
+        venue_order_id: str,
+        report,
+        *,
+        order_id: str | None = None,
+        cache_status: str | None = None,
+    ) -> bool:
+        """The re-read pass's cancel of an order the venue still reports open, and the startup pass's of a
+        restored copy that reads `cache_status` (`_cancel_closed_copy`), whose lines name it: the report's fills
         repair the row first, through the arms and trips a startup's repair takes, the row re-attached
         under the Cache order's own id (`order_id`) so a later fill reads this row, then the cancel
         goes out by txid on the bare client, and its return writes the row `canceled` with a
         `recancelled` event -- the client reads no `count` from the venue's answer and the library
         drops the stream's later event for an order it already holds closed, so `canceled` says the
-        pass read the order open and its cancel returned; a fill landing between the two is in the
-        row once the stream delivers it, `_fill_credit` crediting what the Cache's order holds beyond
-        the repair -- the fill whole where the Cache had the report's fills, only what exceeds the
-        Cache's lag where the stream never delivered them -- and on the adopted path completes it
+        pass read the order open and its cancel returned; on the re-read pass's, a fill landing between
+        the two is in the row once the stream delivers it, `_fill_credit` crediting what the Cache's order
+        holds beyond the repair -- the fill whole where the Cache had the report's fills, only what exceeds
+        the Cache's lag where the stream never delivered them -- and on the adopted path completes it
         `filled` off this pass's own mirror, and one the stream never delivers is on Kraken's closed
-        orders alone, which the page has the operator read. A cancel
+        orders alone, which the page has the operator read; on the startup pass's, the library drops that
+        fill against the closed copy, and the re-read pass `_cancel_closed_copy` arms books it. A cancel
         that raises -- the cut not over for REST, or a refusal the venue phrases as an error --
         leaves the row and names the hand cancel, the refused-cancel arm's precedent. No counter
-        moves for the re-cancel and no intent is written here -- a restored row's the caller writes
-        once the row reads `canceled` (`_settle_restored_intent`), from the repair's answer, which this returns; a
-        closed report that completes the row counts `filled` through `_reconcile_adopted_row`'s arm, the startup's
-        rule."""
+        moves for the re-cancel and no intent is written here -- a restored row's the re-read pass writes
+        (`_settle_restored_intent`), after its own re-cancel once the row reads `canceled`, from the repair's
+        answer, which this returns, and after the startup pass's from its own read of the row; a closed report
+        that completes the row counts `filled` through `_reconcile_adopted_row`'s arm, the startup's rule."""
         label = _row_label(row, venue_order_id)
         answered = self._reconcile_adopted_row(
-            boundary, row, float(report.filled_qty), report.order_status, order_id=order_id, venue_order_id=venue_order_id
+            boundary,
+            row,
+            float(report.filled_qty),
+            report.order_status,
+            order_id=order_id,
+            venue_order_id=venue_order_id,
+            from_report=True,
         )
         try:
             (self._venue_cancel or cancel_venue_order)(venue_order_id, str(report.instrument_id))
         except Exception:
-            logger.critical(
-                "the re-read pass's cancel of %s raised or was refused -- the order may still rest at Kraken: cancel it "
-                "by hand on Kraken's open-orders page",
-                label,
-                exc_info=True,
-            )
+            if cache_status is None:
+                logger.critical(
+                    "the re-read pass's cancel of %s raised or was refused -- the order may still rest at Kraken: cancel it "
+                    "by hand on Kraken's open-orders page",
+                    label,
+                    exc_info=True,
+                )
+            else:
+                logger.critical(
+                    "the startup pass's cancel of %s raised or was refused -- Kraken lists it open while the Cache reads it "
+                    "%s, so it may still rest at Kraken: cancel it by hand on Kraken's open-orders page",
+                    label,
+                    cache_status,
+                    exc_info=True,
+                )
             return answered
         event = {"event": "recancelled", "at": self._now().isoformat(), "venue_order_id": venue_order_id}
         try:
@@ -2201,11 +2333,22 @@ class ProbeExecutor:
             logger.critical("the re-cancel of %s could not be journaled -- its row keeps the state it has", label, exc_info=True)
             return answered
         row["state"] = "canceled"
-        logger.warning(
-            "re-cancelled %s -- it rested at Kraken (%s) after a terminal this engine minted; its row reads canceled",
-            label,
-            report.order_status.name,
-        )
+        if cache_status is None:
+            logger.warning(
+                "re-cancelled %s -- it rested at Kraken (%s) after a terminal this engine minted; its row reads canceled",
+                label,
+                report.order_status.name,
+            )
+        else:
+            logger.warning(
+                "cancelled %s at Kraken by its txid -- Kraken listed it open (%s, %.10g of %.10g filled) while the Cache "
+                "reads it %s, which no cancel through the Cache reaches; its row reads canceled",
+                label,
+                report.order_status.name,
+                float(report.filled_qty),
+                float(report.quantity),
+                cache_status,
+            )
         return answered
 
     def _mark_unmatched(self, boundary: datetime, row: dict, venue_order_id: str | None) -> None:
@@ -2287,10 +2430,10 @@ class ProbeExecutor:
 
     def _trades_cover(self, boundary: datetime, venue_order_id: str | None, ledgered: float) -> bool | None:
         """Whether the venue's trade history holds fills for `venue_order_id` summing to at least
-        `ledgered`, the withdrawal check's second source (spec 00120 D19): an order's figure falls short of
-        the ledger without a withdrawal when the library created the order from the venue's report with
-        none of its fills applied, a cold start's shape. None -- the check then trips on the order's figure
-        -- for a row with no txid and, for the rest of the pass, once the history's one read
+        `ledgered`, the withdrawal check's second source (spec 00120 D19): an order's figure -- the Cache's
+        copy the library created with none of its fills applied, a cold start's shape, or Kraken's own order
+        report -- can fall short of the ledger without a withdrawal. None -- the check then trips on the
+        order's figure -- for a row with no txid and, for the rest of the pass, once the history's one read
         (`_reset_fills_read`) has failed, since an unread history is no evidence either way."""
         if venue_order_id is None or self._venue_fills_failed:
             return None
@@ -2435,10 +2578,13 @@ class ProbeExecutor:
         *,
         order_id: str | None,
         venue_order_id: str | None,
+        from_report: bool,
     ) -> bool:
         """One ledgered row against the venue truth its order carries: the quantity the venue says
         filled, and the order's status. Returns whether the venue vouches for the row's figure now --
-        the report's, or the ledger's where the trade history covers it (`_answer`).
+        the report's, or the ledger's where the trade history covers it (`_answer`). `from_report` says
+        whether `venue_filled` is Kraken's order report or the Cache's copy, the figure the trade
+        history's cover WARNING names as short.
 
         The comparison takes exactly one of four arms, on a dead-band of `_OVERFILL_TOLERANCE`: the
         ledgered figure is a SUM of per-fill floats and the venue's is one exactly-rounded
@@ -2524,8 +2670,16 @@ class ProbeExecutor:
             # this order credits only what the Cache holds beyond the row.
             self._rows_the_pass_repaired.add(client_order_id)
             logger.warning(
-                "adopted order %s reads %.10g filled on its order figure against the %.10g recorded here, and the venue's "
-                "trade history covers the ledger -- the figure is the library's copy without its fills applied, no withdrawal",
+                (
+                    "adopted order %s reads %.10g filled on its order figure against the %.10g recorded here, and the venue's "
+                    "trade history covers the ledger -- the figure is Kraken's order report as this engine read it, below the "
+                    "trade history it read: compare the order's executed volume with its trades at Kraken, no withdrawal"
+                )
+                if from_report
+                else (
+                    "adopted order %s reads %.10g filled on its order figure against the %.10g recorded here, and the venue's "
+                    "trade history covers the ledger -- the figure is the library's copy without its fills applied, no withdrawal"
+                ),
                 label,
                 venue_filled,
                 ledgered,
@@ -2603,6 +2757,7 @@ class ProbeExecutor:
                             report.order_status,
                             order_id=None if held is None else str(held.client_order_id),
                             venue_order_id=venue_order_id,
+                            from_report=True,
                         )
                     else:
                         answered = self._reconcile_finished_row(
@@ -2673,6 +2828,8 @@ class ProbeExecutor:
             f"{ledgered:.10g} this engine recorded and closed it on"
         )
         return False
+
+    # --- the plan's pickup ---------------------------------------------------------------------
 
     def _pickup(self, now: datetime) -> None:
         path = exec_dir(self._state_dir) / PLAN_FILENAME
@@ -2758,25 +2915,23 @@ class ProbeExecutor:
                 self._delete(path)
             return "refused"
 
-        if self._cache_enabled and any(intent.action == "open" for intent in plan.intents) and not self._nothing_in_flight():
-            # The mixed-inventory check's venue read (`_mixed_inventory_refusals`) is a signed read on
-            # the trade key, on the passes' nonce terms: on the first tick the startup pass's cancels
-            # are still PENDING_CANCEL, so the plan waits in its file for a tick with nothing in flight.
-            logger.info(
-                "probe plan %s waits for a tick with nothing in flight -- its opening intents take a venue read", plan.plan_id
-            )
+        reads_venue = extends_margin(plan) or (self._cache_enabled and any(intent.action == "open" for intent in plan.intents))
+        if reads_venue and not self._nothing_in_flight():
+            # The free-margin read (`_margin_floor_refusals`) and the mixed-inventory check's
+            # (`_mixed_inventory_refusals`) are signed reads on the trade key, on the passes' nonce terms: on
+            # the first tick the startup pass's cancels are still PENDING_CANCEL, so the plan waits in its
+            # file for a tick with nothing in flight.
+            logger.info("probe plan %s waits for a tick with nothing in flight -- it takes a signed venue read", plan.plan_id)
             return "waiting"
-        # The adapter reports the free cash, as every euro, as `EUR`, so this resolves on its SECOND
-        # arm; the `ZEUR` arm reads nothing on this wheel. Both absent reads 0.0, which refuses any
-        # margin intent.
-        free_zeur = state.balances.get("ZEUR", 0.0) or state.balances.get("EUR", 0.0)
         reasons = plan_refusals(
             plan,
             now=now,
             ledgered=ledgered_plan_ids(self._journal_dir, now),
             max_plan_notional_eur=self._config.exec_max_plan_notional_eur,
-            free_zeur=free_zeur,
         )
+        unread = None
+        if not reasons and extends_margin(plan):
+            reasons, unread = self._margin_floor_refusals(plan)
         if self._cache_enabled and not reasons:
             reasons = [*reasons, *self._mixed_inventory_refusals(plan, state)]
         intents = [
@@ -2807,7 +2962,21 @@ class ProbeExecutor:
             self._plan_window_close = None
         self._index = 0
         self._resolved_notional = {}
+        self._free_margin_unread = unread
         return "accepted"
+
+    def _margin_floor_refusals(self, plan) -> tuple[list[str], str | None]:
+        """The margin floor against Kraken's free margin read now (`read_free_margin`), never the Cache's account
+        summary: the floor's refusals of the plan, and the read's failure or None. A read that fails is logged and
+        refuses nothing here: `_start_intent` refuses each of the plan's margin opens by it, and no other intent."""
+        try:
+            free = (self._venue_free_margin or read_free_margin)()
+        except Exception as exc:
+            unread = f"Kraken's free margin could not be read for the margin floor -- {type(exc).__name__}: {exc}"
+            logger.warning("probe plan %s: %s", plan.plan_id, unread)
+            return [], unread
+        logger.info("probe plan %s: Kraken's free margin reads %.2f EUR at its pickup", plan.plan_id, free)
+        return list(margin_floor_refusals(plan, free_margin_eur=free)), None
 
     def _mixed_inventory_refusals(self, plan, state) -> list[str]:
         """Spec 00120 D12's refusal of an opening intent that would put a spot lot beside a margin lot on
@@ -2965,6 +3134,10 @@ class ProbeExecutor:
         verdict = self._evaluate(now)
         if not _level_permits(verdict.level, intent):
             self._refuse_intent(index, verdict.reasons)
+            return
+
+        if self._free_margin_unread is not None and _extends_margin(intent):
+            self._refuse_intent(index, (self._free_margin_unread,))
             return
 
         try:
@@ -3145,6 +3318,7 @@ class ProbeExecutor:
         active.order = order
         active.order_qty = sized.qty
         active.order_filled = 0.0
+        active.venue_order_id = None
         # A new order carries none of the previous one's in-flight state: a cancel ack arriving for
         # THIS order must not be read as the ack of the cancel that ended the last one.
         active.cancel_requested = False
@@ -3340,8 +3514,11 @@ class ProbeExecutor:
         Its first act journals the folded verdict (`_fold_holds`) into the boundary's exec record, over
         the gate's bare one the boundary sink wrote there: the merge replaces the verdict fields alone,
         so the record's `level` is the one `held_back` reads, and a boundary whose cycle raised and
-        wrote no record gets one. Its publish leaves the heartbeat to the sink, so a failing sink write
-        still starves the staleness rule.
+        wrote no record gets one. Its publish is the boundary's first folded write of the gate level,
+        the sink leaving it, and leaves the heartbeat to the sink, so a failing sink write still starves
+        the staleness rule; a raise before it leaves the level the last publish set: the executor's
+        folded one, or in its first minute `run()`'s startup one, which the restart hold keeps at
+        reduce-only or below.
 
         Its second act scores the most recently closed week (`_evaluate_tracking`), and this is THE
         call site of that trip: the alert chain fires once per boundary, after the cycle has
@@ -3634,6 +3811,8 @@ class ProbeExecutor:
     def _draft_table(self, draft: _PendingDraft, book: VenueBook, statuses: dict, state, now: datetime) -> list | None:
         """The ten EUR legs' decisions, in symbol order, or None -- at WARNING -- when the record or the venue truth
         lacks one of them: a half-drafted book is the drift the loop exists to close."""
+        from cli.engine.flatten import certain_balance
+
         record = draft.record
         symbols = sorted(_SPOT_SYMBOL_BY_BASE.values())
         for symbol in symbols:
@@ -3686,6 +3865,16 @@ class ProbeExecutor:
                     notional_eur=None,
                     reason=f"the venue lists the instrument {status}, not TRADING",
                 )
+            if leg.outcome == "placed" and leg.side == "sell":
+                # The spot balance, never `held` (spot plus margin): Kraken's funds check for a spot sell reads spot.
+                balance = book.balances[base]
+                bound = certain_balance(balance, pair.lot_step)
+                if leg.qty > bound:
+                    cut = f"one unit under the venue's {balance:.8f}, which the adapter rounds to 8 decimals"
+                    if bound >= pair.ordermin:
+                        leg = replace(leg, qty=bound, reason="; ".join(filter(None, (leg.reason, cut))))
+                    else:
+                        leg = replace(leg, outcome="carried", qty=None, reason=f"{cut}, is under ordermin {pair.ordermin:.10g}")
             decisions.append(leg)
         return decisions
 
@@ -4199,6 +4388,8 @@ class ProbeExecutor:
         ambiguous intent is not caught here, and the next intent's `position_before` baselines it
         away. What covers it instead is that an ambiguous outcome already stops the whole plan and
         leaves an open row for the attended operator, which is the state that path exists to produce.
+        A refused cancel Kraken's record settles (`_settle_refused_cancel`) is none of them: the
+        venue answered, so it reaches this as any terminal does.
         """
         own_delta = active.filled if active.intent.side == "buy" else -active.filled
         expected = active.own_position_before + own_delta + active.foreign_filled
@@ -4306,7 +4497,8 @@ class ProbeExecutor:
             # The venue order id is recorded here because nothing else can find this order after a
             # restart: the adapter's order reports carry no client order id, so reconciliation names
             # the order by its Kraken txid and this engine's own id no longer resolves it.
-            payload["venue_order_id"] = str(event.venue_order_id)
+            active.venue_order_id = str(event.venue_order_id)
+            payload["venue_order_id"] = active.venue_order_id
             self._update_row(active, state="accepted", event=payload)
             _inc_order("accepted")
             if active.intent.mode == "rest-cancel":
@@ -4338,17 +4530,30 @@ class ProbeExecutor:
         if name in ("OrderCancelRejected", "OrderCancelDenied"):
             # The venue positively says the cancel did NOT take (`OrderCancelRejected`), or the
             # client refused it before sending (`OrderCancelDenied`) and the venue never saw it.
-            # Either way the order may still rest -- while whatever asked for the cancel (a kill
-            # file, the time-box) says it must not. Nothing further may be submitted against a
-            # position this process can no longer describe. The row keeps its OPEN state; only the
-            # intent is journaled.
+            # A refusal Kraken's own record settles -- the order closed with exactly the fill this
+            # process recorded -- ends the intent `filled` and the plan goes on
+            # (`_settle_refused_cancel`). Otherwise the order may still rest while whatever asked for
+            # the cancel (a kill file, the time-box) says it must not, and nothing further may be
+            # submitted against a position this process can no longer describe: the row keeps its
+            # OPEN state, and only the intent is journaled.
             denied = name == "OrderCancelDenied"
-            logger.critical(
-                "cancel of %s was %s -- the order may still rest; the plan stops here",
-                active.client_order_id,
-                f"DENIED before it was sent ({reason})" if denied else "REJECTED by the venue",
-            )
+            if denied:
+                logger.critical(
+                    "cancel of %s was DENIED before it was sent (%s) -- the order may still rest; the plan stops here",
+                    active.client_order_id,
+                    reason,
+                )
             self._update_row(active, event=payload)
+            if not denied:
+                answer = self._settle_refused_cancel(active, reason)
+                if answer is None:
+                    return
+                logger.critical(
+                    "cancel of %s was REJECTED by the venue (%s), and %s -- its intent ends ambiguous and the plan stops here",
+                    active.client_order_id,
+                    reason,
+                    answer,
+                )
             refusal = "cancel denied before it was sent" if denied else "cancel rejected"
             self._journal_intent(active.index, "ambiguous", (f"{refusal}: {reason}",), active.filled)
             _inc_order("ambiguous")
@@ -4356,6 +4561,82 @@ class ProbeExecutor:
             return
 
         self._update_row(active, event=payload)  # recorded as evidence, no state claim
+
+    def _settle_refused_cancel(self, active: _ActiveIntent, reason) -> str | None:
+        """Kraken's own record of the order whose cancel the venue just refused, read at the refusal and
+        settled from: an order Kraken reports closed -- FILLED, whatever its reason -- with a fill above
+        `_OVERFILL_TOLERANCE` and within it of the one this process recorded for it, has its row written
+        `filled` with a `venue_closed` event, counts `filled`, ends its intent `filled` and returns None, the
+        plan's next intent starting on the next tick under that tick's own window, gate and box. Every other
+        answer returns what the refused-cancel arm's CRITICAL line names, the row and the intent left to it:
+        any other status, a figure that disagrees or is nothing, an order the read does not return, a read that
+        raises, a row write that fails, and a read not made -- no txid recorded, the engine disarmed, or an
+        order of this process in flight or a Cache that cannot say, the terms `read_venue_orders` reads on.
+
+        The read holds the node's main thread for its duration, up to `_VENUE_READ_TIMEOUT_SECONDS`. A figure
+        that disagrees is left to a restart's startup pass, which repairs or trips on it: a repair here would
+        put the row ahead of the Cache's position, which `_reconcile_terminal` holds the fill to."""
+        txid = active.venue_order_id
+        if txid is None:
+            return "no Kraken order id reached this engine for it, so its record was not read"
+        if not self._gate_armed:
+            return "the engine reads disarmed, so Kraken's record of the order was not read"
+        try:
+            in_flight = [str(order.client_order_id) for order in self._cache.orders_inflight(venue=_VENUE)]
+        except Exception:
+            logger.warning("the Cache's in-flight orders could not be read at the refused cancel", exc_info=True)
+            return "the Cache's in-flight orders could not be read, so Kraken's record of the order was not read"
+        if in_flight:
+            return f"order {', '.join(in_flight)} of this engine is in flight, so Kraken's record of the order was not read"
+        started = self._now()
+        try:
+            reports = list((self._venue_orders or read_venue_orders)(self._plan_cycle_ts - _VENUE_READ_MARGIN))
+        except Exception as exc:
+            logger.warning("Kraken's orders could not be read at the refused cancel of %s", active.client_order_id, exc_info=True)
+            return f"Kraken's orders could not be read ({type(exc).__name__})"
+        seconds = (self._now() - started).total_seconds()
+        report = next((r for r in reports if str(r.venue_order_id) == txid), None)
+        if report is None:
+            return f"Kraken's order read does not return order {txid}"
+        venue_filled = float(report.filled_qty)
+        if not (
+            report.order_status == OrderStatus.FILLED
+            and venue_filled > _OVERFILL_TOLERANCE
+            and abs(venue_filled - active.order_filled) <= _OVERFILL_TOLERANCE
+        ):
+            return (
+                f"Kraken reports order {txid} {report.order_status.name}, {venue_filled:.12g} of "
+                f"{float(report.quantity):.12g} filled, against the {active.order_filled:.12g} this engine recorded"
+            )
+        why = None if report.cancel_reason is None else str(report.cancel_reason)
+        event = {
+            "event": "venue_closed",
+            "at": self._now().isoformat(),
+            "venue_order_id": txid,
+            "venue_filled_qty": venue_filled,
+            "venue_qty": float(report.quantity),
+            "reason": why,
+        }
+        try:
+            self._update_row(active, state="filled", event=event)
+        except Exception:
+            logger.critical("the row of %s could not be written filled from Kraken's record", active.client_order_id, exc_info=True)
+            return f"Kraken reports order {txid} closed, but its row could not be written filled"
+        _inc_order("filled")
+        logger.warning(
+            "cancel of %s was refused by the venue (%s), and Kraken reports order %s closed with %.12g of %.12g filled (%s) "
+            "-- its row reads filled, intent %d ends filled and the plan goes on; the read took %.1f s",
+            active.client_order_id,
+            reason,
+            txid,
+            venue_filled,
+            float(report.quantity),
+            why or "no reason given",
+            active.index,
+            seconds,
+        )
+        self._finish_active("filled", (), active.filled)
+        return None
 
     def _on_rejected(self, active: _ActiveIntent, reason: str, payload: dict, *, due_post_only: bool) -> None:
         """Three verdicts, and telling them apart is the whole safety of this branch.
@@ -4470,7 +4751,7 @@ class ProbeExecutor:
         here having to exempt it.
 
         The order already carries the event by the time this runs -- an order event is applied to the
-        order and to the Cache before it is dispatched, which tests/test_engine_executor.py measures
+        order and to the Cache before it is dispatched, which tests/test_engine_executor_events.py measures
         against a real engine -- so its status is the settled answer to what the event did, and
         `_ADOPTED_TERMINAL_STATES` is proven total over every closed status the library defines.
 

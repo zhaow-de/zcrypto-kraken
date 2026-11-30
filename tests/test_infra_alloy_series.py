@@ -77,15 +77,40 @@ def _journal_units_kept() -> set[str]:
 
 def _installed_units() -> set[str]:
     """Both install idioms: `templates/*.timer.j2` rendered, and `files/*.timer` copied, which is how the capture
-    and engine roles install theirs. A timer added the other way was invisible to this guard."""
+    and engine roles install theirs. A timer added the other way was invisible to this guard. Every rendered service
+    too: a oneshot with no timer of its own, pulled in by another unit, is installed and logs as well."""
     # The two idioms name their files differently: a template is `archive-pull.timer.j2` and takes the prefix,
     # a copied file is already `zcrypto-capture-prune.timer` and must not. Prefixing both produced
     # `zcrypto-zcrypto-…`, which matched no regex entry, so the guard went green with a phantom unit kept and the
     # real unit's journal dropped.
     units = {f"zcrypto-{p.name.removesuffix('.timer.j2')}" for p in (_OPS_ROLE / "templates").glob("*.timer.j2")}
     units |= {p.name.removesuffix(".timer") for p in (_OPS_ROLE / "files").glob("*.timer")}
+    services = (p.name.removesuffix(".service.j2") for p in (_OPS_ROLE / "templates").glob("*.service.j2"))
+    units |= {n if n.startswith("zcrypto-") else f"zcrypto-{n}" for n in services}
     assert all(not u.startswith("zcrypto-zcrypto-") for u in units), f"double-prefixed unit name: {sorted(units)}"
     return units
+
+
+# grafana/alloy's Linux default for the unix exporter's `fs_types_exclude`
+# (internal/static/integrations/node_exporter/config.go), which a set attribute replaces whole;
+# an Alloy bump re-reads it there before this list and ops' restatement move with the version.
+_ALLOY_VERSION_OF_THE_DEFAULT = "1.22.0"
+_ALLOY_LINUX_FS_TYPES_EXCLUDED = (
+    "autofs binfmt_misc bpf cgroup cgroup2 configfs debugfs devpts devtmpfs fusectl hugetlbfs iso9660 mqueue nsfs "
+    "overlay proc procfs pstore rpc_pipefs securityfs selinuxfs squashfs sysfs tracefs"
+).split()
+
+
+def test_the_ops_filesystem_collector_skips_nfs_and_keeps_alloys_linux_defaults():
+    found = re.search(r'filesystem\s*\{[^}]*?fs_types_exclude\s*=\s*"([^"]*)"', OPS_ALLOY.read_text())
+    assert found, "ops' unix exporter sets no filesystem fs_types_exclude"
+    # `search`, as the collector's Go `MatchString` applies the pattern: unanchored.
+    excluded = re.compile(found.group(1))
+    assert [t for t in ("nfs", "nfs4") if not excluded.search(t)] == []
+    assert [t for t in _ALLOY_LINUX_FS_TYPES_EXCLUDED if not excluded.search(t)] == []
+    assert [t for t in ("ext4", "vfat", "tmpfs", "nfsd", "fuse.sshfs", "fuse.squashfs") if excluded.search(t)] == []
+    version = re.search(r'^alloy_version:\s*"([^"]+)"', (REPO / "infra/ansible/group_vars/observed/alloy.yml").read_text(), re.M)
+    assert version and version.group(1) == _ALLOY_VERSION_OF_THE_DEFAULT, "re-read Alloy's Linux fs_types_exclude default"
 
 
 def test_the_ops_journal_keep_regex_accounts_for_every_unit_the_role_installs():

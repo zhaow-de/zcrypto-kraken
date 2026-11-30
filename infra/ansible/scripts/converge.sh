@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # The documented converge path (traceability: spec 00083 D1 for the preview and the typed confirm;
-# its `[more ansible args...]` tail is superseded by the grammar below, on the owner's ruling that
-# this fleet's converges are enumerable): preview first, typed-limit confirm, then the real pass
+# its `[more ansible args...]` tail is superseded by the grammar below): preview first, typed-limit confirm, then the real pass
 # through run.sh (which loads the vaulted deploy keys into a throwaway agent).
 # Usage: converge.sh site.yml --limit <host> (or --limit=<host>) [--tags <list> | --skip-tags engine]
 #        [--check]
 #        [-e KEY=VALUE | -e '{"KEY": "<reason>"}'] ...   (the braced form is JSON, spanning lines or not)
 # rc 2 usage, an argument outside that grammar, or an `alloy` run the walk does not show landing an Alloy task
-# | rc 3 confirm-abort / no tty | rc 4 preview failed | else the real pass's own exit.
+# | rc 3 confirm-abort, a confirm not typed in time / no tty | rc 4 preview failed | rc 5 the Kraken gate's
+# refusal or failure, before the confirm | after the confirm, the real pass's own exit, whatever its code.
 set -euo pipefail
 SD="$(cd "$(dirname "$0")" && pwd)"
 REPO="${ZCRYPTO_REPO:-$SD/../../..}"
@@ -39,15 +39,18 @@ TAGNAMES="base hardening firewall fail2ban chrony docker capture alloy engine op
 # 00120's two: the engine host's cache proxy digest, and the cache table's switch, the way back;
 # spec 00121's one: the observability node's deliberate re-mint of its tools' Grafana token (D7);
 # spec 00122's one: the dead-man node's image tag, which every converge running its role names (D3);
-# spec 00123's one: an apt host's previous Alloy version in its one-host rollback (D16).
+# spec 00123's one: an apt host's previous Alloy version in its one-host rollback (D16);
+# spec 00164's two: the on-chain node's and its index's local image ids, which the ops converge that
+# installs them carries (D9, D10).
 EVKEYS="capture_image_digest capture_alloy_digest engine_image_digest converge_primary \
 ops_image_digest ops_alloy_digest ops_panel_timer_hold ops_grafana_watchdog_probe_url \
 ops_reconcile_mint liquidations_decision nas_apply_compose daemon_json_ack \
 docker_apt_distribution access_ops_agentboard_live cache_image_digest cache_alloy_digest \
 cache_config_reset cache_proxy_image_digest engine_cache_enabled mon_grafana_token_rotate \
-hc_image_tag alloy_deb_version"
+hc_image_tag alloy_deb_version ops_bitcoind_image_id ops_bitview_image_id"
 # A reason is prose, and `k=v` truncates it at the first space, so an override travels as JSON alone.
-OVERRIDES="canary_override pins_override engine_window_override arming_override alloy_override engine_preflight_override"
+# `kraken_window_override` is for the Kraken gate below, which is handed every -e operand.
+OVERRIDES="canary_override pins_override engine_window_override arming_override alloy_override engine_preflight_override kraken_window_override"
 OWNKEY="zcrypto_window_record"
 
 # EXACT, word by word: a substring test answers true for `zcrypto zcrypto-red`, which is two hosts
@@ -151,7 +154,7 @@ if key == own:
     raise SystemExit(f"{own} is this script's own: it names the file the engine play records its window in")
 if key not in names:
     raise SystemExit(f"{key} is not an override name; they are: {' '.join(names)}")
-# The reason's length is the roles' gate; here it only has to parse and name an override.
+# Here an override only has to parse and name itself; whatever reads it judges the reason.
 PYCHK
 )" || refuse "$why: $op"
       ;;
@@ -215,8 +218,24 @@ if ! { : < /dev/tty; } 2>/dev/null; then
   echo "converge.sh: no controlling terminal — the confirm gate needs an attended session" >&2
   exit 3
 fi
-printf 'Type the --limit value (%s) to converge, anything else aborts: ' "$LIMIT" > /dev/tty
-IFS= read -r reply < /dev/tty || reply=""
+# Kraken's maintenance feed, read whole by the gate immediately before the confirm: a venue-facing run inside a
+# window, or on a feed not read whole, stops here with nothing executed. Its stdout is the row's `kraken_window`.
+KWIN="$(python3 "$REPO/infra/scripts/kraken-window.py" --limit "$LIMIT" --operands "$EV")" || {
+  echo "converge.sh: refused before the confirm — nothing executed" >&2
+  exit 5
+}
+# The confirm waits at most CONFIRM_SECONDS, so the pass starts inside the gate's horizon; ZCRYPTO_CONFIRM_SECONDS only shortens it.
+CONFIRM_SECONDS=900
+WAIT="${ZCRYPTO_CONFIRM_SECONDS:-$CONFIRM_SECONDS}"
+[ "$WAIT" -le "$CONFIRM_SECONDS" ] 2>/dev/null || WAIT="$CONFIRM_SECONDS"
+printf 'Type the --limit value (%s) within %s s to converge, anything else aborts: ' "$LIMIT" "$WAIT" > /dev/tty
+# `read -t 0` returns 0 with input waiting and assigns nothing, so the reply starts empty and aborts.
+reply=""
+IFS= read -r -t "$WAIT" reply < /dev/tty || {
+  waited=$?
+  reply=""
+  [ "$waited" -le 128 ] || printf '\nconverge.sh: no confirm typed within %s s\n' "$WAIT" >&2
+}
 if [ "$reply" != "$LIMIT" ]; then
   echo "converge.sh: aborted — confirmation did not match the --limit value; nothing executed" >&2
   exit 3
@@ -252,9 +271,9 @@ fi
 # Best-effort and LOUD, never fatal: the pass has already run, so its rc is the truth this script
 # returns; a record that cannot be written is printed for the operator to append by hand instead of
 # being turned into a converge failure that did not happen.
-python3 - "$LOG" "$PLAYBOOK" "$LIMIT" "$TAGS" "$REV" "$DIRTY" "$rc" "$EV" "$ADIR" "$SKIP" "$WREC" -- "$PLAYBOOK" "$@" <<'PYREC' || echo "converge.sh: RECORD FAILED — append the line above to docs/reference/deploy-log.jsonl by hand" >&2
+python3 - "$LOG" "$PLAYBOOK" "$LIMIT" "$TAGS" "$REV" "$DIRTY" "$rc" "$EV" "$ADIR" "$SKIP" "$WREC" "$KWIN" "${ZCRYPTO_REPO:-}" -- "$PLAYBOOK" "$@" <<'PYREC' || echo "converge.sh: RECORD FAILED — append the line above to docs/reference/deploy-log.jsonl by hand" >&2
 import json, pathlib, sys, datetime as dt
-log, playbook, limit, tags, rev, dirty, rc, ev, adir, skip, wrec = sys.argv[1:12]
+log, playbook, limit, tags, rev, dirty, rc, ev, adir, skip, wrec, kwin, zcrypto_repo = sys.argv[1:14]
 argv_words = sys.argv[sys.argv.index("--", 1) + 1 :]
 # Every operand was checked against the grammar BEFORE the pass, so there is nothing to fail on and
 # nothing to guess: the two accepted forms are a braced JSON override and a single `KEY=VALUE`.
@@ -304,6 +323,19 @@ if window:
     rec["window"] = window
 if preflight is not None:
     rec["preflight"] = preflight
+# The Kraken gate's stdout; empty, it books no record of the gate's.
+if kwin:
+    try:
+        parsed = json.loads(kwin)
+    except ValueError:
+        parsed = None
+    if isinstance(parsed, dict):
+        rec["kraken_window"] = parsed
+    else:
+        print(f"converge.sh: KRAKEN WINDOW RECORD UNREADABLE — the row goes without the gate's record: {kwin!r}", file=sys.stderr)
+# A gate found through ZCRYPTO_REPO is another tree's, not this one's: a bypass booked whatever it printed, on any host.
+if zcrypto_repo:
+    rec.setdefault("kraken_window", {})["gate_substituted"] = True
 line = json.dumps(rec, sort_keys=True)
 try:
     with open(log, "a") as f:

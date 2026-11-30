@@ -13,6 +13,7 @@ import json
 import os
 import posixpath
 import re
+import shlex
 import shutil
 import struct
 import subprocess
@@ -369,9 +370,15 @@ PATCH_PASSES = (
     ("zcrypto-mon", "infra/runbooks/mon.md#mon-patch-pass"),
     ("zcrypto-hc", "infra/runbooks/hc.md#hc-patch-pass"),
 )
+# (reminder, host, the extra var whose converge restarts the month, runbook)
+RELEASE_READS = (
+    ("onchain-node release read", "zcrypto-ops", "ops_bitcoind_image_id", "infra/runbooks/ops-node.md#onchain-node-release"),
+)
 
 
-def last_full_converge(log: Path, host: str) -> date | None:
+def last_converge(log: Path, host: str, naming: str | None = None) -> date | None:
+    """The day of `host`'s last `rc` 0 converge that handed the extra var `naming`, or, `naming` None, of its last
+    un-tagged `site.yml` one, the node's full converge."""
     if not log.exists():
         return None
     found = None
@@ -380,8 +387,11 @@ def last_full_converge(log: Path, host: str) -> date | None:
             row = json.loads(line)
         except ValueError:
             continue
-        whole = row.get("playbook") == "site.yml" and not row.get("tags") and not row.get("skip_tags")
-        if whole and row.get("limit") == host and row.get("rc") == 0:
+        if naming is None:
+            counts = row.get("playbook") == "site.yml" and not row.get("tags") and not row.get("skip_tags")
+        else:
+            counts = naming in (row.get("extra_vars") or {})
+        if counts and row.get("limit") == host and row.get("rc") == 0:
             found = date.fromisoformat(row["ts"][:10])
     return found
 
@@ -462,21 +472,22 @@ def read_reminders(
             )
 
     log_failures = set()
-    for host, runbook in PATCH_PASSES:
+    monthly = [(f"{ssh_alias(host)} patch pass", host, None, runbook) for host, runbook in PATCH_PASSES] + list(RELEASE_READS)
+    for name, host, naming, runbook in monthly:
         try:
-            patched = last_full_converge(deploy_log, host)
+            converged = last_converge(deploy_log, host, naming)
         except _UNREACHABLE as exc:
             failure = f"the deploy log could not be read: {exc}"
             if failure not in log_failures:
                 log_failures.add(failure)
                 note(failure)
             continue
-        # No full converge on record is a node that is not built: nothing is owed on it.
-        if patched is not None:
-            days = (_a_month_after(patched) - now.date()).days
+        # No such converge on record is a node that is not built: nothing is owed on it.
+        if converged is not None:
+            days = (_a_month_after(converged) - now.date()).days
             status = _due_status(days)
-            last_pass = f"{status} (last full converge {patched.isoformat()})"
-            read.reminders.append(Reminder(f"{ssh_alias(host)} patch pass", last_pass, owed=days <= 0, runbook=runbook))
+            since = "last full converge" if naming is None else f"last converge naming {naming}"
+            read.reminders.append(Reminder(name, f"{status} ({since} {converged.isoformat()})", owed=days <= 0, runbook=runbook))
 
     try:
         end = newest_window_end(statements or STATEMENTS)
@@ -748,31 +759,45 @@ def ssh_alias(host: str) -> str:
 # not the fix, this read is. It is the one unit in the tree that can host unbounded operator work.
 AGENTBOARD_HOST = ssh_alias("ops")
 AGENTBOARD_UNIT = "zaccess-agentboard.service"
-# ONE list: the command asks for exactly these, and `read_agentboard_cgroup` unpacks them in this
+# ONE list: the block asks for exactly these, and `read_agentboard_cgroup` unpacks them in this
 # ORDER -- positionally -- so a name added or moved here needs the matching name in that unpack.
 AGENTBOARD_PROPERTIES = ("MemoryMax", "MemoryHigh", "MemoryPeak", "NRestarts")
-# The row names the fleet host an operator recognises; the command uses the ssh alias.
+
+
+@dataclass(frozen=True)
+class HostRead:
+    alias: str
+    block: str
+
+
+# Every host read goes through the wrapper.
+HOST_RUN = REPO_ROOT / "infra/scripts/host-run.sh"
+# The wrapper's `--timeout`. The local bound sits above it by the wrapper's kill grace and its two
+# record locks, so a slow read ends as the wrapper's own rc 124 with its end line written, never killed
+# mid-record from here.
+_HOST_RUN_SECONDS = _TIMEOUT
+_HOST_RUN_GRACE = 30
+
+
+def host_run_argv(alias: str) -> tuple[str, ...]:
+    return (str(HOST_RUN), "--timeout", str(_HOST_RUN_SECONDS), alias)
+
+
+def host_run_source(read: HostRead) -> str:
+    return f"infra/scripts/host-run.sh --timeout {_HOST_RUN_SECONDS} {read.alias} <<< {shlex.quote(read.block)}"
+
+
+# The row names the fleet host an operator recognises; the read uses the ssh alias.
 AGENTBOARD_CHECK = "agentboard cgroup on zcrypto-ops"
-AGENTBOARD_COMMAND = (
-    "ssh",
-    "-o",
-    "BatchMode=yes",
+AGENTBOARD_READ = HostRead(
     AGENTBOARD_HOST,
     f"systemctl show {AGENTBOARD_UNIT} " + " ".join(f"-p {p}" for p in AGENTBOARD_PROPERTIES),
 )
 
-# One ssh for every value, and every key printed unconditionally: an absent file then reads as an
+# One block for every value, and every key printed unconditionally: an absent file then reads as an
 # empty VALUE, where a conditional `echo` would leave a missing key indistinguishable from a command
-# that never ran. Read-only by construction -- `systemctl show`, `stat`, `test`, `tr` -- because this
-# instrument never acts on a host.
-UPGRADE_COMMAND = (
-    "ssh",
-    # Stdin is inherited, so a password prompt or a first-contact host-key confirmation -- the two
-    # this flag disables -- would hold this read until the timeout rather than failing it, a silent
-    # daily stall on the check for a host gone quiet. A CHANGED host key needs no flag: the client's
-    # default refuses that connection outright.
-    "-o",
-    "BatchMode=yes",
+# that never ran.
+UPGRADE_READ = HostRead(
     UPGRADE_HOST,
     f"systemctl show {UPGRADE_UNIT} -p Result -p ExecMainStatus -p ExecMainExitTimestamp; "
     f'echo "StampEpoch=$(stat -c %Y {UPGRADE_STAMP} 2>/dev/null)"; '
@@ -784,20 +809,34 @@ UPGRADE_COMMAND = (
 )
 
 
-def ssh_read(command: tuple[str, ...]) -> str:
-    """The live runner: one read-only remote command's stdout, timeout-guarded, non-zero raising."""
-    return subprocess.run(command, capture_output=True, text=True, timeout=_TIMEOUT, check=True).stdout
+def _host_run(alias: str, block: str) -> str:
+    try:
+        return subprocess.run(
+            host_run_argv(alias),
+            input=block,
+            capture_output=True,
+            text=True,
+            timeout=_HOST_RUN_SECONDS + _HOST_RUN_GRACE,
+            check=True,
+        ).stdout
+    except subprocess.CalledProcessError as exc:
+        raise subprocess.SubprocessError(f"{exc} {' '.join((exc.stderr or '').split())}".rstrip()) from exc
 
 
-def ssh_resolve(host: str, operands: list[str]) -> list[str]:
+def host_read(read: HostRead) -> str:
+    """The live runner: one read-only block's stdout through the wrapper, timeout-guarded, non-zero raising."""
+    return _host_run(read.alias, read.block)
+
+
+def host_resolve(host: str, operands: list[str]) -> list[str]:
     """The live resolver: what each operand really names on `host`, links followed, one path a line.
 
-    `readlink -f`, so a chain of links answers its final target rather than the next hop. The remote
-    shell expands a glob before readlink sees it, so one operand can answer several paths. `check=True`
-    keeps a non-zero ssh an exception the caller refuses on, never an empty answer read as clean.
+    `readlink -f`, so a chain of links answers its final target rather than the next hop. The operands
+    are joined unquoted, so the host's shell expands a glob before readlink sees it and one operand can
+    answer several paths. `check=True` keeps a non-zero rc an exception the caller refuses on, never an
+    empty answer read as clean.
     """
-    command = ("ssh", "-o", "BatchMode=yes", host, "readlink", "-f", "--", *operands)
-    return subprocess.run(command, capture_output=True, text=True, timeout=_TIMEOUT, check=True).stdout.splitlines()
+    return _host_run(host, " ".join(("readlink", "-f", "--", *operands))).splitlines()
 
 
 def read_agentboard_cgroup(*, runner) -> Check:
@@ -820,14 +859,14 @@ def read_agentboard_cgroup(*, runner) -> Check:
         return f"{int(raw) / gib:.1f} GiB" if raw.isdigit() else raw
 
     try:
-        fields = dict(line.split("=", 1) for line in runner(AGENTBOARD_COMMAND).splitlines() if "=" in line)
+        fields = dict(line.split("=", 1) for line in runner(AGENTBOARD_READ).splitlines() if "=" in line)
         hard, soft, peak, restarts = (fields[k] for k in AGENTBOARD_PROPERTIES)
-    # Same convention as the upgrade read: an unreachable host, a timeout and a non-zero ssh are
+    # Same convention as the upgrade read: an unreachable host, a timeout and a non-zero rc are
     # `unreadable`, never a FAIL. A FAIL here says the bridge is uncapped, which a dropped connection
     # does not show. A MISSING key lands here too; a non-numeric VALUE does not, because `_scale`
     # renders it verbatim rather than parsing it -- a stopped bridge must still report its cap.
     except (*_UNREACHABLE, subprocess.SubprocessError) as exc:
-        return Check(AGENTBOARD_CHECK, " ".join(AGENTBOARD_COMMAND), ok=False, value=f"unreadable: {exc}")
+        return Check(AGENTBOARD_CHECK, host_run_source(AGENTBOARD_READ), ok=False, value=f"unreadable: {exc}")
 
     value = f"MemoryMax={_scale(hard)}, MemoryHigh={_scale(soft)}, peak {_scale(peak)}, NRestarts={restarts}"
     if peak.isdigit() and hard.isdigit() and int(peak) > int(hard):
@@ -847,7 +886,7 @@ def read_agentboard_cgroup(*, runner) -> Check:
     uncapped = hard == "infinity"
     if uncapped:
         value += "; MemoryMax=infinity -- the cgroup is UNCAPPED"
-    return Check(AGENTBOARD_CHECK, " ".join(AGENTBOARD_COMMAND), ok=not uncapped, value=value)
+    return Check(AGENTBOARD_CHECK, host_run_source(AGENTBOARD_READ), ok=not uncapped, value=value)
 
 
 def read_unattended_upgrades(*, now: datetime, runner) -> Check:
@@ -856,7 +895,7 @@ def read_unattended_upgrades(*, now: datetime, runner) -> Check:
     Keyword-only `runner`, no default: an injection default is a live call site, not a seam.
     """
     try:
-        fields = dict(line.split("=", 1) for line in runner(UPGRADE_COMMAND).splitlines() if "=" in line)
+        fields = dict(line.split("=", 1) for line in runner(UPGRADE_READ).splitlines() if "=" in line)
         result = fields["Result"]
         status = fields["ExecMainStatus"]
         # systemd's human form, not ISO. The weekday is dropped rather than matched with `%a`, whose
@@ -867,10 +906,10 @@ def read_unattended_upgrades(*, now: datetime, runner) -> Check:
         exited = fields["ExecMainExitTimestamp"]
         ran = datetime.strptime(exited.split(" ", 1)[-1], "%Y-%m-%d %H:%M:%S %Z").replace(tzinfo=timezone.utc) if exited else None
         age = now - datetime.fromtimestamp(int(fields["StampEpoch"]), timezone.utc)
-    # An unreachable host, a timeout and a non-zero ssh are all `unreadable`, never a FAIL: a FAIL
+    # An unreachable host, a timeout and a non-zero rc are all `unreadable`, never a FAIL: a FAIL
     # here says the host's patching is broken, which is not what a dropped connection shows.
     except (*_UNREACHABLE, subprocess.SubprocessError) as exc:
-        return Check(UPGRADE_CHECK, " ".join(UPGRADE_COMMAND), ok=False, value=f"unreadable: {exc}")
+        return Check(UPGRADE_CHECK, host_run_source(UPGRADE_READ), ok=False, value=f"unreadable: {exc}")
     last = f"last run {ran:%Y-%m-%dT%H:%M:%SZ}" if ran else "no exit recorded"
     value = f"Result={result}, ExecMainStatus={status}, {last}, stamp {int(age.total_seconds() // 3600)} h old"
     # Informational, and deliberately not a Check of its own: a row that can never read FAIL is a
@@ -884,7 +923,7 @@ def read_unattended_upgrades(*, now: datetime, runner) -> Check:
     ran_ok = result == "success" and status == "0"
     return Check(
         UPGRADE_CHECK,
-        " ".join(UPGRADE_COMMAND),
+        host_run_source(UPGRADE_READ),
         ok=ran_ok and age <= UPGRADE_STALE_AFTER,
         value=value,
     )
@@ -904,7 +943,7 @@ SOAK_OUTSIDE_FAILS_AT = 3
 SOAK_CANONICAL = Path("/home/zhaow/Projects/zcrypto-kraken/data/ohlc-full")
 SOAK_CANONICAL_ENV = "ZCRYPTO_SOAK_CANONICAL"
 # Wide on purpose: the row is read once a day, and a slow reading is still a reading where a killed one is a
-# gap. `_TIMEOUT` above bounds one HTTP or ssh read and is not this.
+# gap. `_TIMEOUT` above bounds one HTTP or host read and is not this.
 _SOAK_TIMEOUT_SECONDS = 900
 # PROVISIONAL. The newest journaled cycle T scores the window to T-4h and a cycle lands every four hours, so a
 # current window ends under eight hours before the pass plus the journal's lag to the mount -- one archive-pull
@@ -1334,7 +1373,7 @@ def main(argv: list[str]) -> int:
         if not rest:
             print('usage: ops-daily.py classify --host <host> "<command>"')
             return 2
-        tier = classify_action(" ".join(rest), host=host, resolve=ssh_resolve)
+        tier = classify_action(" ".join(rest), host=host, resolve=host_resolve)
         print(tier.value)
         return 0 if tier is Tier.AUTONOMOUS else 3
     if not argv or argv[0] != "report":
@@ -1362,8 +1401,8 @@ def main(argv: list[str]) -> int:
         )
         return 2
     verdict = read_verdict(token)
-    verdict.append(read_unattended_upgrades(now=now, runner=ssh_read))
-    verdict.append(read_agentboard_cgroup(runner=ssh_read))
+    verdict.append(read_unattended_upgrades(now=now, runner=host_read))
+    verdict.append(read_agentboard_cgroup(runner=host_read))
     verdict.append(read_soak_verdict(now=now, runner=soak_run))
     verdict.append(read_rolling_head(now=now, root=ROLLING_HUB, tape_root=ROLLING_TAPE))
     report = build_report(
@@ -1533,8 +1572,8 @@ _FIRST_STAGE_SHAPES = (
     _Shape(("ls",), {"--time-style": _NAME, "--color": _NAME}, short=r"-[laLdhtrSR1]{1,7}", arity=(0, 4), classes=(_PATH,)),
     _Shape(("cat",), short=r"-[nA]{1,2}", arity=(1, 4), classes=(_PATH,)),
     _Shape(("stat",), {"-c": _QUOTED, "--format": _QUOTED}, arity=(1, 3), classes=(_PATH,)),
-    _Shape(("df",), short=r"-[hikPT]{1,5}", arity=(0, 3), classes=(_PATH,)),
-    _Shape(("du",), {"--max-depth": _INT}, short=r"-[xshcabkm]{1,6}", arity=(1, 5), classes=(_PATH,)),
+    _Shape(("df",), {"--output": _NAME}, short=r"-[hikPT]{1,5}", arity=(0, 3), classes=(_PATH,)),
+    _Shape(("du",), {"--max-depth": _INT, "-d": _INT, "--inodes": None}, short=r"-[xshcabkm]{1,6}", arity=(1, 5), classes=(_PATH,)),
     # `-exec`, `-execdir`, `-delete`, `-fprint`, `-fls` and `-ok` are absent, so find can only report.
     _Shape(
         ("find",),
@@ -1577,6 +1616,8 @@ _FIRST_STAGE_SHAPES = (
             "-m": _INT,
             "--max-time": _INT,
             "--connect-timeout": _INT,
+            "--retry": _INT,
+            "--retry-delay": _INT,
             "-H": _QUOTED,
             "--header": _QUOTED,
             # `-o` WRITES the file it names, so only the discard target is permitted: a verified
@@ -1614,7 +1655,7 @@ _FIRST_STAGE_SHAPES = (
 
 # `zcrypto engine <sub>`, one flag table per read subcommand; `cycle --replace` deletes a boundary's record
 # and `gate-export` writes a textfile, so neither is here. The real options left out of a sub's table are named
-# with their reasons in `tests/test_ops_daily.py::_ENGINE_OPTIONS_LEFT_OUT`, whose test holds both to the CLI.
+# with their reasons in `tests/test_ops_daily_classify_hosts.py::_ENGINE_OPTIONS_LEFT_OUT`, whose test holds both to the CLI.
 _ENGINE_WINDOW = {"--journal-dir": _PATH, "--since": _DAY, "--until": _DAY}
 _ENGINE_SIZING = {"--minimums": _FILEREF, "--nav": _FLOAT}
 _ZCRYPTO_READ_FLAGS: dict[str, dict[str, str | None]] = {
@@ -1782,7 +1823,7 @@ def _resolves_only_safe_paths(tokens: list[str], operands: list[str], *, host: s
     # At least one path per operand -- a FLOOR, since a glob expands to more; a short answer is a
     # refusal, an empty one included. It does not compose into "every operand was answered": one
     # operand's glob surplus can mask another's silence. What makes that unreachable through
-    # `ssh_resolve` is `readlink`'s all-or-nothing exit status under `check=True`, not this line.
+    # `host_resolve` is `readlink`'s all-or-nothing exit status under `check=True`, not this line.
     if not paths or len(resolved) < len(paths):
         return False
     return all(_path_is_read_safe(path) for path in resolved)
@@ -1791,6 +1832,16 @@ def _resolves_only_safe_paths(tokens: list[str], operands: list[str], *, host: s
 # Stripped before matching: they change who runs a command, never what it does. `ssh <host>` also
 # RETARGETS it, so the host it names replaces the caller's for the telemetry gate.
 _PREFIXES = (("sudo",), ("sudo", "-n"), ("uv", "run"), ("time",))
+# A head's directory is part of which program runs: `/tmp/du` is not `du`. Under a system binary
+# directory a head is peeled to its bare name; the NAS spells docker `/usr/local/bin/docker`, off its
+# non-interactive ssh PATH. The repo's own scripts run from `infra/scripts`, relative to the checkout
+# on ops: a head there is peeled only when it is a `.py` or `.sh` file in the checkout's
+# `infra/scripts`, so a file there named like a system command peels nothing, and only when no
+# `ssh <host>` or `docker exec` has moved the command off ops. A repo script named bare, or under a
+# system directory, is refused: an interpreter runs a bare script from the working directory, never
+# PATH. Every refusal is PREPARED.
+_SYSTEM_DIRS = frozenset({"/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin"})
+_REPO_SCRIPTS = Path(__file__).resolve().parent
 _DOCKER_EXEC_VALUE_FLAGS = frozenset({"-u", "--user", "-w", "--workdir", "-e", "--env"})
 
 _CMD_SPAN = re.compile(r"`([^`\n]+)`")
@@ -1976,7 +2027,7 @@ def _matches(shapes, tokens: list[str], *, first_stage: bool, host: str | None, 
     return None
 
 
-def _strip_prefixes(tokens: list[str]) -> tuple[list[str], str | None]:
+def _strip_prefixes(tokens: list[str], *, retargeted: bool = False) -> tuple[list[str], str | None]:
     """Peel what changes WHO runs a command, never what it does; report the host an ssh retargets to.
 
     `docker exec <container>` is peeled for the same reason: its payload is the real command, and only
@@ -1988,9 +2039,15 @@ def _strip_prefixes(tokens: list[str]) -> tuple[list[str], str | None]:
     while changed and tokens:
         changed = False
         if target and len(tokens) == 1 and any(c.isspace() for c in tokens[0]):
-            break  # the peel below would rsplit a quoted command line to its last path component
-        # The NAS spells it `/usr/local/bin/docker`: docker is off the non-interactive ssh PATH there.
-        tokens = [tokens[0].rsplit("/", 1)[-1], *tokens[1:]]
+            break  # a quoted command line after `ssh <host>`: the caller classifies it whole, on that host
+        head_dir, slash, base = tokens[0].rpartition("/")
+        repo_script = base.endswith((".py", ".sh")) and (_REPO_SCRIPTS / base).is_file()
+        if slash and head_dir == "infra/scripts":
+            if retargeted or not repo_script:
+                return [], target
+        elif repo_script or (slash and head_dir not in _SYSTEM_DIRS):
+            return [], target
+        tokens = [base, *tokens[1:]]
         for prefix in _PREFIXES:
             if tuple(tokens[: len(prefix)]) == prefix:
                 tokens, changed = tokens[len(prefix) :], True
@@ -1998,7 +2055,7 @@ def _strip_prefixes(tokens: list[str]) -> tuple[list[str], str | None]:
         if changed:
             continue
         if len(tokens) > 2 and tokens[0] == "ssh" and re.fullmatch(_NAME, tokens[1]):
-            target, tokens, changed = tokens[1], tokens[2:], True
+            target, tokens, changed, retargeted = tokens[1], tokens[2:], True, True
         elif len(tokens) > 1 and tokens[0] in ("python", "python3") and tokens[1].endswith(".py"):
             tokens, changed = tokens[1:], True
         elif len(tokens) > 1 and tokens[0] in ("bash", "sh") and tokens[1].endswith(".sh"):
@@ -2008,7 +2065,7 @@ def _strip_prefixes(tokens: list[str]) -> tuple[list[str], str | None]:
             while rest and rest[0].startswith("-"):
                 rest = rest[2:] if rest[0] in _DOCKER_EXEC_VALUE_FLAGS else rest[1:]
             if len(rest) > 1 and re.fullmatch(_NAME, rest[0]):
-                tokens, changed = rest[1:], True
+                tokens, changed, retargeted = rest[1:], True, True
     return tokens, target
 
 
@@ -2029,7 +2086,7 @@ def classify_action(text: str, *, host: str | None = None, resolve) -> Tier:
     return Tier.PREPARED
 
 
-def _classify_one(command: str, host: str | None, *, resolve, text: str | None = None) -> Tier:
+def _classify_one(command: str, host: str | None, *, resolve, text: str | None = None, retargeted: bool = False) -> Tier:
     stages = _scan(_strip_noise(command))
     if not stages or not all(stages):
         return Tier.PREPARED
@@ -2037,12 +2094,12 @@ def _classify_one(command: str, host: str | None, *, resolve, text: str | None =
     alias = ssh_alias(host) if host else None
     if not all(_matches(_FILTER_SHAPES, stage, first_stage=False, host=alias, resolve=resolve) is not None for stage in filters):
         return Tier.PREPARED
-    tokens, target = _strip_prefixes(first)
+    tokens, target = _strip_prefixes(first, retargeted=retargeted)
     if not tokens:
         return Tier.PREPARED
     if target and len(tokens) == 1 and any(c.isspace() for c in tokens[0]):
         # A token holding a space can only be a quoted span; after `ssh <host>` it is a command line.
-        return _classify_one(tokens[0], target, resolve=resolve, text=text or command)
+        return _classify_one(tokens[0], target, resolve=resolve, text=text or command, retargeted=True)
     # `target or host` is where the command really runs, so it is also the filesystem its operands
     # resolve on -- the same host the telemetry gate below reads.
     lands_on = target or host

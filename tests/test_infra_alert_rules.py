@@ -475,12 +475,12 @@ NOT_A_FAULT_SIGNAL = {
     #   audit_mismatches: a discriminator, not a signal -- nonzero withholds the summary, so run-broken
     #   pages and its runbook reads this first to tell a cache disagreement from a crash.
     "ops_verify_replay_audit_mismatches",
-    # The engine's cache proxy: the alerted families are the most-agreed backend's active servers and
-    # the sessions; these four are the detail the Cache board's proxy row draws once one has paged.
-    # backend_status reads UP at one server, which routes nothing, so it cannot stand for the alert;
-    # server_status and server_check_status are per-Sentinel views of the same checks, and the
-    # failures counter rises on every failover by design, so a threshold on it pages on a healthy
-    # set moving its primary.
+    # The engine's cache proxy: the alerted families are the routed node's votes and the sessions; these
+    # four are the detail the Cache board's proxy row draws once one has paged. backend_status reads a
+    # route UP at one vote, which routes nothing new, so it cannot stand for the alert; server_status
+    # and server_check_status are per-server views of the votes and the routes, and the failures
+    # counter rises on every failover and every loss burst by design, so a threshold on it pages on a
+    # healthy set.
     "haproxy_backend_status",
     "haproxy_server_status",
     "haproxy_server_check_status",
@@ -608,6 +608,20 @@ def test_the_permanent_loss_page_outlives_a_single_evaluation_hour():
 
     assert max(ranges) >= 86400, f"query range {max(ranges)}s is shorter than a day"
     assert "[24h]" in expr, "the increase() window must match the query range"
+
+
+def test_the_permanent_loss_page_names_the_halt_counter_the_reconciler_publishes():
+    halt = "zcrypto_reconcile_venue_halt_seconds_total"
+    assert halt in _rule("zcrypto-reconcile-residual-gap")["annotations"]["summary"]
+    assert halt in published_app_families()
+
+
+def test_the_all_streams_silent_page_says_a_halt_the_reconciler_proves_pages_nothing():
+    clause = (
+        "L2 is unbackfillable, and every second here is permanent loss unless the reconciler later proves it a venue halt "
+        "that lost nothing, which books as a halt and pages nothing."
+    )
+    assert clause in _rule("zcrypto-capture-all-streams-silent")["annotations"]["summary"]
 
 
 def test_the_new_breakage_window_matches_its_relative_time_range():
@@ -915,12 +929,19 @@ def test_the_cache_proxy_rules_read_the_primary_and_the_write_rule_reads_the_lib
         exprs = [q["model"]["expr"] for q in rule["data"] if "expr" in q.get("model", {})]
         assert exprs and all('host="zcrypto"' in e for e in exprs), (rule["uid"], exprs)
     assert (backend["for"], backend["labels"]["severity"]) == ("2m", "critical")
-    assert 'max(haproxy_backend_active_servers{host="zcrypto"})' in backend["data"][0]["model"]["expr"]
-    # The threshold is the frontend's own routing bound: a backend below `nbsrv ... ge N` routes nothing.
+    expr = backend["data"][0]["model"]["expr"]
     haproxy_cfg = (REPO / "infra/ansible/roles/engine/templates/haproxy.cfg.j2").read_text()
-    bound = {int(n) for n in re.findall(r"nbsrv\(\{\{ node\.name \}\}\) ge (\d+)", haproxy_cfg)}
+    route = {int(n) for n in re.findall(r"nbsrv\(\{\{ node\.name \}\}\) ge (\d+)", haproxy_cfg)}
+    read = {int(n) for n in re.findall(r'proxy=~"node\[0-9\]\+"\}\) >= (\d+)\)', expr)}
+    assert route == read == {1}, (route, read)
+    bound = {int(n) for n in re.findall(r"nbsrv\(votes-\{\{ node\.name \}\}\) ge (\d+)", haproxy_cfg)}
     assert bound == {2}, bound
     assert backend["data"][1]["model"]["conditions"] == [{"evaluator": {"type": "lt", "params": [bound.pop()]}}]
+    # With both pairings read, the literal pins the rest of the expression.
+    assert expr == (
+        '(max(haproxy_backend_active_servers{host="zcrypto", proxy=~"votes-node[0-9]+"}) and on() '
+        '(max(haproxy_backend_active_servers{host="zcrypto", proxy=~"node[0-9]+"}) >= 1)) or on() vector(0)'
+    )
     assert (session["for"], session["labels"]["severity"], session["condition"]) == ("15m", "warning", "D")
     assert session["data"][2]["model"]["expression"] == "$A < 1 && $B > 0"
     assert 'up{job="engine_app",host="zcrypto"}' in session["data"][1]["model"]["expr"]
@@ -1436,6 +1457,7 @@ _LIMITED_JOBS: dict[str, tuple[tuple[str, str], ...]] = {
         ("zcrypto-valkey3", "valkey"),
         ("zcrypto-valkey3", "sentinel"),
     ),
+    "infra/ansible/roles/ops/templates/onchain-compose.yaml.j2": (("ops", "bitcoind"), ("ops", "bitview")),
 }
 # A cap is a cap wherever it is written. Compose `memory:` is not the only shape: a systemd unit can
 # carry `MemoryMax=`, and the first one in this tree -- agentboard's -- was invisible here while the
@@ -1444,6 +1466,10 @@ _LIMITED_UNITS: dict[str, tuple[tuple[str, str], ...]] = {
     "infra/ansible/roles/access_ops/templates/zaccess-agentboard.service.j2": (("ops", "zaccess-agentboard"),),
 }
 _CACHE_SENTINEL_UNLEGGED = "Sentinel's `INFO` carries no memory section, so its exporter publishes no memory family to divide"
+_ONCHAIN_UNSCRAPED = (
+    "Neither on-chain container publishes a memory family and nothing scrapes either, so no headroom leg can divide one; "
+    "the cap is the bound, and the owner reads each peak at the first sync (spec 00164 D11)"
+)
 # (host, job) with a limit and no headroom leg, each with the reason it is left out.
 _HEADROOM_DELIBERATELY_ABSENT: dict[tuple[str, str], str] = {
     ("ops", "zaccess-agentboard"): (
@@ -1457,6 +1483,8 @@ _HEADROOM_DELIBERATELY_ABSENT: dict[tuple[str, str], str] = {
     ("zcrypto-valkey1", "sentinel"): _CACHE_SENTINEL_UNLEGGED,
     ("zcrypto-valkey2", "sentinel"): _CACHE_SENTINEL_UNLEGGED,
     ("zcrypto-valkey3", "sentinel"): _CACHE_SENTINEL_UNLEGGED,
+    ("ops", "bitcoind"): _ONCHAIN_UNSCRAPED,
+    ("ops", "bitview"): _ONCHAIN_UNSCRAPED,
 }
 
 _ALLOY_HEADROOM = "zcrypto-fleet-alloy-memory-headroom"
@@ -2688,3 +2716,18 @@ def test_the_backup_rule_pages_a_gauge_older_than_26_hours_or_none_at_all():
     assert _prom_exprs(rule) == ['time() - max(zcrypto_sqlite_backup_last_success_timestamp_seconds{host="zcrypto-hc"})']
     assert _evaluator(rule) == {"type": "gt", "params": [26 * 3600]}
     assert rule["noDataState"] == "Alerting", "a node whose backup never succeeded publishes no gauge at all"
+
+
+def test_a_vintage_source_not_recorded_in_25_hours_pages_critical():
+    rule = _rule("zcrypto-ops-vintage-not-recorded")
+    assert _prom_exprs(rule) == ["time() - zcrypto_vintage_last_ok_timestamp_seconds"]
+    assert _evaluator(rule) == {"type": "gt", "params": [90000]}
+    assert rule["for"] == "5m"
+    assert (rule["noDataState"], rule["execErrState"]) == ("Alerting", "Alerting")
+    assert rule["labels"]["severity"] == "critical"
+    assert (rule["notification_settings"]["receiver"], rule["ruleGroup"]) == ("metrics", "zcrypto-ops")
+    assert "repeat_interval" not in rule["notification_settings"]
+    summary = rule["annotations"]["summary"]
+    assert "{{" not in summary, "a summary naming its source drops out of a message carrying several"
+    assert summary.endswith("Runbook: infra/runbooks/ops-node.md#zcrypto-ops-vintage-not-recorded")
+    assert rule["annotations"]["__panelId__"] == "701"

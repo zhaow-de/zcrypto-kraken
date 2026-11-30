@@ -55,7 +55,7 @@ from cli.engine.gate_cache import (
 from cli.engine.instruments import INSTRUMENT_IDS, _floor_to_step
 from cli.engine.journal import CycleRecord, SnapshotEntry, from_json, validate_record
 from cli.engine.preflight import run_preflight
-from cli.engine.probeplan import ProbePlanError, parse_plan, plan_refusals
+from cli.engine.probeplan import ProbePlanError, margin_floor_refusals, parse_plan, plan_refusals
 from cli.engine.soak import soak_report
 from cli.engine.store import _HOST_REDELIVERY, BASKET, GRID_INTERVALS, PAIR_KEYS, _store_path, seed_store
 from cli.engine.tracking import (
@@ -78,6 +78,8 @@ from cli.obs.metrics import build_registry, metrics_port_from_env, start_metrics
 from cli.ohlc.dataset import read_parquet, write_parquet
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 from cli.portfolio.errors import PortfolioError
+
+# --- the shared plumbing --------------------------------------------------------------------------
 
 logger = get_logger("engine.command")
 
@@ -180,6 +182,9 @@ def _sidecar_fields(boundary: datetime, path: Path) -> tuple[datetime, datetime,
         return cycle_ts, completed_at, f"{reason}: {offending}" if offending else reason
     except json.JSONDecodeError, KeyError, TypeError, ValueError, OSError:
         return boundary, boundary, "unreadable sidecar"
+
+
+# --- the gate evaluation --------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -371,6 +376,9 @@ def _write_prom_textfile(
     os.replace(tmp_path, path)
 
 
+# --- seed -----------------------------------------------------------------------------------------
+
+
 @engine_app.command()
 def seed(
     accept_holes: bool = typer.Option(
@@ -449,6 +457,9 @@ def seed(
     typer.echo(
         f"{len(report.entries)} series passed seam QA; appended {appended} bar(s), replaced {replaced} divergent tail row(s)"
     )
+
+
+# --- the run and its telemetry --------------------------------------------------------------------
 
 
 class _CycleGauges:
@@ -549,8 +560,11 @@ class _CycleGauges:
 
 class _ExecGauges:
     """The execution envelope's published state, updated at every gate evaluation: the boundary sink's, the executor's on its
-    tick while a plan runs, and its idle refresh once a minute, so a control file moved by hand reaches the board within that
-    minute; the heartbeat, `last_evaluation`, moves at all of those but the refresh, so it stays the boundary path's.
+    tick while a plan runs, at `on_boundary`, and its idle refresh once a minute, so a control file moved by hand reaches the
+    board within that minute; the heartbeat, `last_evaluation`, moves at all of those but the refresh and `on_boundary`, so it
+    stays the boundary path's; `gate_level` moves at all of those but the sink's (`update`'s `level`), a boundary's level being
+    `on_boundary`'s with the executor's holds folded in, and at `run()`'s startup evaluation, whose bare level the restart
+    hold keeps at reduce-only or below until the executor's first evaluation.
     `gate_level` and the presence gauges
     are eager and seeded at 0 -- "nothing may be submitted" is true before anything is evaluated -- and `run()` evaluates once at
     startup so none sits at that default: a `kill_tripped` reading 0 beside an existing kill file is a false statement.
@@ -589,12 +603,15 @@ class _ExecGauges:
         # snapshot bound is 30 s, so every one re-reads and the age would publish ~0 forever -- a constant in measurement's clothes.
         self.last_evaluation: Gauge | None = None
 
-    def update(self, verdict: GateVerdict, *, evaluated_at: datetime, heartbeat: bool = True) -> None:
+    def update(self, verdict: GateVerdict, *, evaluated_at: datetime, heartbeat: bool = True, level: bool = True) -> None:
         """`heartbeat` False publishes the six readings and leaves `last_evaluation` where it was: the executor's idle
         refresh and its boundary re-journal, neither of them the sink's, so the staleness rule keeps watching the sink and
-        the exec record it writes before it."""
+        the exec record it writes before it. `level` False leaves `gate_level` where it was: the boundary sink's call, whose
+        verdict is the gate's bare one, the boundary's level being `on_boundary`'s, with the executor's own holds folded in
+        (`_fold_holds`)."""
         i = verdict.inputs
-        self.gate_level.set(LEVEL_CODE[verdict.level])
+        if level:
+            self.gate_level.set(LEVEL_CODE[verdict.level])
         self.armed.set(1 if verdict.armed else 0)
         self.kill_tripped.set(1 if i["kill_file"] else 0)
         self.restart_hold.set(1 if i["restart_hold"] else 0)
@@ -939,7 +956,7 @@ def _make_exec_sink(gate, journal_dir: Path, cycle_gauges, exec_gauges, venue_ga
         if cycle_gauges is not None:
             cycle_gauges.update(result, completed_at, duration_seconds)
         if exec_gauges is not None:
-            exec_gauges.update(verdict, evaluated_at=completed_at)
+            exec_gauges.update(verdict, evaluated_at=completed_at, level=False)
         if venue_gauges is not None:
             venue_gauges.update(result.venue)
 
@@ -1068,6 +1085,9 @@ def run() -> None:
         node.dispose()
 
 
+# --- the cycle ------------------------------------------------------------------------------------
+
+
 def _echo_cycle_result(result: CycleResult) -> None:
     typer.echo(f"cycle {result.cycle_ts.isoformat()}: {result.status}")
     if result.status == "success":
@@ -1137,6 +1157,9 @@ def cycle(
     _echo_cycle_result(result)
     if result.status != "success":
         raise typer.Exit(code=1)
+
+
+# --- the reports ----------------------------------------------------------------------------------
 
 
 @engine_app.command()
@@ -1714,7 +1737,7 @@ def _cost_over(fills: list[Fill], reconciliation: dict | None) -> dict:
 
 
 def _tracking_cell(value: float | None) -> str:
-    """A drift cell: `no data` for a week whose realized series never started, `n/a` for a NaN."""
+    """A drift cell: `no data` for a week with no realized mean, `n/a` for a NaN."""
     if value is None:
         return f"{'no data':>11}"
     return f"{'n/a':>11}" if math.isnan(value) else f"{value:11.1f}"
@@ -1733,11 +1756,21 @@ def _tracking_note(week: dict) -> str:
         return "before the gate boundary"
     if not week["gate_eligible"]:
         return "straddles the first fill"
+    if week["flat"] == week["cycles"]:
+        return "no cycle with an active sleeve -- measured, not decided"
     if week["unscored_from"] is not None:
         return f"no journaled book after {week['unscored_from']}"
     if week["realized_mean_bps"] is None:
         return "no realized data yet"
     return ""
+
+
+def _tracking_row(week: dict) -> str:
+    within = "-" if week["within_band"] is None else ("yes" if week["within_band"] else "NO")
+    return (
+        f"{week['iso_week']:<10} {week['cycles']:>7} {week['flat']:>5} {_tracking_cell(week['floor_p95_bps'])} "
+        f"{_tracking_cell(week['realized_mean_bps'])} {within:>7}  {_tracking_note(week)}"
+    )
 
 
 def _render_tracking(payload: dict) -> str:
@@ -1766,26 +1799,22 @@ def _render_tracking(payload: dict) -> str:
             "comparison below is in one key space -- but a week spanning the change mixes two recording regimes.",
         ]
 
-    header = f"{'week':<10} {'cycles':>7} {'floor_p95':>11} {'real_mean':>11} {'within':>7}  note"
+    header = f"{'week':<10} {'cycles':>7} {'flat':>5} {'floor_p95':>11} {'real_mean':>11} {'within':>7}  note"
     lines += [
         "",
-        "Per ISO week (bps of NAV): the floor's p95 over that week's cycles against the realized mean.",
+        "Per ISO week (bps of NAV): the floor's p95 against the realized mean, both over that week's cycles with an active "
+        "sleeve; flat counts the cycles at which no sleeve held a position, left out of both.",
         "",
         header,
         "-" * len(header),
     ]
-    for week in tracking["weeks"]:
-        within = "-" if week["within_band"] is None else ("yes" if week["within_band"] else "NO")
-        lines.append(
-            f"{week['iso_week']:<10} {week['cycles']:>7} {_tracking_cell(week['floor_p95_bps'])} "
-            f"{_tracking_cell(week['realized_mean_bps'])} {within:>7}  {_tracking_note(week)}"
-        )
+    lines += [_tracking_row(week) for week in tracking["weeks"]]
     lines += [
         "-" * len(header),
         f"Verdict: {tracking['verdict']} at {payload['nav']:,.0f} EUR -- "
         f"{tracking['complete_gate_eligible_weeks']} decided week(s); a verdict needs at least 3, and a week is "
-        "decided only when it is complete, sits on or after the gate boundary, does not straddle the first fill, and has a "
-        "journaled book after every cycle.",
+        "decided only when it is complete, sits on or after the gate boundary, does not straddle the first fill, holds a "
+        "cycle with an active sleeve, and has a journaled book after every such cycle.",
     ]
     if payload["gate_from"] is None:
         lines.append(
@@ -2021,6 +2050,9 @@ def tracking_report(
     _emit_report(_render_tracking(payload), payload, as_json=json_out)
 
 
+# --- the exec operations --------------------------------------------------------------------------
+
+
 @engine_app.command(name="exec-status")
 def exec_status(
     state_dir: Optional[Path] = typer.Option(
@@ -2186,19 +2218,18 @@ def probe_plan(
     _echo_gate_verdict(gate.evaluate(now))
     typer.echo(f"venue snapshot: {record['state']['snapshot_at']}")
 
-    # The venue record's balances carry the free cash as `EUR`, the code the adapter reports every euro
-    # under, so this resolves on its SECOND arm; the `ZEUR` arm reads nothing on this wheel. Both absent
-    # reads 0.0, which refuses any margin intent.
-    free_zeur = balances.get("ZEUR", 0.0) or balances.get("EUR", 0.0)
-    refusals = list(
-        plan_refusals(
+    # The venue record's balances carry the engine's free margin as `EUR` (`VenueState`), so this resolves on its
+    # SECOND arm; the `ZEUR` arm reads nothing on this wheel. Both absent read 0.0, which refuses any margin open.
+    free_margin = balances.get("ZEUR", 0.0) or balances.get("EUR", 0.0)
+    refusals = [
+        *plan_refusals(
             plan,
             now=now,
             ledgered=ledgered_plan_ids(config.journal_dir, now),
             max_plan_notional_eur=config.exec_max_plan_notional_eur,
-            free_zeur=float(free_zeur),
-        )
-    )
+        ),
+        *margin_floor_refusals(plan, free_margin_eur=float(free_margin)),
+    ]
     for index, intent in enumerate(plan.intents):
         entry = instruments.get(intent.symbol)
         if entry is None:
@@ -2226,6 +2257,9 @@ def preflight(
     result = run_preflight(state_dir)
     typer.echo(result.to_json_line())
     raise typer.Exit(0 if result.ok else 1)
+
+
+# --- the drafts -----------------------------------------------------------------------------------
 
 
 def _read_draft_record(path: Path) -> CycleRecord:

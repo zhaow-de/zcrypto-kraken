@@ -1,5 +1,3 @@
-"""The deploy-log audit's two arms: the rows that landed inside a published API-impacting window, and the engine rows that landed outside the 4-hourly gap."""
-
 from __future__ import annotations
 
 import importlib.util
@@ -45,6 +43,28 @@ def test_api_impacting_reads_a_component_name_and_the_entrys_own_name():
         "REST API rate-limit change",
         "Derivatives Platform Maintenance",
     ]
+
+
+_RULED = {
+    "id": "3zrrdvpscrx8",
+    "name": "Unified WebSocket API now available for Derivatives",
+    "components": [{"name": "Websocket API"}, {"name": "Unified WebSocket"}],
+    "scheduled_for": "2026-11-19T11:00:00.000Z",
+    "scheduled_until": "2027-03-01T23:59:00.000Z",
+}
+
+
+@pytest.mark.parametrize("ruled_id", ["3zrrdvpscrx8", "5v1dygshcn34", "71qyw00snp22"])
+def test_api_impacting_skips_an_entry_the_owner_ruled_not_a_window(ruled_id):
+    ruled = {**_RULED, "id": ruled_id}
+    reposted = {**ruled, "components": []}
+    unruled = {**_RULED, "id": "0000unruled0"}
+    assert audit.api_impacting([ruled, reposted, unruled]) == [unruled]
+
+
+def test_every_entry_ruled_not_a_window_is_named_in_a_decisions_log():
+    logs = "".join(path.read_text() for path in sorted((_ROOT / "docs" / "research").glob("*decisions*.md")))
+    assert [key for key in audit.NOT_A_WINDOW if key not in logs] == []
 
 
 def test_api_impacting_matches_the_venues_other_spelling_of_websocket():

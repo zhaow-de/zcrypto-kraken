@@ -10,8 +10,8 @@ import yaml
 from ansible.playbook.handler import Handler
 from ansible.playbook.task import Task
 
+from tests.ansible_tasks import ANSIBLE, load_tasks
 from tests.test_alloy_version import alloy_version
-from tests.test_infra_converge_guards import ANSIBLE, load_tasks
 
 TAG = "alloy"
 ROLES = ANSIBLE / "roles"
@@ -231,6 +231,9 @@ ALLOY_APT_VERBATIM = [
         },
     ),
     ("ansible.builtin.dpkg_selections", {"name": "alloy", "selection": "hold"}),
+    ("ansible.builtin.stat", {"path": "/usr/bin/aptitude"}),
+    ("ansible.builtin.command", "aptitude search --disable-columns -F '%a' '?exact-name(alloy)'"),
+    ("ansible.builtin.command", "aptitude hold alloy"),
     ("ansible.builtin.meta", "flush_handlers"),
     (
         "ansible.builtin.shell",

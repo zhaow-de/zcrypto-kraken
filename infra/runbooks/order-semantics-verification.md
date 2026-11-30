@@ -12,8 +12,8 @@ order-semantics probes before the engine trades on the new version" —
 pin, and it may need deciding days before anything else here.
 
 **This places real orders on a live Kraken account.** Every step below runs in the attending session's main loop, by
-hand, in order. Nothing here belongs in a subagent: host- and credential-touching steps die at the
-permission gate there.
+hand, in order. Nothing here belongs in a subagent: the fleet's host commands are the coordinator's
+(`docs/reference/multi-agent-protocol.md`), and the probe's `--apply` is the owner's.
 
 The harness is committed because the obligation recurs and the probes are only comparable across versions if they are the *same* probes.
 
@@ -34,16 +34,19 @@ Do all of these before the first credentialed run.
 
 #### 1.1 Kraken maintenance window
 
-On the workstation, both of Kraken's feeds read whole. `START` and `END` are the act's window in UTC — this run's, or the stop, start or restart another page sends you here for. `START` as written is the minute you run it, a planning-time read types a time in `END`'s form in its place, and `END` is the act's end, typed over the example:
+On the workstation, from the repo root, both of Kraken's feeds read whole. `START` and `END` are the act's window in UTC — this run's, or the stop, start, restart or reboot another page sends you here for. `START` as written is the minute you run it, a planning-time read types a time in `END`'s form in its place, and `END` is the act's end, typed over the example:
 
 ```
 START=$(date -u +%Y-%m-%dT%H:%MZ) END=2026-10-05T15:05Z python3 - <<'PY'
-import json, os, re, urllib.request
-from datetime import datetime
+import importlib.util, json, os, re, urllib.request
+from datetime import datetime, timezone
 t = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00"))
 start, end = t(os.environ["START"]), t(os.environ["END"])
 assert start < end, "END is not later than START"
 word = re.compile(r"\b(websocket|rest)\b", re.I)
+spec = importlib.util.spec_from_file_location("audit", "infra/scripts/deploy-log-audit.py")
+audit = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(audit)
 for feed in ("scheduled-maintenances", "scheduled-maintenances/upcoming"):
     d = json.load(urllib.request.urlopen(f"https://status.kraken.com/api/v2/{feed}.json", timeout=30))
     ms = d["scheduled_maintenances"]
@@ -53,12 +56,13 @@ for feed in ("scheduled-maintenances", "scheduled-maintenances/upcoming"):
         updates = m.get("incident_updates")
         bodies = [u.get("body") or "" for u in updates if isinstance(u, dict)] if isinstance(updates, list) else []
         venue = any(word.search(t) for t in names + bodies)
-        hit = venue and t(m["scheduled_for"]) < end and t(m["scheduled_until"]) > start
-        print("STOP " if hit else "venue" if venue else "-    ", m["status"], m["scheduled_for"], m["scheduled_until"], m["name"], names[1:])
+        ruled = venue and audit.ruled_not_a_window(m)
+        hit = venue and not ruled and (m["status"] in ("in_progress", "verifying") and start <= datetime.now(timezone.utc) or t(m["scheduled_for"]) < end and t(m["scheduled_until"]) > start)
+        print("ruled" if ruled else "STOP " if hit else "venue" if venue else "-    ", m["status"], m["scheduled_for"], m["scheduled_until"], m["name"], names[1:])
 PY
 ```
 
-A `STOP` line stops the act, the test being the converge bullet's in `.claude/rules/fleet-deploys.md`; `venue` marks an entry carrying the word outside the window, and an empty `components` array printed as `[]` is not an absent impact. A failed fetch, a traceback, `END is not later than START` or `0 entries` on the first feed, the 50 most recent entries, is never evidence the window is clear: fetch again, and check again immediately before the run (§5). `0 entries` on the second feed, the upcoming ones, beside a first feed that printed its entries, is nothing upcoming.
+A `STOP` line stops the act, the test being the converge bullet's in `.claude/rules/fleet-deploys.md`, and, at a read whose `START` is not later than the clock — `START` as written — an entry `in_progress` or `verifying` stops it whatever its span, since the venue's word outlasts an overrun of the scheduled end and says nothing of a later act; `venue` marks an entry carrying the word outside the window, `ruled` one the owner ruled not a window, its `id` in `infra/scripts/deploy-log-audit.py`'s `NOT_A_WINDOW`, and an empty `components` array printed as `[]` is not an absent impact. A failed fetch, a traceback, `END is not later than START` or `0 entries` on the first feed, the 50 most recent entries, is never evidence the window is clear: fetch again, and check again immediately before the run (§5). `0 entries` on the second feed, the upcoming ones, beside a first feed that printed its entries, is nothing upcoming.
 
 #### 1.2 The engine's 4-hour boundary
 
@@ -67,7 +71,7 @@ The boundary schedule and the gap's edges are [`engine.md#zcrypto-engine-cycle-s
 - Run the probes inside the inter-cycle gap: no earlier than 5 min past the `completed_at` in the boundary's `cycle-<HH>.json`, and finishing well before the next boundary. A full `--probes all --apply` run takes roughly 3–5 minutes.
 - Confirm the last boundary journaled (from the workstation):
   ```
-  ssh zcrypto 'ls -l /var/lib/zcrypto-engine/journal/$(date -u +%F)/'
+  ssh zcrypto 'sudo ls -l /var/lib/zcrypto-engine/journal/$(date -u +%F)/'
   ```
   You want a `cycle-<HH>.json` for the boundary just past. A `failed-cycle-<HH>.json`, or a missing artifact, means the engine has a problem of its own: stop and deal with that first. Probing the same account while the engine is misbehaving makes both readings unreadable.
 - Confirm no reboot is pending, which would restart the engine mid-run:
@@ -322,7 +326,7 @@ uv run python infra/scripts/grafana-query.py \
 ```
 
 - `zcrypto_exec_external_events_total{disposition="unmatched"}` should have risen by roughly the number of order events the probes generated. `(no series)` is a FAIL of the telemetry path, never a zero (no count command: how an operator reads a query's output leaves no record in the tree).
-- `zcrypto_exec_kill_tripped` must still be 0. A trip need not be a diverged order — the kill also latches on a weekly tracking-band breach, on a drawdown of 15 % of the NAV from the equity series' high-water mark, and on a position that could not be read after an intent — but the divergence path is the one the probes could be suspected of, and they structurally cannot reach it: an external event no ledger row vouches for reaches no row, cancel or trip (no count command: `tests/test_engine_executor.py::test_an_external_event_the_ledger_does_not_vouch_for_reaches_no_trip_row_or_cancel`), and with the engine's gate reading disarmed (§1.8) a probe's fill does not make it read Kraken's holdings either (no count command: `tests/test_engine_executor.py::test_an_unmatched_external_fill_arms_nothing_while_the_engine_is_disarmed`), so investigate any trip as a real event.
+- `zcrypto_exec_kill_tripped` must still be 0. A trip need not be a diverged order — the kill also latches on a weekly tracking-band breach, on a drawdown of 15 % of the NAV from the equity series' high-water mark, and on a position that could not be read after an intent — but the divergence path is the one the probes could be suspected of, and they structurally cannot reach it: an external event no ledger row vouches for reaches no row, cancel or trip (no count command: `tests/test_engine_executor_external.py::test_an_external_event_the_ledger_does_not_vouch_for_reaches_no_trip_row_or_cancel`), and with the engine's gate reading disarmed (§1.8) a probe's fill does not make it read Kraken's holdings either (no count command: `tests/test_engine_executor_venue_reads.py::test_an_unmatched_external_fill_arms_nothing_while_the_engine_is_disarmed`), so investigate any trip as a real event.
 - `zcrypto_exec_position` must be unchanged: flat on an account the engine holds nothing on, and under rung 3 the book it held before the pass.
 
 Then re-arm what §1.8 paused, on the owner's word: the resume of [`engine-procedures.md#rung-3-pause`](engine-procedures.md#rung-3-pause), the arm file re-placed and the gate read `level=full`. A pass that found the engine disarmed before rung 3 re-arms nothing. Under rung 3 a pass that ended with the book where it was — probe 5's round trip sold back to under a lot step (§5.3), and nothing else filled — owes no re-birth, its rows the weekly reconciliation's explained ones; one that left a coin bought or sold beyond that is an attended act on the book, and [`engine-procedures.md#rung-3-re-birth`](engine-procedures.md#rung-3-re-birth) follows the resume.
@@ -330,7 +334,7 @@ Then re-arm what §1.8 paused, on the owner's word: the resume of [`engine-proce
 Then confirm the engine's next boundary cycle journals normally:
 
 ```
-ssh zcrypto 'ls -l /var/lib/zcrypto-engine/journal/$(date -u +%F)/'
+ssh zcrypto 'sudo ls -l /var/lib/zcrypto-engine/journal/$(date -u +%F)/'
 ```
 
 A `cycle-<HH>.json` with `completed_at` inside `[B, B+30 min]` for the first boundary after the run is the outcome that says the probes cost the engine nothing.
@@ -366,7 +370,7 @@ The harness exits 3 and prints, between two 78-character `!` rules, every client
 2. If a probe-5 buy filled and its sell did not, flatten the position by hand in the same place.
 3. After both, re-run probe 6 as §5.4 does, `$RUN --probes 6 --evidence-dir "$EVID"` with the pass's `--pair` and `--known-order <txid>` arguments, and confirm `ours 0` and `unclaimed 0` with verdict `PASS` (orders you named read `known`), then confirm it a second time on Kraken's own Open Orders page, the tie-breaker (§7.1).
 
-Why it matters even though the engine is disarmed: at its next restart the engine's adopt pass reads the resting orders reconciliation put in its cache, finds no ledgered row for a probe order, and cancels it, a silent interaction between two systems in the logs of only one of them. A margin position left open does more: until the engine runs a build carrying upstream #5065, its next restart either fails to start or books that position at an entry price of 0 unless its cache restores it, which is why no converge or restart is made while one is open that the restart rule's test does not admit ([`engine-procedures.md#engine-restart-margin-position`](engine-procedures.md#engine-restart-margin-position)); a position the mint opened is one the engine's cache never saw, and the test refuses it. Either way: leave nothing for it to find.
+Why it matters even though the engine is disarmed: at its next restart the engine's adopt pass reads the resting orders reconciliation put in its cache, finds no ledgered row for a probe order, and cancels it, a silent interaction between two systems in the logs of only one of them. A margin position left open does more: on a build without upstream #5065 its next restart either fails to start or books that position at an entry price of 0 unless its cache restores it, and on the pinned build, which carries #5065, the restart is unproven until the restart rule's live read, which is why no converge or restart is made while one is open that the restart rule's test does not admit ([`engine-procedures.md#engine-restart-margin-position`](engine-procedures.md#engine-restart-margin-position)); a position the mint opened is one the engine's cache never saw, and the test refuses it. Either way: leave nothing for it to find.
 
 Ctrl-C behaviour: one Ctrl-C is safe. It stops the node, which runs the harness's cancel-everything sweep while the exec client is still connected; the node holds its clients open for `max(10, --order-timeout)` seconds after the stop so those cancels can reach the venue, so raising `--order-timeout` widens that window and the time an interrupt takes to exit. Every later interrupt is swallowed, deliberately, so the sweep always completes. An interrupted run still prints its table and its leftover banner, and exits 2, or 3 if anything survived the sweep. If you must abandon it, `kill -9` the process from another terminal and work this section by hand.
 

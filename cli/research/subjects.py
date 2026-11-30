@@ -9,9 +9,8 @@ import math
 import operator
 import statistics
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import NamedTuple
 
 import polars as pl
@@ -127,15 +126,9 @@ from cli.derivatives.funding import PERP_SYMBOLS
 from cli.features.derivatives import coverage_by_year, funding_zscore
 from cli.features.errors import FeatureError
 from cli.panel import ladder as panel_ladder
-from cli.portfolio.builder import CombinedSystemConfig, build_combined_system
-from cli.portfolio.crossfreq_system import (
-    CrossfreqSystemConfig,
-    CrossfreqSystemResult,
-    _ffill_btc,
-    build_crossfreq_system_fast,
-)
-from cli.portfolio.errors import PortfolioError
-from cli.portfolio.record44_legs import benchmark_4h_net_of_cost, calendar_year_slices, load_union
+from cli.portfolio.builder import build_combined_system
+from cli.portfolio.crossfreq_system import CrossfreqSystemConfig, CrossfreqSystemResult, _ffill_btc, build_crossfreq_system_fast
+from cli.portfolio.record44_legs import benchmark_4h_net_of_cost, calendar_year_slices
 from cli.portfolio.repricing import METRIC_KEYS as REPRICING_KEYS
 from cli.portfolio.repricing import RepricingError, repricing_metrics, repricing_verdict
 from cli.portfolio.revalidation import (
@@ -146,71 +139,28 @@ from cli.portfolio.revalidation import (
     revalidation_verdict,
 )
 from cli.registry.observed import ObservedReader
+from cli.research.subject_core import (
+    _B2_ARM_A_BAR_FLAGS,
+    _B2_ARM_A_BAR_KEYS,
+    _B2_COST_PER_SIDE,
+    _N_RESAMPLES,
+    _RECORD33_CONFIG,
+    EVALUATION_ERRORS,
+    PPY_DAILY,
+    Subject,
+    SubjectError,
+    _b2_over,
+    _capturing_union,
+)
+from cli.research.subjects_c3 import C3_SUBJECTS
 from cli.risk.errors import RiskError
 from cli.validation import ValidationError, max_drawdown, reality_check_pvalue, sharpe
 
-PPY_DAILY = 365
 PPY_4H = 2190
-
-
-class SubjectError(Exception):
-    """A subject's refusal of an input it cannot evaluate, its message naming the series or the window: the command exits
-    1 on it, never a traceback."""
-
-
-# The class of every error a subject's build can raise from a compute package; one more is added here and to
-# `_COMPUTE_ERRORS` in tests/test_research_command.py.
-EVALUATION_ERRORS = (AlphaError, BacktestError, BenchmarkError, FeatureError, PortfolioError, RiskError, ValidationError)
-
-
-@dataclass(frozen=True)
-class Subject:
-    name: str
-    intervals: tuple[int, ...]
-    assets: tuple[str, ...]
-    build: Callable[[ObservedReader, str, tuple | None, str | None, bool], dict]
-    spec: str | None = None  # repo-relative path; its sha256 is the record's spec_hash
-    metric_keys: frozenset[str] = frozenset()  # exactly the keys build returns
-    seeds: tuple[int, ...] = ()
-    verdict: Callable[[dict], str | None] | None = None  # docs/specs/00129 D4; None: evaluate-only
-    no_verdict: str | None = None  # docs/specs/00129 D4, D7: the outcome a reading carries when the rule returns None
-    incumbent: str | None = None  # docs/specs/00129 D3: the subject whose book this one builds in the same run
-    family: str | None = None  # docs/specs/00133 D4: the registry family key a ruled subject's trials count against
-    n_trials: int | None = None  # docs/specs/00133 D4: the count its kill bars deflate at, frozen once a record or reading lands
 
 
 def required_relpaths(subject: Subject) -> list[str]:
     return [f"{a}/EUR/{i}.parquet" for a in subject.assets for i in subject.intervals]
-
-
-def _capturing_union(
-    reader: ObservedReader,
-    dataset: str,
-    interval: int,
-    window: tuple[str, str] | None,
-    as_of: str | None,
-    accept_holes: bool,
-):
-    """The bare relative root makes each path `load_union` composes `<BASE>/<QUOTE>/<interval>.parquet`: a frozen
-    dataset's relative key, or, read as of a day, the rolling dataset's pair and grid."""
-
-    def read(path: Path) -> pl.DataFrame:
-        try:
-            if as_of is None:
-                frame = reader.read_series(dataset, path.as_posix(), window=window)
-            else:
-                frame = reader.read_rolling(
-                    dataset, "/".join(path.parts[:2]), int(path.stem), as_of, window=window, accept_holes=accept_holes
-                )
-        except pl.exceptions.PolarsError as exc:
-            raise SubjectError(f"{dataset}/{path.as_posix()}: {exc}") from exc
-        # `load_union` indexes `close` outside this read, where a missing one would no longer name its file; a missing `ts`
-        # fails the read itself.
-        if "close" not in frame.columns:
-            raise SubjectError(f"{dataset}/{path.as_posix()}: no close column")
-        return frame
-
-    return load_union(interval, root=Path(), read=read)
 
 
 def _series(dataset: str, asset: str, interval: int, as_of: str | None) -> str:
@@ -243,7 +193,6 @@ def _refuse_unfed_grids(
 # A legacy subject's cost is a literal of its own, never the shared default a re-price moves (docs/specs/00129 D5): a
 # replay of the record it stands for reads the cost that record ran on.
 _RECORD44_CONFIG = CrossfreqSystemConfig(fee_per_side=0.0040, spread_per_side=0.0020)
-_RECORD33_CONFIG = CombinedSystemConfig(spot_fee_per_side=0.006)
 
 
 def _crossfreq_inputs(
@@ -312,9 +261,7 @@ _ASSETS = CrossfreqSystemConfig().assets
 # The B2 trial's fixed constants (docs/specs/00128 D4-D6, docs/specs/00129 D5): a change to one is a new trial, never an
 # edit here, `_B2_N_TRIALS` aside.
 _DECISIVE_START = 1380
-_N_RESAMPLES = 2000
 _FROM_2021 = datetime(2021, 1, 1, tzinfo=UTC)
-_B2_COST_PER_SIDE = 0.006
 _B2_N_TRIALS = 1  # docs/specs/00133 D4: raised in place until a record or reading of the subject lands
 _B2_A2_ARMS = (((20, 50, 100), 0.12), ((60, 120, 240), 0.10), ((60, 120, 240), 0.12))
 _B2_LOOKBACK = 180
@@ -381,10 +328,6 @@ def _b2_returns(h4_prices: dict[str, list[float | None]]) -> dict[str, list[floa
 def _b2_slices(series: list[float], h4_ts: list[datetime]) -> dict[str, list[float]]:
     """`calendar_year_slices` drops 2026 itself; 2020 is the window's other partial year."""
     return {year: s for year, s in calendar_year_slices(series, h4_ts).items() if year != "2020"}
-
-
-def _b2_over(subject: str, window: tuple[str, str] | None) -> str:
-    return f"{subject} over " + ("the full history" if window is None else f"the window {window[0]} .. {window[1]}")
 
 
 def _b2_refuse_window(subject: str, h4_ts: list[datetime], window: tuple[str, str] | None) -> None:
@@ -457,11 +400,6 @@ def _build_b2_funding_derisk(
     accept_holes: bool = False,
 ) -> dict:
     return _b2_build("b2-funding-derisk", _b2_metrics, reader, dataset, window, as_of, accept_holes)
-
-
-# docs/specs/00129 D7's keys of arm A's bar.
-_B2_ARM_A_BAR_FLAGS = frozenset({"dsr_pass", "spa_pass", "cost_stress_pass", "worst_slice_pass", "passes"})
-_B2_ARM_A_BAR_KEYS = _B2_ARM_A_BAR_FLAGS | {"dsr", "spa_p_value", "spa_p_value_full", "cost_stress_sharpe", "worst_slice_sharpe"}
 
 
 def _b2_arm_a_bar_metrics(inputs: _B2Inputs) -> dict:
@@ -5708,6 +5646,7 @@ SUBJECTS: dict[str, Subject] = {
         metric_keys=_ENGINE_COST_KEYS,
         seeds=(costs_ladder.SEED,),
     ),
+    **C3_SUBJECTS,
 }
 
 # docs/specs/00129 D3: the records at or below 47 a --comparator-trial may name, each mapped to the subject that reproduces

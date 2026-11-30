@@ -122,6 +122,57 @@ def test_direct_readers_are_listed_and_the_vault_file_is_not(tmp_path):
     assert "infra/scripts/thing.sh" not in lines  # the file itself is not its own reader
 
 
+# (a path under a repository's top, whether it is vault-shaped): `VAULT_EXCLUDES` is the one definition, which
+# .claude/hooks/bash-guard.sh reads for its refusals, and tests/test_bash_guard.py holds the hook to this table.
+VAULT_SPECIMENS = [
+    ("vault.yml", True),
+    ("group_vars/x/vault.yml", True),
+    ("docs/x/fake-vault.yml", True),
+    ("a.sops.yaml", True),
+    ("vault-password", True),
+    ("vault-password.sops.yaml", True),
+    ("vault-password.txt", True),
+    ("y/z/vault-password", True),
+    ("y/z/.vault-password", True),
+    ("y/z/vault-password.txt", True),
+    ("y/z/vault-password.sops.yaml", True),
+    ("x.vault", True),
+    ("infra/ansible/files/deploy_x_ed25519", True),
+    ("docs/open-topics/archive/T0126-vault-password-rotation-decision.md", False),
+    ("vaulted.md", False),
+    ("tests/test_vault_pass_guard.py", False),
+    ("default.yml", False),
+    ("vault.yml.j2", False),
+    ("infra/ansible/files/deploy_x_ed25519.pub", False),
+]
+
+
+def vault_excludes() -> list[str]:
+    # The array as bash builds it from the script's own assignment.
+    done = subprocess.run(
+        ["bash", "-c", 'eval "$(grep -E "^VAULT_EXCLUDES=" "$1")"; printf "%s\\n" "${VAULT_EXCLUDES[@]}"', "_", str(SCRIPT)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return done.stdout.splitlines()
+
+
+def test_git_ls_files_under_the_vault_excludes_drops_exactly_the_vault_shaped_specimens(tmp_path):
+    repo = tmp_path / "repo"
+    for path, _ in VAULT_SPECIMENS:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text("x\n")
+    _commit(repo)
+
+    def listed(*specs: str) -> set[str]:
+        done = subprocess.run(["git", "-C", str(repo), "ls-files", "-z", "--", *specs], capture_output=True, text=True, check=True)
+        return set(done.stdout.split("\0")) - {""}
+
+    assert listed() == {path for path, _ in VAULT_SPECIMENS}
+    assert listed(*vault_excludes()) == {path for path, vaulted in VAULT_SPECIMENS if not vaulted}
+
+
 def test_a_walker_follows_only_when_it_names_the_changed_files_top_level_directory(tmp_path):
     repo = _repo(tmp_path)
     r = _run(repo, "infra/scripts/thing.sh")
@@ -308,3 +359,31 @@ def test_without_tests_the_union_keeps_its_non_test_consumers(tmp_path):
     assert f"{_SKILL_DIR}/SKILL.md" in r.stdout.splitlines()
     r = _run(_repo(tmp_path / "again"), "--direct", "infra/scripts/lonely.py")
     assert r.returncode == 0 and r.stdout == ""
+
+
+# A module directly under tests/ that pytest's prepend import mode also loads by its bare stem, beside a deeper module
+# and a file that is no module.
+_BARE = {
+    "tests/widget_fixtures.py": "WIDGET = 1\n",
+    "tests/test_widget_reads.py": "X = 1\n",
+    "tests/test_imports_bare.py": "import widget_fixtures\n",
+    "tests/test_from_bare.py": "from widget_fixtures import WIDGET\n",
+    "tests/test_from_bare_paren.py": "from test_widget_reads import (\n    X,\n)\n",
+    "tests/test_names_the_word.py": "NAME = 'widget_fixtures'  # import widget_fixtures_two\n",
+    "tests/test_imports_longer.py": "import widget_fixtures_two\nfrom widget_fixtures.sub import y\n",
+    "tests/test_imports_deep.py": "import deep.widget_fixtures\n",
+    "tests/deep/widget_fixtures.py": "",
+    "NOTES.txt": "a\n",
+}
+
+
+def test_direct_reads_a_module_under_tests_imported_by_its_bare_stem(tmp_path):
+    repo = tmp_path / "repo"
+    for rel, text in _BARE.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(text)
+    _commit(repo)
+    assert _direct(repo, "tests/widget_fixtures.py") == ["tests/test_from_bare.py", "tests/test_imports_bare.py"]
+    assert _direct(repo, "tests/test_widget_reads.py") == ["tests/test_widget_reads.py", "tests/test_from_bare_paren.py"]
+    assert _direct(repo, "tests/deep/widget_fixtures.py") == []
+    assert _direct(repo, "NOTES.txt") == []
