@@ -29,7 +29,7 @@ NOW = datetime(2026, 8, 29, 12, 0, tzinfo=timezone.utc)
 DAY = timedelta(hours=24)
 
 
-# --- the soak stubs: the payload builders, shared with `test_ops_daily_soak.py` -------------------------------
+# --- the soak stubs: the payload builders ---------------------------------------------------------------------
 
 
 _SOAK_METRICS = ("gross", "net", "active_frac", "turnover", "hhi", "governor_engagement", "cap_breach")

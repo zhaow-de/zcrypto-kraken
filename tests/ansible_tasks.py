@@ -1,8 +1,7 @@
 """What the converge-guard tests and the role tests beside them share: the task-file readers, Ansible's own templar
 over a task's conditions, and the role paths more than one of their files reads.
 
-A path named only here maps to no test under `infra/scripts/consumers.sh --direct`, so each test file that reaches
-one through this module names it in its own docstring."""
+A path named only here maps to no test under `infra/scripts/consumers.sh --direct`."""
 
 from __future__ import annotations
 

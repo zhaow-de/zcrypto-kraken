@@ -1,4 +1,5 @@
-"""`zcrypto research eval` over B3's rank tilt, `b3-rank-tilt` and its preflight, a closed trial's subjects, retired whole.
+"""`zcrypto research eval` over B3's rank tilt, `b3-rank-tilt` and its preflight, a closed trial's subjects, retired whole,
+with the cases B3's three trials share.
 
 Its tests reach `cli/alpha/__init__.py`, `cli/alpha/a1.py`, `cli/alpha/b3.py`, `cli/data/__init__.py`,
 `cli/derivatives/funding.py`, `cli/ohlc/dataset.py`, `cli/portfolio/crossfreq_system.py`, `cli/registry/__init__.py`,

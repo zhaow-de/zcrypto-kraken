@@ -79,8 +79,11 @@ def _capturing_union(
     return load_union(interval, root=Path(), read=read)
 
 
+# A legacy subject's cost is a literal of its own, never the shared default a re-price moves (docs/specs/00129 D5).
 _RECORD33_CONFIG = CombinedSystemConfig(spot_fee_per_side=0.006)
 
+# The B2 trial's fixed constants, which C3 reads too (docs/specs/00128 D4-D6, docs/specs/00129 D5): a change to one is a
+# new trial, never an edit here.
 _N_RESAMPLES = 2000
 
 _B2_COST_PER_SIDE = 0.006
