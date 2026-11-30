@@ -294,6 +294,6 @@ def test_a_test_whose_helper_does_not_parse_is_full(repo: pathlib.Path, capsys: 
     _commit(repo, {"tests/broken_fixtures.py": "def (\n", "tests/test_b.py": "from tests.broken_fixtures import X\n"}, "b")
     assert _run(repo, capsys, "--paths", "tests/test_b.py") == [
         "tier: full",
-        "full tests/test_b.py — a test importing tests/broken_fixtures.py, which does not parse, so its imports cannot be read, "
+        "full tests/test_b.py — a test reaching tests/broken_fixtures.py, which does not parse, so its imports cannot be read, "
         "read as a non-prose change",
     ]
