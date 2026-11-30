@@ -11,8 +11,8 @@ Per file of `git diff --name-only --no-renames <base>..<head>` -- a rename is it
   none   a Markdown file under docs/ or infra/runbooks/
   full   a file under FULL_PATHS, a cli/ module of the engine's and capture's load-time closure at <base> or at
          <head>, a file with `vault` in its path or a changed line naming ohlc-holdout, or a changed
-         tests/**/test_*.py importing a module of that closure or under cli/registry -- unless
-         `prove-inert.py <base> <file>` exits 0 or 3 for it
+         tests/**/*.py -- a test, or a helper the tests import -- importing a module of that closure or
+         under cli/registry -- unless `prove-inert.py <base> <file>` exits 0 or 3 for it
   light  everything else
 The diff's tier is the highest of its files. prove-inert reads the after side from the working tree, so a file
 whose working copy differs from <head>, or that <head> deletes, is never made light by it.
@@ -21,8 +21,8 @@ The load-time closure starts from every module under cli/engine and cli/capture 
 outside a def or lambda and the package __init__ files above it.
 
 `--paths` decides from the paths a plan names, before the code exists: each is read as a non-prose change -- no
-diff, no prove-inert, no ohlc-holdout line -- the closure is read from the working tree, and a listed test file is
-full when it exists and imports one of those modules.
+diff, no prove-inert, no ohlc-holdout line -- the closure is read from the working tree, and a listed test or test
+helper is full when it exists and imports one of those modules.
 """
 
 from __future__ import annotations
@@ -102,6 +102,10 @@ def none_eligible(path: str) -> bool:
 def is_test(path: str) -> bool:
     name = pathlib.PurePosixPath(path).name
     return path.startswith("tests/") and name.startswith("test_") and name.endswith(".py")
+
+
+def is_test_code(path: str) -> bool:
+    return path.startswith("tests/") and path.endswith(".py")
 
 
 def _under(name: str, roots: tuple[str, ...]) -> bool:
@@ -216,13 +220,14 @@ def full_reason(path: str, *, names_holdout: bool, test_sources: list[str], clos
         return f"its path names {VAULT}"
     if names_holdout:
         return f"a changed line names {HOLDOUT}"
-    if is_test(path):
+    if is_test_code(path):
+        kind = "a test" if is_test(path) else "a test helper"
         for src in test_sources:
             found = production_imports(src, closure)
             if found is None:
-                return "a test that does not parse, so its imports cannot be read"
+                return f"{kind} that does not parse, so its imports cannot be read"
             if found:
-                return f"a test importing {found[0]}"
+                return f"{kind} importing {found[0]}"
     return None
 
 
@@ -275,14 +280,14 @@ def classify_diff(root: pathlib.Path, base: str, head: str) -> list[tuple[str, s
     listed = _git(root, "diff", "--name-only", "-z", "--no-renames", f"{base}..{head}")
     paths = [p for p in listed.split("\0") if p]
     closure = None
-    if any(module_name(p) or is_test(p) for p in paths):
+    if any(module_name(p) or is_test_code(p) for p in paths):
         closure = load_closure(cli_sources_at(root, head)).merged(load_closure(cli_sources_at(root, base)))
     out = []
     for path in paths:
         if none_eligible(path):
             out.append(("none", path, ""))
             continue
-        sources = [s for s in (_at(root, base, path), _at(root, head, path)) if s is not None] if is_test(path) else []
+        sources = [s for s in (_at(root, base, path), _at(root, head, path)) if s is not None] if is_test_code(path) else []
         reason = full_reason(path, names_holdout=names_holdout(root, base, head, path), test_sources=sources, closure=closure)
         if reason is None:
             out.append(("light", path, ""))
@@ -303,7 +308,7 @@ def classify_paths(root: pathlib.Path, paths: list[str]) -> list[tuple[str, str,
             out.append(("none", path, ""))
             continue
         file = root / path
-        sources = [file.read_text()] if is_test(path) and file.is_file() else []
+        sources = [file.read_text()] if is_test_code(path) and file.is_file() else []
         reason = full_reason(path, names_holdout=False, test_sources=sources, closure=closure)
         out.append(("full", path, f"{reason}, read as a non-prose change") if reason else ("light", path, ""))
     return out

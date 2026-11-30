@@ -189,3 +189,41 @@ def test_a_code_change_to_a_module_the_engine_loads_is_full(repo: pathlib.Path, 
     out = _change(repo, capsys, ENGINE_TREE, {"cli/risk/limits.py": LIMITS.replace("return book", "return {}")})
     why = f"full cli/risk/limits.py — {CLOSURE}, cli.engine.feeders > cli.risk > cli.risk.limits; prove-inert exit "
     assert out[0] == "tier: full" and out[1].startswith(why) and len(out) == 2, out
+
+
+def test_a_test_helper_importing_cli_engine_is_full(repo: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:
+    before = "from cli.engine import x\n\n\ndef stub():\n    return 1\n"
+    out = _change(
+        repo, capsys, {"tests/engine_harness.py": before}, {"tests/engine_harness.py": before.replace("return 1", "return 2")}
+    )
+    assert out == [
+        "tier: full",
+        "full tests/engine_harness.py — a test helper importing cli.engine; prove-inert exit 1 (CODE CHANGED)",
+    ]
+
+
+def test_a_test_helper_importing_a_module_the_engine_loads_is_full(repo: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:
+    helper = "from cli.risk import apply_position_caps\n\nBOOK = 1\n"
+    out = _change(
+        repo, capsys, {**ENGINE_TREE, "tests/caps_fixtures.py": helper}, {"tests/caps_fixtures.py": helper.replace("= 1", "= 2")}
+    )
+    assert out == [
+        "tier: full",
+        "full tests/caps_fixtures.py — a test helper importing cli.risk; prove-inert exit 1 (CODE CHANGED)",
+    ]
+
+
+def test_a_test_helper_importing_no_production_module_stays_light(repo: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:
+    out = _change(repo, capsys, {"tests/plain_fixtures.py": "X = 1\n"}, {"tests/plain_fixtures.py": "X = 2\n"})
+    assert out == ["tier: light", "light tests/plain_fixtures.py"]
+
+
+def test_a_plan_naming_a_test_helper_is_full_when_it_imports_one(repo: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _commit(
+        repo, {"tests/registry_fixtures.py": "from cli.registry import errors\n", "tests/plain_fixtures.py": "X = 1\n"}, "helpers"
+    )
+    out = _run(repo, capsys, "--paths", "tests/registry_fixtures.py", "tests/plain_fixtures.py")
+    assert out == [
+        "tier: full",
+        "full tests/registry_fixtures.py — a test helper importing cli.registry, read as a non-prose change",
+    ]
