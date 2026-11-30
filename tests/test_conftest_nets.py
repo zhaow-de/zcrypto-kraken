@@ -1,0 +1,103 @@
+"""`tests/conftest.py`'s nets keyed on a file set, proven by effect: the conftest that ships is copied into a scratch tree
+beside one probe file for each test file of the tree, each covered file among them, and each probe asserts which nets
+reached it, none outside its sets. A listing cannot prove it, since a gated net is on every item by name, inside its set
+or out."""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+CONFTEST = Path(__file__).resolve().parent / "conftest.py"
+TESTS = Path(__file__).resolve().parent
+
+
+def _importing(*modules: str) -> re.Pattern[str]:
+    """An import of any of the modules, under each spelling the suite admits: the bare stem pytest's prepend mode loads a
+    module under, `tests.<stem>`, and `from tests import <stem>`, a parenthesized list's among them."""
+    names = "|".join(modules)
+    spellings = (
+        rf"^\s*(?:from|import)\s+(?:tests\.)?(?:{names})\b",
+        rf"^\s*from\s+tests\s+import\s+(?:\([^)]*?|[^\n(]*?)\b(?:{names})\b",
+    )
+    return re.compile("|".join(spellings), re.M)
+
+
+# Each covered file and the nets that reach it, written here rather than read from the conftest, so a set narrowed or
+# widened there disagrees with this table; every other test file is reached by none.
+COVERED = {
+    "test_ops_daily.py": {"ops_daily"},
+    "test_ops_daily_soak.py": {"ops_daily"},
+}
+# An import of the module a net moved out of, under any spelling `_importing` reads: a file that borrows the subject
+# borrows the net.
+SUBJECTS = {"ops_daily": _importing("test_ops_daily", "ops_daily_fixtures")}
+# Each net's stand-in subject in a probe file, and what holds of it once the net has run.
+PROBES = {
+    "ops_daily": (
+        "ops_daily = types.SimpleNamespace(STATEMENTS=None, soak_run=None, read_rolling_head=None)",
+        (
+            "ops_daily.STATEMENTS is not None",
+            "getattr(ops_daily.soak_run, '__name__', None) == 'refuse'",
+            "getattr(ops_daily.read_rolling_head, '__name__', None) == 'passing'",
+        ),
+    ),
+}
+
+
+def _probed() -> list[str]:
+    """Every test file of the tree and every covered name: a set widened onto any file the tree holds meets a probe that
+    expects no net there."""
+    return sorted({path.name for path in TESTS.glob("test_*.py")} | set(COVERED))
+
+
+def _probe(nets: set[str]) -> str:
+    head = "import types\n\n" + "\n".join(setup for setup, _ in PROBES.values()) + "\n\n\ndef test_the_nets():\n"
+    return head + "".join(
+        f"    assert ({check}) is {net in nets}, {check!r}\n" for net, (_, checks) in PROBES.items() for check in checks
+    )
+
+
+def test_each_net_reaches_the_files_of_its_set_and_no_other(tmp_path):
+    (tmp_path / "conftest.py").write_text(CONFTEST.read_text())
+    names = _probed()
+    for name in names:
+        (tmp_path / name).write_text(_probe(COVERED.get(name, set())))
+    run = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--rootdir", str(tmp_path)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert run.returncode == 0 and f"{len(names)} passed" in run.stdout, run.stdout + run.stderr
+
+
+def test_every_test_file_that_imports_a_nets_subject_sits_in_its_set():
+    stray = sorted(
+        (path.name, net)
+        for path in TESTS.glob("test_*.py")
+        for net, form in SUBJECTS.items()
+        if form.search(path.read_text()) and net not in COVERED.get(path.name, set())
+    )
+    assert stray == []
+
+
+def test_the_subject_scan_sees_each_spelling_of_an_import():
+    form = _importing("test_widget", "widget_fixtures")
+    seen = (
+        "import test_widget\n",
+        "from widget_fixtures import X\n",
+        "from tests.test_widget import X\n",
+        "import tests.widget_fixtures as w\n",
+        "from tests import widget_fixtures\n",
+        "from tests import kit, test_widget as w\n",
+        "from tests import (\n    kit,\n    widget_fixtures,\n)\n",
+    )
+    unseen = (
+        "from tests import kit\nNAME = 'widget_fixtures'\n",
+        "import widget_fixtures_two\n",
+        "from tests import test_widgets\n",
+    )
+    assert [bool(form.search(text)) for text in seen + unseen] == [True] * len(seen) + [False] * len(unseen)

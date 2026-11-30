@@ -190,6 +190,57 @@ def _attempts_log_kept_in_tmp_path(_attempts_log_in_tmp_path, monkeypatch, tmp_p
     )
 
 
+# The nets a test file once carried by defining them, each keyed on the test files it covers, named one by one and never
+# by a prefix: a file renamed out of its set loses the net silently, which tests/test_conftest_nets.py refuses for a file
+# that imports the net's subject. Each net's body returns at once for a test outside its set.
+OPS_DAILY_TESTS = ("test_ops_daily.py", "test_ops_daily_soak.py")
+
+
+@pytest.fixture(autouse=True)
+def statements_off_the_mount(request, monkeypatch, tmp_path):
+    """Under a parent that lists one entry, which the mount check reads as mounted."""
+    if request.path.name not in OPS_DAILY_TESTS:
+        return None
+    root = tmp_path / "mnt" / "kraken-statements"
+    (root.parent / "kraken-trades").mkdir(parents=True)
+    monkeypatch.setattr(request.module.ops_daily, "STATEMENTS", root)
+    return root
+
+
+@pytest.fixture(autouse=True)
+def live_soak_run(request, monkeypatch):
+    """Every test of `OPS_DAILY_TESTS` gets a refusing `soak_run`: a test that drives `main(["report"])` and forgets to
+    stub it then fails loudly here instead of starting a real `soak-check` against the production journal mount from
+    inside the suite. The cases that drive the runner itself take this fixture's value, which is the real one --
+    `monkeypatch` has already replaced the module attribute by the time they run."""
+    if request.path.name not in OPS_DAILY_TESTS:
+        return None
+    ops_daily = request.module.ops_daily
+    real = ops_daily.soak_run
+
+    def refuse(journal_dir):
+        raise AssertionError(f"soak_run reached the live runner with {journal_dir} -- this test must stub it")
+
+    monkeypatch.setattr(ops_daily, "soak_run", refuse)
+    return real
+
+
+@pytest.fixture(autouse=True)
+def passing_rolling_head(request, monkeypatch):
+    """Every test of `OPS_DAILY_TESTS` reads an ok rolling head, so a case driving `main(["report"])` keeps its exit code
+    with no hub mounted. The reader's own cases take this fixture's value, which is the real reader."""
+    if request.path.name not in OPS_DAILY_TESTS:
+        return None
+    ops_daily = request.module.ops_daily
+    real = ops_daily.read_rolling_head
+
+    def passing(*, now, root, tape_root):
+        return ops_daily.Check(ops_daily.ROLLING_CHECK, str(root), ok=True, value="head stubbed by the suite")
+
+    monkeypatch.setattr(ops_daily, "read_rolling_head", passing)
+    return real
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_collection_modifyitems(config, items):
     """A `-k` that matches no test exits 5, "no tests ran", which reads green to anything judging a run by its code

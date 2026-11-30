@@ -44,7 +44,7 @@ NOW = datetime(2026, 8, 29, 12, 0, tzinfo=timezone.utc)
 DAY = timedelta(hours=24)
 
 
-# --- the soak stubs: the payload builders and the refusing runner, shared with `test_ops_daily_soak.py` --------
+# --- the soak stubs: the payload builders, shared with `test_ops_daily_soak.py` -------------------------------
 
 
 _SOAK_METRICS = ("gross", "net", "active_frac", "turnover", "hhi", "governor_engagement", "cap_breach")
@@ -128,45 +128,6 @@ def _a_current_soak_payload(**kw):
 
 def _soak_answering(payload):
     return lambda journal_dir: payload
-
-
-@pytest.fixture(autouse=True)
-def statements_off_the_mount(monkeypatch, tmp_path):
-    """Under a parent that lists one entry, which the mount check reads as mounted."""
-    root = tmp_path / "mnt" / "kraken-statements"
-    (root.parent / "kraken-trades").mkdir(parents=True)
-    monkeypatch.setattr(ops_daily, "STATEMENTS", root)
-    return root
-
-
-@pytest.fixture(autouse=True)
-def live_soak_run(monkeypatch):
-    """Every test in this file, and in `tests/test_ops_daily_soak.py` which imports it, gets a refusing
-    `soak_run`: a test that drives `main(["report"])` and forgets to stub it then fails loudly here instead
-    of starting a real `soak-check` against the production journal mount from inside the suite. The cases
-    that drive the runner itself take this fixture's value, which is the real one -- `monkeypatch` has
-    already replaced the module attribute by the time they run."""
-    real = ops_daily.soak_run
-
-    def refuse(journal_dir):
-        raise AssertionError(f"soak_run reached the live runner with {journal_dir} -- this test must stub it")
-
-    monkeypatch.setattr(ops_daily, "soak_run", refuse)
-    return real
-
-
-@pytest.fixture(autouse=True)
-def passing_rolling_head(monkeypatch):
-    """Every test in this file, and in `tests/test_ops_daily_soak.py` which imports it, reads an ok rolling head, so a
-    case driving `main(["report"])` keeps its exit code with no hub mounted. The reader's own cases take this fixture's
-    value, which is the real reader."""
-    real = ops_daily.read_rolling_head
-
-    def passing(*, now, root, tape_root):
-        return ops_daily.Check(ops_daily.ROLLING_CHECK, str(root), ok=True, value="head stubbed by the suite")
-
-    monkeypatch.setattr(ops_daily, "read_rolling_head", passing)
-    return real
 
 
 def _canned(*payloads):
