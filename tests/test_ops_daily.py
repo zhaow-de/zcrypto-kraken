@@ -1566,6 +1566,10 @@ def test_flag_syntax_interpreters_and_escapes_cannot_launder_a_mutation(cmd):
     [
         ("curl -fsS -m 10 -o /dev/null -w '%{http_code}' https://healthchecks.io/", "ops"),
         ("curl -s http://127.0.0.1:12345/metrics", "ops"),
+        (
+            "curl -fsS -m 20 --retry 2 --retry-delay 5 -o /dev/null -w '%{http_code}\\n' https://zcrypto-mon.zhaow.me/api/health",
+            "ops",
+        ),
         ("find /var/lib/zcrypto-capture -name '*.parquet' -mmin -3 -ls", "zcrypto"),
         ("sudo docker exec zcrypto-engine zcrypto engine exec-status", "zcrypto"),
     ],
