@@ -374,6 +374,162 @@ def _liquidations_blocks_unattested(request, monkeypatch):
     monkeypatch.setattr(sync, "_sidecar_by_dataset", lambda: {name: s for name, s in attested.items() if name not in blocks})
 
 
+# The engine executor's tests and the one file that borrows their doubles. `cli.engine.executor` is imported inside each
+# net's gated branch alone, so a run that never touches the executor pays no nautilus import.
+EXECUTOR_TESTS = ("test_engine_executor.py", "test_engine_metrics.py")
+_VERIFIED_VERSION = "1.230.0"  # in cli/engine/order-semantics-verified.json
+
+
+# The running-nautilus gate input is held VERIFIED so it contributes no reason to any verdict of `EXECUTOR_TESTS`: left
+# to the real interpreter those files would assert against whatever version happens to be installed, and would flip
+# wholesale on the next bump.
+@pytest.fixture(autouse=True)
+def _nautilus_verified(request, monkeypatch):
+    if request.path.name not in EXECUTOR_TESTS:
+        return
+    monkeypatch.setattr("cli.engine.execgate._installed_nautilus_version", lambda: _VERIFIED_VERSION)
+
+
+@pytest.fixture(autouse=True)
+def _no_production_venue_read(request, monkeypatch):
+    """The executor's default venue read, venue cancel and holdings read are a real client on the
+    trade credentials, and a developer's shell may hold them. A test of `EXECUTOR_TESTS` that needs the venue's orders
+    hands the executor its own reader, one that needs the re-cancel its own canceller, and `_executor`
+    hands every case an empty holdings answer and every leg `TRADING`; reaching a default fails the
+    test through every `except Exception` on the way, because `pytest.fail` raises a BaseException. The
+    cancel's wrap, the two holdings reads' -- `read_venue_book`, the seam's default, and
+    `read_venue_holdings`, which answers through it -- the status read's and the free-margin read's let a call with a
+    `base_url` through, the loopback cases' own, since those reach the real client on purpose."""
+    if request.path.name not in EXECUTOR_TESTS:
+        return
+    import cli.engine.executor as executor_module
+
+    def _refuse(since, **kwargs):
+        pytest.fail(f"a test reached the production venue read (since {since.isoformat()}) -- pass venue_orders")
+
+    cancel = executor_module.cancel_venue_order
+
+    def _refuse_cancel(venue_order_id, instrument_id, *, base_url=None):
+        if base_url is None:
+            pytest.fail(f"a test reached the production venue cancel ({venue_order_id}) -- pass venue_cancel")
+        return cancel(venue_order_id, instrument_id, base_url=base_url)
+
+    holdings = executor_module.read_venue_holdings
+
+    def _refuse_holdings(*, base_url=None):
+        if base_url is None:
+            pytest.fail("a test reached the production venue holdings read -- pass venue_holdings")
+        return holdings(base_url=base_url)
+
+    book = executor_module.read_venue_book
+
+    def _refuse_book(*, base_url=None):
+        if base_url is None:
+            pytest.fail("a test reached the production venue book read -- pass venue_holdings")
+        return book(base_url=base_url)
+
+    statuses = executor_module.read_instrument_statuses
+
+    def _refuse_statuses(*, base_url=None):
+        if base_url is None:
+            pytest.fail("a test reached the production instrument status read -- pass instrument_statuses")
+        return statuses(base_url=base_url)
+
+    def _refuse_fills(since, **kwargs):
+        pytest.fail(f"a test reached the production venue fills read (since {since.isoformat()}) -- pass venue_fills")
+
+    def _refuse_positions(**kwargs):
+        pytest.fail("a test reached the production venue positions read -- pass venue_positions")
+
+    free_margin = executor_module.read_free_margin
+
+    def _refuse_free_margin(*, base_url=None):
+        if base_url is None:
+            pytest.fail("a test reached the production free-margin read -- pass venue_free_margin")
+        return free_margin(base_url=base_url)
+
+    monkeypatch.setattr(executor_module, "read_venue_orders", _refuse)
+    monkeypatch.setattr(executor_module, "cancel_venue_order", _refuse_cancel)
+    monkeypatch.setattr(executor_module, "read_venue_holdings", _refuse_holdings)
+    monkeypatch.setattr(executor_module, "read_venue_book", _refuse_book)
+    monkeypatch.setattr(executor_module, "read_instrument_statuses", _refuse_statuses)
+    # `raising=False`: the two reads land with their source fence, and the cases fail on their own terms before it.
+    monkeypatch.setattr(executor_module, "read_venue_fills", _refuse_fills, raising=False)
+    monkeypatch.setattr(executor_module, "read_venue_positions", _refuse_positions, raising=False)
+    monkeypatch.setattr(executor_module, "read_free_margin", _refuse_free_margin)
+
+
+@pytest.fixture(autouse=True)
+def _the_tick_backstop_never_fires(request):
+    """`on_timer`'s catch-all is a backstop for the unforeseen, not a mechanism any test may lean on:
+    every refusal below has its own named path, so a test that goes green WHILE the backstop fires
+    fails instead.
+
+    Deliberately NOT `caplog`, blind here twice over: its handler sits on the ROOT logger and
+    `cli.logging.config.configure` sets `zcrypto.propagate = False`, and `caplog.records` is
+    PHASE-scoped, so a teardown-time read returns a list emptied moments earlier. An own handler on
+    the executor's own logger, with the logger's level forced for the duration, dodges both."""
+    if request.path.name not in EXECUTOR_TESTS:
+        yield
+        return
+    records: list[logging.LogRecord] = []
+
+    class _Collect(logging.Handler):
+        def emit(self, record):
+            records.append(record)
+
+    log = logging.getLogger("zcrypto.engine.executor")
+    handler = _Collect(level=logging.ERROR)
+    previous_level = log.level
+    log.setLevel(logging.DEBUG)  # a logger's own level wins over any ancestor a CLI test configured
+    log.addHandler(handler)
+    try:
+        yield
+    finally:
+        log.removeHandler(handler)
+        log.setLevel(previous_level)
+    assert [r.getMessage() for r in records if "dropping the running plan" in r.getMessage()] == []
+
+
+@pytest.fixture
+def kill_trip_expected():
+    """Requested by the tests that CONSTRUCT a kill trip. Requesting it is also what disarms the
+    guard below, so a test that trips the switch without saying so fails."""
+    return None
+
+
+@pytest.fixture(autouse=True)
+def _no_unannounced_kill_trip(request):
+    """A trip creates a latching file no code may clear and stops this engine for good, so every
+    OTHER test of `EXECUTOR_TESTS` is a healthy neighbour that must not cause one. Runs both ways: an
+    announcing test that does NOT trip fails too. Watches the executor's own logger for the reasons
+    `_the_tick_backstop_never_fires` gives."""
+    if request.path.name not in EXECUTOR_TESTS:
+        yield
+        return
+    records: list[logging.LogRecord] = []
+
+    class _Collect(logging.Handler):
+        def emit(self, record):
+            records.append(record)
+
+    log = logging.getLogger("zcrypto.engine.executor")
+    handler = _Collect(level=logging.CRITICAL)
+    previous_level = log.level
+    log.setLevel(logging.DEBUG)
+    log.addHandler(handler)
+    try:
+        yield
+    finally:
+        log.removeHandler(handler)
+        log.setLevel(previous_level)
+    tripped = [r.getMessage() for r in records if "kill switch tripped" in r.getMessage()]
+    if "kill_trip_expected" in request.fixturenames:
+        assert tripped, "this construction was supposed to trip the kill switch and did not"
+    else:
+        assert tripped == []
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_collection_modifyitems(config, items):
     """A `-k` that matches no test exits 5, "no tests ran", which reads green to anything judging a run by its code

@@ -28,6 +28,8 @@ def _importing(*modules: str) -> re.Pattern[str]:
 # Each covered file and the nets that reach it, written here rather than read from the conftest, so a set narrowed or
 # widened there disagrees with this table; every other test file is reached by none.
 COVERED = {
+    "test_engine_executor.py": {"executor"},
+    "test_engine_metrics.py": {"executor"},
     "test_ops_daily.py": {"ops_daily"},
     "test_ops_daily_classify.py": {"ops_daily"},
     "test_ops_daily_classify_hosts.py": {"ops_daily"},
@@ -67,6 +69,7 @@ _RESEARCH = _importing("test_research_command", "research_fixtures", "research_b
 SUBJECTS = {
     "ops_daily": (_importing("test_ops_daily", "ops_daily_fixtures"), ()),
     "research": (_RESEARCH, ()),
+    "executor": (_importing("test_engine_executor", "engine_executor_builders"), ()),
     # These borrow helpers alone, and the replay reads the real liquidations blocks the net drops.
     "liquidations": (
         _RESEARCH,
@@ -98,6 +101,14 @@ PROBES = {
         ),
     ),
     "liquidations": ("from cli.data import sync", ("sync._sidecar_by_dataset.__name__ == '<lambda>'",)),
+    "executor": (
+        "import logging\n\nimport cli.engine.execgate as execgate\nimport cli.engine.executor as executor_module",
+        (
+            "execgate._installed_nautilus_version.__name__ == '<lambda>'",
+            "executor_module.read_venue_orders.__name__ == '_refuse'",
+            "[type(h).__name__ for h in logging.getLogger('zcrypto.engine.executor').handlers].count('_Collect') == 2",
+        ),
+    ),
 }
 
 
