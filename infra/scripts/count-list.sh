@@ -324,9 +324,8 @@ c_converges_inside_a_kraken_window() {
   uv run python infra/scripts/deploy-log-audit.py maintenance --venue-facing "${feed[@]}" | sed -n 's/^rows inside an API-impacting window \([0-9][0-9]*\) of .*/\1/p'
 }
 
-# The Kraken window's bypasses: the rows whose `kraken_window` books an admitting override or a stand-in feed or gate, and the rows on
-# a host outside `NO_VENUE_EXPOSURE` that carry none, a bypass no override names, a row appended by hand among them -- these from the
-# gate's merge, the commit date of the oldest first-parent `develop` commit adding kraken-window.py, and none before `develop` has one.
+# A row on a venue-facing host that books no `kraken_window` is a bypass no override names, a row appended by hand among
+# them, counted from the gate's merge into `develop`, never before it.
 # The constant is read at run time: a change to it re-judges rows, so the change that makes it reads this count before and after.
 # retire when: infra/scripts/kraken-window.py is gone — no Kraken window gate left to bypass
 c_kraken_window_bypasses() {

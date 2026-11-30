@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # The documented converge path (traceability: spec 00083 D1 for the preview and the typed confirm;
-# its `[more ansible args...]` tail is superseded by the grammar below, on the owner's ruling that
-# this fleet's converges are enumerable): preview first, typed-limit confirm, then the real pass
+# its `[more ansible args...]` tail is superseded by the grammar below): preview first, typed-limit confirm, then the real pass
 # through run.sh (which loads the vaulted deploy keys into a throwaway agent).
 # Usage: converge.sh site.yml --limit <host> (or --limit=<host>) [--tags <list> | --skip-tags engine]
 #        [--check]
 #        [-e KEY=VALUE | -e '{"KEY": "<reason>"}'] ...   (the braced form is JSON, spanning lines or not)
 # rc 2 usage, an argument outside that grammar, or an `alloy` run the walk does not show landing an Alloy task
-# | rc 3 confirm-abort, a confirm not typed in time / no tty | rc 4 preview failed | rc 5 refused by Kraken's
-# maintenance feed, before the confirm | after the confirm, the real pass's own exit, whatever its code.
+# | rc 3 confirm-abort, a confirm not typed in time / no tty | rc 4 preview failed | rc 5 the Kraken gate's
+# refusal or failure, before the confirm | after the confirm, the real pass's own exit, whatever its code.
 set -euo pipefail
 SD="$(cd "$(dirname "$0")" && pwd)"
 REPO="${ZCRYPTO_REPO:-$SD/../../..}"
@@ -225,8 +224,7 @@ KWIN="$(python3 "$REPO/infra/scripts/kraken-window.py" --limit "$LIMIT" --operan
   echo "converge.sh: refused before the confirm — nothing executed" >&2
   exit 5
 }
-# The confirm waits at most CONFIRM_SECONDS, so the pass starts inside the gate's horizon. ZCRYPTO_CONFIRM_SECONDS
-# can only shorten the wait: a value above it, or one `[` cannot compare as an integer, waits CONFIRM_SECONDS.
+# The confirm waits at most CONFIRM_SECONDS, so the pass starts inside the gate's horizon; ZCRYPTO_CONFIRM_SECONDS only shortens it.
 CONFIRM_SECONDS=900
 WAIT="${ZCRYPTO_CONFIRM_SECONDS:-$CONFIRM_SECONDS}"
 [ "$WAIT" -le "$CONFIRM_SECONDS" ] 2>/dev/null || WAIT="$CONFIRM_SECONDS"

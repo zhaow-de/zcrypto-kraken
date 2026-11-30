@@ -7,10 +7,7 @@ read whole, a window open now or opening within `HORIZON_SECONDS` refuses the ru
 whole, unless the run carries `kraken_window_override` with a reason. On a venue-facing host stdout is the record
 of the read, and stderr the line the operator reads.
 
-Which entries are API-impacting is `deploy-log-audit.py`'s `api_impacting`, `NOT_A_WINDOW` out. A window is an
-entry whose scheduled span overlaps the read and the horizon after it, or whose status says it is under way.
-`ZCRYPTO_KRAKEN_FEED` names another URL to read in place of the feed, its upcoming list where `upcoming_url` puts
-it; a test hands it a `file://` one, and the record books any run that read one as `feed_substituted`.
+Which entries are API-impacting is `deploy-log-audit.py`'s `api_impacting`, `NOT_A_WINDOW` out. `ZCRYPTO_KRAKEN_FEED` names another URL to read in place of the feed, its upcoming list where `upcoming_url` puts it, and the record books any run that read one as `feed_substituted`.
 """
 
 from __future__ import annotations
