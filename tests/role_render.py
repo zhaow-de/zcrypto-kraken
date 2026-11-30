@@ -7,7 +7,7 @@ import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
-from tests.test_infra_converge_guards import assert_that, truthy
+from tests.ansible_tasks import assert_that, truthy
 
 
 def variables(role_dir: Path, secrets: dict, exclude=(), **extra) -> dict:

@@ -13,7 +13,7 @@ import pytest
 import yaml
 
 from tests import role_render, selfcheck_driver
-from tests.test_infra_converge_guards import find_task, load_tasks, when_conditions
+from tests.ansible_tasks import find_task, load_tasks, when_conditions
 
 REPO = Path(__file__).resolve().parents[1]
 ROLE = REPO / "infra/ansible/roles/mon"

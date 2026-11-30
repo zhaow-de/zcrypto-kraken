@@ -16,9 +16,7 @@ from ansible.template import Templar, trust_as_template
 
 from tests import role_render
 from tests.alloy_part import ALLOY_APT_VERBATIM, module_entry
-from tests.test_alloy_version import alloy_version
-from tests.test_infra_alloy_stages import _alloy_string, _hc_match, _stage_blocks
-from tests.test_infra_converge_guards import (
+from tests.ansible_tasks import (
     assert_that,
     find_task,
     iter_tasks,
@@ -28,6 +26,8 @@ from tests.test_infra_converge_guards import (
     truthy,
     when_conditions,
 )
+from tests.test_alloy_version import alloy_version
+from tests.test_infra_alloy_stages import _alloy_string, _hc_match, _stage_blocks
 
 REPO = Path(__file__).resolve().parents[1]
 ANSIBLE = REPO / "infra/ansible"

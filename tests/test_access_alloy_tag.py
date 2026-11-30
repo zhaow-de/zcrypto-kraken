@@ -17,9 +17,9 @@ from tests.alloy_part import (
     task_text,
     unproduced_reads,
 )
+from tests.ansible_tasks import find_task, load_tasks, task_index, when_conditions
 from tests.test_alloy_version import alloy_version
 from tests.test_infra_alloy_apt import ALLOY_APT_MAIN, ALLOY_APT_POSTCONDITION
-from tests.test_infra_converge_guards import find_task, load_tasks, task_index, when_conditions
 
 ACCESS = ROLES / "access" / "tasks" / "main.yml"
 HANDLERS = ROLES / "access" / "handlers" / "main.yml"

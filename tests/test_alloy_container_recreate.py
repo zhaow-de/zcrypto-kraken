@@ -7,7 +7,7 @@ import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
-from tests.test_infra_converge_guards import ANSIBLE, assert_that, find_task, load_tasks, truthy, when_conditions
+from tests.ansible_tasks import ANSIBLE, assert_that, find_task, load_tasks, truthy, when_conditions
 
 ROLES = ["capture", "ops", "cache"]
 REFUSAL = "refuse an Alloy digest that is not the one committed for this host, unless an alloy_override gives the reason"

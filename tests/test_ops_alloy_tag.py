@@ -18,7 +18,7 @@ from tests.alloy_part import (
     task_text,
     unproduced_reads,
 )
-from tests.test_infra_converge_guards import OPS, assert_that, find_task, load_tasks, truthy, when_conditions
+from tests.ansible_tasks import OPS, assert_that, find_task, load_tasks, truthy, when_conditions
 
 FAIL_FAST = "fail fast if an alloy run was not handed the ops host's Alloy digest"
 
