@@ -52,6 +52,7 @@ from cli.engine.accumledger import (
     accum_records_since,
     read_accum_record,
     validate_accum_record,
+    venue_books,
     write_accum_record,
 )
 from cli.engine.draftplan import (
@@ -254,6 +255,8 @@ _NO_VENUE_ORDER_ID = "no Kraken order id is recorded for it, so a restart cannot
 # The spot sell check's and the mixed-inventory check's one refusal while `_venue_book` is None.
 _BALANCES_UNREAD = "the venue's balances have not been read in this process"
 
+# --- the hooks: module-level, installed by command.run() ------------------------------------------
+
 # Module-level, None-safe, installed by command.run() -- the `cycle.set_metrics_sink` pattern. Left
 # unset (the default), every call below is a no-op, so a one-shot subcommand or a test that never
 # installs them runs unaffected.
@@ -359,6 +362,9 @@ def _set_boundary_not_drafted(flag: bool) -> None:
         _metrics.set_boundary_not_drafted(flag)
     except Exception:
         logger.exception("executor metrics hook raised -- continuing")
+
+
+# --- the pure helpers -----------------------------------------------------------------------------
 
 
 def _liquidity(side) -> str:
@@ -563,6 +569,9 @@ def _row_label(row: dict, venue_order_id: str | None) -> str:
     txid an operator finds it under on Kraken's own pages when the row recorded one."""
     own = row["client_order_id"]
     return own if venue_order_id is None else f"{own} (Kraken {venue_order_id})"
+
+
+# --- the venue reads ------------------------------------------------------------------------------
 
 
 def _log_resting_outside_the_cache(label: str, report) -> None:
@@ -926,6 +935,9 @@ def read_instrument_statuses(*, base_url: str | None = None) -> dict[str, str]:
     return statuses
 
 
+# --- the journal readers --------------------------------------------------------------------------
+
+
 def _cycle_records_through(journal_dir: Path, until: datetime) -> dict[datetime, CycleRecord]:
     """Every success record stamped at or before `until`, keyed by the boundary it names.
 
@@ -957,10 +969,9 @@ def _cycle_records_through(journal_dir: Path, until: datetime) -> dict[datetime,
 def _stage(record: CycleRecord) -> CycleStages:
     """One journaled cycle as the shape `tracking.realized_drift` reads.
 
-    Only `cycle_ts`, `final`, `closes`, `nav` and `held` are read there; the remaining fields are structural and
-    carry no meaning for this caller -- the alternative, a private per-cycle drift loop here, is the
-    one thing this must not be: the number a human bands and the number the engine trips on have to
-    come from the same function.
+    The fields that function does not read are structural and carry no meaning for this caller -- the
+    alternative, a private per-cycle drift loop here, is the one thing this must not be: the number a
+    human bands and the number the engine trips on have to come from the same function.
 
     Raises when the record cannot be turned into a comparable stage. Both refusals are the
     fail-CLOSED direction of a fail-open trap: a missing `closes` (every artifact written before the
@@ -992,8 +1003,10 @@ def _stage(record: CycleRecord) -> CycleStages:
         # Carried through so the boundary scores each cycle under the NAV it actually priced
         # against (T0150). None for records written before the key existed.
         nav=record.nav,
-        held=None if record.held is None else dict(record.held),
     )
+
+
+# --- the intent types and the executor ------------------------------------------------------------
 
 
 @dataclass
@@ -1186,7 +1199,7 @@ class ProbeExecutor:
         # it returns -- `OrderPendingCancel` from `cancel_order`, `OrderInitialized` from
         # `submit_order` -- it raises `Already mutably borrowed`, the strategy's PyO3 cell being held
         # by that command, while the Cache itself is free and a handle taken earlier reads it
-        # (tests/test_engine_executor.py measures both against a real engine).
+        # (tests/test_engine_executor_events.py measures both against a real engine).
         self._cache = client.cache
         self._strategy_id = client.strategy_id
         self._gate = gate
@@ -1713,6 +1726,8 @@ class ProbeExecutor:
             else "the re-read pass has settled",
         )
 
+    # --- the startup pass: stranded rows, adoption and the settle ------------------------------
+
     def _stranded_rows(self) -> str:
         """The rows a disarmed engine's lift waits on: the open rows less those this process marked unmatched,
         which the pass leaves out too. Wider than the pass's population, the rows a mint closed: an order whose
@@ -1775,7 +1790,7 @@ class ProbeExecutor:
         BEFORE it is dispatched, so the fill is resident in the reconciled order's own `filled_qty`
         by the time this runs, and that is what `_reconcile_adopted_rows` reads. That ordering is a
         measurement, not a reading: the execution engine is compiled and offers no source, so
-        tests/test_engine_executor.py drives a real order through a real engine and reads the Cache
+        tests/test_engine_executor_events.py drives a real order through a real engine and reads the Cache
         from inside the handler.
 
         The classification population below is `orders_open`, but the row sweep is NOT: with the cache
@@ -2087,6 +2102,8 @@ class ProbeExecutor:
         except Exception:
             return False
         return _minted_terminal(order)
+
+    # --- the startup reconciliation of the adopted rows ----------------------------------------
 
     def _reconcile_adopted_rows(self, rows: dict, venue_orders: dict | None, *, recancel: bool = False) -> None:
         """The startup reconciliation sweep (spec 00098 D7): every open ledgered row, compared
@@ -2810,6 +2827,8 @@ class ProbeExecutor:
             f"{ledgered:.10g} this engine recorded and closed it on"
         )
         return False
+
+    # --- the plan's pickup ---------------------------------------------------------------------
 
     def _pickup(self, now: datetime) -> None:
         path = exec_dir(self._state_dir) / PLAN_FILENAME
@@ -4051,8 +4070,7 @@ class ProbeExecutor:
         expected = [week_start + timedelta(hours=_H4 * i) for i in range(_WEEK_BOUNDARIES)]
 
         exec_docs = exec_records_through(self._journal_dir, last)
-        # Through the boundary after the week: its record journals the book the week's last cycle traded to.
-        cycles = _cycle_records_through(self._journal_dir, week_end)
+        cycles = _cycle_records_through(self._journal_dir, last)
         week = [b for b in expected if b in exec_docs and b in cycles]
         if len(week) < _WEEK_BOUNDARIES:
             self._refuse_tracking(
@@ -4067,17 +4085,16 @@ class ProbeExecutor:
                 f"level or undrafted (first at {held_back[0].isoformat()}) -- the engine was not free to trade it"
             )
             return
-        # Each cycle is scored against the NEXT boundary's book, which its plan has ended before (`_SUBMISSION_WINDOW`).
-        if week_end not in cycles:
-            self._refuse_tracking(
-                f"{label}'s last cycle is scored against the book journaled at {week_end.isoformat()}, which no cycle record holds"
-            )
-            return
-        unbooked = [b for b in (*expected[1:], week_end) if cycles[b].held is None]
+        # Each cycle is scored against Kraken's book at the NEXT boundary, which its plan has ended before
+        # (`_SUBMISSION_WINDOW`), as that boundary's draft record journals it: the week's closing boundary drafts after
+        # this scoring, so a week is first scored at the boundary after it.
+        after = [*expected[1:], week_end]
+        books = venue_books(self._journal_dir, after)
+        unbooked = [b for b in after if b not in books]
         if unbooked:
             self._refuse_tracking(
-                f"{label} is scored against the next boundary's book, and the cycle record at "
-                f"{unbooked[0].isoformat()} journals none -- the venue read failed there"
+                f"{label} is scored against Kraken's book at the next boundary, and the draft record at "
+                f"{unbooked[0].isoformat()} journals none -- not drafted yet, absent, or its draft wrote no legs"
             )
             return
 
@@ -4111,7 +4128,7 @@ class ProbeExecutor:
         # priced against and is scored under THAT; the scalar below is the fallback for records
         # written before the field existed, which age out with the journal's retention.
         stages = [_stage(cycles[b]) for b in expected]
-        rows = realized_drift(stages, self._config.shadow_nav_eur, books={week_end: cycles[week_end].held})["cycles"]
+        rows = realized_drift(stages, self._config.shadow_nav_eur, books=books)["cycles"]
         values = [row["drift_bps"] for row in rows]
         mean = sum(values) / len(values)
         logger.info("%s tracked %.1f bps of NAV across %d cycles, against a %.1f bps band", label, mean, len(values), band)
@@ -4731,7 +4748,7 @@ class ProbeExecutor:
         here having to exempt it.
 
         The order already carries the event by the time this runs -- an order event is applied to the
-        order and to the Cache before it is dispatched, which tests/test_engine_executor.py measures
+        order and to the Cache before it is dispatched, which tests/test_engine_executor_events.py measures
         against a real engine -- so its status is the settled answer to what the event did, and
         `_ADOPTED_TERMINAL_STATES` is proven total over every closed status the library defines.
 

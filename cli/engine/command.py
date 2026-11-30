@@ -22,6 +22,7 @@ import typer
 from prometheus_client import Counter, Gauge
 
 from cli.config import AppConfig, ConfigError, EngineConfig, load_config, resolve_data_dir
+from cli.engine.accumledger import venue_books
 from cli.engine.concordance import CycleOutcome, GateStatus, HashMismatchError, compare_targets, evaluate_gate, replay_cycle
 from cli.engine.cycle import CycleResult, run_cycle, set_metrics_sink
 from cli.engine.draftplan import (
@@ -78,6 +79,8 @@ from cli.obs.metrics import build_registry, metrics_port_from_env, start_metrics
 from cli.ohlc.dataset import read_parquet, write_parquet
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 from cli.portfolio.errors import PortfolioError
+
+# --- the shared plumbing --------------------------------------------------------------------------
 
 logger = get_logger("engine.command")
 
@@ -180,6 +183,9 @@ def _sidecar_fields(boundary: datetime, path: Path) -> tuple[datetime, datetime,
         return cycle_ts, completed_at, f"{reason}: {offending}" if offending else reason
     except json.JSONDecodeError, KeyError, TypeError, ValueError, OSError:
         return boundary, boundary, "unreadable sidecar"
+
+
+# --- the gate evaluation --------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -371,6 +377,9 @@ def _write_prom_textfile(
     os.replace(tmp_path, path)
 
 
+# --- seed -----------------------------------------------------------------------------------------
+
+
 @engine_app.command()
 def seed(
     accept_holes: bool = typer.Option(
@@ -449,6 +458,9 @@ def seed(
     typer.echo(
         f"{len(report.entries)} series passed seam QA; appended {appended} bar(s), replaced {replaced} divergent tail row(s)"
     )
+
+
+# --- the run and its telemetry --------------------------------------------------------------------
 
 
 class _CycleGauges:
@@ -1074,6 +1086,9 @@ def run() -> None:
         node.dispose()
 
 
+# --- the cycle ------------------------------------------------------------------------------------
+
+
 def _echo_cycle_result(result: CycleResult) -> None:
     typer.echo(f"cycle {result.cycle_ts.isoformat()}: {result.status}")
     if result.status == "success":
@@ -1143,6 +1158,9 @@ def cycle(
     _echo_cycle_result(result)
     if result.status != "success":
         raise typer.Exit(code=1)
+
+
+# --- the reports ----------------------------------------------------------------------------------
 
 
 @engine_app.command()
@@ -1623,24 +1641,6 @@ def _window_exec_records(journal_root: Path, since: str | None, until: str | Non
     return out
 
 
-def _journaled_books(journal_root: Path, records: list[CycleRecord]) -> dict[datetime, dict[str, float] | None]:
-    """The book the boundary after the window's last record journaled -- the one the window's last cycle traded to; the
-    window's own books are its stages'."""
-    after = max(record.cycle_ts for record in records) + timedelta(hours=4)
-    path = journal_root / f"{after:%Y-%m-%d}" / f"cycle-{after:%H}.json"
-    if not path.exists():
-        return {}
-    try:
-        record = from_json(path.read_text())
-        validate_record(record)
-    except (OSError, EngineJournalError) as exc:
-        raise _abort(
-            f"unreadable cycle record {path}: {exc} -- it journals the book the window's last cycle traded to; repair the "
-            "record or end the window a day earlier with --until"
-        ) from exc
-    return {record.cycle_ts: record.held}
-
-
 def _parse_gate_from(raw: str | None) -> str | None:
     """Validate `--gate-from` as a fixed-width ISO week label, or abort naming the form. Fixed width
     is load-bearing: `rung_by_week` compares week labels as STRINGS, and a one-digit week would sort
@@ -1996,7 +1996,13 @@ def tracking_report(
             fills, notes = extract_fills(
                 [doc for doc in exec_docs if birth is None or datetime.fromisoformat(doc["cycle_ts"]) >= birth]
             )
-            books = _journaled_books(journal_root, records)
+            try:
+                books = venue_books(journal_root, [record.cycle_ts + timedelta(hours=4) for record in records])
+            except EngineJournalError as exc:
+                raise _abort(
+                    f"{exc} -- it journals Kraken's book a cycle of the window is scored against; repair the record, or "
+                    "end the window before that cycle with --until"
+                ) from exc
         tracking = weekly_tracking(
             stages, fills, floors, nav_value, rung_by_week=_rung_by_week(stages, gate_week), opening=opening, books=books
         )
@@ -2031,6 +2037,9 @@ def tracking_report(
         "failures": failures,
     }
     _emit_report(_render_tracking(payload), payload, as_json=json_out)
+
+
+# --- the exec operations --------------------------------------------------------------------------
 
 
 @engine_app.command(name="exec-status")
@@ -2237,6 +2246,9 @@ def preflight(
     result = run_preflight(state_dir)
     typer.echo(result.to_json_line())
     raise typer.Exit(0 if result.ok else 1)
+
+
+# --- the drafts -----------------------------------------------------------------------------------
 
 
 def _read_draft_record(path: Path) -> CycleRecord:

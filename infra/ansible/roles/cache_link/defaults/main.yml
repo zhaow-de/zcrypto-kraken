@@ -5,7 +5,7 @@
 # member missing either.
 cache_link_interface: zcache0
 # The one member of firewall_extra_udp_ports in group_vars/cache_host/vars.yml and in
-# host_vars/zcrypto/vars.yml; tests/test_infra_converge_guards.py holds the three to one value.
+# host_vars/zcrypto/vars.yml; tests/test_infra_access_and_tunnels.py holds the three to one value.
 cache_link_listen_port: 51821
 cache_link_network: 10.98.0.0/24
 # The whole mesh, this host included. Each endpoint is an IPv4 literal: the Linode Cloud Firewall

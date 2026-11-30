@@ -466,7 +466,7 @@
     ops_hot_gid: "{{ ansible_facts['getent_group'][ops_hot_group][1] }}"
 
 # --- spec 00082 converge guards (wave 1). Probe idiom: probes never fail or change; the assert
-# --- refuses with the fix in the message. Tests: tests/test_infra_converge_guards.py.
+# --- refuses with the fix in the message. Tests: tests/test_infra_ops_role.py.
 #
 # Every guard below is gated on `ops_image_digest is defined` — this role's own convention (see
 # defaults/main.yml: that variable has NO default). A config- or Alloy-only converge legitimately

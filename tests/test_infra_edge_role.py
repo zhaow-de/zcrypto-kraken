@@ -7,9 +7,7 @@ import pytest
 import yaml
 
 from tests import role_render
-from tests.test_alloy_version import alloy_version
-from tests.test_infra_caddy_mirror import DEBIAN_PIN
-from tests.test_infra_converge_guards import (
+from tests.ansible_tasks import (
     assert_that,
     find_task,
     iter_tasks,
@@ -19,6 +17,8 @@ from tests.test_infra_converge_guards import (
     truthy,
     when_conditions,
 )
+from tests.test_alloy_version import alloy_version
+from tests.test_infra_caddy_mirror import DEBIAN_PIN
 
 REPO = Path(__file__).resolve().parents[1]
 ANSIBLE = REPO / "infra/ansible"

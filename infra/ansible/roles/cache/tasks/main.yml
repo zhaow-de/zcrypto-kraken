@@ -46,7 +46,7 @@
           must be five or more letters and digits. Re-generate it with
           `openssl rand -hex 24 | tr -d '\n' | uv run ansible-vault encrypt_string --stdin-name <key>` and replace its entry.
 
-    # Tests: tests/test_infra_converge_guards.py.
+    # Tests: tests/test_infra_cache_role.py.
     - name: probe — is the pinned digest already on this host
       ansible.builtin.command: docker image inspect "{{ cache_image }}@{{ cache_image_digest }}"
       register: cache_digest_probe

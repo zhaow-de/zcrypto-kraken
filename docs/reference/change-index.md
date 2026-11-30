@@ -473,3 +473,5 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #909 | 2026-11-29 | docs(infra): the 2026-07-28 ledger backup's record, both copies removed | — | — | — |
 | #914 | 2026-11-30 | feat(scripts): iter-216 — a commit message's result line matches its run | iter-216 | 00169 | — |
 | #915 | 2026-11-30 | feat(infra): iter-215 — converge refuses a run inside a Kraken window | iter-215 | 00168 | — |
+| #917 | 2026-11-30 | refactor(tests): 00170 — large files to one read, splits proven moves | — | 00170 | — |
+| #918 | 2026-11-30 | fix(engine): 00171 — the tracking measure scores Kraken's book | — | 00171 | — |

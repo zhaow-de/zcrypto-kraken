@@ -31,7 +31,7 @@
       .github/workflows/capture-image.yml for the digest of the latest push).
 
 # --- spec 00082 converge guards (wave 1). Probe idiom: probes never fail or change; the assert
-# --- refuses with the fix in the message. Tests: tests/test_infra_converge_guards.py.
+# --- refuses with the fix in the message. Tests: tests/test_infra_capture_site.py.
 - name: probe — is the pinned digest already on this host
   ansible.builtin.command: docker image inspect "{{ capture_image }}@{{ capture_image_digest }}"
   register: capture_digest_probe

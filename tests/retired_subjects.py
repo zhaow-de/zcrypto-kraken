@@ -66,7 +66,7 @@ RETIRED_SUBJECTS = frozenset(
 # The file whose cases evaluate a subject named in a parameter; a subject's own test file outside the data-gated family
 # is marked `retired` whole once its subject retires, and elsewhere a subject's name is a checker's data, as in the
 # registry provenance cases, which CI keeps.
-SUBJECT_TESTS = "test_research_command.py"
+SUBJECT_TESTS = "test_research_subjects_contract.py"
 
 
 def names_a_retired_subject(item: pytest.Item) -> bool:

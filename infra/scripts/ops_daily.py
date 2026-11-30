@@ -1655,7 +1655,7 @@ _FIRST_STAGE_SHAPES = (
 
 # `zcrypto engine <sub>`, one flag table per read subcommand; `cycle --replace` deletes a boundary's record
 # and `gate-export` writes a textfile, so neither is here. The real options left out of a sub's table are named
-# with their reasons in `tests/test_ops_daily.py::_ENGINE_OPTIONS_LEFT_OUT`, whose test holds both to the CLI.
+# with their reasons in `tests/test_ops_daily_classify_hosts.py::_ENGINE_OPTIONS_LEFT_OUT`, whose test holds both to the CLI.
 _ENGINE_WINDOW = {"--journal-dir": _PATH, "--since": _DAY, "--until": _DAY}
 _ENGINE_SIZING = {"--minimums": _FILEREF, "--nav": _FLOAT}
 _ZCRYPTO_READ_FLAGS: dict[str, dict[str, str | None]] = {
