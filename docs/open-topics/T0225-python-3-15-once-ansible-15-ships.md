@@ -1,6 +1,6 @@
 ---
 status: open
-ripe_when: 'an activity: a bump of `ansible` to 15; check: `uv.lock`''s `ansible` package reads version 15 or later, or `gh pr list --state all --search "in:title Bump ansible from"` names a bump to 15'
+ripe_when: 'an activity: a bump of `nautilus-trader` past `2.0.0rc9.dev20261106`; check: `uv.lock`''s `nautilus-trader` package reads a version other than `2.0.0rc9.dev20261106`'
 ---
 
 # Python 3.15 once ansible 15 ships
@@ -22,6 +22,7 @@ The locked set on Python 3.15.2 in a scratch venv, 2026-11-05:
 - `nautilus-trader`'s pin then, `2.0.0rc9.dev20261101`, had `cp313` and `cp314` wheels alone; nightlies from `dev20261102` carry `cp315`.
 - `pyyaml` 6.0.3 has no `cp315` wheel and builds from source without the libyaml speedups: it works, slower.
 - With the first nightly carrying a `cp315` wheel in nautilus's place, the set installed and every `cli` module imported; the sampled tests' only failures were that `ansible-core` error, gone on 2.22.0. No full suite, no data-gated test, no live engine and no order path ran on 3.15.
+- The trigger moved on the owner's word of 2026-11-30 (22:29:42Z), verbatim, "ignore T0225 for now. we do it together with the next nautilus bump": `build/deps-2026-11-30` locks `ansible` 15.0.0 with `ansible-core` 2.22.1, which satisfied the earlier arm, a bump of `ansible` to 15; the move to 3.15 now rides the next `nautilus-trader` bump.
 
 ## Suggested next steps
 
