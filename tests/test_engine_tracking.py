@@ -390,8 +390,6 @@ def test_weekly_tracking_without_books_is_a_type_error_not_an_undecided_week():
 
 
 def test_an_empty_window_answers_nan_rather_than_none():
-    # One convention for "nothing to average" across both halves: `feeders._bps` renders NaN as
-    # `n/a` and raises TypeError on None, and it is the renderer this payload feeds.
     out = realized_drift([], 1000.0, books={})
     assert math.isnan(out["median_drift_bps"]) and math.isnan(out["p95_drift_bps"])
 

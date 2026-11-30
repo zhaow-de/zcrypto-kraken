@@ -135,8 +135,8 @@ def read_accum_record(path: Path) -> dict:
 
 
 def venue_books(journal_dir: Path, boundaries: Iterable[datetime]) -> dict[datetime, dict[str, float]]:
-    """Kraken's book at each of `boundaries` as that boundary's draft record journals it, base-keyed: each leg's
-    `held_qty`, never its `cache_net`, which is the Cache's."""
+    """Kraken's book at each of `boundaries` as that boundary's draft record journals it, base-keyed: each /EUR leg's
+    `held_qty`, never its `cache_net`, the Cache's."""
     books: dict[datetime, dict[str, float]] = {}
     for boundary in boundaries:
         path = accum_record_path(journal_dir, boundary)
