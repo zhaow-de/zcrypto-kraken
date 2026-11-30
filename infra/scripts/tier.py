@@ -212,8 +212,8 @@ def production_imports(src: str, closure: Closure | None) -> list[str] | None:
 
 
 def helper_paths(src: str, exists: Callable[[str], bool]) -> list[str]:
-    """The modules under tests/ the source imports outside a def or lambda, in the spellings `consumers.sh --direct`
-    reads: `tests.<stem>`, `from tests import <stem>`, and a bare `<stem>` whose tests/<stem>.py exists."""
+    """The modules under tests/ the source imports outside a def or lambda, in the spellings
+    `consumers.sh --direct` reads."""
     try:
         tree = ast.parse(src)
     except SyntaxError, ValueError:
@@ -247,8 +247,7 @@ def helper_paths(src: str, exists: Callable[[str], bool]) -> list[str]:
 def through_helpers(
     path: str, kind: str, sources: Sequence[str], read: Callable[[str], Sequence[str]], closure: Closure | None
 ) -> str | None:
-    """Why test code is full by the tests/ helpers it reaches, each read by `read` at the test's own revisions and
-    followed once, so a cycle ends."""
+    """Why test code is full by the tests/ helpers it reaches, each read by `read` at the test's own revisions."""
     seen = {path}
     queue = collections.deque([((path,), sources)])
     while queue:
@@ -259,7 +258,7 @@ def through_helpers(
             for src in helper_srcs:
                 found = production_imports(src, closure)
                 if found is None:
-                    return f"{kind} importing {helper}, which does not parse, so its imports cannot be read"
+                    return f"{kind} reaching {helper}, which does not parse, so its imports cannot be read"
                 if found:
                     return f"{kind} reaching {found[0]} through its helpers, {' > '.join((*chain, helper, found[0]))}"
             queue.append(((*chain, helper), helper_srcs))
