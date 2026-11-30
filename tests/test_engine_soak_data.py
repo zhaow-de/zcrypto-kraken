@@ -1,6 +1,5 @@
-"""The soak cases that read a real dataset or the journal mirror, each gated on it, apart from
-`tests/test_engine_soak.py` so a `-m "not data"` run deselects these four alone.
-"""
+"""The soak cases that read a real dataset or the journal mirror, apart from `tests/test_engine_soak.py` so a
+`-m "not data"` run deselects these alone."""
 
 from __future__ import annotations
 

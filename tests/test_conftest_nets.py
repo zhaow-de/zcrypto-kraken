@@ -80,8 +80,7 @@ COVERED = {
     "test_research_p1_reprice.py": {"research"},
     "test_research_p1_revalidation.py": {"research"},
 }
-# An import of the module a net moved out of, under any spelling `_importing` reads: a file that borrows the subject
-# borrows the net, but for the files named beside it, with the reason.
+# A file importing a net's subject, in any spelling `_importing` reads, borrows the net, but for the files named beside it.
 _RESEARCH = _importing("test_research_command", "research_fixtures", "research_b2_fixtures", "research_family_fixtures")
 SUBJECTS = {
     "ops_daily": (_importing("test_ops_daily", "ops_daily_fixtures"), ()),

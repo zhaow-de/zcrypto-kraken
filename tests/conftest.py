@@ -190,9 +190,9 @@ def _attempts_log_kept_in_tmp_path(_attempts_log_in_tmp_path, monkeypatch, tmp_p
     )
 
 
-# The nets a test file once carried by defining them, each keyed on the test files it covers, named one by one and never
-# by a prefix: a file renamed out of its set loses the net silently, which tests/test_conftest_nets.py refuses for a file
-# that imports the net's subject. Each net's body returns at once for a test outside its set.
+# The nets keyed on the test files each covers, named one by one and never by a prefix: a file renamed out of its set
+# loses the net silently, which tests/test_conftest_nets.py refuses for a file that imports the net's subject. Each net's
+# body returns at once for a test outside its set.
 OPS_DAILY_TESTS = (
     "test_ops_daily.py",
     "test_ops_daily_classify.py",
