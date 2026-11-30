@@ -29,6 +29,10 @@ def _importing(*modules: str) -> re.Pattern[str]:
 # widened there disagrees with this table; every other test file is reached by none.
 COVERED = {
     "test_ops_daily.py": {"ops_daily"},
+    "test_ops_daily_classify.py": {"ops_daily"},
+    "test_ops_daily_classify_hosts.py": {"ops_daily"},
+    "test_ops_daily_hosts.py": {"ops_daily"},
+    "test_ops_daily_readers.py": {"ops_daily"},
     "test_ops_daily_soak.py": {"ops_daily"},
 }
 # An import of the module a net moved out of, under any spelling `_importing` reads: a file that borrows the subject
