@@ -144,6 +144,12 @@ repos:
         language: system
         stages: [commit-msg]
         always_run: true
+      - id: message-result-line
+        name: a quoted pytest result line is the one its run over the commit's tree printed
+        entry: uv run python infra/scripts/message-result-line.py
+        language: system
+        stages: [commit-msg]
+        always_run: true
       - id: plan-trailers
         name: no model named in a plan's commit trailers
         entry: uv run python infra/scripts/plan-trailers.py

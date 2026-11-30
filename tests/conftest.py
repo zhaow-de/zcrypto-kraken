@@ -1,10 +1,14 @@
 import contextlib
+import fcntl
+import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -262,7 +266,100 @@ def pytest_sessionfinish(session):
         open_sealed_directories(basetemp)
 
 
+# The run log under the common git dir, one line per run `_log_run` logs; `infra/scripts/message-result-line.py` reads it
+# by this name.
+RUN_LOG = "zcrypto-pytest-runs.jsonl"
+RUN_LOG_CAP = 2 * 1024 * 1024
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+_RUN_START = pytest.StashKey[tuple[str, str, str] | None]()
+
+
+def _working_tree(top: str, index: str) -> str:
+    """The tree `git add -A` would stage, built in a copy of the index so the real one is untouched."""
+    with tempfile.TemporaryDirectory(dir=TMP_ROOT) as scratch:
+        copy = Path(scratch) / "index"
+        if Path(index).is_file():
+            shutil.copy2(index, copy)
+        env = {**os.environ, "GIT_INDEX_FILE": str(copy)}
+        subprocess.run(["git", "-C", top, "add", "-A"], env=env, check=True, capture_output=True)
+        return subprocess.run(["git", "-C", top, "write-tree"], env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _run_tree() -> tuple[str, str, str] | None:
+    """The working tree's tree id, the top level and the common git dir, or None; the top-level check refuses a copy of
+    this file in a scratch tree that is no repository, which finds the enclosing one."""
+    if "CI" in os.environ or "GITHUB_ACTIONS" in os.environ:
+        return None
+    paths = _git("rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--git-path", "index")
+    if paths.returncode != 0:
+        return None
+    top, common, index = paths.stdout.splitlines()[:3]
+    if Path(top).resolve() != TMP_ROOT.parent.resolve():
+        return None
+    return _working_tree(top, index), top, common
+
+
+def pytest_configure(config):
+    # A run is logged only over the tree it started over, so a file changed while it runs is in no entry; an xdist
+    # worker's summary is printed nowhere, so a worker takes no start and logs nothing.
+    with contextlib.suppress(Exception):
+        config.stash[_RUN_START] = None if hasattr(config, "workerinput") else _run_tree()
+
+
+def _log_run(config: pytest.Config, summary: str) -> None:
+    start = config.stash.get(_RUN_START, None)
+    if not summary or start is None or _run_tree() != start:
+        return
+    tree, top, common = start
+    entry = {
+        "ts": datetime.now(UTC).isoformat(timespec="seconds"),
+        "tree": tree,
+        "head": _git("rev-parse", "--verify", "-q", "HEAD").stdout.strip(),
+        "dir": os.path.relpath(Path(config.invocation_params.dir).resolve(), Path(top).resolve()),
+        "args": list(config.invocation_params.args),
+        "summary": summary,
+    }
+    log = Path(common) / RUN_LOG
+    with (Path(common) / "zcrypto-pytest-runs.flock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with log.open("a") as f:
+            f.write(json.dumps(entry) + "\n")
+        if log.stat().st_size > RUN_LOG_CAP:
+            kept = log.read_bytes()[-(RUN_LOG_CAP // 2) :]
+            fresh = log.with_name(RUN_LOG + ".new")
+            fresh.write_bytes(kept[kept.index(b"\n") + 1 :])
+            os.replace(fresh, log)
+
+
+def _tee_summary(reporter: pytest.TerminalReporter, config: pytest.Config) -> None:
+    """The summary line the reporter prints next also goes to `_log_run`, whose failure the run never sees."""
+    summary_stats, write_sep, write_line = reporter.summary_stats, reporter.write_sep, reporter.write_line
+    printed: list[str] = []
+
+    def tee_sep(sep, title=None, *args, **kwargs):
+        printed.append(title or "")
+        return write_sep(sep, title, *args, **kwargs)
+
+    def tee_line(line, *args, **kwargs):
+        printed.append(str(line))
+        return write_line(line, *args, **kwargs)
+
+    def tee() -> None:
+        reporter.write_sep, reporter.write_line = tee_sep, tee_line
+        try:
+            summary_stats()
+        finally:
+            reporter.write_sep, reporter.write_line = write_sep, write_line
+        with contextlib.suppress(Exception):
+            if printed:
+                _log_run(config, _ANSI.sub("", printed[-1]).strip())
+
+    reporter.summary_stats = tee
+
+
 def pytest_terminal_summary(terminalreporter, config):
+    with contextlib.suppress(Exception):
+        _tee_summary(terminalreporter, config)
     if count := config.stash.get(_SLOW_DESELECTED, 0):
         terminalreporter.write_line(
             f"conftest: {count} slow case(s) deselected -- each passed at a commit since which no file its test file "
