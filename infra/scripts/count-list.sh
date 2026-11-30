@@ -549,6 +549,16 @@ c_pins_not_yet_converged() { uv run python infra/scripts/pins-converged.py; }
 # retire when: Alloy leaves the fleet — infra/ansible/group_vars/observed/alloy.yml gone, or the observed group empty in infra/ansible/inventory/hosts.yml
 c_hosts_off_the_fleets_alloy_version() { uv run python infra/scripts/alloy-version.py off-fleet; }
 
+# The tracked Python files past docs/specs/00170-large-files-design.md's one-read proxy: 45,000 bytes or more under
+# tests/ and 60,000 or more elsewhere, the sizes under which that spec owes no measure for tests and for logic; a
+# data-heavy module elsewhere is read as logic here, and a file past the proxy and under a measured read counts too, so
+# the number is one to watch and never the list of files to split.
+# retire when: that spec's unit is retired, the read a reader takes in at once no longer its measure
+c_python_files_over_one_read() {
+  git ls-files -z -- '*.py' | xargs -0 -r stat -c '%s %n' \
+    | awk '{ size = $1; sub(/^[0-9]+ /, ""); if (size >= ($0 ~ /^tests\// ? 45000 : 60000)) n++ } END { print n + 0 }'
+}
+
 main() {
   wanted=("$@")
   cd "$(git rev-parse --show-toplevel)" || exit 2
@@ -600,6 +610,7 @@ main() {
   emit "pins-not-yet-converged" c_pins_not_yet_converged
   emit "pinned-leaves-the-edge-renders" c_pinned_leaves_the_edge_renders
   emit "hosts-off-the-fleets-alloy-version" c_hosts_off_the_fleets_alloy_version
+  emit "python-files-over-one-read" c_python_files_over_one_read
 
   local w
   for w in "${wanted[@]}"; do
