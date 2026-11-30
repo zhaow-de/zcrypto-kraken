@@ -524,13 +524,13 @@ def _record_venue_state(config: EngineConfig, cycle_ts: datetime, venue_state: V
 
 
 def _narrow_held(venue_state: VenueState | None) -> dict[str, float] | None:
-    """The venue's book narrowed to the model's BASE key space over the /EUR legs.
+    """The Cache's book of the venue narrowed to the model's BASE key space over the /EUR legs.
 
-    None whenever the venue cannot supply a usable book -- a failed read, or a non-finite quantity.
+    None whenever the snapshot cannot supply a usable book -- a failed snapshot, or a non-finite quantity.
     Absence is the honest answer there; a zeroed book would read as FLAT, which is a real position.
     A non-finite quantity must not become a journaled value: `validate_record` runs AFTER
     `_append_orders`, so refusing it there would leave an orders block with no cycle record behind
-    it -- and venue truth never blocks the cycle.
+    it -- and the snapshot never blocks the cycle.
     """
     if venue_state is None:
         return None
@@ -713,13 +713,14 @@ def run_cycle(
         code_version=_code_version(),
         builder_path="fast",
         closes=model_closes,
-        # T0150: the other two terms a drift measurement needs. NAV is journaled because it sets
-        # BOTH halves -- a target is `weight * nav / close` and the drift divides by nav -- so a
-        # week scored after a `shadow_nav_eur` change would otherwise be re-scored against a
-        # denominator nobody traded under. `held` is the venue's real book, narrowed to the model's
-        # BASE key space over the /EUR legs (VenueState is symbol-keyed, and folding a /BTC leg in
-        # would double-count that base). None when the venue read failed: absence is the honest
-        # answer, where a zeroed book would read as FLAT, which is a real position.
+        # T0150: NAV is journaled because it sets BOTH halves of a drift measurement -- a target is
+        # `weight * nav / close` and the drift divides by nav -- so a week scored after a
+        # `shadow_nav_eur` change would otherwise be re-scored against a denominator nobody traded
+        # under. `held` is the engine's Cache, `venue_state_from_cache`'s positions, never Kraken's
+        # book, so nothing scores drift against it: the tracking measure reads Kraken's from the
+        # next boundary's draft record (`accumledger.venue_books`). Narrowed to the model's BASE key
+        # space over the /EUR legs (VenueState is symbol-keyed, and folding a /BTC leg in would
+        # double-count that base); None when the snapshot failed.
         nav=config.shadow_nav_eur,
         held=_narrow_held(venue_state),
     )

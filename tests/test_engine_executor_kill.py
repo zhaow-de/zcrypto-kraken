@@ -29,7 +29,7 @@ from test_engine_executor import (
 
 import cli.engine.execledger as execledger_module
 import cli.engine.executor as executor_module
-from cli.engine.accumledger import write_accum_record
+from cli.engine.accumledger import accum_record_path, read_accum_record, write_accum_record
 from cli.engine.errors import EngineJournalError
 from cli.engine.execgate import KILL_FILE, ExecutionGate, GateLevel, exec_dir
 from cli.engine.execledger import exec_record_path, read_exec_record
@@ -430,20 +430,21 @@ def test_the_week_is_scored_from_the_journaled_book_with_the_ledger_short_of_its
 
 @pytest.mark.parametrize("unbooked", [_IN_WEEK + timedelta(hours=8), _TRACK_EVAL], ids=["mid-week", "the-boundary-after"])
 def test_a_week_whose_cycle_scores_against_a_boundary_that_journaled_no_book_is_refused_naming_it(tmp_path, unbooked):
-    """A later boundary of the week or the boundary after it, each the book one of the week's cycles is scored against."""
-    _journal_week(tmp_path, fills=_BREACH_FILLS, lead=6, overrides={unbooked: {"held": None}})
+    """A later boundary of the week or the boundary after it, each the book one of the week's cycles is scored against,
+    with no draft record."""
+    _journal_week(tmp_path, fills=_BREACH_FILLS, lead=6, overrides={unbooked: {"book": None}})
 
     with _executor_errors(logging.WARNING) as records:
         tripped, states = _tracking_states(tmp_path)
 
     assert not tripped and states == [executor_module._TRACKING_UNSCORED]
     refused = [m for m in (r.getMessage() for r in records) if "is not scored" in m]
-    assert f"the cycle record at {unbooked.isoformat()} journals none" in refused[-1], refused
+    assert f"the draft record at {unbooked.isoformat()} journals none" in refused[-1], refused
 
 
 def test_a_week_whose_first_boundary_journaled_no_book_is_scored(tmp_path, kill_trip_expected):
     """That book is the one the week before scores its last cycle against; each of this week's cycles has its own."""
-    _journal_week(tmp_path, fills=_BREACH_FILLS, lead=6, overrides={_TRACK_MONDAY: {"held": None}})
+    _journal_week(tmp_path, fills=_BREACH_FILLS, lead=6, overrides={_TRACK_MONDAY: {"book": None}})
 
     tripped, states = _tracking_states(tmp_path)
 
@@ -451,16 +452,51 @@ def test_a_week_whose_first_boundary_journaled_no_book_is_scored(tmp_path, kill_
     assert "2026-W37 tracked 317.4 bps" in _kill_file(tmp_path).read_text()
 
 
-def test_a_week_whose_following_boundary_has_no_cycle_record_is_refused(tmp_path):
+def test_a_week_whose_following_boundary_drafted_no_book_is_refused_and_scored_at_the_boundary_after(tmp_path, kill_trip_expected):
+    """The boundary after the week failed its cycle, so its draft record reads `no-cycle` and carries no legs: the week is
+    refused there, naming it; with that boundary's book drafted, the next boundary's alert scores it."""
     journal = _journal_week(tmp_path, fills=_BREACH_FILLS, lead=6)
+    drafted = read_accum_record(accum_record_path(journal, _TRACK_EVAL))
     (journal / f"{_TRACK_EVAL:%Y-%m-%d}" / f"cycle-{_TRACK_EVAL:%H}.json").unlink()
+    write_accum_record(journal, _TRACK_EVAL, _accum_doc(_TRACK_EVAL, "no-cycle"))
 
     with _executor_errors(logging.WARNING) as records:
         tripped, states = _tracking_states(tmp_path)
 
     assert not tripped and states == [executor_module._TRACKING_UNSCORED]
     refused = [m for m in (r.getMessage() for r in records) if "is not scored" in m]
-    assert f"the book journaled at {_TRACK_EVAL.isoformat()}, which no cycle record holds" in refused[-1], refused
+    assert f"the draft record at {_TRACK_EVAL.isoformat()} journals none" in refused[-1], refused
+
+    write_accum_record(journal, _TRACK_EVAL, drafted)
+    tripped, states = _tracking_states(tmp_path, boundary=_TRACK_EVAL + timedelta(hours=4))
+    assert tripped and states == [executor_module._TRACKING_BREACHED]
+    assert "2026-W37 tracked 317.4 bps" in _kill_file(tmp_path).read_text()
+
+
+# The two lots the drills left in the Cache and Kraken did not hold, 2026-11-26 04Z's `held` less its `held_qty`.
+_DRILL_LOTS = {"BTC": -0.00035577, "AVAX": 0.60312937}
+
+
+def test_a_week_is_scored_against_krakens_book_and_never_the_caches(tmp_path):
+    """The healthy week with the drills' two lots in the Cache alone, every cycle record's `held` and draft record's
+    `cache_net`: it reads the healthy week's 46.4 bps, within the band, where the Cache's book reads 392.5."""
+    _journal_week(tmp_path, fills=_HEALTHY_FILLS, lead=6, cache_lots=_DRILL_LOTS)
+
+    with _executor_errors(logging.INFO) as records:
+        tripped, states = _tracking_states(tmp_path)
+
+    assert not tripped and states == [executor_module._TRACKING_WITHIN_BAND]
+    assert "2026-W37 tracked 46.4 bps of NAV across 42 cycles, against a 120.0 bps band" in [r.getMessage() for r in records]
+
+
+def test_the_same_lots_in_krakens_book_trip_the_week(tmp_path, kill_trip_expected):
+    """The true positive beside it: the two lots in Kraken's book, every draft record's `held_qty`, read 392.5 bps."""
+    _journal_week(tmp_path, fills=_HEALTHY_FILLS, lead=6, venue_lots=_DRILL_LOTS)
+
+    tripped, states = _tracking_states(tmp_path)
+
+    assert tripped and states == [executor_module._TRACKING_BREACHED]
+    assert "2026-W37 tracked 392.5 bps" in _kill_file(tmp_path).read_text()
 
 
 def _refusal(records) -> str:
@@ -694,9 +730,13 @@ def test_the_idle_tick_never_evaluates_tracking(tmp_path):
     journal scans a day, and the idle tick is contracted to read no gate inside the refresh period
     (`_refresh_gate`); the three ticks here precede the period's first elapse from the executor's
     construction."""
-    _journal_week(tmp_path, fills=_BREACH_FILLS, lead=6)
-    # The boundary the ticks fall in has drafted, so the first tick re-arms no draft (`_rearm_cycle_draft`).
-    write_accum_record(tmp_path / "journal", _TRACK_EVAL, _accum_doc(_TRACK_EVAL, "ok", plan_id="r3-20260914-00"))
+    journal = _journal_week(tmp_path, fills=_BREACH_FILLS, lead=6)
+    _write_series_start(tmp_path, _TRACK_LEAD)
+    # The boundary the ticks fall in has drafted, so the first tick re-arms no draft (`_rearm_cycle_draft`). Its legs
+    # stay the fixture's and the series start is written, so a tick that scored the breached week would latch the kill
+    # file; without either the week is refused and the assert below could not fail.
+    drafted = read_accum_record(accum_record_path(journal, _TRACK_EVAL))
+    write_accum_record(journal, _TRACK_EVAL, drafted | {"plan_id": "r3-20260914-00"})
     gate = CountingGate()
     executor = _tracking_executor(tmp_path)
     executor._gate = gate

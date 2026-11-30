@@ -804,12 +804,37 @@ def _track_fill_row(index, symbol, side, qty):
     }
 
 
-def _journal_week(tmp_path, *, fills, start=_TRACK_MONDAY, n_cycles=42, lead=0, level="full", overrides=None):
-    """`lead` boundaries before `start` plus `n_cycles` from it, each with the cycle record AND the
-    exec record the engine writes at that boundary, and the cycle record of the boundary after them.
-    `fills` maps a boundary to (symbol, side, qty) tuples; `overrides` maps a boundary to any of
-    `level`/`weights`/`closes`/`held`. Each cycle record journals the book the venue read holds then,
-    as the writer does: every fill on disk filed under an earlier boundary, the ten bases at 0.0 else."""
+def _track_legs(book, cache):
+    """A draft record's ten EUR legs: each `held_qty` Kraken's figure in `book`, each `cache_net` the Cache's in `cache`."""
+    return [
+        {
+            "symbol": f"{base}/EUR",
+            "weight": _TRACK_WEIGHTS[f"{base}/EUR"],
+            "target_eur": _TRACK_WEIGHTS[f"{base}/EUR"] * _TRACK_NAV,
+            "close": _TRACK_CLOSES[base],
+            "held_qty": book[base],
+            "cache_net": cache[base],
+            "delta_eur": _TRACK_WEIGHTS[f"{base}/EUR"] * _TRACK_NAV - book[base] * _TRACK_CLOSES[base],
+            "outcome": "on-target",
+            "side": None,
+            "qty": None,
+            "notional_eur": None,
+            "reason": "",
+        }
+        for base in _TRACK_BASES
+    ]
+
+
+def _journal_week(
+    tmp_path, *, fills, start=_TRACK_MONDAY, n_cycles=42, lead=0, level="full", overrides=None, cache_lots=None, venue_lots=None
+):
+    """`lead` boundaries before `start` plus `n_cycles` from it, each with the cycle record, the draft
+    record AND the exec record the engine writes at that boundary, and the cycle and draft records of
+    the boundary after them. `fills` maps a boundary to (symbol, side, qty) tuples; `overrides` maps a
+    boundary to any of `level`/`weights`/`closes`/`held`/`book`. The book every fill on disk filed
+    under an earlier boundary leaves, the ten bases at 0.0 else, is Kraken's: each draft record's
+    `held_qty`, `venue_lots` added, or `book`, None writing no draft record. Each cycle record's `held`
+    and each draft record's `cache_net` are the Cache's: that book with `cache_lots` added, or `held`."""
     journal = tmp_path / "journal"
     overrides = overrides or {}
     boundaries = [start - timedelta(hours=4 * (lead - i)) for i in range(lead)]
@@ -832,6 +857,8 @@ def _journal_week(tmp_path, *, fills, start=_TRACK_MONDAY, n_cycles=42, lead=0, 
         for fill in on_disk:
             if fill.base is not None and fill.boundary < boundary:
                 book[fill.base] += fill.credited if fill.side == "buy" else -fill.credited
+        cache = override["held"] if "held" in override else {b: q + (cache_lots or {}).get(b, 0.0) for b, q in book.items()}
+        venue = override["book"] if "book" in override else {b: q + (venue_lots or {}).get(b, 0.0) for b, q in book.items()}
         record = CycleRecord(
             schema_version=2,
             cycle_ts=boundary,
@@ -842,11 +869,14 @@ def _journal_week(tmp_path, *, fills, start=_TRACK_MONDAY, n_cycles=42, lead=0, 
             code_version="1.0.0",
             builder_path="fast",
             closes=None if closes is None else dict(closes),
-            held=override["held"] if "held" in override else book,
+            held=cache,
         )
         day = journal / f"{boundary:%Y-%m-%d}"
         day.mkdir(parents=True, exist_ok=True)
         (day / f"cycle-{boundary:%H}.json").write_text(to_json(record))
+        if venue is not None:
+            legs = _track_legs(venue, book if cache is None else cache)
+            write_accum_record(journal, boundary, _accum_doc(boundary, "ok", legs=legs))
     return journal
 
 

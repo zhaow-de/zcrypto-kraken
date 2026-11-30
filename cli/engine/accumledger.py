@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 import os
+from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
 
@@ -129,6 +130,31 @@ def read_accum_record(path: Path) -> dict:
         return json.loads(Path(path).read_text())
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise EngineJournalError(f"accum record unreadable: {path}: {exc}") from exc
+
+
+def venue_books(journal_dir: Path, boundaries: Iterable[datetime]) -> dict[datetime, dict[str, float]]:
+    """Kraken's book at each of `boundaries` as that boundary's draft record journals it, base-keyed: each leg's
+    `held_qty`, never its `cache_net`, which is the Cache's. A boundary whose record is absent, or carries no legs -- its
+    draft wrote none -- has no entry. A record that will not open, read or validate, or that names another boundary than
+    its path's, raises EngineJournalError naming its path."""
+    books: dict[datetime, dict[str, float]] = {}
+    for boundary in boundaries:
+        path = accum_record_path(journal_dir, boundary)
+        try:
+            doc = read_accum_record(path)
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            raise EngineJournalError(f"accum record unreadable: {path}: {exc}") from exc
+        try:
+            validate_accum_record(doc)
+        except EngineJournalError as exc:
+            raise EngineJournalError(f"accum record invalid: {path}: {exc}") from exc
+        if datetime.fromisoformat(doc["cycle_ts"]) != boundary:
+            raise EngineJournalError(f"accum record {path} names the boundary {doc['cycle_ts']}, not {boundary.isoformat()}")
+        if doc["legs"]:
+            books[boundary] = {leg["symbol"].partition("/")[0]: leg["held_qty"] for leg in doc["legs"]}
+    return books
 
 
 def _day_dirs(journal_dir: Path, since: datetime) -> list[Path]:

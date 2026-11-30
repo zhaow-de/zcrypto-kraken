@@ -236,12 +236,11 @@ def drift_bps(final: dict[str, float], closes: dict[str, float], held: dict[str,
 
 
 def realized_drift(stages: list[CycleStages], nav: float, *, books: dict[datetime, dict[str, float] | None] | None = None) -> dict:
-    """Per-cycle drift against the `held` journaled at the next boundary, `books`' over the stage's; a cycle with none is
-    unscored."""
+    """Per-cycle drift against `books`' book at each stage's next boundary; a cycle with none is unscored."""
     if not math.isfinite(nav) or nav <= 0:
         raise EngineError(f"NAV must be finite and positive, got {nav!r} -- a negative one signs every drift_bps")
     ordered = sorted(stages, key=lambda s: s.cycle_ts)
-    held_at = {**{s.cycle_ts: s.held for s in ordered}, **(books or {})}
+    held_at = books or {}
     rows: list[dict] = []
     unscored: list[str] = []
     for s in ordered:
