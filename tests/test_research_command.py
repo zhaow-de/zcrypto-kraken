@@ -76,7 +76,6 @@ from cli.alpha.errors import AlphaError
 from cli.backtest.errors import BacktestError
 from cli.benchmark.errors import BenchmarkError
 from cli.costs.margin import margin_rate
-from cli.data import sync
 from cli.data.manifest import build_manifest, series_entry
 from cli.derivatives.funding import PERP_SYMBOLS
 from cli.features import trend_agreement
@@ -110,7 +109,7 @@ _EPOCH_2020 = 1577836800  # 2020-01-01T00:00:00Z
 _REPO = Path(__file__).resolve().parents[1]
 _COMMITTED_REGISTRY = _REPO / "docs" / "reference" / "trial-registry.jsonl"
 _CLEAN_HEAD = "a" * 40
-# Read at import: the autouse fixtures below move both before every test.
+# Read at import: `tests/conftest.py`'s autouse nets move both before every test.
 _DEFAULT_REGISTRY, _DEFAULT_LEDGER = research_command._REGISTRY, research_command._LEDGER
 
 
@@ -176,43 +175,6 @@ def _stub_eval(name: str = "stub") -> list[str]:
 def _anchor(monkeypatch, data_root: Path, registry: Path | None = None):
     monkeypatch.setattr("cli.research.command._DATA_ROOT", data_root)
     monkeypatch.setattr("cli.research.command._REGISTRY", registry if registry is not None else data_root / "never.jsonl")
-
-
-@pytest.fixture(autouse=True)
-def _registry_default_off_the_committed_ledger(tmp_path, monkeypatch):
-    """`TrialRegistry(registry or _REGISTRY).append` writes wherever `_REGISTRY` points, so no test
-    in this module may start or end with it on the committed ledger."""
-    monkeypatch.setattr("cli.research.command._REGISTRY", tmp_path / "unanchored-registry.jsonl")
-    yield
-    assert research_command._REGISTRY != _COMMITTED_REGISTRY, (
-        "this test left cli.research.command._REGISTRY on the committed trial registry"
-    )
-
-
-@pytest.fixture(autouse=True)
-def _ledger_default_off_the_committed_file(tmp_path, monkeypatch):
-    """`ReadingLedger(ledger or _LEDGER).append` writes wherever `_LEDGER` points, so no test in this module may start or
-    end with it on the committed readings ledger."""
-    monkeypatch.setattr("cli.research.command._LEDGER", tmp_path / "unanchored-ledger.jsonl")
-    yield
-    assert research_command._LEDGER != LEDGER, "this test left cli.research.command._LEDGER on the committed readings ledger"
-
-
-@pytest.fixture(autouse=True)
-def _clean_tree(monkeypatch):
-    """The register path reads the code root's HEAD and status: no verdict here may depend on the checkout it runs in."""
-    monkeypatch.setattr(research_command, "_tree_state", lambda root: (_CLEAN_HEAD, ""))
-
-
-@pytest.fixture(autouse=True)
-def _attempts_log(tmp_path, monkeypatch, _attempts_log_in_tmp_path) -> Path:
-    path = attempts.log_path(_REPO)
-    path.parent.mkdir(parents=True)
-    log_id = attempts.init_log(path, host="zcrypto-test")
-    (tmp_path / "trial-attempt-logs.txt").write_text(f"{log_id} zcrypto-test\n")
-    monkeypatch.setattr(attempts, "landed", lambda code_root, registry, ledger: attempts.files_landed(registry, ledger))
-    monkeypatch.setitem(budget.BUCKET_OF, "STUB", None)
-    return path
 
 
 # The real functions, kept before a fixture can replace them.
@@ -2392,14 +2354,6 @@ def _overlay_signal(name: str):
         "b2-ratio-derisk": subjects._b2_ratio_signal,
         "b2-liq-derisk": subjects._b2_liq_signal,
     }[name]
-
-
-@pytest.fixture(autouse=True)
-def _liquidations_blocks_unattested(monkeypatch):
-    """Keeps the read guard inert over a fixture's synthetic `liquidations-daily` and `liquidations-frozen`."""
-    attested = sync._sidecar_by_dataset()
-    blocks = ("liquidations-daily", "liquidations-frozen")
-    monkeypatch.setattr(sync, "_sidecar_by_dataset", lambda: {name: s for name, s in attested.items() if name not in blocks})
 
 
 def _b2_overlay_dataset(

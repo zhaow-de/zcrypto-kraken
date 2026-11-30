@@ -248,6 +248,88 @@ def passing_rolling_head(request, monkeypatch):
     return real
 
 
+# The research command's tests and those that borrow their helpers: no case reaches the committed registry, ledger or
+# trial-attempts log, or reads the checkout's own HEAD.
+RESEARCH_TESTS = (
+    "test_registry_replay.py",
+    "test_research_c3_asopr_reentry.py",
+    "test_research_command.py",
+    "test_research_p1_reprice.py",
+    "test_research_p1_revalidation.py",
+)
+# The research command's own tests alone: the replays read the real liquidations blocks.
+LIQUIDATIONS_TESTS = ("test_research_command.py",)
+
+
+@pytest.fixture(autouse=True)
+def _registry_default_off_the_committed_ledger(request, tmp_path, monkeypatch):
+    """`TrialRegistry(registry or _REGISTRY).append` writes wherever `_REGISTRY` points, so no test of `RESEARCH_TESTS`
+    may start or end with it on the committed ledger."""
+    if request.path.name not in RESEARCH_TESTS:
+        yield
+        return
+    from cli.research import command as research_command
+
+    monkeypatch.setattr("cli.research.command._REGISTRY", tmp_path / "unanchored-registry.jsonl")
+    yield
+    assert research_command._REGISTRY != TMP_ROOT.parent / "docs" / "reference" / "trial-registry.jsonl", (
+        "this test left cli.research.command._REGISTRY on the committed trial registry"
+    )
+
+
+@pytest.fixture(autouse=True)
+def _ledger_default_off_the_committed_file(request, tmp_path, monkeypatch):
+    """`ReadingLedger(ledger or _LEDGER).append` writes wherever `_LEDGER` points, so no test of `RESEARCH_TESTS` may
+    start or end with it on the committed readings ledger."""
+    if request.path.name not in RESEARCH_TESTS:
+        yield
+        return
+    from cli.research import command as research_command
+    from tests.test_trial_registry_provenance import LEDGER
+
+    monkeypatch.setattr("cli.research.command._LEDGER", tmp_path / "unanchored-ledger.jsonl")
+    yield
+    assert research_command._LEDGER != LEDGER, "this test left cli.research.command._LEDGER on the committed readings ledger"
+
+
+@pytest.fixture(autouse=True)
+def _clean_tree(request, monkeypatch):
+    """The register path reads the code root's HEAD and status: no verdict of `RESEARCH_TESTS` may depend on the checkout
+    it runs in."""
+    if request.path.name not in RESEARCH_TESTS:
+        return
+    from cli.research import command as research_command
+
+    monkeypatch.setattr(research_command, "_tree_state", lambda root: ("a" * 40, ""))
+
+
+@pytest.fixture(autouse=True)
+def _attempts_log(request, tmp_path, monkeypatch, _attempts_log_in_tmp_path) -> Path | None:
+    if request.path.name not in RESEARCH_TESTS:
+        return None
+    from cli.registry import budget
+
+    path = attempts.log_path(TMP_ROOT.parent)
+    path.parent.mkdir(parents=True)
+    log_id = attempts.init_log(path, host="zcrypto-test")
+    (tmp_path / "trial-attempt-logs.txt").write_text(f"{log_id} zcrypto-test\n")
+    monkeypatch.setattr(attempts, "landed", lambda code_root, registry, ledger: attempts.files_landed(registry, ledger))
+    monkeypatch.setitem(budget.BUCKET_OF, "STUB", None)
+    return path
+
+
+@pytest.fixture(autouse=True)
+def _liquidations_blocks_unattested(request, monkeypatch):
+    """Keeps the read guard inert over a fixture's synthetic `liquidations-daily` and `liquidations-frozen`."""
+    if request.path.name not in LIQUIDATIONS_TESTS:
+        return
+    from cli.data import sync
+
+    attested = sync._sidecar_by_dataset()
+    blocks = ("liquidations-daily", "liquidations-frozen")
+    monkeypatch.setattr(sync, "_sidecar_by_dataset", lambda: {name: s for name, s in attested.items() if name not in blocks})
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_collection_modifyitems(config, items):
     """A `-k` that matches no test exits 5, "no tests ran", which reads green to anything judging a run by its code

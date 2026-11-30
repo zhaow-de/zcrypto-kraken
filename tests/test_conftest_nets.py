@@ -34,10 +34,29 @@ COVERED = {
     "test_ops_daily_hosts.py": {"ops_daily"},
     "test_ops_daily_readers.py": {"ops_daily"},
     "test_ops_daily_soak.py": {"ops_daily"},
+    "test_registry_replay.py": {"research"},
+    "test_research_c3_asopr_reentry.py": {"research"},
+    "test_research_command.py": {"research", "liquidations"},
+    "test_research_p1_reprice.py": {"research"},
+    "test_research_p1_revalidation.py": {"research"},
 }
 # An import of the module a net moved out of, under any spelling `_importing` reads: a file that borrows the subject
-# borrows the net.
-SUBJECTS = {"ops_daily": _importing("test_ops_daily", "ops_daily_fixtures")}
+# borrows the net, but for the files named beside it, with the reason.
+_RESEARCH = _importing("test_research_command", "research_fixtures")
+SUBJECTS = {
+    "ops_daily": (_importing("test_ops_daily", "ops_daily_fixtures"), ()),
+    "research": (_RESEARCH, ()),
+    # These borrow helpers alone, and the replay reads the real liquidations blocks the net drops.
+    "liquidations": (
+        _RESEARCH,
+        (
+            "test_registry_replay.py",
+            "test_research_c3_asopr_reentry.py",
+            "test_research_p1_reprice.py",
+            "test_research_p1_revalidation.py",
+        ),
+    ),
+}
 # Each net's stand-in subject in a probe file, and what holds of it once the net has run.
 PROBES = {
     "ops_daily": (
@@ -48,6 +67,16 @@ PROBES = {
             "getattr(ops_daily.read_rolling_head, '__name__', None) == 'passing'",
         ),
     ),
+    "research": (
+        "import cli.research.command as research_command\nfrom cli.registry import budget",
+        (
+            "research_command._REGISTRY.name == 'unanchored-registry.jsonl'",
+            "research_command._LEDGER.name == 'unanchored-ledger.jsonl'",
+            "research_command._tree_state.__name__ == '<lambda>'",
+            "budget.BUCKET_OF.get('STUB', 0) is None",
+        ),
+    ),
+    "liquidations": ("from cli.data import sync", ("sync._sidecar_by_dataset.__name__ == '<lambda>'",)),
 }
 
 
@@ -82,8 +111,8 @@ def test_every_test_file_that_imports_a_nets_subject_sits_in_its_set():
     stray = sorted(
         (path.name, net)
         for path in TESTS.glob("test_*.py")
-        for net, form in SUBJECTS.items()
-        if form.search(path.read_text()) and net not in COVERED.get(path.name, set())
+        for net, (form, exempt) in SUBJECTS.items()
+        if path.name not in exempt and form.search(path.read_text()) and net not in COVERED.get(path.name, set())
     )
     assert stray == []
 
