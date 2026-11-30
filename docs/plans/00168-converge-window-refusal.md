@@ -4,21 +4,22 @@
 
 **Goal:** `infra/ansible/scripts/converge.sh` reads Kraken's maintenance feed and its upcoming list whole immediately before its typed confirm and refuses, with rc 5 and nothing executed, a run on a venue-facing host while a window is open or opens within the hour, or while either cannot be read whole, unless `-e '{"kraken_window_override": "<reason>"}'` rides it; every venue-facing pass books the read in its deploy-log row as `kraken_window`, a stand-in feed or gate booked as a bypass; the confirm waits at most 15 min, which `ZCRYPTO_CONFIRM_SECONDS` can only shorten.
 
-**Architecture:** A new standard-library script, `infra/scripts/kraken-window.py`, is the gate: it reuses `infra/scripts/deploy-log-audit.py`'s feed URL, `api_impacting` (with `NOT_A_WINDOW`) and `NO_VENUE_EXPOSURE`, reads the feed and its upcoming list each in one `read()` and merges them by `id`, judges each API-impacting entry's span against the read and the hour after it and its status, and prints its record on stdout and its line on stderr (spec D2–D6). `converge.sh` runs it with the `python3` on the owner's PATH between the terminal check and the prompt, exits 5 on a refusal, admits `kraken_window_override` as an override, bounds the confirm's wait to 15 min, and hands the record to its row writer, which books a gate found through `ZCRYPTO_REPO` as a stand-in (D1, D5, D6). The tests read `file://` feeds through `ZCRYPTO_KRAKEN_FEED` (D7). `count-list.sh` retires `converges-inside-a-kraken-window` for `kraken-window-bypasses`, the fleet rule's bullet names the refusal and the new count, and the two drills pages read both lists through `order-semantics-verification.md` §1.1's command and drop the retired count, and §1.1's `STOP` takes the gate's under-way arm at a read whose `START` is not later than the clock (D8). No decisions-log entry (D9).
+**Architecture:** A new standard-library script, `infra/scripts/kraken-window.py`, is the gate: it reuses `infra/scripts/deploy-log-audit.py`'s feed URL, `api_impacting` (with `NOT_A_WINDOW`) and `NO_VENUE_EXPOSURE`, reads the feed and its upcoming list each in one `read()` and merges them by `id`, judges each API-impacting entry's span against the read and the hour after it and its status, and prints its record on stdout and its line on stderr (spec D2–D6). `converge.sh` runs it with the `python3` on the owner's PATH between the terminal check and the prompt, exits 5 on a refusal, admits `kraken_window_override` as an override, bounds the confirm's wait to 15 min, and hands the record to its row writer, which books a gate found through `ZCRYPTO_REPO` as a stand-in (D1, D5, D6). The tests read `file://` feeds through `ZCRYPTO_KRAKEN_FEED` (D7). `count-list.sh` retires `converges-inside-a-kraken-window` for `kraken-window-bypasses`, the fleet rule's bullet names the refusal and the new count, the two drills pages read both lists through `order-semantics-verification.md` §1.1's command and drop the retired count, the reboot pages read them through it too, the daily pass's classifier admits `curl --retry` so its corpus floor holds, and §1.1's `STOP` takes the gate's under-way arm at a read whose `START` is not later than the clock (D8). No decisions-log entry (D9).
 
 **Tech Stack:** bash, Python 3 standard library (the gate runs under the `python3` on the owner's PATH, uv's 3.14.6 at `~/.local/bin/python3` today, and stays 3.13-compatible for `/usr/bin/python3`, 3.13.5), pytest, `jq`, `infra/scripts/mutate-probe.sh`.
 
 **Spec:** `docs/specs/00168-converge-window-refusal-design.md`
 
-**Tier** — `uv run python infra/scripts/tier.py --paths infra/ansible/scripts/converge.sh infra/scripts/kraken-window.py infra/scripts/count-list.sh tests/test_converge_sh.py tests/test_kraken_window.py tests/test_count_list.py .claude/rules/fleet-deploys.md infra/runbooks/drills-order-path.md infra/runbooks/drills-telemetry.md infra/runbooks/order-semantics-verification.md`, run at `a489cb042`, whose tree outside `docs/` is `8a086e785`'s:
+**Tier** — `uv run python infra/scripts/tier.py --paths infra/ansible/scripts/converge.sh infra/scripts/kraken-window.py infra/scripts/count-list.sh infra/scripts/ops_daily.py tests/test_converge_sh.py tests/test_kraken_window.py tests/test_count_list.py tests/test_ops_daily.py .claude/rules/fleet-deploys.md infra/runbooks/drills-order-path.md infra/runbooks/drills-telemetry.md infra/runbooks/order-semantics-verification.md infra/runbooks/hosts.md docs/reference/fleet.md`, run at `f88817c71`, whose tree outside `docs/` is `8a086e785`'s:
 
 ```
 tier: full
 full infra/ansible/scripts/converge.sh — under infra/ansible/, read as a non-prose change
+full tests/test_ops_daily.py — a test importing cli.engine.command, read as a non-prose change
 full .claude/rules/fleet-deploys.md — under .claude/, read as a non-prose change
 ```
 
-**The decisions.** The owner's rulings of 2026-11-29 decide the unread feed, the upcoming list and a `completed` entry inside its span (spec *The ruling*); every other decision is the spec's, D1–D9, none open for the owner. Every figure below was measured with this file's fences applied, by a script that reads them from it, to a detached scratch worktree at `8a086e785` (`.tmp/author/wt2` in the branch's worktree, never pushed and removed before this plan was committed), each left fence of a replacement matching once and each task committed there, the commands run with that tree's own `uv run`; its tip's tree is byte for byte the one the fences were drafted in (`git diff --stat` between the two printed nothing), and every probe arm ran in both. The review round's fixes were measured the same way, in a second scratch worktree at `8a086e785` (`.tmp/fix/wt`, never pushed), the fences applied from this file reproducing the fixed files byte for byte and every arm re-run there, its second cycle's in a third (`.tmp/fix-c1/wt`, never pushed), every Task 2 and Task 3 arm re-run there, and its third cycle's in a fourth (`.tmp/fix-c2/wt`, never pushed), every Task 2 arm re-run there; the second review round's in a fifth (`.tmp/fix-r2/wt`, never pushed), every task's fences applied and committed task by task, arms 1n, 2g, 2m and 3a–3h run there; and its first cycle's in a sixth (`.tmp/fix-r2c1/wt`, never pushed and removed before this fix was committed), every task's fences applied and committed task by task, Task 3's and Task 4's runs and arms 3a–3i run there; and the third review round's in a seventh (`.tmp/fix-r3/wt`, never pushed and removed before this fix was committed), every task's fences applied uncommitted, each left fence matching once, Task 5's checks run there; every figure is in the step that states it.
+**The decisions.** The owner's rulings of 2026-11-29 decide the unread feed, the upcoming list and a `completed` entry inside its span (spec *The ruling*); every other decision is the spec's, D1–D9, none open for the owner. Every figure below was measured with this file's fences applied, by a script that reads them from it, to a detached scratch worktree at `8a086e785` (`.tmp/author/wt2` in the branch's worktree, never pushed and removed before this plan was committed), each left fence of a replacement matching once and each task committed there, the commands run with that tree's own `uv run`; its tip's tree is byte for byte the one the fences were drafted in (`git diff --stat` between the two printed nothing), and every probe arm ran in both. The review round's fixes were measured the same way, in a second scratch worktree at `8a086e785` (`.tmp/fix/wt`, never pushed), the fences applied from this file reproducing the fixed files byte for byte and every arm re-run there, its second cycle's in a third (`.tmp/fix-c1/wt`, never pushed), every Task 2 and Task 3 arm re-run there, and its third cycle's in a fourth (`.tmp/fix-c2/wt`, never pushed), every Task 2 arm re-run there; the second review round's in a fifth (`.tmp/fix-r2/wt`, never pushed), every task's fences applied and committed task by task, arms 1n, 2g, 2m and 3a–3h run there; and its first cycle's in a sixth (`.tmp/fix-r2c1/wt`, never pushed and removed before this fix was committed), every task's fences applied and committed task by task, Task 3's and Task 4's runs and arms 3a–3i run there; and the third review round's in a seventh (`.tmp/fix-r3/wt`, never pushed and removed before this fix was committed), every task's fences applied uncommitted, each left fence matching once, Task 5's checks run there; and the floor read's fixes in an eighth (`.tmp/fix-floor-c1/wt`, never pushed and removed before this fix was committed), every task's fences applied and committed, Task 1's Step 3 and Step 4 test runs and arm 1o, and Task 5's Step 2 and Step 5 runs and arms 5a and 5b, run there; every figure is in the step that states it.
 
 ## Global Constraints
 
@@ -26,7 +27,7 @@ full .claude/rules/fleet-deploys.md — under .claude/, read as a non-prose chan
 - No task converges, builds an image, pushes, pulls, calls an endpoint or reads a host. No task runs `infra/ansible/scripts/converge.sh` other than through its tests' harness, `ansible-playbook` in any form, `infra/scripts/host-run.sh`, `infra/scripts/grafana-push.sh`, `infra/scripts/grafana-query.py`, `infra/scripts/ops-daily.py report` or `tests/test_grafana_push_sh.py`; none reads `status.kraken.com` — every feed a step reads is a `file://` URL. No tracked file wraps `converge.sh` in `timeout`.
 - The worktree is `/home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/iter-215` (branch `feat/iter-215-converge-window-refusal`); every command runs with it as the working directory, and git takes `-C` that path. The main checkout is live.
 - Before Task 1's first command, `mkdir -p .tmp/implementer .local/converge-window-refusal`, its own call: every pytest run takes `--basetemp=.tmp/implementer/pt`.
-- `infra/scripts/kraken-window.py` is run by `converge.sh` with the `python3` on the owner's PATH, uv's 3.14.6 at `~/.local/bin/python3` today, `/usr/bin/python3` 3.13.5 behind it: it imports the standard library alone and carries no syntax newer than 3.13 — no `except A, B:` without parentheses, no PEP 695 `type` statement.
+- `infra/scripts/kraken-window.py` is run by `converge.sh` with the `python3` on the owner's PATH, uv's 3.14.6 at `~/.local/bin/python3` today, `/usr/bin/python3` 3.13.5 behind it: it imports the standard library alone and carries no syntax newer than 3.13 — no `except A, B:` without parentheses, no PEP 695 `type` statement. The case the owner's ruling folds into Task 1's build holds it, for the gate and for the audit module it executes, by running them under `/usr/bin/python3`, whose version bounds the syntax it admits (Task 1 Step 3).
 - Tests per commit: `infra/scripts/consumers.sh --tests --direct <the commit's changed paths> 2>.tmp/implementer/cons.err >.tmp/implementer/cons.list`, its own call, exit 2 meaning no reader; `cat .tmp/implementer/cons.err`, its own call; then `T="$(grep -v '^#' .tmp/implementer/cons.list | grep -v '^tests/test_grafana_push_sh.py$' | sort -u | tr '\n' ' ') <the task's test files>"; uv run pytest $T -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -rfE`. Never the full suite. A run of more than 120 s is given the Bash tool's `timeout` of 600000, never backgrounded. A case of `tests/test_host_run_sh.py` that errors in the combined run is re-run alone, `uv run pytest '<its node id>' -q -p no:cacheprovider --basetemp=.tmp/implementer/pt-alone`, and the message names it beside both result lines — the errors are pre-existing and outside this change's paths, so this plan carries the re-run and opens no topic for them, a topic being the owner's to register: at `8a086e785`, before any change, Task 2's combined set less `tests/test_kraken_window.py` printed `4520 passed, 1 skipped, 125 warnings, 2 errors`, two of that file's cases erroring; in the drafting tree Task 2's set once printed one error of that file and Task 3's two, each passing alone; in the fix round's scratch tree neither set errored.
 - The gate is `uv run pre-commit run --files <the commit's paths>`, re-run until clean, its rewrites staged.
 - A comment or docstring stays only where a reader would act differently without it, and is correct. The runbook page and every string literal under `infra/scripts/` the operator reads carry no `spec <NNNNN>`, `D<N>`, `T<NNNN>`, `iter-<N>`, `Phase <N>` or `WP<N>` token (`tests/test_internal_terms_not_operator_visible.py`); the fences below carry none.
@@ -41,14 +42,15 @@ full .claude/rules/fleet-deploys.md — under .claude/, read as a non-prose chan
 - **The remedy names the override in every refusal**, the reason's shape in the refusal of a reason that is none; the exit is 5 for a refusal and for a gate that could not run (`python3` missing, the script unreadable), which reads the same to the operator: refused before the confirm, nothing executed.
 - **`run_recording` restores what it found** in place of popping its keys, since the autouse fixture now sets `ZCRYPTO_REPO`, which `THIS_TREE` also carries.
 - **Placement:** the gate's call directly above the confirm's `printf`; the autouse fixture directly after `_no_deploy_log_above_tmp_path`; the new converge cases appended at the end of `tests/test_converge_sh.py` under their own section header; `c_kraken_window_bypasses` where `c_converges_inside_a_kraken_window` stood, and its `emit` in that entry's place; the `WINDOWED` entry directly above `"capture-hosts-converged-within-an-hour"`, its case directly above `test_a_deploy_log_count_with_no_closed_round_is_an_error_and_all_still_counts`.
-- **What a task writes is in the task, verbatim.** Nothing is written from a description.
+- **The daily pass's corpus floor, which Task 5's pages would take below seven in ten, is kept by a corpus-justified read head in its classifier**, as the floor's docstring prescribes, never by keeping a `curl` line the pages no longer need (Task 5).
+- **What a task writes is in the task, verbatim.** Nothing is written from a description but the case the owner's ruling folds into Task 1's build, which that ruling describes (Task 1 Step 3).
 
 ## File structure
 
 - Create `infra/scripts/kraken-window.py` (executable) and `tests/test_kraken_window.py`.
 - Modify `infra/ansible/scripts/converge.sh`: the header's exit codes, `OVERRIDES`, the operand check's comment, the gate's call, the row writer's argument and its `kraken_window`.
 - Modify `tests/test_converge_sh.py`: the `datetime` import, the autouse fixture, `run_recording`'s restore, one `OUTSIDE` row, one row of `test_the_record_file_is_removed_on_every_exit_path`, thirteen case functions of thirty-one cases.
-- Modify `infra/scripts/count-list.sh` and `tests/test_count_list.py`; `.claude/rules/fleet-deploys.md`; `infra/runbooks/drills-order-path.md`, `infra/runbooks/drills-telemetry.md` and `infra/runbooks/order-semantics-verification.md`.
+- Modify `infra/scripts/count-list.sh` and `tests/test_count_list.py`; `.claude/rules/fleet-deploys.md`; `infra/scripts/ops_daily.py` and `tests/test_ops_daily.py`; `infra/runbooks/drills-order-path.md`, `infra/runbooks/drills-telemetry.md`, `infra/runbooks/order-semantics-verification.md`, `infra/runbooks/hosts.md` and `docs/reference/fleet.md`.
 
 ## Review Focus
 
@@ -484,6 +486,7 @@ def test_only_kraken_s_own_feed_is_booked_as_no_substitute(monkeypatch, capsys):
     [
         pytest.param("the secondary's capture is down and cannot wait", True, id="a-reason"),
         pytest.param("urgent", False, id="too-short"),
+        pytest.param("    x    ", False, id="padded"),
         pytest.param(True, False, id="a-boolean"),
     ],
 )
@@ -512,9 +515,9 @@ def test_the_override_admits_a_feed_the_window_test_cannot_read(tmp_path, monkey
     assert (rc, record["verdict"], record["override"]) == (0, "unreadable", True), err
 ```
 
-- [ ] **Step 3: Run it under both interpreters.** `uv run pytest tests/test_kraken_window.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt` prints `47 passed in 0.14s`. Then, its own call, `mkdir -p .tmp/implementer/feed && cp tests/fixtures/kraken_scheduled_maintenances.json .tmp/implementer/feed.json && echo '{"scheduled_maintenances": []}' > .tmp/implementer/feed/upcoming.json`; then, one call per interpreter, `ZCRYPTO_KRAKEN_FEED="file://$PWD/.tmp/implementer/feed.json" python3 infra/scripts/kraken-window.py --limit zcrypto-red; echo "rc=$?"` and the same with `/usr/bin/python3`, each printing, on stderr, `converge.sh: ZCRYPTO_KRAKEN_FEED stands in for Kraken's feed with <the URL>: the row books the read as a bypass` and `converge.sh: Kraken's maintenance feed read whole at <now>: no window over this run`, on stdout the record with `"feed_substituted": true` and `"verdict": "clear"`, and `rc=0`: the gate runs under the interpreter `converge.sh` finds and under `/usr/bin/python3`.
+- [ ] **Step 3: Run it under both interpreters.** `uv run pytest tests/test_kraken_window.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt` prints `48 passed in 0.15s`. Then, its own call, `mkdir -p .tmp/implementer/feed && cp tests/fixtures/kraken_scheduled_maintenances.json .tmp/implementer/feed.json && echo '{"scheduled_maintenances": []}' > .tmp/implementer/feed/upcoming.json`; then, one call per interpreter, `ZCRYPTO_KRAKEN_FEED="file://$PWD/.tmp/implementer/feed.json" python3 infra/scripts/kraken-window.py --limit zcrypto-red; echo "rc=$?"` and the same with `/usr/bin/python3`, each printing, on stderr, `converge.sh: ZCRYPTO_KRAKEN_FEED stands in for Kraken's feed with <the URL>: the row books the read as a bypass` and `converge.sh: Kraken's maintenance feed read whole at <now>: no window over this run`, on stdout the record with `"feed_substituted": true` and `"verdict": "clear"`, and `rc=0`: the gate runs under the interpreter `converge.sh` finds and under `/usr/bin/python3`. These two runs are once; what holds the standard-library constraint after them is the case the owner's word of 2026-11-29 (by 23:12:07Z), verbatim, "Fold into the build (Recommended)", rules into the build: "the build's Task 1 adds a test that runs the gate's import of infra/scripts/deploy-log-audit.py under /usr/bin/python3, never the venv, proven by mutate-probe with a third-party import added; a binding ruling for the SDD loop's Task 1 implementer and reviewer, no plan round." Its implementer writes that case into `tests/test_kraken_window.py` before Step 4's commit and its arm into Step 5's verdicts; the figures in Steps 3 and 4 are read without it.
 
-- [ ] **Step 4: Commit** `feat(scripts): kraken-window.py judges a converge against Kraken's maintenance feed read whole`, after the gate and the per-commit run, its task test files `tests/test_kraken_window.py tests/test_scripts_have_tests.py` (`52 passed in 0.16s` in the scratch run).
+- [ ] **Step 4: Commit** `feat(scripts): kraken-window.py judges a converge against Kraken's maintenance feed read whole`, after the gate and the per-commit run, its task test files `tests/test_kraken_window.py tests/test_scripts_have_tests.py` (`53 passed in 0.18s` in the scratch run).
 
 - [ ] **Step 5: Probes**, on Step 4's tree, the file `infra/scripts/kraken-window.py`, the test file `tests/test_kraken_window.py`:
 
@@ -534,6 +537,7 @@ def test_the_override_admits_a_feed_the_window_test_cannot_read(tmp_path, monkey
 | 1l the lists merged without the `id` test | ` if entry.get("id") is None or entry.get("id") not in ids]` | `s/ if entry.get("id") is None or entry.get("id") not in ids\]/]/` | `test_the_upcoming_list_is_read_beside_the_feed_and_merged_by_id` |
 | 1m a stand-in feed not booked | `"feed_substituted": url != audit.FEED_URL,` | `s/"feed_substituted": url != audit.FEED_URL,/"feed_substituted": False,/` | `test_a_clear_feed_admits_the_run_and_records_the_read` |
 | 1n a missing bound escapes the span's catch | `        except (AttributeError, KeyError, TypeError, ValueError) as exc:` | `s/except (AttributeError, KeyError, TypeError, ValueError) as exc:/except (AttributeError, TypeError, ValueError) as exc:/` | `test_an_api_impacting_entry_without_a_readable_span_is_an_unread_feed` |
+| 1o a padded reason measured unstripped | `len(value.strip()) > 8` | `s/len(value.strip()) > 8/len(value) > 8/` | `test_the_override_admits_a_window_only_with_a_reason` |
 
 Each printed `mutate-probe: KILLED (control proven, tree restored byte-identically)` in the scratch run. Commit the verdicts `test(scripts): the Kraken window gate's probe verdicts`.
 
@@ -1120,19 +1124,62 @@ Load `.claude/skills/zcrypto-refine-rules/SKILL.md` first and read *Before you w
 
 - [ ] **Step 3: Commit** `claude(rules): the Kraken window bullet names converge.sh's refusal, its bypass and its count`, after the gate and the per-commit run, which reads `642 passed, 1 deselected, 106 warnings in 36.49s` in the scratch run; the message says `tests/test_count_list.py::test_the_corpus_names_every_entry_but_the_two_the_script_carries_on_its_own`, red at Task 3's commit, is green at this one.
 
-### Task 5: The drills pages read both lists and name no retired count, and §1.1 stops on an entry under way (spec D8)
+### Task 5: The drills pages and the reboots read both lists through §1.1, which stops on an entry under way, and the drills name no retired count (spec D8)
 
 **Files:**
-- Modify: `infra/runbooks/drills-order-path.md`, `infra/runbooks/drills-telemetry.md`, `infra/runbooks/order-semantics-verification.md`
-- Test: `tests/test_infra_grafana_watchdog.py` (reads `drills-telemetry.md`), `tests/test_engine_execgate.py` (names `order-semantics-verification.md`)
+- Modify: `infra/scripts/ops_daily.py`, `tests/test_ops_daily.py` (Steps 1–3); `infra/runbooks/drills-order-path.md`, `infra/runbooks/drills-telemetry.md`, `infra/runbooks/order-semantics-verification.md`, `infra/runbooks/hosts.md`, `docs/reference/fleet.md` (Steps 4–6)
+- Test: `tests/test_ops_daily.py` (walks every page under `infra/runbooks/`, a read `--direct` does not see), `tests/test_infra_grafana_watchdog.py` (reads `drills-telemetry.md`), `tests/test_engine_execgate.py` (names `order-semantics-verification.md`)
 
-Three top-level pages under `infra/runbooks/`: load `.claude/skills/zcrypto-refine-rules/SKILL.md`'s *Before you write guidance* first. Docs-only, no task reviewer.
+Four top-level pages under `infra/runbooks/`: load `.claude/skills/zcrypto-refine-rules/SKILL.md`'s *Before you write guidance* first. Steps 1–3 are code and take the task reviewer; Steps 4–6 are docs-only and take none.
+
+`tests/test_ops_daily.py`'s two corpus floors, `test_most_read_only_diagnostics_are_autonomous_on_ops` and `test_the_runbook_corpus_reads_identically_under_the_identity_resolver`, hold seven in ten of the runbooks' read-only commands autonomous, and the corpus reads 420 of 600 at `f88817c71`; Step 4 removes its one `curl -fsS https://status.kraken.com/api/v2/scheduled-maintenances.json`, after which it reads 419 of 599 and both fail. The first's docstring closes such a red by widening the allowlist with a corpus-justified read head, never by narrowing the extraction, so Steps 1–3 come first: the classifier's `curl` shape takes `--retry` and `--retry-delay`, which the Grafana health read in `infra/runbooks/observability.md` carries, a GET re-sent and nothing written; the corpus then reads 421 of 600 at Step 2's tree and 420 of 599 at Step 6's. Measured by a `uv run python` read of the test's own `_runbook_commands`, `_destructive` and `classify_action(..., host="ops", resolve=_identity)` over the scratch tree.
 
 An induction is no converge, so no gate repeats its read: each page's read becomes §1.1's, which reads the feed and its upcoming list, as the bullet's window has it. These two lines are every read before an act no `converge.sh` runs in `infra/runbooks/`, `.claude/skills/` and `docs/reference/` that names the feed's URL alone (`git grep -n scheduled-maintenances` over the three); `drills-telemetry.md`'s W4 precondition and its line 53 defer to its line 12. Outside the set: §1.1 itself, which reads both; `capture.md`'s triage step, which reads the feed for `completed` entries on purpose; `zcrypto-bump-alloy/SKILL.md`'s two reads, before a converge, the gate repeating the one immediately before and the planning read staying the skill's own (spec D1); `docs/reference/`'s hits, records.
 
-§1.1's `STOP` is span-only, so an entry the venue still calls `in_progress` or `verifying` past its scheduled end prints `venue`, which its legend reads as outside the window, while the gate refuses it whatever its span (spec D2). Every hand read whose test is §1.1's `STOP` (`git grep -n '§1\.1'` over `infra/runbooks/`, `.claude/`, `docs/reference/` and `cli/`, and §1.1's own page): the two drills lines Step 1 rewrites, with `drills-telemetry.md`'s W4 precondition and line 53 through its line 12; `engine-procedures.md`'s hand restarts at `:540` and `:740` and its stop and start at `:1070`; §1.1's own run and §5's re-check (`order-semantics-verification.md:200`). The bullet's reboot and hand restart name no test of their own. The `hit` line below, with its import, gives §1.1 the gate's under-way arm at a read whose `START` is not later than the clock, and closes every member: the gate reads at the run's own instant, and every member's read immediately before takes `START` as written, the minute it runs — the drills lines below say so, the induction's `START` theirs at planning time alone; `engine-procedures.md:540` and `:740` name "`START` the minute you run it", and `:1070`'s and §5's reads immediately before take §1.1's own (`order-semantics-verification.md:37`). A planning read's later `START` keeps the span test alone, since the venue's word now says nothing of a later act, and the read immediately before decides. The gate's hour horizon stays its own, each act's `END` bounding the span §1.1 reads.
+§1.1's `STOP` is span-only, so an entry the venue still calls `in_progress` or `verifying` past its scheduled end prints `venue`, which its legend reads as outside the window, while the gate refuses it whatever its span (spec D2). Every hand read whose test is §1.1's `STOP` (`git grep -n '§1\.1'` over `infra/runbooks/`, `.claude/`, `docs/reference/` and `cli/`, and §1.1's own page): the two drills lines Step 4 rewrites, with `drills-telemetry.md`'s W4 precondition and line 53 through its line 12; the reboot reads Step 4 routes through §1.1, `docs/reference/fleet.md`'s § Reboots schedule line, with `hosts.md`'s capture-host step 1 through it, and `hosts.md`'s ops reboot step 4, with `ops-node.md`'s on-chain reboot steps through it, each of which deferred to the bullet before this change; `engine-procedures.md`'s hand restarts at `:540` and `:740` and its stop and start at `:1070`; §1.1's own run and §5's re-check (`order-semantics-verification.md:200`). The bullet's reboot and hand restart name no test of their own: the pages above carry it. The `hit` line below, with its import, gives §1.1 the gate's under-way arm at a read whose `START` is not later than the clock, and closes every member: the gate reads at the run's own instant, and every member's read immediately before takes `START` as written, the minute it runs — the drills and reboot lines below say so, the act's `START` theirs at planning time alone; `engine-procedures.md:540` and `:740` name "`START` the minute you run it", and `:1070`'s and §5's reads immediately before take §1.1's own (`order-semantics-verification.md:37`). A planning read's later `START` keeps the span test alone, since the venue's word now says nothing of a later act, and the read immediately before decides. The gate's hour horizon stays its own, each act's `END` bounding the span §1.1 reads.
 
-- [ ] **Step 1:** In `infra/runbooks/drills-order-path.md`, the text
+- [ ] **Step 1: The classifier's `curl` shape.** In `infra/scripts/ops_daily.py` the line
+
+```python
+            "--connect-timeout": _INT,
+```
+
+matching once, whole, reads
+
+```python
+            "--connect-timeout": _INT,
+            "--retry": _INT,
+            "--retry-delay": _INT,
+```
+
+and in `tests/test_ops_daily.py` the line
+
+```python
+        ("curl -s http://127.0.0.1:12345/metrics", "ops"),
+```
+
+matching once, whole, reads
+
+```python
+        ("curl -s http://127.0.0.1:12345/metrics", "ops"),
+        (
+            "curl -fsS -m 20 --retry 2 --retry-delay 5 -o /dev/null -w '%{http_code}\\n' https://zcrypto-mon.zhaow.me/api/health",
+            "ops",
+        ),
+```
+
+- [ ] **Step 2: Commit** `fix(ops): the daily pass classifies curl's --retry and --retry-delay as the read they are`, after the gate and the per-commit run, its task test file `tests/test_ops_daily.py` (`1008 passed, 3 skipped in 59.87s` in the scratch run).
+
+- [ ] **Step 3: Probes**, on Step 2's tree, the file `infra/scripts/ops_daily.py`, the test file `tests/test_ops_daily.py`:
+
+| Arm | Pattern | Mutation | `-k` |
+|---|---|---|---|
+| 5a a retry refused | `"--retry": _INT,` | `/"--retry": _INT,/d` | `test_the_real_reads_survive_the_allowlists` |
+| 5b a retry's delay refused | `"--retry-delay": _INT,` | `/"--retry-delay": _INT,/d` | `test_the_real_reads_survive_the_allowlists` |
+
+Each printed `mutate-probe: KILLED (control proven, tree restored byte-identically)` in the scratch run. Commit the verdicts `test(ops): the classifier's curl retry probe verdicts`.
+
+- [ ] **Step 4:** In `infra/runbooks/drills-order-path.md`, the text
 
 ```markdown
 Read `curl -fsS https://status.kraken.com/api/v2/scheduled-maintenances.json` at planning time and again immediately before each induction; an empty feed is never evidence the window is clear (no count command: `converges-inside-a-kraken-window` reads deploy-log rows, and an induction is not one).
@@ -1192,9 +1239,45 @@ matching once, reads
 A `STOP` line stops the act, the test being the converge bullet's in `.claude/rules/fleet-deploys.md`, and, at a read whose `START` is not later than the clock — `START` as written — an entry `in_progress` or `verifying` stops it whatever its span, since the venue's word outlasts an overrun of the scheduled end and says nothing of a later act;
 ```
 
-- [ ] **Step 2: Check it.** `uv run python infra/scripts/guidance-guard.py --uncounted <the page>` prints nothing and exits 0 for each page; `uv run pre-commit run --files infra/runbooks/drills-order-path.md infra/runbooks/drills-telemetry.md infra/runbooks/order-semantics-verification.md` passes with nothing rewritten; `awk '/^START=/{f=1;next} /^PY$/{f=0} f' infra/runbooks/order-semantics-verification.md | python3 -c 'import ast,sys; ast.parse(sys.stdin.read())'` exits 0. `infra/scripts/consumers.sh --tests --direct` over the three pages lists no reader of `drills-order-path.md`, `tests/test_infra_grafana_watchdog.py` for `drills-telemetry.md` and `tests/test_engine_execgate.py` for `order-semantics-verification.md`, which the per-commit run takes (`60 passed in 1.65s` in the scratch run). `infra/scripts/prove-inert.py` refuses all three pages (`exit 4` in the scratch run, a fence it cannot parse), so the message does not call the diff prose-only.
+and the text
 
-- [ ] **Step 3: Commit** `docs(runbooks): the drills pages read both of Kraken's maintenance lists and name no retired count, and §1.1 stops on an entry under way`.
+```markdown
+this run's, or the stop, start or restart another page sends you here for.
+```
+
+matching once, reads
+
+```markdown
+this run's, or the stop, start, restart or reboot another page sends you here for.
+```
+
+and in `infra/runbooks/hosts.md` the text
+
+```markdown
+outside a published Kraken maintenance window (`.claude/rules/fleet-deploys.md` carries the feed):
+```
+
+matching once, reads
+
+```markdown
+outside a published Kraken maintenance window, both of Kraken's maintenance feeds read whole with [`order-semantics-verification.md`](order-semantics-verification.md) §1.1's command, its `END` the reboot's and, at planning time, its `START` too, at planning time and again immediately before (`.claude/rules/fleet-deploys.md` carries the rule):
+```
+
+and in `docs/reference/fleet.md` the text
+
+```markdown
+and never inside a published Kraken maintenance window, read again immediately before — `.claude/rules/fleet-deploys.md` carries the feed (no count command
+```
+
+matching once, reads
+
+```markdown
+and never inside a published Kraken maintenance window, both of Kraken's maintenance feeds read whole with [`order-semantics-verification.md`](../../infra/runbooks/order-semantics-verification.md) §1.1's command, its `END` the reboot's and, at planning time, its `START` too, at planning time and again immediately before — `.claude/rules/fleet-deploys.md` carries the rule (no count command
+```
+
+- [ ] **Step 5: Check it.** `uv run python infra/scripts/guidance-guard.py --uncounted <the page>` prints nothing and exits 0 for each page; `uv run pre-commit run --files infra/runbooks/drills-order-path.md infra/runbooks/drills-telemetry.md infra/runbooks/order-semantics-verification.md infra/runbooks/hosts.md docs/reference/fleet.md` passes with nothing rewritten; `awk '/^START=/{f=1;next} /^PY$/{f=0} f' infra/runbooks/order-semantics-verification.md | python3 -c 'import ast,sys; ast.parse(sys.stdin.read())'` exits 0; `infra/scripts/count-list.sh ambient-bytes` still prints Task 4's `ambient-bytes	19655`. `infra/scripts/consumers.sh --tests --direct` over the five pages lists no reader of `drills-order-path.md` or `hosts.md`, `tests/test_infra_grafana_watchdog.py` for `drills-telemetry.md`, `tests/test_engine_execgate.py` for `order-semantics-verification.md`, and for `docs/reference/fleet.md` `tests/test_bash_guard.py`, `tests/test_count_list.py`, `tests/test_fleet_contracts.py`, `tests/test_guidance_guard.py`, `tests/test_host_run_sh.py`, `tests/test_merge_gate.py` and `tests/test_ops_daily.py`; the per-commit run takes them and the task's test files (`3984 passed, 1 deselected in 229.72s (0:03:49)` in the scratch run, every task's fences applied), so it is given the Bash tool's `timeout` of 600000. `infra/scripts/prove-inert.py` refuses all five pages (`exit 4` in the scratch run, a fence it cannot parse), so the message does not call the diff prose-only.
+
+- [ ] **Step 6: Commit** `docs(runbooks): the drills pages and the reboots read both of Kraken's maintenance lists through §1.1, which stops on an entry under way, and the drills name no retired count`.
 
 ### Task 6: Decisions log
 
