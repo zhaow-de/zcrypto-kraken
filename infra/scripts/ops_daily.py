@@ -1616,6 +1616,8 @@ _FIRST_STAGE_SHAPES = (
             "-m": _INT,
             "--max-time": _INT,
             "--connect-timeout": _INT,
+            "--retry": _INT,
+            "--retry-delay": _INT,
             "-H": _QUOTED,
             "--header": _QUOTED,
             # `-o` WRITES the file it names, so only the discard target is permitted: a verified
