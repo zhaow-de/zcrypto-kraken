@@ -14,7 +14,8 @@ from cli.portfolio.crossfreq_system import CrossfreqSystemConfig, _ffill_btc
 from cli.portfolio.record44_legs import calendar_year_slices
 from cli.research import subjects
 from cli.validation import ValidationError, max_drawdown, sharpe
-from tests.test_research_command import _COMPUTE_ERRORS, _fake_head_to_head, _fake_kill_bar, _recording
+from tests.research_b2_fixtures import _fake_head_to_head, _fake_kill_bar, _recording
+from tests.research_family_fixtures import _COMPUTE_ERRORS
 
 TRIAL, TWIN = "c3-asopr-reentry", "c3-asopr-reentry-preflight"
 PAIR = pytest.mark.parametrize("name", [TRIAL, TWIN])

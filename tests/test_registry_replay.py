@@ -17,7 +17,7 @@ from cli.registry.observed import ObservedReader
 from cli.research import subjects
 from cli.research.subjects import SubjectError
 from cli.validation import ValidationError
-from tests.test_research_command import (
+from tests.research_fixtures import (
     _CLEAN_HEAD,
     _anchor,
     _git_repo,

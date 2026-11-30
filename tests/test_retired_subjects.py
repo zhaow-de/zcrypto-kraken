@@ -15,7 +15,7 @@ from tests.retired_subjects import RETIRED_SUBJECTS
 
 REPO = Path(__file__).resolve().parents[1]
 KEPT = ("record33-combined", "record44-crossfreq")
-SUBJECT_TESTS = "tests/test_research_command.py"
+SUBJECT_TESTS = "tests/test_research_subjects_contract.py"
 # A provenance case whose parameter is a retired subject's name, as the record the checker reads.
 PROVENANCE_CASE = (
     "tests/test_trial_registry_provenance.py::"

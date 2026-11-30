@@ -8,8 +8,8 @@ from cli.portfolio.crossfreq_system import build_crossfreq_system_fast
 from cli.portfolio.repricing import METRIC_KEYS, repricing_metrics
 from cli.registry.observed import ObservedReader
 from cli.research import subjects
+from tests.research_family_fixtures import _declared_series, _p1_revalidation_dataset
 from tests.test_portfolio_repricing import _bench_recorder, _spa_recorder
-from tests.test_research_command import _declared_series, _p1_revalidation_dataset
 from tests.test_research_p1_revalidation import _UnreadReader
 
 pytestmark = pytest.mark.retired

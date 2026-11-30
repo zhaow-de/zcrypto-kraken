@@ -36,13 +36,34 @@ COVERED = {
     "test_ops_daily_soak.py": {"ops_daily"},
     "test_registry_replay.py": {"research"},
     "test_research_c3_asopr_reentry.py": {"research"},
+    "test_research_b1_conditioning.py": {"research", "liquidations"},
+    "test_research_b1_hourly_exit.py": {"research", "liquidations"},
+    "test_research_b1_hourly_rv.py": {"research", "liquidations"},
+    "test_research_b1_volume.py": {"research", "liquidations"},
+    "test_research_b2.py": {"research", "liquidations"},
+    "test_research_b2_full.py": {"research", "liquidations"},
+    "test_research_b2_liq_derisk_threshold.py": {"research", "liquidations"},
+    "test_research_b2_liq_tape_reading.py": {"research", "liquidations"},
+    "test_research_b2_overlays.py": {"research", "liquidations"},
+    "test_research_b2_reentries.py": {"research", "liquidations"},
+    "test_research_b2_rerisk_reading.py": {"research", "liquidations"},
+    "test_research_b2_second_signal_reading.py": {"research", "liquidations"},
+    "test_research_b2_signal_reading.py": {"research", "liquidations"},
+    "test_research_b3_btc_overlay.py": {"research", "liquidations"},
+    "test_research_b3_rank_tilt.py": {"research", "liquidations"},
+    "test_research_b3_tilt_slow.py": {"research", "liquidations"},
+    "test_research_b4_leg_reading.py": {"research", "liquidations"},
+    "test_research_b4_ratio_legs.py": {"research", "liquidations"},
+    "test_research_b4_sol_noborrow_rolling.py": {"research", "liquidations"},
     "test_research_command.py": {"research", "liquidations"},
+    "test_research_command_attempts.py": {"research", "liquidations"},
+    "test_research_subjects_contract.py": {"research", "liquidations"},
     "test_research_p1_reprice.py": {"research"},
     "test_research_p1_revalidation.py": {"research"},
 }
 # An import of the module a net moved out of, under any spelling `_importing` reads: a file that borrows the subject
 # borrows the net, but for the files named beside it, with the reason.
-_RESEARCH = _importing("test_research_command", "research_fixtures")
+_RESEARCH = _importing("test_research_command", "research_fixtures", "research_b2_fixtures", "research_family_fixtures")
 SUBJECTS = {
     "ops_daily": (_importing("test_ops_daily", "ops_daily_fixtures"), ()),
     "research": (_RESEARCH, ()),
