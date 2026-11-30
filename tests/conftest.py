@@ -286,8 +286,8 @@ def _working_tree(top: str, index: str) -> str:
 
 
 def _run_tree() -> tuple[str, str, str] | None:
-    """The working tree's tree id, the top level and the common git dir; None under CI, outside a repository, and where
-    this file's checkout is not the top level, as a copy in a scratch tree that is no repository finds the enclosing one."""
+    """The working tree's tree id, the top level and the common git dir, or None; the top-level check refuses a copy of
+    this file in a scratch tree that is no repository, which finds the enclosing one."""
     if "CI" in os.environ or "GITHUB_ACTIONS" in os.environ:
         return None
     paths = _git("rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--git-path", "index")

@@ -31,7 +31,7 @@ ARGS = ["tests/test_a.py", "-q", "-m", "not slow"]
 LINE = "5 passed in 1.23s"
 TREE = "a" * 40
 
-# (message, the line of its one refusal): a command with no result line after it in its paragraph
+# (message, the line of its one refusal)
 REFUSED = [
     (f"fix: x\n\n`{CMD}` — all pass\n", 3),
     (f"fix: x\n\n`{CMD}`\n\nThe cases pass, {LINE}.\n", 3),
@@ -212,7 +212,7 @@ def test_a_shell_tail_is_not_read_as_an_argument():
     assert _check([_run()], command=f"{CMD} 2>&1 | tail -1") == []
 
 
-# (a message's paragraph, the logged run's arguments): where a command's arguments end before its result line
+# (a message's paragraph, the logged run's arguments)
 ENDS = {
     "an arrow": (f"{CMD} -> {LINE}", ARGS),
     "a unicode arrow": (f"{CMD} → {LINE}", ARGS),

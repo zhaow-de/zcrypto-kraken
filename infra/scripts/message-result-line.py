@@ -1,11 +1,10 @@
-"""The commit-msg guard over a message's pytest result lines. A command the message names -- a code span, or a whole
-line, a fenced block's lines among them, in which `uv run pytest` opens or follows a prompt's `$ `, a `&&`, a `;` or a
-`timeout <N>` -- is followed in its paragraph by its result line, and that line is the summary the last logged run of
-that command printed from the checkout's top level over the tree being committed (`git write-tree`); a result line no
-command precedes is one some run from the top level over that tree printed, or a quotation in a code span outside a
-fence. The log is RUN_LOG under the common git dir, the name `tests/conftest.py` writes. A `<...>`, a `$NAME` or a
-`$(...)` in the command stands for one or more of the run's arguments, which end at ARGS_END; the words before `uv run`
-are not compared. Below git's scissors line is the diff `commit -v` appends."""
+"""The commit-msg guard over a message's pytest result lines. A `uv run pytest` command the message names (COMMAND, in a
+code span or on a whole line, a fenced block's lines among them) is followed in its paragraph by its result line, and
+that line is the summary the last logged run of that command printed from the checkout's top level over the tree being
+committed (`git write-tree`); a result line no command precedes is one some run from the top level over that tree
+printed, or a quotation in a code span outside a fence. The log is RUN_LOG under the common git dir, the name
+`tests/conftest.py` writes. A PLACEHOLDER in the command stands for one or more of the run's arguments, which end at
+ARGS_END; the words before `uv run` are not compared. Below git's scissors line is the diff `commit -v` appends."""
 
 from __future__ import annotations
 
@@ -25,14 +24,12 @@ COMMAND = re.compile(
     r"(?:^(?:\$\s+)?|&&\s*|;\s*)(?:timeout \S+\s+)?"
     r"(?:env )?(?:[A-Z_][A-Z0-9_]*=\S*\s+)*uv run (?:-{1,2}[a-z][a-z-]*(?:[ =][^\s-]\S*)?\s+)*(?:python -m )?pytest(?=\s|$)"
 )
-# pytest's outcome words, `_pytest.terminal.KNOWN_TYPES` pluralized, which tests/test_message_result_line.py holds to it;
-# and its duration.
+# pytest's outcome words, `_pytest.terminal.KNOWN_TYPES` pluralized, which tests/test_message_result_line.py holds to it.
 _OUTCOME = r"(?:failed|passed|skipped|deselected|xfailed|xpassed|warnings?|errors?|subtests (?:passed|failed|skipped))"
 _COLLECTED = r"(?:\d+(?:/\d+)? tests?|no tests) collected(?: \(\d+ deselected\))?"
 SUMMARY = re.compile(rf"(?:\d+ {_OUTCOME}(?:, \d+ {_OUTCOME})*|no tests ran|{_COLLECTED}) in \d+\.\d\ds(?: \(\d+:\d\d:\d\d\))?")
 PLACEHOLDER = re.compile(r"<[^<>\n]*>|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|\$\([^()\n]*\)")
-# Where a command's arguments end: a shell tail (`|`, `||`, `&&`, `;`, a redirect, spaced or not; a comment; a subshell's
-# `)`), or the arrow, aside, dash, colon or comma a message puts before its result line; a quoted word is skipped.
+# Where a command's arguments end: a shell tail, or the mark a message puts before its result line; a quoted word is skipped.
 ARGS_END = re.compile(r"""("(?:[^"\\]|\\.)*"|'[^']*')|(?:\|\|?|&&|;|[&\d]?>)|\)|\s(?:#|->|→|\()|\s[—–]|:\s|,\s""")
 HOLE = "\0"
 CONTINUES = re.compile(r"\s*(?:-[-\w]|[\w.]*/)")
@@ -74,9 +71,8 @@ def read(raw: str) -> tuple[list[Claim], list[tuple[int, str]]]:
             if launcher := COMMAND.search(whole.strip()):
                 lead = start + len(whole) - len(whole.lstrip())
                 launchers.append((lead, lead + launcher.start(), lead + launcher.end(), start + length if in_fence else None))
-        # A whole line's command reads on to its result line: inside a fence its line ends it; outside one, the next
-        # command, the next fenced line or the next line that does not open with a flag or a path (CONTINUES), its
-        # wrapped arguments, does.
+        # A whole line's command reads on to its result line over the lines CONTINUES takes as its wrapped arguments;
+        # inside a fence, its own line ends it.
         bounds = [at for _, at, _, _ in launchers] + [at for at, _, _ in events] + [len(text)]
         bounds += [start for (start, _, _), (_, line, in_fence) in zip(starts, paragraph) if in_fence or not CONTINUES.match(line)]
         for lead, at, end, own in launchers:
