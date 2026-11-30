@@ -1,5 +1,5 @@
-"""`zcrypto research eval` over B2's re-entries, `b2-funding-reentry` and `b2-liq-reentry`, with the preflight, a closed
-trial's subjects, retired whole.
+"""`zcrypto research eval` over B2's re-entries, `b2-funding-reentry` and `b2-liq-reentry`, with their preflights, a
+closed trial's subjects, retired whole.
 
 Its tests reach `cli/data/__init__.py`, `cli/features/__init__.py`, `cli/ohlc/dataset.py`, `cli/portfolio/builder.py`,
 `cli/registry/__init__.py`, `cli/research/command.py`, `cli/validation/dsr.py` and `tests/rolling_fixtures.py` through

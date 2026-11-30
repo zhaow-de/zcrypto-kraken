@@ -1,5 +1,5 @@
-"""`zcrypto research eval` over B2's liquidations de-risk threshold, `b2-liq-z3-derisk`, a closed trial's subjects, retired
-whole.
+"""`zcrypto research eval` over B2's liquidations de-risk threshold, `b2-liq-z3-derisk` and its preflight, a closed
+trial's subjects, retired whole.
 
 Its tests reach `cli/alpha/__init__.py`, `cli/data/__init__.py`, `cli/derivatives/funding.py`, `cli/ohlc/dataset.py`,
 `cli/portfolio/builder.py`, `cli/portfolio/crossfreq_system.py`, `cli/portfolio/record44_legs.py`,
