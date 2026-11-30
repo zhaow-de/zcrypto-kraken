@@ -2,7 +2,8 @@
 # The consumers of a changed file: the files under tests, infra and .claude that name it, then the tests that glob,
 # walk or list files and name its top-level directory -- or, for a changed test, walk their own. The search is
 # `git grep` with vault-shaped and `*.sops.*` paths excluded, never `grep -r`, which opens the vault files.
-# --direct lists only the tests/test_*.py files that name the path in a full form, never by its bare stem, and no walkers.
+# --direct lists only the tests/test_*.py files that name the path in a full form, never by its bare stem as a word, and
+# no walkers; a module directly under tests/ is also read in an import of its bare stem, pytest's prepend import name.
 # stdout is the paths alone, one per line; every header and note is stderr.
 # --tests keeps only the tests/test_*.py lines, so the output is a pytest argument list.
 # A bare `$(...)` inside a pytest line drops the rc and hands pytest no argument, which is the whole suite: hold the
@@ -49,6 +50,9 @@ direct_readers() {
   elif [[ -n "$mod" ]]; then
     # A top-level module's dotted name is its bare stem, so only an import statement names it.
     forms+=(-e "${L}(import|from)[[:space:]]+$(ere "$mod")([^[:alnum:]_.]|$)")
+  fi
+  if [[ "$path" == tests/*.py && "${path#tests/}" != */* ]]; then
+    forms+=(-e "${L}(import|from)[[:space:]]+$(ere "${mod#tests.}")([^[:alnum:]_.]|$)")
   fi
   readers="$(git grep -l -E "${forms[@]}" -- ':(glob)tests/test_*.py' "${VAULT_EXCLUDES[@]}" || true)"
   # A parenthesised import splits the name onto its own line: the file must hold both the opening and the name.

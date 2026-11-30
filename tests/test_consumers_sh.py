@@ -359,3 +359,31 @@ def test_without_tests_the_union_keeps_its_non_test_consumers(tmp_path):
     assert f"{_SKILL_DIR}/SKILL.md" in r.stdout.splitlines()
     r = _run(_repo(tmp_path / "again"), "--direct", "infra/scripts/lonely.py")
     assert r.returncode == 0 and r.stdout == ""
+
+
+# A module directly under tests/ that pytest's prepend import mode also loads by its bare stem, beside a deeper module
+# and a file that is no module.
+_BARE = {
+    "tests/widget_fixtures.py": "WIDGET = 1\n",
+    "tests/test_widget_reads.py": "X = 1\n",
+    "tests/test_imports_bare.py": "import widget_fixtures\n",
+    "tests/test_from_bare.py": "from widget_fixtures import WIDGET\n",
+    "tests/test_from_bare_paren.py": "from test_widget_reads import (\n    X,\n)\n",
+    "tests/test_names_the_word.py": "NAME = 'widget_fixtures'  # import widget_fixtures_two\n",
+    "tests/test_imports_longer.py": "import widget_fixtures_two\nfrom widget_fixtures.sub import y\n",
+    "tests/test_imports_deep.py": "import deep.widget_fixtures\n",
+    "tests/deep/widget_fixtures.py": "",
+    "NOTES.txt": "a\n",
+}
+
+
+def test_direct_reads_a_module_under_tests_imported_by_its_bare_stem(tmp_path):
+    repo = tmp_path / "repo"
+    for rel, text in _BARE.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(text)
+    _commit(repo)
+    assert _direct(repo, "tests/widget_fixtures.py") == ["tests/test_from_bare.py", "tests/test_imports_bare.py"]
+    assert _direct(repo, "tests/test_widget_reads.py") == ["tests/test_widget_reads.py", "tests/test_from_bare_paren.py"]
+    assert _direct(repo, "tests/deep/widget_fixtures.py") == []
+    assert _direct(repo, "NOTES.txt") == []
