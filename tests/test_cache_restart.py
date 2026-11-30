@@ -1085,7 +1085,7 @@ def test_an_empty_cache_beside_open_ledger_rows_is_a_cold_start_the_pass_reconci
     """An empty namespace is a cold start, never a refusal. The order filled 0.4 before the stop: the
     library creates the EXTERNAL copy from the venue's report with that fill applied, PARTIALLY_FILLED and
     no position, and the pass reads the venue's report for it at the ledger's 0.4, so no trip and no
-    trade-history read -- on this pin D19's cover is held by `tests/test_engine_executor.py`'s
+    trade-history read -- on this pin D19's cover is held by `tests/test_engine_executor_withdrawal.py`'s
     `test_a_cold_starts_order_figure_short_of_the_ledger_is_no_withdrawal_when_the_trade_history_covers_it`."""
     node, wire, record, cancels, calls = _cold_start(tmp_path)
 

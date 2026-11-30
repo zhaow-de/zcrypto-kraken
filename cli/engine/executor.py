@@ -1186,7 +1186,7 @@ class ProbeExecutor:
         # it returns -- `OrderPendingCancel` from `cancel_order`, `OrderInitialized` from
         # `submit_order` -- it raises `Already mutably borrowed`, the strategy's PyO3 cell being held
         # by that command, while the Cache itself is free and a handle taken earlier reads it
-        # (tests/test_engine_executor.py measures both against a real engine).
+        # (tests/test_engine_executor_events.py measures both against a real engine).
         self._cache = client.cache
         self._strategy_id = client.strategy_id
         self._gate = gate
@@ -1775,7 +1775,7 @@ class ProbeExecutor:
         BEFORE it is dispatched, so the fill is resident in the reconciled order's own `filled_qty`
         by the time this runs, and that is what `_reconcile_adopted_rows` reads. That ordering is a
         measurement, not a reading: the execution engine is compiled and offers no source, so
-        tests/test_engine_executor.py drives a real order through a real engine and reads the Cache
+        tests/test_engine_executor_events.py drives a real order through a real engine and reads the Cache
         from inside the handler.
 
         The classification population below is `orders_open`, but the row sweep is NOT: with the cache
@@ -4731,7 +4731,7 @@ class ProbeExecutor:
         here having to exempt it.
 
         The order already carries the event by the time this runs -- an order event is applied to the
-        order and to the Cache before it is dispatched, which tests/test_engine_executor.py measures
+        order and to the Cache before it is dispatched, which tests/test_engine_executor_events.py measures
         against a real engine -- so its status is the settled answer to what the event did, and
         `_ADOPTED_TERMINAL_STATES` is proven total over every closed status the library defines.
 
