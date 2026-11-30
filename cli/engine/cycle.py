@@ -718,9 +718,7 @@ def run_cycle(
         # `shadow_nav_eur` change would otherwise be re-scored against a denominator nobody traded
         # under. `held` is the engine's Cache, `venue_state_from_cache`'s positions, never Kraken's
         # book, so nothing scores drift against it: the tracking measure reads Kraken's from the
-        # next boundary's draft record (`accumledger.venue_books`). Narrowed to the model's BASE key
-        # space over the /EUR legs (VenueState is symbol-keyed, and folding a /BTC leg in would
-        # double-count that base); None when the snapshot failed.
+        # next boundary's draft record (`accumledger.venue_books`).
         nav=config.shadow_nav_eur,
         held=_narrow_held(venue_state),
     )

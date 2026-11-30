@@ -473,13 +473,13 @@ def test_a_week_whose_following_boundary_drafted_no_book_is_refused_and_scored_a
     assert "2026-W37 tracked 317.4 bps" in _kill_file(tmp_path).read_text()
 
 
-# The two lots the drills left in the Cache and Kraken did not hold, 2026-11-26 04Z's `held` less its `held_qty`.
+# The two lots the drills left in the Cache and Kraken did not hold.
 _DRILL_LOTS = {"BTC": -0.00035577, "AVAX": 0.60312937}
 
 
 def test_a_week_is_scored_against_krakens_book_and_never_the_caches(tmp_path):
     """The healthy week with the drills' two lots in the Cache alone, every cycle record's `held` and draft record's
-    `cache_net`: it reads the healthy week's 46.4 bps, within the band, where the Cache's book reads 392.5."""
+    `cache_net`."""
     _journal_week(tmp_path, fills=_HEALTHY_FILLS, lead=6, cache_lots=_DRILL_LOTS)
 
     with _executor_errors(logging.INFO) as records:
@@ -490,7 +490,7 @@ def test_a_week_is_scored_against_krakens_book_and_never_the_caches(tmp_path):
 
 
 def test_the_same_lots_in_krakens_book_trip_the_week(tmp_path, kill_trip_expected):
-    """The true positive beside it: the two lots in Kraken's book, every draft record's `held_qty`, read 392.5 bps."""
+    """The true positive beside it: the two lots in Kraken's book, every draft record's `held_qty`."""
     _journal_week(tmp_path, fills=_HEALTHY_FILLS, lead=6, venue_lots=_DRILL_LOTS)
 
     tripped, states = _tracking_states(tmp_path)

@@ -969,10 +969,9 @@ def _cycle_records_through(journal_dir: Path, until: datetime) -> dict[datetime,
 def _stage(record: CycleRecord) -> CycleStages:
     """One journaled cycle as the shape `tracking.realized_drift` reads.
 
-    Only `cycle_ts`, `final`, `closes` and `nav` are read there; the remaining fields are structural and
-    carry no meaning for this caller -- the alternative, a private per-cycle drift loop here, is the
-    one thing this must not be: the number a human bands and the number the engine trips on have to
-    come from the same function.
+    The fields that function does not read are structural and carry no meaning for this caller -- the
+    alternative, a private per-cycle drift loop here, is the one thing this must not be: the number a
+    human bands and the number the engine trips on have to come from the same function.
 
     Raises when the record cannot be turned into a comparable stage. Both refusals are the
     fail-CLOSED direction of a fail-open trap: a missing `closes` (every artifact written before the

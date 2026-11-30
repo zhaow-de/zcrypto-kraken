@@ -1551,7 +1551,7 @@ def test_tracking_report_scores_each_cycle_against_krakens_book_the_next_draft_r
     # Four synthetic cycles, Friday 16Z to Saturday 04Z, the window ending on Friday, a fill at 16Z starting the series.
     # 16Z is scored against the book 20Z's draft record journals and 20Z against Saturday 00Z's, read past the window.
     # Each book is the target of the cycle before it, so the week reads 0 bps; each cycle record's `held` and each draft
-    # record's `cache_net`, the Cache's, carry a lot of 0.001 BTC Kraken does not hold, which scored reads 3.3 bps.
+    # record's `cache_net`, the Cache's, carry a lot of 0.001 BTC Kraken does not hold.
     # Without Saturday 00Z's draft record 20Z is not scored, and the week carries no realized mean and names it.
     start = _SERIES_BIRTH - timedelta(hours=4)
     sliced = _synth_slice(tmp_path / "books", (2, 2, 2, 2), start=start)

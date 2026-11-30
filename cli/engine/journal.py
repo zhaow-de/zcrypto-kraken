@@ -189,8 +189,7 @@ def validate_record(record: CycleRecord) -> None:
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
             raise EngineJournalError(f"final_targets[{asset!r}] must be a finite number, got {value!r}")
 
-    # closes and nav are the terms a drift measurement needs beyond final_targets (T0150); held is the Cache's book, which
-    # nothing scores. All three are optional: absent (None) on every record written before the keys existed, and those
+    # closes, nav and held are optional (T0150): absent (None) on every record written before the keys existed, and those
     # records must keep validating.
     # A present-but-empty closes is a writer bug, not absence. closes and held are base-keyed whatever the schema -- the
     # model's key space never widened -- and a close is refused at zero or negative because it is a price that divides downstream.
