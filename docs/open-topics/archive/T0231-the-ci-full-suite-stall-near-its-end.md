@@ -35,7 +35,7 @@ Every pull request waits on this check before it can merge, and in a stalled run
 
 ## Readings
 
-Before and after the large-files PR, #917; the after rows ran over its code tip `93afff524da450a2cb0d1a9763c884e4565b45ff`, each read as it completed; the before rows' log halves had expired when read.
+Before and after the large-files PR, #917; the after rows ran over its code tip `93afff524da450a2cb0d1a9763c884e4565b45ff`, each read as it completed. The before rows' step logs printed nothing when read, the parser's refusal in their cells, while each run's job log, `gh api repos/{owner}/{repo}/actions/jobs/<id>/logs`, still held its two result lines: 46429608194 `18584 passed, 117 skipped, 163 warnings in 866.39s (0:14:26)` and `25 passed in 262.34s (0:04:22)`; 46402695245 `18584 passed, 117 skipped, 163 warnings in 624.80s (0:10:24)` and `25 passed in 267.02s (0:04:27)`; 46335527044 `18483 passed, 117 skipped, 134 warnings in 534.28s (0:08:54)` and `25 passed in 280.31s (0:04:40)`.
 - before | 46429608194/1 | Run the cache restart harness: success, 265 s | Run the rest of the suite: success, 869 s | log: the log holds no line of 'Run the rest of the suite'
 - before | 46402695245/1 | Run the cache restart harness: success, 268 s | Run the rest of the suite: success, 627 s | log: the log holds no line of 'Run the rest of the suite'
 - before | 46335527044/1 | Run the cache restart harness: success, 281 s | Run the rest of the suite: success, 536 s | log: the log holds no line of 'Run the rest of the suite'
