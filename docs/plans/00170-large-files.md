@@ -28,21 +28,24 @@ full tests/test_research_command.py — a test importing cli.alpha, read as a no
 full tests/test_research_p1_reprice.py — a test importing cli.portfolio.crossfreq_system, read as a non-prose change
 full tests/test_research_p1_revalidation.py — a test importing cli.registry.observed, read as a non-prose change
 ```
-**Where the figures were measured.** Tasks 1, 2, 4 and 5: every figure was measured with this file's fences applied, by a script that reads them from it, task by task to a detached scratch worktree at `e1572efec` under the branch worktree's `.tmp/fix/` (never pushed, removed before this plan's commit), each left fence of a replacement matching once where its step places it; each task's command run there with that tree's own `uv run`, as the order of a commit runs it, and each task committed there through the live hooks by the message forms below: Task 1's run read `32 passed in 3.33s`, Task 2's `2786 passed, 44 warnings in 135.50s (0:02:15)`, Task 4's `1086 passed, 77 warnings in 26.36s` and Task 5's `10 passed in 0.84s`, and Task 4's `bash infra/scripts/count-list.sh python-files-over-one-read` printed `python-files-over-one-read	45`; `message-result-line` admitted the task commits; every `grep -c` row of Tasks 2 and 4 printed `1` on its task's committed tree; each of those tasks' arms printed `mutate-probe: KILLED (control proven, tree restored byte-identically)`, as Task 1's five, whose fences this measure left as they were, printed at the one before it. Task 3 and Tasks 6 to 14 were measured for this revision in detached scratch worktrees under `.tmp/author/` at `5814c26b1` (removed before this plan's commit): Task 3's fences in a tree carrying Task 2's `consumers.sh`, its run `1171 passed in 10.85s` and each of its 22 arms `mutate-probe: KILLED (control proven, tree restored byte-identically)` — M21 after its case was made to clear `ZCRYPTO_RERUN_SLOW`, which `infra/scripts/mutate-probe.sh` exports and the first fence's case inherited, so that arm read `SURVIVED`; Tasks 6 to 13 in one tree without Tasks 1 to 5, each commit through the live hooks, each move proven by Task 3's prover run from outside the tree beside Task 2's `consumers.sh`. A run's duration is the implementer's own; the counts are what each Expected line holds, less one case per file-parametrized walker a run holds for `tests/test_move_prover.py`, which Tasks 1 to 5 add and the measured tree lacked: `tests/test_data_gated_marker.py` and `tests/test_config_selectors_are_parsed.py` are such walkers.
+**Where the figures were measured.** Tasks 1, 2, 4 and 5: every figure was measured with this file's fences applied, by a script that reads them from it, task by task to a detached scratch worktree at `e1572efec` under the branch worktree's `.tmp/fix/` (never pushed, removed before this plan's commit), each left fence of a replacement matching once where its step places it; each task's command run there with that tree's own `uv run`, as the order of a commit runs it, and each task committed there through the live hooks by the message forms below: Task 1's run read `32 passed in 3.33s`, Task 2's `2786 passed, 44 warnings in 135.50s (0:02:15)`, Task 4's `1086 passed, 77 warnings in 26.36s` and Task 5's `10 passed in 0.84s`, and Task 4's `bash infra/scripts/count-list.sh python-files-over-one-read` printed `python-files-over-one-read	45`; `message-result-line` admitted the task commits; every `grep -c` row of Tasks 2 and 4 printed `1` on its task's committed tree; each of those tasks' arms printed `mutate-probe: KILLED (control proven, tree restored byte-identically)`, as Task 1's five, whose fences this measure left as they were, printed at the one before it. Task 3 and Tasks 6 to 14 were measured for this revision in detached scratch worktrees under `.tmp/author/` at `5814c26b1` (removed before this plan's commit): Task 3's fences in a tree carrying Task 2's `consumers.sh`, its run `1171 passed in 10.85s` and each of its 22 arms `mutate-probe: KILLED (control proven, tree restored byte-identically)` — M21 after its case was made to clear `ZCRYPTO_RERUN_SLOW`, which `infra/scripts/mutate-probe.sh` exports and the first fence's case inherited, so that arm read `SURVIVED`; Tasks 6 to 13 in one tree without Tasks 1 to 5, each commit through the live hooks, each move proven by Task 3's prover run from outside the tree beside Task 2's `consumers.sh`. Task 3's arm M23, and Task 8's case `test_the_subject_scan_sees_each_spelling_of_an_import` and arm O4, came after these measures: each one's mutation was seen to fail its case in a scratch copy of its fence, and none has run through `infra/scripts/mutate-probe.sh`. How a task reads these figures is the Global Constraints' *The figures*.
 ## Global Constraints
 - The spec, `docs/specs/00170-large-files-design.md`, is the authority; where it is silent this plan rules, in *Rulings where the spec is silent*.
 - The worktree is `/home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/large-files` (branch `feat/large-files-tooling`); every command runs with it as the working directory, and git takes `-C` that path. The main checkout is live.
-- This workstation is the fleet host `zcrypto-ops`. No task converges, builds an image, pushes, pulls, calls an endpoint, or runs `ssh`, `docker`, `ansible-playbook`, `ansible-inventory`, `infra/ansible/scripts/converge.sh`, `infra/scripts/host-run.sh`, `infra/scripts/grafana-push.sh`, `infra/scripts/grafana-query.py` or `tests/test_grafana_push_sh.py`. No task touches `CLAUDE.md` or `.claude/` but Task 5, whose one edit to `.claude/skills/zcrypto-refine-rules/SKILL.md` rides its own `claude(skills)` commit. Task 10's runbook edits load `zcrypto-refine-rules` before they are made. A merge builds an engine image (Tasks 9, 10, 12 and 13 change `cli/`); nothing here rolls it out.
+- **The develop merge.** The coordinator merges `origin/develop` into the branch before Task 1, the build's first step. At this plan's writing that brings 39 non-merge commits past `e1572efec`, four of them on files this plan changes: `1df5040b9` (`tests/test_ops_daily.py` and `infra/scripts/ops_daily.py`: one `curl --retry` row in `test_the_real_reads_survive_the_allowlists`, a classifier case Task 8 moves to `tests/test_ops_daily_classify.py`); `2b68fa45e` and `6afe7199b` (`infra/scripts/count-list.sh` and `tests/test_count_list.py`: the `kraken-window-bypasses` entry, which moves Task 4's count, as develop's changes to `tests/test_converge_sh.py`, in the same run, do; Task 4's left fences still match); and `4d796ef03` (`infra/runbooks/drills-order-path.md` and `infra/runbooks/order-semantics-verification.md`, whose lines Task 10 Step 8 repoints still read as it quotes them).
+- **The figures.** Every Expected count, prover block and size below was measured before the merge, as *Where the figures were measured* says; a run's duration is the implementer's own. A run holds, over its Expected count, one case for each of these it collects: each file-parametrized walker's case for `tests/test_move_prover.py`, which Task 3 adds (`tests/test_data_gated_marker.py` and `tests/test_config_selectors_are_parsed.py` are such walkers); Task 2's case in `tests/test_consumers_sh.py`; Task 8's `test_the_subject_scan_sees_each_spelling_of_an_import` in `tests/test_conftest_nets.py`; and each case the merge adds, `1df5040b9`'s row among them. A figure the merge moves otherwise is re-measured by the implementer and stated in the report beside the plan's. A prover's Expected block is the measured run's but for the two hashes of its `move-prover:` line, which name the measured scratch commits, and but for Task 8's `_importing` and its case, which came after the measures and add to the blocks of Tasks 8 to 10, whose changed files hold `tests/test_conftest_nets.py`, one id to the `ids` and `view` counts and two statements to the `ast` count; its changed-file count holds.
+- This workstation is the fleet host `zcrypto-ops`. No task of the SDD loop, Tasks 1 to 13, converges, builds an image, pushes, pulls, calls an endpoint, or runs `ssh`, `docker`, `ansible-playbook`, `ansible-inventory`, `infra/ansible/scripts/converge.sh`, `infra/scripts/host-run.sh`, `infra/scripts/grafana-push.sh`, `infra/scripts/grafana-query.py` or `tests/test_grafana_push_sh.py`; Task 14's push, its PR and its `gh` calls are the coordinator's, at the PR, outside the loop. No task touches `CLAUDE.md` or `.claude/` but Task 5, whose one edit to `.claude/skills/zcrypto-refine-rules/SKILL.md` rides its own `claude(skills)` commit. Task 10's runbook edits load `zcrypto-refine-rules` before they are made. A merge builds an engine image (Tasks 9, 10, 12 and 13 change `cli/`); nothing here rolls it out.
 - Before Task 1's first command, `mkdir -p .tmp/implementer .local/large-files`, its own call: every pytest run takes `--basetemp=.tmp/implementer/pt`.
 - **The order of a commit:** write the task's files; `git -C <the worktree> add <every file the task creates or changes>`, its own call; the gate, `uv run pre-commit run --files <those files>`, re-run until clean, its rewrites staged; the task's test command, its own call, exactly as the task gives it, from the worktree's top level; `git -C <the worktree> add <those files>`, its own call; then the commit, its own call, through `git -C <the worktree> commit -F - <<'EOF'`. Nothing in the worktree changes between the test run and the commit, and the worktree holds no untracked file the commit leaves out: `message-result-line` refuses a line no run over the committed tree printed.
 - **A message** says what changed, then names the test command on one line, exactly as it was run, in a code span, followed in the same paragraph by the result line it printed, pasted: `` `<the command>` — <its result line> ``. A command named but not run in that commit is written without its `uv run` launcher. Every message ends with `Co-Authored-By: Claude <actual executing model> <noreply@anthropic.com>`, the implementer's own model in place of the placeholder, and `Claude-Session: https://claude.ai/code/session_018eFiE9ZzjweN7A4N9yBCTV`. One state-changing git command per Bash call; never an amend, `--no-verify` or `git stash`.
-- **Probes.** The tier is `full`, Task 5's file under `.claude/` raising it, which owes each guard probed through its own `-k` case (`.claude/skills/zcrypto-plan-review/references/implementer-contract.md`, *The probes*); this plan probes every new or changed case, each arm a task lists run as its own call on that task's committed tree through `infra/scripts/mutate-probe.sh`, exactly as the task's fence gives it. Before each arm, its own call, the pattern's count reads `1`: the `grep -c` line the arm's row gives. `: > .local/large-files/probes-task-<N>.txt` before a task's arms; after each arm, its own call, `cat >> .local/large-files/probes-task-<N>.txt <<'EOF'` appends three lines, pasted: the arm's id, its command as the fence gives it, and `printed: ` with the script's last line. A task's verdicts ride an empty commit through `git -C <the worktree> commit --allow-empty -F - <<'EOF'`, the subject the task names, its body the probes file pasted whole, then the trailers; its probe commands sit inside `infra/scripts/mutate-probe.sh` lines, which `message-result-line` does not read as a named command, the verdicts being its result.
+- **Probes.** The tier is `full` (the Tier block above), which owes each guard probed through its own `-k` case (`.claude/skills/zcrypto-plan-review/references/implementer-contract.md`, *The probes*); this plan probes every new or changed case, each arm a task lists run as its own call on that task's committed tree through `infra/scripts/mutate-probe.sh`, exactly as the task's fence gives it. Before each arm, its own call, the pattern's count reads `1`: the `grep -c` line the arm's row gives. `: > .local/large-files/probes-task-<N>.txt` before a task's arms; after each arm, its own call, `cat >> .local/large-files/probes-task-<N>.txt <<'EOF'` appends three lines, pasted: the arm's id, its command as the fence gives it, and `printed: ` with the script's last line. A task's verdicts ride an empty commit through `git -C <the worktree> commit --allow-empty -F - <<'EOF'`, the subject the task names, its body the probes file pasted whole, then the trailers; its probe commands sit inside `infra/scripts/mutate-probe.sh` lines, which `message-result-line` does not read as a named command, the verdicts being its result.
 - A comment or docstring stays only where a reader would act differently without it, and is correct. No string literal under `infra/scripts/` carries `spec <NNNNN>`, `D<N>`, `T<NNNN>`, `iter-<N>`, `Phase <N>` or `WP<N>` (`tests/test_internal_terms_not_operator_visible.py`); the fences below carry none.
-- **A move's before tree.** Before a move commit's prover run, `git -C <the worktree> worktree add --detach .tmp/implementer/before HEAD^`, its own call; after the run, `git -C <the worktree> worktree remove --force .tmp/implementer/before`, its own call. The prover runs from the worktree's top level as `uv run python infra/scripts/move-prover.py .tmp/implementer/before . <the task's --allow flags>`, and its output is pasted whole into the PR body (spec D12).
-## Rulings where the spec is silent
+- **A move's before tree.** Before a move commit's prover run, `git -C <the worktree> worktree add --detach .tmp/implementer/before HEAD^`, its own call; after the run, `git -C <the worktree> worktree remove --force .tmp/implementer/before`, its own call. The prover runs from the worktree's top level as `uv run python infra/scripts/move-prover.py .tmp/implementer/before . <the task's --allow flags>`, and its output goes whole into the task's report.
+- **A move task's report** carries, for *The PR body*: the prover's output whole, with each `--allow` and `--allow-mark` and its reason; the enumeration spec D4 defines, `infra/scripts/consumers.sh <old path>` and `git grep -l -F <old file name>` over the paths outside `VAULT_EXCLUDES`, as they printed, each hit with its disposition — the task's *guards that read the old path* step names the live hits, and three classes every split meets are dispositioned here once: the specs and plans that cite the file and the archived topics are records, left as written, and the tree walkers `consumers.sh` lists read the directory, not the name, so they stay true while every part sits in it; and `wc -c` of each file the move creates or keeps, with, for each at or past its proxy or within 10 % under it (spec D1), the read of a two-fold copy, halved.
+### Rulings where the spec is silent
 - **Names.** The prover is `infra/scripts/move-prover.py`, its test `tests/test_move_prover.py`, as `tests/test_scripts_have_tests.py` names a script's test; the count entry is `python-files-over-one-read`.
 - **One `consumers.sh` for both trees.** The prover runs the `consumers.sh` beside itself in each checkout, so a branch that changes `consumers.sh` compares like with like; the before tree's own copy is not read.
-- **How each tree collects.** `python -c <the view plugin> --collect-only -q --rootdir <tree>`, from the tree's top level, the plugin a string in the script that runs `pytest.main` and prints each item's node id, fixtures and marks, so one collection a side serves the ids, the marks and the view; that tree's `cli` is the one imported, under `ZCRYPTO_RERUN_SLOW=1`, so the slow ledger deselects nothing, and `PYTHONDONTWRITEBYTECODE=1`; an exit of 5, nothing collected, is an empty side.
+- **How each tree collects.** `python -c <the view plugin> --collect-only -q --rootdir <tree>`, from the tree's top level, the plugin a string in the script that runs `pytest.main` and prints each item's node id, fixtures and marks, so one collection a side serves the ids, the marks and the view; that tree's `cli` is the one imported, under `ZCRYPTO_RERUN_SLOW=1`, so the slow ledger deselects nothing, and `PYTHONDONTWRITEBYTECODE=1`, the caller's `PYTEST_ADDOPTS` out, so a `-m` or `-k` the caller's shell carries deselects nothing either; an exit of 5, nothing collected, is an empty side.
 - **Which paths the reader check reads.** The candidates are matched broadly, any tracked path unchanged by the commit whose file name, or a module's stem, or a package's directory, is a word of a changed Python file; the reach is matched strictly, a test's reached words spelling the path by its file name when no other tracked file carries it, else by every part of it. The broad match costs `consumers.sh` calls; the strict one keeps a shared file name, `main.yml`, from standing for every path that carries it.
 - **What a test is, to the reach check.** A top-level function or class whose name opens `test` or `Test`; a helper is followed only as a statement a test reaches.
 - **What a test reaches.** Its own statement; the statements of its file that cover every test of the file by sharing it — an autouse fixture, `pytestmark`, `setup_module`, `teardown_module`, `setup_function`, `teardown_function` and `pytest_generate_tests`, the script's `COVERING` with the autouse fixtures beside it; and each top-level statement one of those reads, in turn. A statement reads a name it loads, a parameter it takes, and a string, which is how `usefixtures` and `getfixturevalue` name a fixture; a string equal to no top-level name reaches nothing. The same file-sharing nets are what the view check sees on each item: an autouse fixture, `usefixtures` and a parameter in its fixtures, `pytestmark` in its marks, `setup_module` and `setup_function` as pytest's own autouse fixtures; a fixture taken by `getfixturevalue` is in no item's fixtures, so the view does not see it left behind and the parts' own run errors on it.
@@ -60,9 +63,9 @@ full tests/test_research_p1_revalidation.py — a test importing cli.registry.ob
 - Move `tests/test_engine_soak.py`'s four data-gated cases and its `pytestmark` to `tests/test_engine_soak_data.py` (Task 6).
 - Split `tests/test_infra_converge_guards.py` into `tests/ansible_tasks.py`, `tests/test_infra_capture_site.py`, `tests/test_infra_engine_arming.py`, `tests/test_infra_ops_role.py`, `tests/test_infra_nas_pull.py`, `tests/test_infra_access_and_tunnels.py` and `tests/test_infra_cache_role.py`, the engine gates kept; repoint its 20 importers, four role comments and one test comment (Task 7).
 - Modify `tests/conftest.py`: the nets of ops daily (Task 8), research (Task 9) and the executor (Task 10), each with its file set. Create `tests/test_conftest_nets.py` (Task 8), its rows grown by Tasks 9 and 10.
-- Split `tests/test_ops_daily.py` into `tests/ops_daily_fixtures.py`, `tests/test_ops_daily_readers.py`, `tests/test_ops_daily_classify.py`, `tests/test_ops_daily_classify_hosts.py` and `tests/test_ops_daily_hosts.py`, the rest kept; modify `tests/test_ops_daily_soak.py` and one comment of `infra/scripts/ops_daily.py` (Task 8).
+- Split `tests/test_ops_daily.py` into `tests/ops_daily_fixtures.py`, `tests/test_ops_daily_readers.py`, `tests/test_ops_daily_classify.py`, `tests/test_ops_daily_classify_hosts.py` and `tests/test_ops_daily_hosts.py`, the rest kept; modify `tests/test_ops_daily_soak.py`, one comment of `infra/scripts/ops_daily.py` and the docstring of `infra/scripts/host_run_sh.py` (Task 8).
 - Split `tests/test_research_command.py` into `tests/research_fixtures.py`, `tests/research_b2_fixtures.py`, `tests/research_family_fixtures.py`, `tests/test_research_command_attempts.py`, `tests/test_research_subjects_contract.py` and 19 family files, the command tests kept; modify `tests/test_registry_replay.py`, `tests/test_research_c3_asopr_reentry.py`, `tests/test_research_p1_reprice.py`, `tests/test_research_p1_revalidation.py`, `tests/slow-cases.txt`, `tests/retired_subjects.py`, `tests/test_retired_subjects.py` and one comment of `cli/research/subjects.py` (Task 9).
-- Split `tests/test_engine_executor.py` into `tests/engine_executor_builders.py` and 17 `tests/test_engine_executor_<area>.py`, the doubles kept; modify `tests/test_engine_metrics.py`, one comment of `tests/test_nautilus_interface_pin.py`, `infra/runbooks/drills-order-path.md`, `infra/runbooks/order-semantics-verification.md` and three citations in `cli/engine/executor.py` (Task 10).
+- Split `tests/test_engine_executor.py` into `tests/engine_executor_builders.py` and 17 `tests/test_engine_executor_<area>.py`, the doubles kept; modify `tests/test_engine_metrics.py`, one comment of `tests/test_nautilus_interface_pin.py`, `infra/runbooks/drills-order-path.md`, `infra/runbooks/order-semantics-verification.md`, three citations in `cli/engine/executor.py` and one in `tests/test_cache_restart.py` (Task 10).
 - Create `tests/test_research_subjects_frozen.py` (Task 11).
 - Create `cli/research/subject_core.py` and `cli/research/subjects_c3.py` out of `cli/research/subjects.py`; modify `tests/research_b2_fixtures.py`, `tests/test_research_subjects_contract.py`, `tests/test_research_subjects_frozen.py` and C3's four test files (Task 12).
 - Modify `cli/engine/executor.py` and `cli/engine/command.py`: eight comment headers each (Task 13).
@@ -72,11 +75,18 @@ full tests/test_research_p1_revalidation.py — a test importing cli.registry.ob
 2. The prover's other checks and its refusals of its input: a changed body (`ast`), a dropped test (`ids`), an autouse net or a `pytestmark` left behind (`view`), an `--allow` or an `--allow-mark` that names nothing, a dirty checkout, a before tree not at the commit's first parent, a commit that changes no file.
 3. `tier.py`'s reach: six modules directly under `tests/` read full from this branch on, `tests/conftest.py` among them (spec D13); a helper importing no production module stays light.
 4. `consumers.sh`'s new form gains four readers over the tree and loses none (spec *The measured basis*); `tests/deep/widget_fixtures.py`, read in `tests/test_imports_deep.py`, holds that a deeper module keeps its dotted form alone, and `NOTES.txt` that a path which is no module under `tests/` takes no bare form.
-5. The folded view (spec D4): `test_a_test_moved_away_from_its_files_override_of_a_conftest_fixture_is_refused` holds a fixture's definition site, `test_a_test_moved_with_a_copy_of_its_files_setup_module_is_proven` the xunit names, `test_an_allowed_mark_the_move_leaves_on_every_id_is_rc_2` an `--allow-mark` the move does not need; `test_each_side_collects_with_the_slow_ledger_off` and `test_two_checkouts_of_two_repositories_are_rc_2` the two paths the first fix skipped.
+5. The folded view (spec D4): `test_a_test_moved_away_from_its_files_override_of_a_conftest_fixture_is_refused` holds a fixture's definition site, `test_a_test_moved_with_a_copy_of_its_files_setup_module_is_proven` the xunit names, `test_an_allowed_mark_the_move_leaves_on_every_id_is_rc_2` an `--allow-mark` the move does not need; `test_each_side_collects_with_the_slow_ledger_off_and_the_callers_addopts_out` and `test_two_checkouts_of_two_repositories_are_rc_2` the two paths the first fix skipped, the first also holding the caller's `PYTEST_ADDOPTS` out of each side's collection.
 6. The nets (spec D5): each conftest net returns at once outside its tuple; `tests/test_conftest_nets.py`'s table is its own, not read from the conftest; the liquidations net reaches none of the four research importers; `tests/test_engine_metrics.py` loses its weaker copy.
 7. Each split's map and its guard edits: the enumeration of the guards reading each old path, and every `--allow` with its reason; the docstrings that name paths for the prover, which must be true; the executor's doubles kept by name (spec D15).
 8. C3's move (spec D16): the identity proof, the frozen module's re-imports, every C3 patch on `subjects_c3`, the three guards made module-aware.
 9. The section maps (spec D17): comments and blank lines alone; prove-inert's refusal and its arms' verdict; the gate cache's one rebuild named in the PR.
+## The PR body (spec D12)
+The coordinator writes the body at `open-pr`, and no task writes it; it is read against this list, each item from where it lands:
+- Each move commit, Tasks 6 to 10: from the task's report, by *A move task's report*, the prover's output with its allowances and their reasons, the old path's enumeration with each hit's disposition, and each new or kept file's bytes or its measured read.
+- Each nets commit and each guard: the probes file of its task, which its verdicts commit carries.
+- C3's move: the identity proof's three lines, from Task 12 Step 6's commit body, and the replay's result line, from Task 12 Step 7.
+- The section maps: prove-inert's refusal and its arms' two lines, from Task 13 Step 2.
+- Once, the coordinator's own reads, each its own call: `uv run pytest --collect-only -q -m "not retired"` at the merge base and at the code tip; `uv run python infra/scripts/tier.py <base>..<head>`; D2's figures re-read at the merge base by the commands of the spec's *The measured basis*; and D11's table, Task 14.
 ---
 ### Task 1: `tier.py` rates a test helper by what it imports (spec D13)
 **Files:**
@@ -510,8 +520,9 @@ _DESELECTS = 'import os\n\n\ndef pytest_collection_modifyitems(config, items):\n
 
 
 @pytest.mark.parametrize("moved", [{"tests/conftest.py": _DESELECTS}], indirect=True)
-def test_each_side_collects_with_the_slow_ledger_off(moved):
-    done = moved(_MOVE, env={k: v for k, v in os.environ.items() if k != "ZCRYPTO_RERUN_SLOW"})
+def test_each_side_collects_with_the_slow_ledger_off_and_the_callers_addopts_out(moved):
+    env = {k: v for k, v in os.environ.items() if k != "ZCRYPTO_RERUN_SLOW"}
+    done = moved(_MOVE, env={**env, "PYTEST_ADDOPTS": "-k nomatch"})
     assert done.returncode == 0, done.stdout + done.stderr
     assert "ids: 2 before over 1 file(s), 2 after over 2 file(s)" in done.stdout.splitlines()
 
@@ -672,6 +683,7 @@ def collect(root: pathlib.Path, files: list[str]) -> list[tuple[str, tuple[str, 
     if not files:
         return []
     env = {**os.environ, "ZCRYPTO_RERUN_SLOW": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+    env.pop("PYTEST_ADDOPTS", None)
     args = [sys.executable, "-c", _VIEW, "--collect-only", "-q", "--rootdir", str(root), "-p", "no:cacheprovider", *files]
     done = subprocess.run(args, cwd=root, capture_output=True, text=True, env=env)
     if done.returncode not in (0, 5):
@@ -930,6 +942,7 @@ Expected: `1171 passed`.
 | M20 | `grep -c -x -F -- '    for m in sorted(allow_marks):' infra/scripts/move-prover.py` | `pytestmark` |
 | M21 | `grep -c -F -- '"ZCRYPTO_RERUN_SLOW": "1", ' infra/scripts/move-prover.py` | `slow_ledger` |
 | M22 | `grep -c -x -F -- '        if common != other:' infra/scripts/move-prover.py` | `two_repositories` |
+| M23 | `grep -c -x -F -- '    env.pop("PYTEST_ADDOPTS", None)' infra/scripts/move-prover.py` | `addopts` |
 ```bash
 infra/scripts/mutate-probe.sh --file infra/scripts/move-prover.py --control '1,$d' --mutation 's/^    if rest\[0\] != rest\[1\]:$/    if False:/' -- uv run pytest tests/test_move_prover.py -k dropped -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file infra/scripts/move-prover.py --control '1,$d' --mutation 's/^    if kept\[0\] != kept\[1\]:$/    if False:/' -- uv run pytest tests/test_move_prover.py -k body_changed -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
@@ -953,9 +966,10 @@ infra/scripts/mutate-probe.sh --file infra/scripts/move-prover.py --control '1,$
 infra/scripts/mutate-probe.sh --file infra/scripts/move-prover.py --control '1,$d' --mutation 's/^    for m in sorted(allow_marks):$/    for m in []:/' -- uv run pytest tests/test_move_prover.py -k pytestmark -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file infra/scripts/move-prover.py --control '1,$d' --mutation 's/"ZCRYPTO_RERUN_SLOW": "1", //' -- uv run pytest tests/test_move_prover.py -k slow_ledger -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file infra/scripts/move-prover.py --control '1,$d' --mutation 's/^        if common != other:$/        if False:/' -- uv run pytest tests/test_move_prover.py -k two_repositories -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
+infra/scripts/mutate-probe.sh --file infra/scripts/move-prover.py --control '1,$d' --mutation '/^    env.pop("PYTEST_ADDOPTS", None)$/d' -- uv run pytest tests/test_move_prover.py -k addopts -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 ```
 Expected: each arm's last line `mutate-probe: KILLED (control proven, tree restored byte-identically)`.
-- [ ] **Step 6: Commit the verdicts** `test(scripts): move-prover.py's twenty-two probe arms, through infra/scripts/mutate-probe.sh`, by the Probes constraint.
+- [ ] **Step 6: Commit the verdicts** `test(scripts): move-prover.py's twenty-three probe arms, through infra/scripts/mutate-probe.sh`, by the Probes constraint.
 ### Task 4: `count-list.sh` counts the tracked Python files past the one-read proxy (spec D10)
 **Files:**
 - Modify: `infra/scripts/count-list.sh`
@@ -1087,7 +1101,7 @@ uv run pytest tests/test_engine_soak.py tests/test_engine_soak_data.py tests/tes
 ```
 Expected: `664 passed, 3 skipped`.
 - [ ] **Step 4: Commit** `test(engine): the four data-gated soak cases move to tests/test_engine_soak_data.py with the module mark`, by the message form above.
-- [ ] **Step 5: Prove the move**, by the before-tree constraint, with the one mark the move changes on purpose: `uv run python infra/scripts/move-prover.py .tmp/implementer/before . --allow-mark data`. Expected, as the measured run printed it, the `move-prover:` range line aside:
+- [ ] **Step 5: Prove the move**, by the before-tree constraint, with the one mark the move changes on purpose: `uv run python infra/scripts/move-prover.py .tmp/implementer/before . --allow-mark data`. Expected:
 ```
 move-prover: 5814c26b197b..35720c9679c4, 2 changed file(s)
 ids: 180 before over 1 file(s), 180 after over 2 file(s)
@@ -1114,7 +1128,7 @@ move-prover: PROVEN
 | `ACCESS_TASKS` .. `test_no_early_boot_unit_waits_on_or_binds_to_a_later_unit`; `CACHE_LINK` .. `test_the_zcache_ports_are_one_value_in_every_declaration` | `tests/test_infra_access_and_tunnels.py` |
 | `CACHE` .. `test_cache_alloy_drift_assert_runs_only_where_it_cannot_be_repaired` | `tests/test_infra_cache_role.py` |
 
-Every name an importer takes, and every name two of the files read, goes to `tests/ansible_tasks.py`; the measured move put there `REPO`, `ANSIBLE`, `load_tasks`, `find_task`, `truthy`, `assert_that`, `when_conditions`, `set_facts`, `refreshes_the_apt_cache`, `task_index`, `CAPTURE`, `BOUNDARY`, `ENGINE`, `_render`, `OPS`, `NAS`, `iter_tasks`, `_first_balanced_group`, `CACHE_LINK`, `CACHE_LINK_TASKS` and `CACHE`. Docstrings: `tests/ansible_tasks.py` — what the converge-guard tests and the role tests beside them share, and that a path named only there maps to no test; each part — its subject and, in full, the files it reads, closing with the clause of the ruling *A part's docstring*: capture site `infra/ansible/roles/capture/tasks/main.yml`, `infra/ansible/site.yml`, `infra/ansible/bootstrap.yml`, `infra/ansible/roles/docker/tasks/main.yml`, `infra/ansible/roles/docker/handlers/main.yml`; arming `infra/ansible/roles/engine/tasks/main.yml`; ops role `infra/ansible/roles/ops/tasks/main.yml`, `.../ops/defaults/main.yml`, `.../ops/templates/compose.yaml.j2`, `infra/ansible/host_vars/zcrypto-ops/vars.yml`, and `infra/ansible/host_vars/zcrypto/vars.yml` with the reason `infra/scripts/move-prover.py` reads `zcrypto-ops` as the word `zcrypto` (spec D18); NAS pull `infra/ansible/roles/nas/tasks/main.yml`, `.../nas/templates/env.j2`, `infra/nas/compose.yaml`, `infra/nas/pull-entrypoint.sh`; access and tunnels the access, access_ops and cache_link roles' tasks, defaults and the four templates they render, `infra/ansible/group_vars/access_host/vars.yml`, `infra/ansible/group_vars/cache_host/vars.yml`, `infra/ansible/host_vars/zcrypto/vars.yml`; cache role `infra/ansible/roles/cache/{tasks,defaults,handlers}/main.yml` spelled out; the kept file keeps its docstring and names `infra/ansible/roles/engine/tasks/main.yml` and `infra/ansible/roles/capture/tasks/main.yml`.
+Every name an importer takes, and every name two of the files read, goes to `tests/ansible_tasks.py`; the measured move put there `REPO`, `ANSIBLE`, `load_tasks`, `find_task`, `truthy`, `assert_that`, `when_conditions`, `set_facts`, `refreshes_the_apt_cache`, `task_index`, `CAPTURE`, `BOUNDARY`, `ENGINE`, `_render`, `OPS`, `NAS`, `iter_tasks`, `_first_balanced_group`, `CACHE_LINK`, `CACHE_LINK_TASKS` and `CACHE`. Docstrings: `tests/ansible_tasks.py` — what the converge-guard tests and the role tests beside them share, and that a path named only there maps to no test; each part — its subject and, in full, the files it reads, closing with the clause of the ruling *A part's docstring*: capture site `infra/ansible/roles/capture/tasks/main.yml`, `infra/ansible/site.yml`, `infra/ansible/bootstrap.yml`, `infra/ansible/roles/docker/tasks/main.yml`, `infra/ansible/roles/docker/handlers/main.yml`; arming `infra/ansible/roles/engine/tasks/main.yml`; ops role `infra/ansible/roles/ops/tasks/main.yml`, `.../ops/defaults/main.yml`, `.../ops/templates/compose.yaml.j2`, `infra/ansible/host_vars/zcrypto-ops/vars.yml`, and `infra/ansible/host_vars/zcrypto/vars.yml` with the reason `infra/scripts/move-prover.py` reads `zcrypto-ops` as the word `zcrypto` (spec D18); NAS pull `infra/ansible/roles/nas/tasks/main.yml`, `.../nas/templates/env.j2`, `infra/nas/compose.yaml`, `infra/nas/pull-entrypoint.sh`; access and tunnels `infra/ansible/roles/access/tasks/main.yml`, `infra/ansible/roles/access/defaults/main.yml`, `infra/ansible/roles/access/templates/zaccess0.conf.j2`, `infra/ansible/roles/access_ops/tasks/main.yml`, `infra/ansible/roles/access_ops/defaults/main.yml`, `infra/ansible/roles/access_ops/templates/zaccess0.conf.j2`, `infra/ansible/roles/access_ops/templates/zaccess-agentboard.service.j2`, `infra/ansible/roles/cache_link/tasks/main.yml`, `infra/ansible/roles/cache_link/defaults/main.yml`, `infra/ansible/roles/cache_link/templates/zcache0.conf.j2`, `infra/ansible/group_vars/access_host/vars.yml`, `infra/ansible/group_vars/cache_host/vars.yml`, `infra/ansible/host_vars/zcrypto/vars.yml`; cache role `infra/ansible/roles/cache/{tasks,defaults,handlers}/main.yml` spelled out; the kept file keeps its docstring and names `infra/ansible/roles/engine/tasks/main.yml` and `infra/ansible/roles/capture/tasks/main.yml`.
 - [ ] **Step 2: The guards that read the old path**, changed in this commit:
   - Each of the 20 importers' `from tests.test_infra_converge_guards import` reads `from tests.ansible_tasks import`: `tests/alloy_part.py`, `tests/role_render.py` and the 18 `tests/test_*.py` the measured `git grep` lists.
   - `infra/ansible/roles/cache/tasks/main.yml`'s `Tests: tests/test_infra_converge_guards.py.` reads `Tests: tests/test_infra_cache_role.py.`; `infra/ansible/roles/capture/tasks/main.yml`'s reads `Tests: tests/test_infra_capture_site.py.`; `infra/ansible/roles/ops/tasks/main.yml`'s reads `Tests: tests/test_infra_ops_role.py.`; `infra/ansible/roles/cache_link/defaults/main.yml`'s `tests/test_infra_converge_guards.py holds the three to one value.` reads `tests/test_infra_access_and_tunnels.py holds the three to one value.`
@@ -1140,7 +1154,7 @@ move-prover: PROVEN
 `tests/test_infra_ops_role.py`, 45798 bytes, is past the tests proxy; its two-fold copy's read refused at 38375 tokens, so it reads 19,188.
 ### Task 8: Ops daily — the nets to conftest, the guard, then the split (spec D5, D7, D8 step 3)
 **Files:**
-- Modify: `tests/conftest.py`, `tests/test_ops_daily.py`, `tests/test_ops_daily_soak.py`, `infra/scripts/ops_daily.py`
+- Modify: `tests/conftest.py`, `tests/test_ops_daily.py`, `tests/test_ops_daily_soak.py`, `infra/scripts/ops_daily.py`, `infra/scripts/host_run_sh.py`
 - Create: `tests/test_conftest_nets.py`, `tests/ops_daily_fixtures.py`, `tests/test_ops_daily_readers.py`, `tests/test_ops_daily_classify.py`, `tests/test_ops_daily_classify_hosts.py`, `tests/test_ops_daily_hosts.py`
 - [ ] **Step 1: The nets.** In `tests/conftest.py`, before the lines
 ```python
@@ -1226,14 +1240,28 @@ from pathlib import Path
 CONFTEST = Path(__file__).resolve().parent / "conftest.py"
 TESTS = Path(__file__).resolve().parent
 OUTSIDE = "test_outside_every_set.py"
+
+
+def _importing(*modules: str) -> re.Pattern[str]:
+    """An import of any of the modules, under each spelling the suite admits: the bare stem pytest's prepend mode loads a
+    module under, `tests.<stem>`, and `from tests import <stem>`, a parenthesized list's among them."""
+    names = "|".join(modules)
+    spellings = (
+        rf"^\s*(?:from|import)\s+(?:tests\.)?(?:{names})\b",
+        rf"^\s*from\s+tests\s+import\s+(?:\([^)]*?|[^\n(]*?)\b(?:{names})\b",
+    )
+    return re.compile("|".join(spellings), re.M)
+
+
 # Each covered file and the nets that reach it, written here rather than read from the conftest, so a set narrowed or
 # widened there disagrees with this table; every other test file is reached by none.
 COVERED = {
     "test_ops_daily.py": {"ops_daily"},
     "test_ops_daily_soak.py": {"ops_daily"},
 }
-# An import of the module a net moved out of, under either spelling: a file that borrows the subject borrows the net.
-SUBJECTS = {"ops_daily": re.compile(r"^\s*(from|import)\s+(tests\.)?(test_ops_daily|ops_daily_fixtures)\b", re.M)}
+# An import of the module a net moved out of, under any spelling `_importing` reads: a file that borrows the subject
+# borrows the net.
+SUBJECTS = {"ops_daily": _importing("test_ops_daily", "ops_daily_fixtures")}
 # Each net's stand-in subject in a probe file, and what holds of it once the net has run.
 PROBES = {
     "ops_daily": (
@@ -1275,6 +1303,25 @@ def test_every_test_file_that_imports_a_nets_subject_sits_in_its_set():
         if form.search(path.read_text()) and net not in COVERED.get(path.name, set())
     )
     assert stray == []
+
+
+def test_the_subject_scan_sees_each_spelling_of_an_import():
+    form = _importing("test_widget", "widget_fixtures")
+    seen = (
+        "import test_widget\n",
+        "from widget_fixtures import X\n",
+        "from tests.test_widget import X\n",
+        "import tests.widget_fixtures as w\n",
+        "from tests import widget_fixtures\n",
+        "from tests import kit, test_widget as w\n",
+        "from tests import (\n    kit,\n    widget_fixtures,\n)\n",
+    )
+    unseen = (
+        "from tests import kit\nNAME = 'widget_fixtures'\n",
+        "import widget_fixtures_two\n",
+        "from tests import test_widgets\n",
+    )
+    assert [bool(form.search(text)) for text in seen + unseen] == [True] * len(seen) + [False] * len(unseen)
 ```
 - [ ] **Step 3: The gate**, then the run, its own call:
 ```bash
@@ -1282,21 +1329,23 @@ uv run pytest tests/test_conftest_nets.py tests/test_ops_daily.py tests/test_ops
 ```
 Expected: `644 passed`.
 - [ ] **Step 4: Commit** `test(scripts): the ops-daily nets move to tests/conftest.py keyed on their file set, held by tests/test_conftest_nets.py`, by the message form above; it is no move, so the prover does not run.
-- [ ] **Step 5: Probe** each arm on the committed tree, its count first. O1 narrows the set, O2 widens it, O3 drops a borrower's row from the guard's own table.
+- [ ] **Step 5: Probe** each arm on the committed tree, its count first. O1 narrows the set, O2 widens it, O3 drops a borrower's row from the guard's own table, O4 blinds the scan to `from tests import`.
 
 | Arm | Count, its own call | Case |
 |---|---|---|
 | O1 | `grep -c -x -F -- 'OPS_DAILY_TESTS = ("test_ops_daily.py", "test_ops_daily_soak.py")' tests/conftest.py` | `each_net_reaches` |
 | O2 | `grep -c -x -F -- 'OPS_DAILY_TESTS = ("test_ops_daily.py", "test_ops_daily_soak.py")' tests/conftest.py` | `each_net_reaches` |
 | O3 | `grep -c -x -F -- '    "test_ops_daily_soak.py": {"ops_daily"},' tests/test_conftest_nets.py` | `imports_a_nets_subject` |
+| O4 | `grep -c -F -- 'tests\s+import' tests/test_conftest_nets.py` | `each_spelling` |
 ```bash
 infra/scripts/mutate-probe.sh --file tests/conftest.py --control '1,$d' --mutation 's/^OPS_DAILY_TESTS = ("test_ops_daily.py", "test_ops_daily_soak.py")$/OPS_DAILY_TESTS = ("test_ops_daily.py",)/' -- uv run pytest tests/test_conftest_nets.py -k each_net_reaches -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file tests/conftest.py --control '1,$d' --mutation 's/^OPS_DAILY_TESTS = ("test_ops_daily.py", /OPS_DAILY_TESTS = ("test_outside_every_set.py", "test_ops_daily.py", /' -- uv run pytest tests/test_conftest_nets.py -k each_net_reaches -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file tests/test_conftest_nets.py --control 's/^SUBJECTS = .*/SUBJECTS = {"ops_daily": re.compile(r".")}/' --mutation '/^    "test_ops_daily_soak.py": {"ops_daily"},$/d' -- uv run pytest tests/test_conftest_nets.py -k imports_a_nets_subject -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
+infra/scripts/mutate-probe.sh --file tests/test_conftest_nets.py --control 's/^    names = "|".join(modules)$/    names = "(?!)"/' --mutation '/tests\\s+import/d' -- uv run pytest tests/test_conftest_nets.py -k each_spelling -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 ```
 Expected: each arm's last line `mutate-probe: KILLED (control proven, tree restored byte-identically)`.
-- [ ] **Step 6: Commit the verdicts** `test(scripts): the ops-daily nets' three probe arms, through infra/scripts/mutate-probe.sh`, by the Probes constraint.
-- [ ] **Step 7: The map.** Out of `tests/test_ops_daily.py`, each statement by the facts' assignment (`.local/reads-archive/claude/refine-round-26/round/scripts/opsdaily_assign.json`, its `assign` table keyed by name), the eight host-run statements the base added since being the host reads':
+- [ ] **Step 6: Commit the verdicts** `test(scripts): the ops-daily nets' four probe arms, through infra/scripts/mutate-probe.sh`, by the Probes constraint.
+- [ ] **Step 7: The map.** Out of `tests/test_ops_daily.py`, each statement by the facts' assignment (`.local/reads-archive/claude/refine-round-26/round/scripts/opsdaily_assign.json`, its `assign` table keyed by name), and the ten statements the base added since, which the table does not hold, by name in the bullets below:
   - `tests/ops_daily_fixtures.py`: the module load of `infra/scripts/ops_daily.py` and of `host_run_sh.py`, from `_SCRIPT` through `_fleet_spec.loader.exec_module(host_run_sh)`; every statement the table calls `harness` but the three nets; `DAY`, `_canned`, `_recording`, `_raises`, `_rules`, `_EMPTY_HISTORY` and `_identity`; and what two files read — the measured move put there `_RUNBOOKS`, `_DESTRUCTIVE`, `_destructive`, `_runbook_commands`, `_wrapper_runs`, `_HOST_RUN_SH` and `_assert_the_wrapper_route` beside them.
   - `tests/test_ops_daily_readers.py`: the table's `alerts`, `verdict`, `deadmen` and `logs`.
   - `tests/test_ops_daily_classify.py`: its `classifier` statements whose line at `67e0631df` falls in 697-1193, 1519-1844 or 2718-2810 — the shapes, the escapes, the read-safe roots and the grep pins.
@@ -1315,7 +1364,7 @@ OPS_DAILY_TESTS = (
     "test_ops_daily_soak.py",
 )
 ```
-and `tests/test_conftest_nets.py`'s `COVERED` gains, after its `test_ops_daily.py` row, the four rows `"test_ops_daily_classify.py": {"ops_daily"},`, `"test_ops_daily_classify_hosts.py": {"ops_daily"},`, `"test_ops_daily_hosts.py": {"ops_daily"},` and `"test_ops_daily_readers.py": {"ops_daily"},`. In `tests/test_ops_daily_soak.py`, `from test_ops_daily import (` reads `from tests.ops_daily_fixtures import (`, and its docstring's last sentence reads `` `tests/test_ops_daily.py`, which still names both scripts for `tests/test_scripts_have_tests.py`; the payload `` / `` builders are `tests/ops_daily_fixtures.py`'s, because report cases stub `soak_run` with them, and the autouse `` / `` refusals are `tests/conftest.py`'s, keyed on this file by name.""" ``. In `infra/scripts/ops_daily.py`, `` `tests/test_ops_daily.py::_ENGINE_OPTIONS_LEFT_OUT` `` reads `` `tests/test_ops_daily_classify_hosts.py::_ENGINE_OPTIONS_LEFT_OUT` ``. Unchanged and still true: `tests/test_scripts_have_tests.py` (the kept file names both scripts), `tests/test_consumers_sh.py`'s walker case (the kept file still globs `infra/`), `.claude/skills/zcrypto-refdata-sweep/SKILL.md` and `infra/runbooks/drills-telemetry.md` (their cited cases stay in the kept file); `docs/reference/ops-journal/2026-10.md` is a record.
+and `tests/test_conftest_nets.py`'s `COVERED` gains, after its `test_ops_daily.py` row, the four rows `"test_ops_daily_classify.py": {"ops_daily"},`, `"test_ops_daily_classify_hosts.py": {"ops_daily"},`, `"test_ops_daily_hosts.py": {"ops_daily"},` and `"test_ops_daily_readers.py": {"ops_daily"},`. In `tests/test_ops_daily_soak.py`, `from test_ops_daily import (` reads `from tests.ops_daily_fixtures import (`, and its docstring's last sentence reads `` `tests/test_ops_daily.py`, which still names both scripts for `tests/test_scripts_have_tests.py`; the payload `` / `` builders are `tests/ops_daily_fixtures.py`'s, because report cases stub `soak_run` with them, and the autouse `` / `` refusals are `tests/conftest.py`'s, keyed on this file by name.""" ``. In `infra/scripts/ops_daily.py`, `` `tests/test_ops_daily.py::_ENGINE_OPTIONS_LEFT_OUT` `` reads `` `tests/test_ops_daily_classify_hosts.py::_ENGINE_OPTIONS_LEFT_OUT` ``. Unchanged and still true: `tests/test_scripts_have_tests.py` (the kept file names both scripts), `tests/test_consumers_sh.py`'s walker case (the kept file still globs `infra/`), `.claude/skills/zcrypto-refdata-sweep/SKILL.md` and `infra/runbooks/drills-telemetry.md` (their cited cases stay in the kept file); `docs/reference/ops-journal/2026-10.md` is a record. `infra/scripts/host_run_sh.py`'s docstring, which names the old file as the fleet table's other reader, is Step 12's.
 - [ ] **Step 9: The gate**, then the run, its own call:
 ```bash
 uv run pytest tests/test_ops_daily.py tests/test_ops_daily_classify.py tests/test_ops_daily_classify_hosts.py tests/test_ops_daily_hosts.py tests/test_ops_daily_readers.py tests/test_ops_daily_soak.py tests/test_conftest_nets.py tests/test_scripts_have_tests.py tests/test_consumers_sh.py -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 4
@@ -1332,7 +1381,22 @@ ast: 592 statement(s) compared; allowed tests/conftest.py::OPS_DAILY_TESTS; allo
 readers: 237 path(s) named by the changed files, 0 reader(s) gained
 move-prover: PROVEN
 ```
-Every file is under the tests proxy, the largest `tests/test_ops_daily_classify.py` at 43898 bytes.
+Every file is under the tests proxy, the largest `tests/test_ops_daily_classify.py` at 43898 bytes, within 10 % under it, so its two-fold copy is read too (*A move task's report*).
+- [ ] **Step 12: The citation the move leaves behind.** In `infra/scripts/host_run_sh.py`'s docstring, the lines
+```python
+`fleet_ssh_aliases` is the one parse of docs/reference/fleet.md's host table; tests/test_ops_daily.py reads the table
+through it too.
+```
+read:
+```python
+`fleet_ssh_aliases` is the one parse of docs/reference/fleet.md's host table; tests/test_ops_daily_hosts.py and
+tests/test_ops_daily_classify_hosts.py read the table through it too.
+```
+the two files the three cases that call it moved to. Then the gate, and the run, its own call — the script's own test and every ops-daily file, which hold its direct readers:
+```bash
+uv run pytest tests/test_host_run_sh.py tests/test_ops_daily.py tests/test_ops_daily_classify.py tests/test_ops_daily_classify_hosts.py tests/test_ops_daily_hosts.py tests/test_ops_daily_readers.py tests/test_ops_daily_soak.py -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 4
+```
+Expected: `1405 passed`, what `tests/test_host_run_sh.py`, `tests/test_ops_daily.py` and `tests/test_ops_daily_soak.py` print at the base, the move keeping every id. Commit `fix(scripts): host_run_sh.py names the ops-daily files that read the fleet table through it`, by the message form above.
 ### Task 9: The research command tests — the nets, then the split (spec D5, D7, D14, D8 step 4)
 **Files:**
 - Modify: `tests/conftest.py`, `tests/test_conftest_nets.py`, `tests/test_research_command.py`, `tests/test_registry_replay.py`, `tests/test_research_c3_asopr_reentry.py`, `tests/test_research_p1_reprice.py`, `tests/test_research_p1_revalidation.py`, `tests/slow-cases.txt`, `tests/retired_subjects.py`, `tests/test_retired_subjects.py`, `cli/research/subjects.py`
@@ -1425,8 +1489,9 @@ Out of `tests/test_research_command.py`, delete `_registry_default_off_the_commi
 ```python
     "test_ops_daily_soak.py": {"ops_daily"},
 }
-# An import of the module a net moved out of, under either spelling: a file that borrows the subject borrows the net.
-SUBJECTS = {"ops_daily": re.compile(r"^\s*(from|import)\s+(tests\.)?(test_ops_daily|ops_daily_fixtures)\b", re.M)}
+# An import of the module a net moved out of, under any spelling `_importing` reads: a file that borrows the subject
+# borrows the net.
+SUBJECTS = {"ops_daily": _importing("test_ops_daily", "ops_daily_fixtures")}
 ```
 read:
 ```python
@@ -1437,11 +1502,11 @@ read:
     "test_research_p1_reprice.py": {"research"},
     "test_research_p1_revalidation.py": {"research"},
 }
-# An import of the module a net moved out of, under either spelling: a file that borrows the subject borrows the net,
-# but for the files named beside it, with the reason.
-_RESEARCH = re.compile(r"^\s*(from|import)\s+(tests\.)?(test_research_command|research_fixtures)\b", re.M)
+# An import of the module a net moved out of, under any spelling `_importing` reads: a file that borrows the subject
+# borrows the net, but for the files named beside it, with the reason.
+_RESEARCH = _importing("test_research_command", "research_fixtures")
 SUBJECTS = {
-    "ops_daily": (re.compile(r"^\s*(from|import)\s+(tests\.)?(test_ops_daily|ops_daily_fixtures)\b", re.M), ()),
+    "ops_daily": (_importing("test_ops_daily", "ops_daily_fixtures"), ()),
     "research": (_RESEARCH, ()),
     # These borrow helpers alone, and the replay reads the real liquidations blocks the net drops.
     "liquidations": (
@@ -1517,9 +1582,9 @@ Expected: each arm's last line `mutate-probe: KILLED (control proven, tree resto
 
 | span | to |
 |---|---|
-| `test_a_production_subject_honours_window_all_the_way_down_to_the_reads`; `test_every_subject_declares_a_tracked_spec_its_keys_seeds_rule_and_incumbent` .. `test_each_subject_declares_the_metric_keys_its_build_returns`; `_B1_HOURLY_RV_BTC_GAPS` .. `test_every_ruled_subjects_kill_bar_deflates_at_its_declared_count`; `_declared_series` .. `test_a_plain_python_exception_in_a_build_escapes_as_itself`; `test_record44_refuses_a_grid_it_cannot_feed_naming_the_file_or_the_rolling_pair_and_grid` | `tests/test_research_subjects_contract.py` |
+| `test_a_production_subject_honours_window_all_the_way_down_to_the_reads`; `test_every_subject_declares_a_tracked_spec_its_keys_seeds_rule_and_incumbent` .. `test_each_subject_declares_the_metric_keys_its_build_returns`; `_B1_HOURLY_RV_BTC_GAPS` .. `test_every_ruled_subjects_kill_bar_deflates_at_its_declared_count`; `_declared_series` .. `test_a_plain_python_exception_in_a_build_escapes_as_itself` | `tests/test_research_subjects_contract.py` |
 | `test_attempts_init_writes_one_genesis_line_and_prints_its_allowlist_row` .. the file's end | `tests/test_research_command_attempts.py` |
-| `test_the_b2_subject_is_registered_over_the_ten_assets_4h_series` .. `test_the_b2_subject_refuses_a_window_its_benchmark_never_trades_naming_it` | `tests/test_research_b2.py` |
+| `test_the_b2_subject_is_registered_over_the_ten_assets_4h_series` .. `_B2_METRIC_KEYS`; `_B2_ADOPTING` .. `test_the_b2_subject_refuses_a_funding_file_it_may_not_open_naming_it`; `test_the_b2_subject_refuses_a_window_it_cannot_evaluate_naming_it` .. `test_the_b2_subject_refuses_a_window_its_benchmark_never_trades_naming_it` | `tests/test_research_b2.py` |
 | `_B2_FULL_SPEC` .. `test_the_b2_full_subject_refuses_a_funding_file_it_cannot_read_naming_it` | `tests/test_research_b2_full.py` |
 | `_B2_OVERLAY_SPEC` .. `test_each_b2_overlay_reads_its_signal_off_its_own_columns`; `_ruled_signal` .. `test_the_engagement_threshold_is_the_nearer_of_2_0_and_2_5_to_trial_2s_share` | `tests/test_research_b2_overlays.py` |
 | `_B2_REENTRY_SPEC` .. `test_each_b2_reentry_reads_its_signal_off_its_own_columns` | `tests/test_research_b2_reentries.py` |
@@ -1571,7 +1636,7 @@ What two files read goes to a fixtures module by where it stood (spec D14): from
   - `_raising_subject`'s `return f"tests/test_research_command.py:{build.__code__.co_firstlineno + 1}"` reads `return f"tests/test_research_subjects_contract.py:{build.__code__.co_firstlineno + 1}"`.
   - The importers: `tests/test_registry_replay.py` takes its nine names from `tests.research_fixtures`; `tests/test_research_c3_asopr_reentry.py` takes `_fake_head_to_head`, `_fake_kill_bar` and `_recording` from `tests.research_b2_fixtures` and `_COMPUTE_ERRORS` from `tests.research_family_fixtures`; `tests/test_research_p1_reprice.py` takes `_declared_series` and `_p1_revalidation_dataset`, and `tests/test_research_p1_revalidation.py` `_p1_revalidation_dataset`, from `tests.research_family_fixtures`.
   - `cli/research/subjects.py`'s comment `` `_COMPUTE_ERRORS` in tests/test_research_command.py. `` reads `` `_COMPUTE_ERRORS` in tests/research_family_fixtures.py. ``.
-  - `tests/conftest.py`: `RESEARCH_TESTS` gains the 21 new test files after its `test_research_command.py` row, and `LIQUIDATIONS_TESTS` is the 22 files of the split, the kept file among them, one per line in sorted order. `tests/test_conftest_nets.py`: the `test_research_command.py` row of `COVERED` is replaced by one `{"research", "liquidations"}` row for each of those 22 files, sorted, and `_RESEARCH`'s `(test_research_command|research_fixtures)` reads `(test_research_command|research_(b2_|family_)?fixtures)`.
+  - `tests/conftest.py`: `RESEARCH_TESTS` gains the 21 new test files after its `test_research_command.py` row, and `LIQUIDATIONS_TESTS` is the 22 files of the split, the kept file among them, one per line in sorted order. `tests/test_conftest_nets.py`: the `test_research_command.py` row of `COVERED` is replaced by one `{"research", "liquidations"}` row for each of those 22 files, sorted, and `_RESEARCH = _importing("test_research_command", "research_fixtures")` reads `_RESEARCH = _importing("test_research_command", "research_fixtures", "research_b2_fixtures", "research_family_fixtures")`.
   - Left as written: `docs/open-topics/archive/T0231-the-ci-full-suite-stall-near-its-end.md`, a record; the specs and plans that cite the file, one of them hash-pinned.
 - [ ] **Step 9: The gate**, then the run, its own call:
 ```bash
@@ -1592,7 +1657,7 @@ move-prover: PROVEN
 `tests/test_research_command.py`, 47133 bytes, is past the tests proxy; its two-fold copy's read refused at 41765 tokens, so it reads 20,883.
 ### Task 10: The engine executor tests — the nets, then the split (spec D5, D7, D15, D8 step 5)
 **Files:**
-- Modify: `tests/conftest.py`, `tests/test_conftest_nets.py`, `tests/test_engine_executor.py`, `tests/test_engine_metrics.py`, `tests/test_nautilus_interface_pin.py`, `infra/runbooks/drills-order-path.md`, `infra/runbooks/order-semantics-verification.md`, `cli/engine/executor.py`
+- Modify: `tests/conftest.py`, `tests/test_conftest_nets.py`, `tests/test_engine_executor.py`, `tests/test_engine_metrics.py`, `tests/test_nautilus_interface_pin.py`, `infra/runbooks/drills-order-path.md`, `infra/runbooks/order-semantics-verification.md`, `cli/engine/executor.py`, `tests/test_cache_restart.py`
 - Create: `tests/engine_executor_builders.py` and the 17 behaviour files the map names
 - [ ] **Step 1: The nets.** In `tests/conftest.py`, before the `pytest_collection_modifyitems` hook, insert:
 ```python
@@ -1754,10 +1819,7 @@ def _no_unannounced_kill_trip(request):
 Out of `tests/test_engine_executor.py`, delete `_VERIFIED_VERSION` with its comment and `_nautilus_verified` with the comment above it, `_no_production_venue_read`, `_reset_executor_hooks` (conftest's own covers every file), `_the_tick_backstop_never_fires`, `kill_trip_expected` and `_no_unannounced_kill_trip`. Out of `tests/test_engine_metrics.py`, delete its `_no_production_venue_read`, so the full net reaches it, and in `test_a_production_venue_read_is_refused_here_before_any_client_is_built` the book read's `match="the production venue holdings read"` reads `match="the production venue book read"`, the full net's message.
 - [ ] **Step 2: The guard's rows.** In `tests/test_conftest_nets.py`, `COVERED = {` is followed by `    "test_engine_executor.py": {"executor"},` and `    "test_engine_metrics.py": {"executor"},`; after `    "research": (_RESEARCH, ()),` come
 ```python
-    "executor": (
-        re.compile(r"^\s*(from|import)\s+(tests\.)?(test_engine_executor|engine_executor_(harness|builders))\b", re.M),
-        (),
-    ),
+    "executor": (_importing("test_engine_executor", "engine_executor_builders"), ()),
 ```
 and after the `"liquidations": ("from cli.data import sync", ...)` line of `PROBES` come
 ```python
@@ -1786,7 +1848,7 @@ Expected: `1076 passed`.
 ```bash
 infra/scripts/mutate-probe.sh --file tests/conftest.py --control '1,$d' --mutation 's/^EXECUTOR_TESTS = ("test_engine_executor.py", "test_engine_metrics.py")$/EXECUTOR_TESTS = ("test_engine_executor.py",)/' -- uv run pytest tests/test_conftest_nets.py -k each_net_reaches -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file tests/conftest.py --control '1,$d' --mutation 's/^EXECUTOR_TESTS = (/EXECUTOR_TESTS = ("test_outside_every_set.py", /' -- uv run pytest tests/test_conftest_nets.py -k each_net_reaches -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
-infra/scripts/mutate-probe.sh --file tests/test_conftest_nets.py --control '/test_engine_executor|engine_executor_/s/re.compile(r".*", re.M)/re.compile(r".")/' --mutation '/^    "test_engine_metrics.py": {"executor"},$/d' -- uv run pytest tests/test_conftest_nets.py -k imports_a_nets_subject -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
+infra/scripts/mutate-probe.sh --file tests/test_conftest_nets.py --control 's/^    "executor": (_importing(.*), ()),$/    "executor": (re.compile(r"."), ()),/' --mutation '/^    "test_engine_metrics.py": {"executor"},$/d' -- uv run pytest tests/test_conftest_nets.py -k imports_a_nets_subject -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 ```
 Expected: each arm's last line `mutate-probe: KILLED (control proven, tree restored byte-identically)`.
 - [ ] **Step 6: Commit the verdicts** `test(engine): the executor nets' three probe arms, through infra/scripts/mutate-probe.sh`, by the Probes constraint.
@@ -1799,7 +1861,7 @@ Expected: each arm's last line `mutate-probe: KILLED (control proven, tree resto
 | 9; in 38, `test_a_plan_the_other_checks_refused_takes_no_mixed_inventory_read` and `_MARGIN_OPEN` .. the section's end | `tests/test_engine_executor_plan_walls.py` |
 | 15 | `tests/test_engine_executor_ladder.py` |
 | 16 | `tests/test_engine_executor_ladder_cancels.py` |
-| 12, 13, 33 | `tests/test_engine_executor_events.py` |
+| 12, 13, 33, and `_LIQUIDITY_CASES`, above header 0, which section 13 alone reads | `tests/test_engine_executor_events.py` |
 | 19 | `tests/test_engine_executor_external.py` |
 | 23, 39 | `tests/test_engine_executor_withdrawal.py` |
 | 18, 22, 24, 25, 27 | `tests/test_engine_executor_restart.py` |
@@ -1813,7 +1875,7 @@ Expected: each arm's last line `mutate-probe: KILLED (control proven, tree resto
 | 40 | `tests/test_engine_executor_boundary.py` |
 | 41, 42 | `tests/test_engine_executor_equity.py` |
 
-Kept in `tests/test_engine_executor.py` (spec D15): sections 2, 34 and 35 — the structural pins and the checks of this file's stand-ins, the join on `TABLE[Path(__file__).name]` among them — and the 19 doubles `CountingGate`, `RecordingMetrics`, `StubCache`, `StubClient`, `StubOrderFactory`, `_Clock`, `_FlakyOrdersCache`, `_PositionReadFails`, `_UnreadableOrderCache`, `_VenueCancel`, `_VenueFills`, `_VenueFreeMargin`, `_VenueHoldings`, `_VenueOrders`, `_VenuePositions`, `_closed_order`, `_fake_instrument`, `_held` and `_open_order`, with every name they and the kept sections read. Every other name two files read goes to `tests/engine_executor_builders.py`, which imports the doubles as `from test_engine_executor import (...)`, the bare spelling pytest itself loads the file under; the measured move put 88 statements there, `_executor`, `_gate`, `_intent`, `_record`, `_TXID`, `_executor_errors`, `_kill_file`, `_cache_config`, `_boundary_executor` and the tracking and rung-2 builders among them. Docstrings: the kept file — `cli/engine/executor.py`'s `ProbeExecutor`: its test doubles, classified under this file's name, checked against the library, and the structural pins; the builders — what the tests share, over the doubles of `tests/test_engine_executor.py`; each behaviour file its sections' subject and the paths its first proof's refusals named, by the ruling *A part's docstring* as this table lists:
+Kept in `tests/test_engine_executor.py` (spec D15): sections 2, 34 and 35 — the structural pins and the checks of this file's stand-ins, the join on `TABLE[Path(__file__).name]` among them — and the 19 doubles `CountingGate`, `RecordingMetrics`, `StubCache`, `StubClient`, `StubOrderFactory`, `_Clock`, `_FlakyOrdersCache`, `_PositionReadFails`, `_UnreadableOrderCache`, `_VenueCancel`, `_VenueFills`, `_VenueFreeMargin`, `_VenueHoldings`, `_VenueOrders`, `_VenuePositions`, `_closed_order`, `_fake_instrument`, `_held` and `_open_order`, with every name they and the kept sections read. Every other name two files read goes to `tests/engine_executor_builders.py`, which imports the doubles as `from test_engine_executor import (...)`, the bare spelling pytest itself loads the file under; the measured move put 88 statements there, `_executor`, `_gate`, `_intent`, `_record`, `_TXID`, `_executor_errors`, `_kill_file`, `_cache_config`, `_boundary_executor` and the tracking and rung-2 builders among them. Each behaviour file takes the doubles as `from test_engine_executor import (...)` and the builders as `from tests.engine_executor_builders import (...)`, so each module is one object (spec D15). Docstrings: the kept file — `cli/engine/executor.py`'s `ProbeExecutor`: its test doubles, classified under this file's name, checked against the library, and the structural pins; the builders — what the tests share, over the doubles of `tests/test_engine_executor.py`; each behaviour file its sections' subject and the paths its first proof's refusals named, by the ruling *A part's docstring* as this table lists:
 
 | file | the paths its docstring names |
 |---|---|
@@ -1841,7 +1903,7 @@ Kept in `tests/test_engine_executor.py` (spec D15): sections 2, 34 and 35 — th
   - `tests/test_engine_metrics.py`: in `test_the_reconciliation_count_is_absent_until_the_first_read_and_the_read_moves_the_real_gauge`, `    from test_engine_executor import StubCache, StubClient, _cache_config, _executor, _executor_errors` reads `    from test_engine_executor import StubCache, StubClient`, a blank line, and `    from tests.engine_executor_builders import _cache_config, _executor, _executor_errors`; its other in-function import takes doubles alone and stays.
   - `tests/test_nautilus_interface_pin.py`'s comment `` `LiquiditySide.variants()` by tests/test_engine_executor.py `` reads `` by tests/test_engine_executor_events.py ``.
   - `infra/runbooks/drills-order-path.md`: `` the kill-switch tests in `tests/test_engine_execgate.py` and `tests/test_engine_executor.py` hold it `` reads `` the kill-switch tests in `tests/test_engine_execgate.py` and the `tests/test_engine_executor*.py` files hold it ``. `infra/runbooks/order-semantics-verification.md`: `` `tests/test_engine_executor.py::test_an_external_event_the_ledger_does_not_vouch_for_reaches_no_trip_row_or_cancel` `` names `tests/test_engine_executor_external.py`, and `` `tests/test_engine_executor.py::test_an_unmatched_external_fill_arms_nothing_while_the_engine_is_disarmed` `` names `tests/test_engine_executor_venue_reads.py`.
-  - Unchanged and still true: `tests/test_engine_stub_fidelity.py` (its table keys the kept file, which holds every double), `cli/engine/flatten.py`'s citation of the structural pin, `tests/slow-cases.txt`'s selector id for the kept file, `tests/test_engine_journal_readers.py`'s keys on `cli/engine/executor.py`. `docs/reference/adapter-verification/2.0.0rc6.dev20260921.md` is a record. `cli/engine/executor.py`'s three citations of the real-engine measurements are Step 12's.
+  - Unchanged and still true: `tests/test_engine_stub_fidelity.py` (its table keys the kept file, which holds every double), `cli/engine/flatten.py`'s citation of the structural pin, `tests/slow-cases.txt`'s selector id for the kept file, `tests/test_engine_journal_readers.py`'s keys on `cli/engine/executor.py`. `docs/reference/adapter-verification/2.0.0rc6.dev20260921.md` is a record. `cli/engine/executor.py`'s three citations of the real-engine measurements, and `tests/test_cache_restart.py`'s citation of the withdrawal cover in `test_an_empty_cache_beside_open_ledger_rows_is_a_cold_start_the_pass_reconciles_as_today`, are Step 12's.
 - [ ] **Step 9: The gate**, then the run, its own call:
 ```bash
 uv run pytest tests/test_engine_executor.py tests/test_engine_executor_boundary.py tests/test_engine_executor_cache_restore.py tests/test_engine_executor_equity.py tests/test_engine_executor_events.py tests/test_engine_executor_external.py tests/test_engine_executor_kill.py tests/test_engine_executor_ladder.py tests/test_engine_executor_ladder_cancels.py tests/test_engine_executor_one_door.py tests/test_engine_executor_plan_walls.py tests/test_engine_executor_reread.py tests/test_engine_executor_restart.py tests/test_engine_executor_restored_intents.py tests/test_engine_executor_submit.py tests/test_engine_executor_venue_reads.py tests/test_engine_executor_watchdog.py tests/test_engine_executor_withdrawal.py tests/test_engine_metrics.py tests/test_engine_stub_fidelity.py tests/test_conftest_nets.py tests/test_nautilus_interface_pin.py tests/test_config_selectors_are_parsed.py tests/test_cache_restart.py tests/test_prove_inert.py tests/test_engine_journal_readers.py tests/test_live_venue_opt_in.py tests/test_guidance_refs_resolve.py -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 16
@@ -1858,13 +1920,27 @@ ast: 951 statement(s) compared; allowed tests/conftest.py::EXECUTOR_TESTS; allow
 readers: 190 path(s) named by the changed files, 1 reader(s) gained
 move-prover: PROVEN
 ```
-Past the tests proxy, each read off its two-fold copy: the kept file, 47239 bytes, 17,884 tokens (35767/2); `tests/test_engine_executor_cache_restore.py`, 48122 bytes, 21,632 (43263/2); `tests/test_engine_executor_reread.py`, 52246 bytes, 22,456 (44911/2). `tests/test_engine_executor_one_door.py` is 44245 bytes.
-- [ ] **Step 12: The citations.** In `cli/engine/executor.py`, `(tests/test_engine_executor.py measures both against a real engine)`, `        tests/test_engine_executor.py drives a real order through a real engine` and `order and to the Cache before it is dispatched, which tests/test_engine_executor.py measures` each name `tests/test_engine_executor_events.py` in place of `tests/test_engine_executor.py`. Then the gate, and the run of the file's direct readers, its own call:
+Past the tests proxy, each read off its two-fold copy: the kept file, 47239 bytes, 17,884 tokens (35767/2); `tests/test_engine_executor_cache_restore.py`, 48122 bytes, 21,632 (43263/2); `tests/test_engine_executor_reread.py`, 52246 bytes, 22,456 (44911/2). `tests/test_engine_executor_one_door.py`, 44245 bytes, is within 10 % under the proxy, so its two-fold copy is read too (*A move task's report*).
+- [ ] **Step 12: The citations the move leaves behind.** In `cli/engine/executor.py`, `(tests/test_engine_executor.py measures both against a real engine)`, `        tests/test_engine_executor.py drives a real order through a real engine` and `order and to the Cache before it is dispatched, which tests/test_engine_executor.py measures` each name `tests/test_engine_executor_events.py` in place of `tests/test_engine_executor.py`; in `tests/test_cache_restart.py`'s `test_an_empty_cache_beside_open_ledger_rows_is_a_cold_start_the_pass_reconciles_as_today`, `` `tests/test_engine_executor.py`'s `` reads `` `tests/test_engine_executor_withdrawal.py`'s ``, the file section 39 moved to. Then `uv run python infra/scripts/prove-inert.py HEAD cli/engine/executor.py`, its own call, prints `cli/engine/executor.py: REFUSED -- \`replay_fingerprint\` digests this file, so any byte of it rebuilds the gate cache` and `exit 4` (spec D17); write `.tmp/implementer/inert_arms.py`, its own call, which Task 13 runs again:
+```python
+"""prove-inert.py's own arms over one file at a revision and in the tree, past its replay-closure refusal."""
+
+import pathlib, runpy, subprocess, sys
+
+mod = runpy.run_path("infra/scripts/prove-inert.py", run_name="arms")
+rev, path = sys.argv[1], sys.argv[2]
+before = subprocess.run(["git", "show", f"{rev}:{path}"], capture_output=True, text=True, check=True).stdout
+after = pathlib.Path(path).read_text()
+names, _ = mod["output_names_in"](pathlib.Path.cwd())
+r = mod["compare"](before, after, output_names=names)
+print(f"{path}: ast_inert={r.ast_inert} comments_same={r.comments_same} output_docstring_changed={r.output_docstring_changed}")
+```
+and run `uv run python .tmp/implementer/inert_arms.py HEAD cli/engine/executor.py`, its own call. Expected: `cli/engine/executor.py: ast_inert=True comments_same=False output_docstring_changed=False`, a comment and two docstrings. Then the gate, and the run of both files' direct readers, its own call:
 ```bash
-T="$(infra/scripts/consumers.sh --tests --direct cli/engine/executor.py 2>.tmp/implementer/cons.err)"
+T="$(infra/scripts/consumers.sh --tests --direct cli/engine/executor.py tests/test_cache_restart.py 2>.tmp/implementer/cons.err)"
 uv run pytest $T -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 16
 ```
-Expected: `1728 passed, 5 skipped`. Commit `fix(engine): the executor's citations of its real-engine measurements name tests/test_engine_executor_events.py`, by the message form above; `prove-inert.py`'s arms on it read `ast_inert=True`, a comment and two docstrings (spec D17's script, Task 13).
+Expected: `1757 passed, 5 skipped` — the measured `1728 passed, 5 skipped` of `cli/engine/executor.py`'s readers, and the 29 cases of the three readers `tests/test_cache_restart.py` adds, `tests/test_cache_prefix_clear.py`, `tests/test_ci_suite_scope.py` and `tests/test_nautilus_adapter.py`, which pass at the base. Commit `fix(engine): the citations the executor move leaves behind name the parts that hold the cases`, by the message form above, its body the arms' line.
 ### Task 11: The freeze of `cli/research/subjects.py` (spec D9)
 **Files:**
 - Create: `tests/test_research_subjects_frozen.py`
@@ -2245,7 +2321,7 @@ Expected: `1162 passed, 13 skipped`; then the slow every-subject rows the class-
 ```bash
 uv run pytest tests/test_registry_replay.py -k "trial-65 or reading-10" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 ```
-Expected: `2 passed, 44 deselected`. Then `rm data/ohlc-full data/btc-onchain-20261124T162656Z`, its own call, and `ls -A data/` lists `.gitignore` alone, and both directories are still listed under the main checkout's `data/`. The result line goes to the PR body (spec D12).
+Expected: `2 passed, 44 deselected`. Then `rm data/ohlc-full data/btc-onchain-20261124T162656Z`, its own call, and `ls -A data/` lists `.gitignore` alone, and both directories are still listed under the main checkout's `data/`. The result line goes to the report, for *The PR body*.
 - [ ] **Step 8: Probe** each arm on the committed tree, its count first. G1 drops the C3 module from the contract's tuple; G2 patches the frozen module for every build; G3 makes a C3 build read the shared default at call time, which the class-default patch must see; F6 makes a sibling import the frozen module.
 
 | Arm | Count, its own call | Case |
@@ -2265,24 +2341,10 @@ Expected: each arm's last line `mutate-probe: KILLED (control proven, tree resto
 ### Task 13: The section maps (spec D9, D17)
 **Files:**
 - Modify: `cli/engine/executor.py`, `cli/engine/command.py`
-- [ ] **Step 1: The headers.** Above each anchor's comment block and decorators, a header line and, at module level, two blank lines (the gate's `ruff format` asks them), in-class one; a module header is padded with `-` to 100 columns, an in-class one to 97, as the files' own are:
+- [ ] **Step 1: The headers.** Above each anchor's comment block and decorators, a header line and, under it, at module level two blank lines — one above an assignment anchor, `_publish_verdict` and `logger` — and in-class one, a layout the gate's `ruff format` leaves as it is; a module header is padded with `-` to 100 columns, an in-class one to 97, as the files' own are:
   - `cli/engine/executor.py`: `# --- the hooks: module-level, installed by command.run() ` above `_publish_verdict`'s comment; `# --- the pure helpers ` above `_liquidity`; `# --- the venue reads ` above `_log_resting_outside_the_cache`; `# --- the journal readers ` above `_cycle_records_through`; `# --- the intent types and the executor ` above `@dataclass` over `_PendingDraft`; and in `ProbeExecutor`, `    # --- the startup pass: stranded rows, adoption and the settle ` above `_stranded_rows`, `    # --- the startup reconciliation of the adopted rows ` above `_reconcile_adopted_rows`, `    # --- the plan's pickup ` above `_pickup`.
   - `cli/engine/command.py`: `# --- the shared plumbing ` above `logger`; `# --- the gate evaluation ` above `@dataclass(frozen=True)` over `JournalCounts`; `# --- seed ` above `@engine_app.command()` over `seed`; `# --- the run and its telemetry ` above `_CycleGauges`; `# --- the cycle ` above `_echo_cycle_result`; `# --- the reports ` above `replay`'s decorator; `# --- the exec operations ` above `exec_status`'s; `# --- the drafts ` above `_read_draft_record`.
-- [ ] **Step 2: The proof.** `uv run python infra/scripts/prove-inert.py HEAD cli/engine/executor.py cli/engine/command.py`, its own call, prints each file `REFUSED -- \`replay_fingerprint\` digests this file, so any byte of it rebuilds the gate cache` and `exit 4`. Write `.tmp/implementer/inert_arms.py`, its own call:
-```python
-"""prove-inert.py's own arms over one file at a revision and in the tree, past its replay-closure refusal."""
-
-import pathlib, runpy, subprocess, sys
-
-mod = runpy.run_path("infra/scripts/prove-inert.py", run_name="arms")
-rev, path = sys.argv[1], sys.argv[2]
-before = subprocess.run(["git", "show", f"{rev}:{path}"], capture_output=True, text=True, check=True).stdout
-after = pathlib.Path(path).read_text()
-names, _ = mod["output_names_in"](pathlib.Path.cwd())
-r = mod["compare"](before, after, output_names=names)
-print(f"{path}: ast_inert={r.ast_inert} comments_same={r.comments_same} output_docstring_changed={r.output_docstring_changed}")
-```
-and run it on each file, its own call each: `uv run python .tmp/implementer/inert_arms.py HEAD cli/engine/executor.py`. Expected: `cli/engine/executor.py: ast_inert=True comments_same=False output_docstring_changed=False`, and the same for `cli/engine/command.py`; `git diff --stat` prints `cli/engine/command.py | 23 +++++++++++++++++++++++` and `cli/engine/executor.py | 20 ++++++++++++++++++++`, insertions alone.
+- [ ] **Step 2: The proof.** `uv run python infra/scripts/prove-inert.py HEAD cli/engine/executor.py cli/engine/command.py`, its own call, prints each file `REFUSED -- \`replay_fingerprint\` digests this file, so any byte of it rebuilds the gate cache` and `exit 4`. Then `.tmp/implementer/inert_arms.py`, which Task 10 Step 12 wrote, on each file, its own call each: `uv run python .tmp/implementer/inert_arms.py HEAD cli/engine/executor.py`. Expected: `cli/engine/executor.py: ast_inert=True comments_same=False output_docstring_changed=False`, and the same for `cli/engine/command.py`; `git diff --stat` prints `cli/engine/command.py | 23 +++++++++++++++++++++++` and `cli/engine/executor.py | 20 ++++++++++++++++++++`, insertions alone.
 - [ ] **Step 3: The gate**, then the run of the two files' direct readers, its own call:
 ```bash
 T="$(infra/scripts/consumers.sh --tests --direct cli/engine/executor.py cli/engine/command.py 2>.tmp/implementer/cons.err)"
@@ -2290,12 +2352,14 @@ uv run pytest $T -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implemente
 ```
 Expected: `2806 passed, 13 skipped, 4 warnings`.
 - [ ] **Step 4: Commit** `docs(engine): the section maps of cli/engine/executor.py and cli/engine/command.py, eight comment headers each`, by the message form above, its body naming the two arms' lines, the refusal's reason, and that the merge builds an engine image which nothing rolls out until the owner's next engine converge, whose first `--cache` gate export rebuilds the scoring cache once.
-### Task 14: T0231's reading (spec D11)
+### Task 14: T0231's reading (spec D11) — the coordinator's, at the PR, outside the SDD loop
+The push, the draft PR's open through `open-pr` after the floor read, and every `gh` call here are the coordinator's, never an implementer's.
 **Files:**
 - Modify: `docs/open-topics/archive/T0231-the-ci-full-suite-stall-near-its-end.md`
 - [ ] **Step 1: The parser.** Write `.tmp/implementer/t0231_row.py`, its own call — a reader, never committed:
 ```python
-"""One T0231 row from a `Full test suite` run's log: `gh run view <id> --log | python t0231_row.py <id>`."""
+"""One T0231 row from one attempt of a `Full test suite` run's log:
+`gh run view <id> --attempt <n> --log | python t0231_row.py <id> <n>`."""
 
 import re
 import sys
@@ -2311,7 +2375,7 @@ for raw in sys.stdin:
     parts = raw.rstrip("\n").split("\t", 2)
     if len(parts) == 3 and parts[1] in lines and (m := STAMP.match(parts[2])):
         lines[parts[1]].append((datetime.fromisoformat(m.group(1)[:26]), m.group(2)))
-row = [sys.argv[1]]
+row = [f"{sys.argv[1]}/{sys.argv[2]}"]
 for step in STEPS:
     got = lines[step]
     result = next((m.group(1) for _, text in reversed(got) if (m := RESULT.match(text.strip()))), "no result line")
@@ -2327,9 +2391,9 @@ head = next((i for i, text in enumerate(texts) if "slowest 30 durations" in text
 row.append("slowest: " + ("; ".join(t.strip() for t in texts[head + 1 : head + 4]) if head is not None else "no durations block"))
 print(" | ".join(row))
 ```
-Run on the latest completed run at this plan's writing, `gh run view 46402695245 --log > .tmp/implementer/run.log` then `python3 .tmp/implementer/t0231_row.py 46402695245 < .tmp/implementer/run.log`, it printed `46402695245 | Run the rest of the suite: 18584 passed, 117 skipped, 163 warnings in 624.80s (0:10:24), 626 s | Run the cache restart harness: 25 passed in 267.02s (0:04:27), 268 s | longest gap 34 s, ending on the 99% line | slowest: 91.06s call     tests/test_count_list.py::test_the_script_prints_one_shaped_line_per_entry; 80.58s call     tests/test_config_selectors_are_parsed.py::test_no_substring_selector_over_a_hand_edited_config[test_engine_executor.py]; 38.47s call     tests/test_config_selectors_are_parsed.py::test_no_substring_selector_over_a_hand_edited_config[test_research_command.py]`.
-- [ ] **Step 2: Before.** When the PR opens: `gh run list --workflow test-suite.yml --event pull_request --status completed --limit 20 --json databaseId,headBranch,conclusion,createdAt`, its own call; the three most recent whose PR targets `develop` are the before rows, each read by the parser into the PR body's table.
-- [ ] **Step 3: After.** At the code tip, the last commit of Task 13: the PR's own run, then `gh run rerun <its id>`, its own call, twice, each after the last completes; each read by the parser into the PR body's table before the undraft.
+Run on the latest completed run at this plan's writing, `gh run view 46402695245 --attempt 1 --log > .tmp/implementer/run.log` then `python3 .tmp/implementer/t0231_row.py 46402695245 1 < .tmp/implementer/run.log`, it printed `46402695245/1 | Run the rest of the suite: 18584 passed, 117 skipped, 163 warnings in 624.80s (0:10:24), 626 s | Run the cache restart harness: 25 passed in 267.02s (0:04:27), 268 s | longest gap 34 s, ending on the 99% line | slowest: 91.06s call     tests/test_count_list.py::test_the_script_prints_one_shaped_line_per_entry; 80.58s call     tests/test_config_selectors_are_parsed.py::test_no_substring_selector_over_a_hand_edited_config[test_engine_executor.py]; 38.47s call     tests/test_config_selectors_are_parsed.py::test_no_substring_selector_over_a_hand_edited_config[test_research_command.py]`.
+- [ ] **Step 2: Before.** When the PR opens, each its own call: `gh pr list --base develop --state all --limit 100 --json headRefName`, the branches of the PRs into `develop`, since a run names its branch and never its PR's base; `gh run list --workflow test-suite.yml --event pull_request --status completed --limit 50 --json databaseId,headBranch,conclusion,createdAt`; the three most recent runs whose `headBranch` is one of those branches and whose `conclusion` is `success` are the before rows. Each is read at its latest attempt, `gh api repos/{owner}/{repo}/actions/runs/<id> --jq .run_attempt`, by `gh run view <id> --attempt <n> --log` and the parser into the PR body's table.
+- [ ] **Step 3: After.** At the code tip, the last commit of Task 13: the PR's own run, attempt 1, then `gh run rerun <its id>`, its own call, twice, each after the last completes, attempts 2 and 3 of the same id; each attempt read by `gh run view <id> --attempt <n> --log` and the parser into the PR body's table before the undraft.
 - [ ] **Step 4: The record.** Append to `docs/open-topics/archive/T0231-the-ci-full-suite-stall-near-its-end.md` a `## Readings` section: one line naming this PR and the code tip the after rows ran over, then the six rows, one line each as the parser printed it, `before` or `after` first. The gate, then the walker that reads topic files, its own call: `uv run pytest tests/test_open_topics_frontmatter.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt`, its result line pasted. Commit `docs(open-topics): T0231's readings before and after the large-files PR`, by the message form above, the branch's last commit before the undraft; no body or file of this reading is edited after the merge.
 ### Task 15: Decisions log
 - [ ] **Decisions log: none** — the branch is repository tooling, test layout, a freeze guard, a proven move of research code and comment headers, built on the owner's words recorded in the spec; it decides no phase's research or execution subject — C3's move changes no subject's build, its records replaying at HEAD — so `iteration-closeout` takes no entry.
