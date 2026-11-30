@@ -7,7 +7,7 @@ from cli.alpha.b1 import book_turnover
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subjects
+from cli.research import subjects_c3
 from tests.skip_gates import nothing_found_under
 from tests.test_trial_registry_provenance import _readings
 
@@ -97,8 +97,8 @@ REENTERED_PER_ASSET = {
 
 def trial_inputs():
     reader = ObservedReader(_DATA_ROOT)
-    provenance, snapshot, daily_ts, daily_prices = subjects._c3_reads(reader, DATASET, SUBJECT)
-    return reader, provenance, subjects._c3_reentry_inputs(snapshot, daily_ts, daily_prices)
+    provenance, snapshot, daily_ts, daily_prices = subjects_c3._c3_reads(reader, DATASET, SUBJECT)
+    return reader, provenance, subjects_c3._c3_reentry_inputs(snapshot, daily_ts, daily_prices)
 
 
 @pytest.mark.skipif(
@@ -120,7 +120,7 @@ def test_the_c3_reentry_inputs_reproduce_the_measured_basis_on_reading_10s_block
     assert {a: sum(fired) for a, fired in inputs.fires.items()} == {
         a: counts["events"] for a, counts in reading["metrics"]["counts"]["asopr|low|flat"].items()
     }
-    engagement = subjects._c3_reentry_engagement(inputs)
+    engagement = subjects_c3._c3_reentry_engagement(inputs)
     by_year = engagement.pop("turnover_b_per_year")
     assert engagement == ENGAGEMENT
     assert set(by_year) == set(ENGAGEMENT["events_per_year"]) and math.fsum(by_year.values()) == pytest.approx(

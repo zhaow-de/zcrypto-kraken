@@ -12,7 +12,7 @@ from cli.onchain.series import COLUMNS, SCHEMA
 from cli.portfolio.builder import CombinedSystemConfig
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig, _ffill_btc
 from cli.portfolio.record44_legs import calendar_year_slices
-from cli.research import subjects
+from cli.research import subjects, subjects_c3
 from cli.validation import ValidationError, max_drawdown, sharpe
 from tests.research_b2_fixtures import _fake_head_to_head, _fake_kill_bar, _recording
 from tests.research_family_fixtures import _COMPUTE_ERRORS
@@ -152,7 +152,7 @@ def _snapshot() -> pl.DataFrame:
 @pytest.fixture(scope="module")
 def inputs():
     daily_ts, daily_prices = _union()
-    return subjects._c3_reentry_inputs(_snapshot(), daily_ts, daily_prices)
+    return subjects_c3._c3_reentry_inputs(_snapshot(), daily_ts, daily_prices)
 
 
 def _own_books() -> tuple[dict, dict, dict, dict]:
@@ -213,11 +213,11 @@ def _faked(monkeypatch) -> tuple[list, list]:
         reads.append((args, kwargs))
         return _fake_head_to_head(*args, **kwargs)
 
-    monkeypatch.setattr(subjects, "a1_kill_bar", kill_bar)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", head_to_head)
-    monkeypatch.setattr(subjects, "build_combined_system", _fake_system)
+    monkeypatch.setattr(subjects_c3, "a1_kill_bar", kill_bar)
+    monkeypatch.setattr(subjects_c3, "net_of_cost_verdict", head_to_head)
+    monkeypatch.setattr(subjects_c3, "build_combined_system", _fake_system)
     # A cost of its own, so a benchmark built on the builder's default config differs.
-    monkeypatch.setattr(subjects, "_RECORD33_CONFIG", CombinedSystemConfig(spot_fee_per_side=0.0123))
+    monkeypatch.setattr(subjects_c3, "_RECORD33_CONFIG", CombinedSystemConfig(spot_fee_per_side=0.0123))
     return bars, reads
 
 
@@ -246,17 +246,17 @@ def test_the_c3_reentry_pair_declares_its_spec_keys_rule_and_count(name):
         assert subject.metric_keys == TRIAL_KEYS and len(TRIAL_KEYS) == 47
         assert (subject.seeds, subject.verdict, subject.no_verdict) == (
             (42, 7, 1234),
-            subjects._c3_asopr_reentry_verdict,
+            subjects_c3._c3_asopr_reentry_verdict,
             NO_VERDICT,
         )
-        assert (subject.family, subject.n_trials, subject.build) == ("C3", 1, subjects._build_c3_asopr_reentry)
+        assert (subject.family, subject.n_trials, subject.build) == ("C3", 1, subjects_c3._build_c3_asopr_reentry)
     else:
         assert subject.metric_keys == ENGAGEMENT_KEYS | ARM_A_BAR_KEYS | ANCHOR_KEYS and len(subject.metric_keys) == 28
         assert (subject.seeds, subject.verdict, subject.no_verdict) == ((42,), None, None)
-        assert (subject.family, subject.n_trials, subject.build) == (None, None, subjects._build_c3_asopr_reentry_preflight)
-    assert subjects._C3_ASOPR_REENTRY_N_TRIALS == 1
-    assert (subjects._C3_REENTRY_HOLD, subjects._C3_REENTRY_DECISIVE_START) == (7, 230)
-    assert (subjects._C3_REENTRY_BLOCKS, subjects._C3_REENTRY_SEEDS) == ((17, 102), (42, 7, 1234))
+        assert (subject.family, subject.n_trials, subject.build) == (None, None, subjects_c3._build_c3_asopr_reentry_preflight)
+    assert subjects_c3._C3_ASOPR_REENTRY_N_TRIALS == 1
+    assert (subjects_c3._C3_REENTRY_HOLD, subjects_c3._C3_REENTRY_DECISIVE_START) == (7, 230)
+    assert (subjects_c3._C3_REENTRY_BLOCKS, subjects_c3._C3_REENTRY_SEEDS) == ((17, 102), (42, 7, 1234))
 
 
 @pytest.mark.parametrize("name", [TRIAL])
@@ -301,7 +301,7 @@ class _Unread:
     ],
 )
 def test_a_c3_reentry_subject_refuses_as_of_and_a_window_before_any_read(name, window, as_of, refusal):
-    with pytest.raises(subjects.SubjectError) as refused:
+    with pytest.raises(subjects_c3.SubjectError) as refused:
         subjects.SUBJECTS[name].build(_Unread(), "btc-onchain-test", window, as_of=as_of)
     assert str(refused.value) == refusal.format(name=name)
 
@@ -326,11 +326,11 @@ def test_a_c3_reentry_build_reads_the_readings_sets_and_computes_its_own_half_at
 
         return stand_in
 
-    monkeypatch.setattr(subjects, "_c3_reads", reads)
-    monkeypatch.setattr(subjects, "_c3_reentry_inputs", half)
-    monkeypatch.setattr(subjects, "_c3_reentry_metrics", compute("metrics"))
-    monkeypatch.setattr(subjects, "_c3_reentry_preflight_metrics", compute("preflight"))
-    monkeypatch.setattr(subjects, "_C3_ASOPR_REENTRY_N_TRIALS", 5)
+    monkeypatch.setattr(subjects_c3, "_c3_reads", reads)
+    monkeypatch.setattr(subjects_c3, "_c3_reentry_inputs", half)
+    monkeypatch.setattr(subjects_c3, "_c3_reentry_metrics", compute("metrics"))
+    monkeypatch.setattr(subjects_c3, "_c3_reentry_preflight_metrics", compute("preflight"))
+    monkeypatch.setattr(subjects_c3, "_C3_ASOPR_REENTRY_N_TRIALS", 5)
     own = "metrics" if name == TRIAL else "preflight"
 
     assert subjects.SUBJECTS[name].build(reader, "btc-onchain-test", None) == {"computed_by": own}
@@ -347,33 +347,33 @@ def test_a_c3_reentry_build_reads_the_readings_sets_and_computes_its_own_half_at
 )
 def test_each_c3_reentry_builder_names_its_own_subject_and_compute(monkeypatch, name, compute):
     calls = []
-    monkeypatch.setattr(subjects, "_c3_reentry_build", lambda *args: calls.append(args) or {"built": name})
+    monkeypatch.setattr(subjects_c3, "_c3_reentry_build", lambda *args: calls.append(args) or {"built": name})
     reader = object()
 
     assert subjects.SUBJECTS[name].build(reader, "btc-onchain-test", ("a", "b"), "2026-03-31", True) == {"built": name}
-    assert calls == [(name, getattr(subjects, compute), reader, "btc-onchain-test", ("a", "b"), "2026-03-31")]
+    assert calls == [(name, getattr(subjects_c3, compute), reader, "btc-onchain-test", ("a", "b"), "2026-03-31")]
 
 
 @PAIR
 @pytest.mark.parametrize("error", _COMPUTE_ERRORS, ids=lambda error: error.__name__)
 def test_a_c3_reentry_compute_error_is_refused_over_the_full_history(monkeypatch, name, error):
-    monkeypatch.setattr(subjects, "_c3_reads", lambda *args: ({}, None, None, None))
+    monkeypatch.setattr(subjects_c3, "_c3_reads", lambda *args: ({}, None, None, None))
 
     def raising(*args):
         raise error("the stub's cause")
 
-    monkeypatch.setattr(subjects, "_c3_reentry_inputs", raising)
+    monkeypatch.setattr(subjects_c3, "_c3_reentry_inputs", raising)
 
-    with pytest.raises(subjects.SubjectError) as refused:
+    with pytest.raises(subjects_c3.SubjectError) as refused:
         subjects.SUBJECTS[name].build(object(), "btc-onchain-test", None)
     assert str(refused.value) == f"{name} over the full history: the stub's cause"
 
 
 def test_the_c3_reentry_inputs_hold_the_sleeve_the_cells_events_the_size_and_arm_b_and_no_net_series(monkeypatch):
     daily_ts, daily_prices = _union()
-    held = _recording(monkeypatch, "reentry_positions", lambda arguments, result: result)
+    held = _recording(monkeypatch, "reentry_positions", lambda arguments, result: result, module=subjects_c3)
 
-    built = subjects._c3_reentry_inputs(_snapshot(), daily_ts, daily_prices)
+    built = subjects_c3._c3_reentry_inputs(_snapshot(), daily_ts, daily_prices)
 
     arm_a, arm_b, fires, size = _own_books()
     assert built._fields == ("daily_ts", "daily_prices", "close", "returns", "arm_a", "arm_b", "fires", "size")
@@ -410,7 +410,7 @@ def test_the_c3_reentry_engagement_counts_the_events_the_re_entered_closes_and_a
     def per_year(counts: list) -> dict:
         return {y: sum(c for c, at in zip(counts, year, strict=True) if at == y) for y in ("2020", "2021")}
 
-    engagement = subjects._c3_reentry_engagement(inputs)
+    engagement = subjects_c3._c3_reentry_engagement(inputs)
 
     assert set(engagement) == ENGAGEMENT_KEYS
     assert engagement["reentry_first_engaged"] == 50 == differ.index(True) and engagement["primary_returns"] == n - 50
@@ -438,14 +438,14 @@ def test_the_c3_reentry_trial_costs_both_arms_and_reads_record_34s_bar_at_the_co
     daily_ts, close, returns = inputs.daily_ts, inputs.close, inputs.returns
     net_a, net_b = _own_net(arm_a, returns, 0.006), _own_net(arm_b, returns, 0.006)
     net_a_x15, net_b_x15 = _own_net(arm_a, returns, 1.5 * 0.006), _own_net(arm_b, returns, 1.5 * 0.006)
-    bench = _fake_system(inputs.daily_prices, config=subjects._RECORD33_CONFIG).benchmark_net_of_cost
+    bench = _fake_system(inputs.daily_prices, config=subjects_c3._RECORD33_CONFIG).benchmark_net_of_cost
     grid = {(b, s): _own_bar(net_b, net_b_x15, bench, daily_ts, b, s) for b in (17, 102) for s in (42, 7, 1234)}
     bar_a, headline = _own_bar(net_a, net_a_x15, bench, daily_ts, 17, 42), grid[(17, 42)]
     full = _fake_head_to_head(net_b, net_a, mean_block=17, seed=42, n_resamples=2000)
     primary = _fake_head_to_head(net_b[50:], net_a[50:], mean_block=17, seed=42, n_resamples=2000)
     drawdown_a, drawdown_b = max_drawdown(net_a[50:]), max_drawdown(net_b[50:])
 
-    metrics = subjects._c3_reentry_metrics(inputs, n_trials=1)
+    metrics = subjects_c3._c3_reentry_metrics(inputs, n_trials=1)
 
     assert metrics == {
         "ann_sharpe_noc": sharpe(net_b, periods_per_year=365),
@@ -474,12 +474,12 @@ def test_the_c3_reentry_trial_costs_both_arms_and_reads_record_34s_bar_at_the_co
         "arm_a_max_drawdown": max_drawdown(net_a),
         "max_drawdown_per_year": {y: max_drawdown(r) for y, r in _by_close_year(net_b, close).items()},
         "arm_a_max_drawdown_per_year": {y: max_drawdown(r) for y, r in _by_close_year(net_a, close).items()},
-        "turnover_a": subjects.book_turnover(arm_a),
-        "turnover_a_per_year": subjects.per_year_turnover(arm_a, close),
+        "turnover_a": subjects_c3.book_turnover(arm_a),
+        "turnover_a_per_year": subjects_c3.per_year_turnover(arm_a, close),
         "max_drawdown_primary": drawdown_b,
         "arm_a_max_drawdown_primary": drawdown_a,
         "max_drawdown_reduction_pct": 100 * (drawdown_a - drawdown_b) / drawdown_a,
-        **subjects._c3_reentry_engagement(inputs),
+        **subjects_c3._c3_reentry_engagement(inputs),
     }
     assert set(metrics) == TRIAL_KEYS
     assert len(bars) == 7 and {kwargs["n_trials"] for _, kwargs in bars} == {1} and len(reads) == 2
@@ -497,7 +497,7 @@ def test_the_c3_reentry_trial_reads_its_drawdown_pair_from_the_first_engagement_
     net_a, net_b = _own_net(arm_a, returns, 0.006), _own_net(arm_b, returns, 0.006)
     drawdown_a, drawdown_b = max_drawdown(net_a[50:]), max_drawdown(net_b[50:])
 
-    metrics = subjects._c3_reentry_metrics(inputs._replace(arm_a=arm_a, arm_b=arm_b, returns=returns), n_trials=1)
+    metrics = subjects_c3._c3_reentry_metrics(inputs._replace(arm_a=arm_a, arm_b=arm_b, returns=returns), n_trials=1)
 
     assert metrics["reentry_first_engaged"] == 50
     assert (metrics["arm_a_max_drawdown_primary"], metrics["max_drawdown_primary"]) == (drawdown_a, drawdown_b)
@@ -509,7 +509,7 @@ def test_the_c3_reentry_trial_reads_its_drawdown_pair_from_the_first_engagement_
 def test_the_c3_reentry_trial_deflates_every_bar_at_the_count_it_is_handed(monkeypatch, inputs):
     bars, _ = _faked(monkeypatch)
 
-    subjects._c3_reentry_metrics(inputs, n_trials=4)
+    subjects_c3._c3_reentry_metrics(inputs, n_trials=4)
 
     assert len(bars) == 7 and {kwargs["n_trials"] for _, kwargs in bars} == {4}
 
@@ -532,7 +532,7 @@ def test_the_c3_reentry_trial_refuses_a_head_to_head_shorter_than_2_before_any_b
         arm_b["BTC"][-1] = 0.25
 
     with pytest.raises(ValidationError) as refused:
-        subjects._c3_reentry_metrics(inputs._replace(arm_b=arm_b), n_trials=1)
+        subjects_c3._c3_reentry_metrics(inputs._replace(arm_b=arm_b), n_trials=1)
 
     assert str(refused.value) == refusal and not bars and not reads
 
@@ -544,7 +544,7 @@ def test_the_c3_reentry_trial_refuses_an_arm_a_that_never_draws_down_before_any_
     arm_b = flat | {"BTC": [0.0] * 300 + [0.25] * (n - 300)}
 
     with pytest.raises(ValidationError) as refused:
-        subjects._c3_reentry_metrics(inputs._replace(arm_a=flat, arm_b=arm_b), n_trials=1)
+        subjects_c3._c3_reentry_metrics(inputs._replace(arm_a=flat, arm_b=arm_b), n_trials=1)
 
     assert str(refused.value) == (
         "arm A never draws down from the re-entry's first engagement, so max_drawdown_reduction_pct divides by zero"
@@ -554,14 +554,14 @@ def test_the_c3_reentry_trial_refuses_an_arm_a_that_never_draws_down_before_any_
 
 def test_the_c3_reentry_preflight_reads_arm_as_anchors_and_bar_and_the_engagement_and_costs_no_arm_b(monkeypatch, inputs):
     bars, reads = _faked(monkeypatch)
-    costed = _recording(monkeypatch, "net_of_cost", lambda arguments, result: result)
+    costed = _recording(monkeypatch, "net_of_cost", lambda arguments, result: result, module=subjects_c3)
     arm_a = _own_books()[0]
     net_a, net_a_x15 = _own_net(arm_a, inputs.returns, 0.006), _own_net(arm_a, inputs.returns, 1.5 * 0.006)
-    bench = _fake_system(inputs.daily_prices, config=subjects._RECORD33_CONFIG).benchmark_net_of_cost
+    bench = _fake_system(inputs.daily_prices, config=subjects_c3._RECORD33_CONFIG).benchmark_net_of_cost
     bar = _own_bar(net_a, net_a_x15, bench, inputs.daily_ts, 17, 42)
-    turnover_a = subjects.book_turnover(arm_a)
+    turnover_a = subjects_c3.book_turnover(arm_a)
 
-    metrics = subjects._c3_reentry_preflight_metrics(inputs, n_trials=1)
+    metrics = subjects_c3._c3_reentry_preflight_metrics(inputs, n_trials=1)
 
     assert metrics == {
         "arm_a_ann_sharpe_noc": sharpe(net_a, periods_per_year=365),
@@ -572,7 +572,7 @@ def test_the_c3_reentry_preflight_reads_arm_as_anchors_and_bar_and_the_engagemen
         "benchmark_ann_sharpe_noc": sharpe(bench, periods_per_year=365),
         "benchmark_ann_sharpe_noc_decisive": sharpe(bench[230:], periods_per_year=365),
         **{key: bar[key] for key in ARM_A_BAR_KEYS},
-        **subjects._c3_reentry_engagement(inputs),
+        **subjects_c3._c3_reentry_engagement(inputs),
     }
     assert [(call[0]["asset_positions"], call[0]["cost_per_side"]) for call in costed] == [(arm_a, 0.006), (arm_a, 1.5 * 0.006)]
     assert len(bars) == 1 and not reads

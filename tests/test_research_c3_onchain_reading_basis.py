@@ -7,7 +7,7 @@ from cli.onchain.freeze import SNAPSHOT_RELPATH
 from cli.onchain.series import priced
 from cli.registry.observed import ObservedReader
 from cli.research import command as research_command
-from cli.research import subjects
+from cli.research import subjects_c3
 from tests.skip_gates import nothing_found_under
 
 pytestmark = pytest.mark.data
@@ -17,7 +17,7 @@ _DATA_ROOT = Path(__file__).resolve().parents[1] / "data"
 SUBJECT = "c3-onchain-reading"
 DATASET = "btc-onchain-20261124T162656Z"
 
-# Read from the snapshot and ohlc-full by plan 00164's Task 6 and Task 7 rules, never through subjects.py.
+# Read from the snapshot and ohlc-full by plan 00164's Task 6 and Task 7 rules, never through subjects_c3.py.
 FEATURE_BASIS = {
     "mvrv": {
         "first": 20130909,
@@ -320,8 +320,8 @@ PPM = 1e-6
 )
 def test_the_inputs_half_reads_the_snapshots_measured_basis():
     assert _DATA_ROOT == research_command._DATA_ROOT
-    _, snapshot, daily_ts, daily_prices = subjects._c3_reads(ObservedReader(_DATA_ROOT), DATASET, SUBJECT)
-    inputs = subjects._c3_reading_inputs(snapshot, daily_ts, daily_prices)
+    _, snapshot, daily_ts, daily_prices = subjects_c3._c3_reads(ObservedReader(_DATA_ROOT), DATASET, SUBJECT)
+    inputs = subjects_c3._c3_reading_inputs(snapshot, daily_ts, daily_prices)
     # Never the computes half here: docs/specs/00164 D12's hash rule.
     assert {f: {k: v for k, v in block.items() if k != "values"} for f, block in inputs.features.items()} == FEATURE_BASIS
     assert inputs.arm == ARM_BASIS
@@ -335,7 +335,7 @@ def test_the_inputs_half_reads_the_snapshots_measured_basis():
 def test_mvrv_and_nupl_are_the_cap_ratios_within_brks_rounding_on_the_days_the_cells_read():
     assert _DATA_ROOT == research_command._DATA_ROOT
     reader = ObservedReader(_DATA_ROOT)
-    _, _, daily_ts, _ = subjects._c3_reads(reader, DATASET, SUBJECT)
+    _, _, daily_ts, _ = subjects_c3._c3_reads(reader, DATASET, SUBJECT)
     snapshot = reader.read_series(DATASET, SNAPSHOT_RELPATH)
     by_day = {row["ts"].date(): row for row in snapshot.iter_rows(named=True)}
     read = [by_day[stamp.date() - timedelta(days=1)] for stamp in daily_ts]

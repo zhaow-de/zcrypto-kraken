@@ -15,7 +15,7 @@ from cli.onchain.series import COLUMNS, SCHEMA
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 from cli.portfolio.errors import PortfolioError
 from cli.registry.record import validate_metrics
-from cli.research import subjects
+from cli.research import subjects, subjects_c3
 from cli.validation import ValidationError
 
 pytestmark = pytest.mark.retired
@@ -109,12 +109,12 @@ def _reader(root, *, snapshot=None, provenance=None, manifest=True, broken=None,
 
 
 def _build(reader):
-    return subjects._build_c3_onchain_reading(reader, DATASET, None)
+    return subjects_c3._build_c3_onchain_reading(reader, DATASET, None)
 
 
 def _inputs(reader):
-    _, snapshot, grid, prices = subjects._c3_reads(reader, DATASET, SUBJECT)
-    return subjects._c3_reading_inputs(snapshot, grid, prices)
+    _, snapshot, grid, prices = subjects_c3._c3_reads(reader, DATASET, SUBJECT)
+    return subjects_c3._c3_reading_inputs(snapshot, grid, prices)
 
 
 def _column(snapshot: pl.DataFrame, feature: str) -> list[float | None]:
@@ -140,7 +140,7 @@ def built(tmp_path_factory):
 
 
 def test_the_build_returns_exactly_the_declared_keys_and_32_cells(built):
-    assert set(built) == subjects._C3_READING_KEYS == {"cells", "event_years", "counts", "features", "arm", "constants"}
+    assert set(built) == subjects_c3._C3_READING_KEYS == {"cells", "event_years", "counts", "features", "arm", "constants"}
     assert set(built["cells"]) == CELLS and len(CELLS) == 32
     assert all(set(cell) == {"log", "summed"} for cell in built["cells"].values())
     assert set(built["event_years"]) == CELLS
@@ -160,12 +160,16 @@ def test_the_build_returns_exactly_the_declared_keys_and_32_cells(built):
 
 
 def test_the_inputs_half_reads_no_forward(tmp_path, monkeypatch):
-    assert subjects._C3ReadingInputs._fields == ("grid", "years", "arm", "positions", "states", "features", "bands", "counts")
-    _, snapshot, grid, prices = subjects._c3_reads(_reader(tmp_path), DATASET, SUBJECT)
-    for module, name in ((alpha_c3, "forwards"), (subjects, "event_contrast_blocks"), (subjects, "stationary_bootstrap_blocks")):
+    assert subjects_c3._C3ReadingInputs._fields == ("grid", "years", "arm", "positions", "states", "features", "bands", "counts")
+    _, snapshot, grid, prices = subjects_c3._c3_reads(_reader(tmp_path), DATASET, SUBJECT)
+    for module, name in (
+        (alpha_c3, "forwards"),
+        (subjects_c3, "event_contrast_blocks"),
+        (subjects_c3, "stationary_bootstrap_blocks"),
+    ):
         monkeypatch.setattr(module, name, lambda *args, called=name, **kwargs: pytest.fail(f"{called} in the inputs half"))
 
-    inputs = subjects._c3_reading_inputs(snapshot, grid, prices)
+    inputs = subjects_c3._c3_reading_inputs(snapshot, grid, prices)
 
     assert inputs.grid == grid and len(inputs.counts) == 16 and set(inputs.arm) == set(ASSETS)
 
@@ -225,26 +229,26 @@ def test_a_planted_long_state_veto_reads_bounds_excluding_zero(tmp_path, resampl
 
 
 def test_every_cell_is_contrasted_at_the_bonferroni_far_bounds(tmp_path, monkeypatch, resamples):
-    real, fars = subjects.event_contrast_blocks, []
+    real, fars = subjects_c3.event_contrast_blocks, []
 
     def recording(flags, forwards, blocks, *, far):
         fars.append(far)
         return real(flags, forwards, blocks, far=far)
 
-    monkeypatch.setattr(subjects, "event_contrast_blocks", recording)
+    monkeypatch.setattr(subjects_c3, "event_contrast_blocks", recording)
     _build(_reader(tmp_path))
 
     assert len(fars) == 32 and all(far == alpha_c3.FAR for far in fars)
 
 
 def test_one_draw_at_the_readings_constants_serves_every_cell(tmp_path, monkeypatch, resamples):
-    real, draws = subjects.stationary_bootstrap_blocks, []
+    real, draws = subjects_c3.stationary_bootstrap_blocks, []
 
     def recording(*args, **kwargs):
         draws.append((args, kwargs))
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(subjects, "stationary_bootstrap_blocks", recording)
+    monkeypatch.setattr(subjects_c3, "stationary_bootstrap_blocks", recording)
     _build(_reader(tmp_path))
 
     constants = {"mean_block": alpha_c3.MEAN_BLOCK, "n_resamples": alpha_c3.N_RESAMPLES, "seed": alpha_c3.SEED}
@@ -265,7 +269,7 @@ def test_the_floors_years_count_the_pooled_events(tmp_path, resamples):
 
 
 def test_the_counts_precede_any_forward(tmp_path, monkeypatch, resamples):
-    inputs_half, forwards, calls, held = subjects._c3_reading_inputs, alpha_c3.forwards, [], []
+    inputs_half, forwards, calls, held = subjects_c3._c3_reading_inputs, alpha_c3.forwards, [], []
 
     def recording_inputs(*args):
         held.append(inputs_half(*args))
@@ -276,7 +280,7 @@ def test_the_counts_precede_any_forward(tmp_path, monkeypatch, resamples):
         calls.append("forward")
         return forwards(*args)
 
-    monkeypatch.setattr(subjects, "_c3_reading_inputs", recording_inputs)
+    monkeypatch.setattr(subjects_c3, "_c3_reading_inputs", recording_inputs)
     monkeypatch.setattr(alpha_c3, "forwards", recording_forwards)
     out = _build(_reader(tmp_path))
 
@@ -340,14 +344,14 @@ class _RaisingReader:
 
 
 def test_as_of_and_window_are_refused_before_any_read():
-    with pytest.raises(subjects.SubjectError) as as_of:
-        subjects._build_c3_onchain_reading(_RaisingReader(), DATASET, None, as_of="2021-08-16")
+    with pytest.raises(subjects_c3.SubjectError) as as_of:
+        subjects_c3._build_c3_onchain_reading(_RaisingReader(), DATASET, None, as_of="2021-08-16")
     assert str(as_of.value) == (
         "c3-onchain-reading evaluates a frozen snapshot whole, never the rolling dataset as of a day: drop --as-of"
     )
     window = ("2021-01-01 00:00:00+00:00", "2021-02-01 00:00:00+00:00")
-    with pytest.raises(subjects.SubjectError) as windowed:
-        subjects._build_c3_onchain_reading(_RaisingReader(), DATASET, window)
+    with pytest.raises(subjects_c3.SubjectError) as windowed:
+        subjects_c3._build_c3_onchain_reading(_RaisingReader(), DATASET, window)
     assert str(windowed.value) == (
         "c3-onchain-reading over the window 2021-01-01 00:00:00+00:00 .. 2021-02-01 00:00:00+00:00: it reads its frozen sets "
         "whole, and the bands' history reaches back past any window's first day; drop --window"
@@ -362,7 +366,7 @@ def test_as_of_and_window_are_refused_before_any_read():
     ],
 )
 def test_a_snapshot_without_its_as_of_line_is_refused(tmp_path, provenance):
-    with pytest.raises(subjects.SubjectError) as refused:
+    with pytest.raises(subjects_c3.SubjectError) as refused:
         _build(_reader(tmp_path, provenance=provenance))
     assert str(refused.value) == (
         f"c3-onchain-reading over the full history: {DATASET}/manifest.json's provenance names no as-of line's sha256"
@@ -377,9 +381,9 @@ def test_a_snapshot_missing_a_day_after_its_first_priced_day_is_refused(tmp_path
     reader = _reader(tmp_path, snapshot=_snapshot(lead=300, unpriced=30, dropped=dropped))
     first = UNION_START.date() - timedelta(days=300)
     if not refused:
-        assert set(_build(reader)) == subjects._C3_READING_KEYS
+        assert set(_build(reader)) == subjects_c3._C3_READING_KEYS
         return
-    with pytest.raises(subjects.SubjectError) as caught:
+    with pytest.raises(subjects_c3.SubjectError) as caught:
         _build(reader)
     assert str(caught.value) == (
         f"c3-onchain-reading over the full history: {DATASET}/{SNAPSHOT_RELPATH}: its days are not consecutive from its "
@@ -389,7 +393,7 @@ def test_a_snapshot_missing_a_day_after_its_first_priced_day_is_refused(tmp_path
 
 
 def test_a_snapshot_with_no_priced_day_is_refused(tmp_path):
-    with pytest.raises(subjects.SubjectError) as refused:
+    with pytest.raises(subjects_c3.SubjectError) as refused:
         _build(_reader(tmp_path, snapshot=_snapshot(unpriced=LEAD + N_DAYS)))
     assert str(refused.value) == (
         f"c3-onchain-reading over the full history: {DATASET}/{SNAPSHOT_RELPATH}: no day's price is finite and above 0"
@@ -405,13 +409,13 @@ def test_a_snapshot_with_no_priced_day_is_refused(tmp_path):
     ],
 )
 def test_an_unreadable_file_names_its_relpath(tmp_path, broken, error):
-    with pytest.raises(subjects.SubjectError, match=re.escape(f"{'/'.join(broken)}: cannot read {broken[1]}")):
+    with pytest.raises(subjects_c3.SubjectError, match=re.escape(f"{'/'.join(broken)}: cannot read {broken[1]}")):
         _build(_reader(tmp_path, broken=broken, error=error))
 
 
 @pytest.mark.parametrize("column", ["price", "market_cap", "realized_cap", "asopr"])
 def test_a_snapshot_without_a_column_it_reads_is_refused_naming_its_relpath(tmp_path, column):
-    with pytest.raises(subjects.SubjectError) as refused:
+    with pytest.raises(subjects_c3.SubjectError) as refused:
         _build(_reader(tmp_path, snapshot=_snapshot().drop(column)))
     assert str(refused.value).startswith(f"{DATASET}/{SNAPSHOT_RELPATH}: ") and f'"{column}"' in str(refused.value)
 
@@ -422,7 +426,7 @@ def test_an_unreadable_manifest_names_its_path(tmp_path, spoil):
     if spoil == "unparseable":
         (tmp_path / DATASET).mkdir()
         (tmp_path / DATASET / "manifest.json").write_text("{not json")
-    with pytest.raises(subjects.SubjectError) as refused:
+    with pytest.raises(subjects_c3.SubjectError) as refused:
         _build(reader)
     assert str(refused.value).startswith(f"c3-onchain-reading over the full history: {DATASET}/manifest.json cannot be read: ")
 
@@ -433,14 +437,14 @@ def test_a_compute_error_is_refused_over_the_full_history(tmp_path, monkeypatch,
         raise error("the planted cause")
 
     monkeypatch.setattr(alpha_c3, "bands", raising)
-    with pytest.raises(subjects.SubjectError) as refused:
+    with pytest.raises(subjects_c3.SubjectError) as refused:
         _build(_reader(tmp_path))
     assert str(refused.value) == "c3-onchain-reading over the full history: the planted cause"
 
 
 def test_the_subject_is_registered_as_a_reading():
     s = subjects.SUBJECTS[SUBJECT]
-    assert (s.name, s.intervals, s.assets, s.build) == (SUBJECT, (1440,), (), subjects._build_c3_onchain_reading)
+    assert (s.name, s.intervals, s.assets, s.build) == (SUBJECT, (1440,), (), subjects_c3._build_c3_onchain_reading)
     assert s.spec == "docs/specs/00164-t0228-btc-onchain-design.md" and s.seeds == (42,)
-    assert s.metric_keys == subjects._C3_READING_KEYS
+    assert s.metric_keys == subjects_c3._C3_READING_KEYS
     assert s.verdict is None and s.no_verdict is None and s.incumbent is None and s.family is None and s.n_trials is None

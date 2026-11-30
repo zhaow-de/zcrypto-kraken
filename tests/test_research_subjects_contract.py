@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import math
 import subprocess
+import sys
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -29,7 +30,7 @@ from cli.portfolio.builder import CombinedSystemConfig, build_combined_system
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 from cli.registry import budget
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subject_core, subjects, subjects_c3
 from cli.validation import ValidationError
 from tests.l2_fills_fixtures import write_l2_fills_set
 from tests.l2_ladder_fixtures import write_l2_ladder_set
@@ -248,9 +249,11 @@ def test_the_ruled_subjects_declare_their_families_and_trial_counts():
 
 @pytest.mark.parametrize("name", sorted(_RULED_FIXTURES))
 def test_every_ruled_subjects_kill_bar_deflates_at_its_declared_count(tmp_path, monkeypatch, name):
-    assert getattr(subjects, _DECLARED_COUNT[name]) == subjects.SUBJECTS[name].n_trials
+    # The module whose globals the build reads: a patch on another module's name reaches nothing.
+    module = sys.modules[subjects.SUBJECTS[name].build.__module__]
+    assert getattr(module, _DECLARED_COUNT[name]) == subjects.SUBJECTS[name].n_trials
     raised = subjects.SUBJECTS[name].n_trials + 1
-    monkeypatch.setattr(subjects, _DECLARED_COUNT[name], raised)
+    monkeypatch.setattr(module, _DECLARED_COUNT[name], raised)
     monkeypatch.setitem(subjects.SUBJECTS, name, replace(subjects.SUBJECTS[name], n_trials=raised))
     counts = []
 
@@ -262,7 +265,7 @@ def test_every_ruled_subjects_kill_bar_deflates_at_its_declared_count(tmp_path, 
         counts.append(n_trials)
         return 0.5
 
-    monkeypatch.setattr(subjects, "a1_kill_bar", recorder)
+    monkeypatch.setattr(module, "a1_kill_bar", recorder)
     monkeypatch.setattr("cli.portfolio.revalidation.deflated_sharpe_ratio", dsr_recorder)
     monkeypatch.setattr("cli.portfolio.repricing.deflated_sharpe_ratio", dsr_recorder)
 
@@ -432,6 +435,15 @@ def test_every_subject_evaluates_its_fixture_and_ends_an_input_it_cannot_evaluat
         assert f"{name} over the full history" in result.output or spoilt in result.output
 
 
+# Every module a subject is built in, by name, so `infra/scripts/consumers.sh --direct` maps a change to any of them here.
+SUBJECT_MODULES = (subject_core, subjects, subjects_c3)
+
+
+def test_the_contract_names_every_subject_module():
+    files = {Path(module.__file__).resolve().relative_to(_REPO).as_posix() for module in SUBJECT_MODULES}
+    assert files == {path.relative_to(_REPO).as_posix() for path in (_REPO / "cli" / "research").glob("subject*.py")}
+
+
 @dataclass(frozen=True)
 class _MovedCrossfreqDefaults(CrossfreqSystemConfig):
     fee_per_side: float = 0.0045
@@ -444,7 +456,8 @@ def test_every_subjects_metrics_hold_when_the_shared_defaults_move(tmp_path, mon
     subject = subjects.SUBJECTS[name]
     root, _ = _CONTRACT_DATASETS.get(name, _declared_series)(tmp_path, subject)
     pinned = subject.build(ObservedReader(root), "ohlc-test", None)
-    monkeypatch.setattr(subjects, "CrossfreqSystemConfig", _MovedCrossfreqDefaults)
+    # The class's own defaults, which every module's build reads, where a patch on one module's name reaches that module alone.
+    monkeypatch.setattr(CrossfreqSystemConfig.__init__, "__defaults__", _MovedCrossfreqDefaults.__init__.__defaults__)
     monkeypatch.setitem(build_combined_system.__kwdefaults__, "config", CombinedSystemConfig(spot_fee_per_side=0.0045))
 
     assert subject.build(ObservedReader(root), "ohlc-test", None) == pinned

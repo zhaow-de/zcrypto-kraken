@@ -58,13 +58,10 @@ FROZEN_SUBJECTS = frozenset(
         "p1-revalidation",
         "p1-reprice",
         "engine-cost-reading",
-        "c3-onchain-reading",
-        "c3-asopr-reentry",
-        "c3-asopr-reentry-preflight",
     }
 )
 # Its top-level statements, imports and the module docstring out, at the freeze: a move out lowers it, nothing raises it.
-CEILING = 351
+CEILING = 311
 
 
 def _tree(path: Path) -> ast.Module:

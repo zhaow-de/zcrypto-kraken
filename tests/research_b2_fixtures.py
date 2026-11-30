@@ -125,10 +125,11 @@ def _b1_dataset(tmp_path: Path, *, start: datetime = _B1_START, bars: int = _B1_
     return root
 
 
-def _recording(monkeypatch, name: str, rewrite) -> list[tuple[dict, dict]]:
-    """`subjects.<name>` as a pass-through keeping each call's arguments, bound with defaults applied, and the result
-    `rewrite` makes of the real one."""
-    real = getattr(subjects, name)
+def _recording(monkeypatch, name: str, rewrite, module=subjects) -> list[tuple[dict, dict]]:
+    """`<module>.<name>` as a pass-through keeping each call's arguments, bound with defaults applied, and the result
+    `rewrite` makes of the real one; the module is the one whose build reads the name, `cli.research.subjects` unless a
+    family's own."""
+    real = getattr(module, name)
     signature = inspect.signature(real)
     calls = []
 
@@ -139,7 +140,7 @@ def _recording(monkeypatch, name: str, rewrite) -> list[tuple[dict, dict]]:
         calls.append((dict(bound.arguments), result))
         return result
 
-    monkeypatch.setattr(subjects, name, wrapper)
+    monkeypatch.setattr(module, name, wrapper)
     return calls
 
 
