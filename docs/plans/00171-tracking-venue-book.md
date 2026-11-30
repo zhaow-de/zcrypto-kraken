@@ -18,7 +18,7 @@ full tests/test_engine_executor.py — a test importing cli.config, read as a no
 full tests/test_engine_feeders.py — a test importing cli.config, read as a non-prose change
 full tests/test_engine_tracking.py — a test importing cli.config, read as a non-prose change
 ```
-**Where the figures were measured.** The figures below are the plan's scratch runs, not verdicts it guarantees: Task 1's implementer runs Step 3 and every arm on its own tree, and an arm that prints anything but `KILLED` stops the task (Step 5). Every figure was measured with this file's fences applied, by a script that reads them from it, to a detached scratch worktree at `bc0c3c9e4` under the branch worktree's `.tmp/` (never pushed, removed before this plan's commit), each left fence of a replacement matching once where its step places it, each task's command run with that tree's own `uv run` and each task committed there through the commit-msg hooks by the message form below: Task 1's run read `4347 passed, 15 skipped, 4 warnings in 76.95s (0:01:16)`, Task 2's `2947 passed in 26.59s` and Task 3's `1216 passed in 1.78s`, and `message-result-line` admitted the three commits and Task 1's verdicts; every `grep -c` row printed `1` on Task 1's committed tree; each of the eleven arms printed `mutate-probe: KILLED (control proven, tree restored byte-identically)`; and the three tasks left the tree `bd2a37201a994d6a2fb3130442e4e0794c231323`. In a second detached worktree at `bc0c3c9e4`, also removed, Task 1's `tests/test_engine_executor.py` and `tests/test_engine_tracking.py` over that revision's code read `8 failed, 966 passed, 3 skipped, 5 errors in 60.54s (0:01:00)`, every failure and error one of the cases Task 1 changes or adds; there the trip's fixture week with the drills' two lots in the Cache read 392.5 bps and tripped, where Task 1's code reads 46.4. A run's duration is the implementer's own; the counts are what each Expected line holds.
+**Where the figures were measured.** The figures below are the plan's scratch runs, not verdicts it guarantees: Task 1's implementer runs Step 3 and every arm on its own tree, and an arm that prints anything but `KILLED` stops the task (Step 5). Every figure was measured with this file's fences applied, by a script that reads them from it, to a detached scratch worktree at `bc0c3c9e4` under the branch worktree's `.tmp/` (never pushed, removed before this plan's commit), each left fence of a replacement matching once where its step places it, each task's command run with that tree's own `uv run` and each task committed there through the commit-msg hooks by the message form below: Task 1's run read `4347 passed, 15 skipped, 4 warnings in 76.27s (0:01:16)`, Task 2's `2947 passed in 26.53s` and Task 3's `1216 passed in 1.86s`, and `message-result-line` admitted the three commits and Task 1's verdicts; every `grep -c` row printed `1` on Task 1's committed tree; each of the twelve arms printed `mutate-probe: KILLED (control proven, tree restored byte-identically)`; and the three tasks left the tree `5c2b2b01b88baa777c3979a0efb0aaa3e657ef73`. In a second detached worktree at `bc0c3c9e4`, also removed, Task 1's `tests/test_engine_executor.py` and `tests/test_engine_tracking.py` over that revision's code read `8 failed, 966 passed, 3 skipped, 5 errors in 60.54s (0:01:00)`, every failure and error one of the cases Task 1 changes or adds; there the trip's fixture week with the drills' two lots in the Cache read 392.5 bps and tripped, where Task 1's code reads 46.4. A run's duration is the implementer's own; the counts are what each Expected line holds.
 ## Global Constraints
 - The spec, `docs/specs/00171-tracking-venue-book-design.md`, is the authority, and a task that names one of its decisions reads it there; where it is silent this plan rules, in *Rulings where the spec is silent*.
 - The worktree is `/home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/tracking-venue-book` (branch `feat/tracking-venue-book`); every command runs with it as the working directory, and git takes `-C` that path. The main checkout is live.
@@ -33,7 +33,7 @@ full tests/test_engine_tracking.py — a test importing cli.config, read as a no
 - **`venue_books` gives no entry, never `None`, for a boundary without a book**, and its callers test membership; `realized_drift` already reads a missing key and `None` alike.
 - **`CycleStages.held` is removed**, with `_stage`'s and `replay_stages`' copies of it and the feeders case that pinned the copy; the cycle record's `held`, its validation and its writer stay.
 - **The trip reads cycle records through the week's last boundary, not the one after it**: the book after the week is the draft record's, so a cycle record missing there refuses nothing, and the refusal that named it goes.
-- **`venue_books` raises `EngineJournalError` for a draft record that will not open**, converting the `OSError` as `read_accum_record` converts a parse failure, so every record that will not open, read or validate is one WARNING in the trip and one abort in the report.
+- **`venue_books` raises `EngineJournalError` for a draft record that will not open**, converting every `OSError` but `FileNotFoundError`, the absent record that gives no entry, as `read_accum_record` converts a parse failure — no `exists()` precheck, which reads a record whose stat fails as absent — so every record that will not open, read or validate is one WARNING in the trip and one abort in the report.
 - **The report's abort for a draft record that will not open, read or validate** names the record, as `venue_books` words it, and adds the remedy, as `_journaled_books`' did.
 - **The trip's fixture writes a draft record at every boundary**, `ok`, its legs from the book the fills leave; `cache_lots` and `venue_lots` add lots to the Cache's or to Kraken's side, and the override `book`, `None`, writes none. `_DRILL_LOTS` are the entry's two lots at 11-26 04Z.
 - **The procedures page changes five sentences and adds one** — it changes the disarm step's restore note, rung 3's tracking-series bullet, the weekly read's step 2, the band's *What it means* and its retention bullet, and adds the Monday 04Z first scoring to the band's *What it means* — and adds no list item.
@@ -522,8 +522,7 @@ with:
 ```python
 def test_a_week_whose_cycle_scores_against_a_boundary_that_journaled_no_book_is_refused_naming_it(tmp_path, unbooked):
     """A later boundary of the week or the boundary after it, each the book one of the week's cycles is scored against,
-    with no draft record: the week's closing boundary drafts after its boundary alert scores, so the closed week's first
-    scoring meets this at that boundary."""
+    with no draft record."""
     _journal_week(tmp_path, fills=_BREACH_FILLS, lead=6, overrides={unbooked: {"book": None}})
 
     with _executor_errors(logging.WARNING) as records:
@@ -620,6 +619,22 @@ with:
     write_accum_record(journal, undrafted, drafted)
     tripped, states = _tracking_states(tmp_path)
 ```
+Replace in `tests/test_engine_executor.py`:
+```python
+    _journal_week(tmp_path, fills=_BREACH_FILLS, lead=6)
+    # The boundary the ticks fall in has drafted, so the first tick re-arms no draft (`_rearm_cycle_draft`).
+    write_accum_record(tmp_path / "journal", _TRACK_EVAL, _accum_doc(_TRACK_EVAL, "ok", plan_id="r3-20260914-00"))
+```
+with:
+```python
+    journal = _journal_week(tmp_path, fills=_BREACH_FILLS, lead=6)
+    _write_series_start(tmp_path, _TRACK_LEAD)
+    # The boundary the ticks fall in has drafted, so the first tick re-arms no draft (`_rearm_cycle_draft`). Its legs
+    # stay the fixture's and the series start is written, so a tick that scored the breached week would latch the kill
+    # file; without either the week is refused and the assert below could not fail.
+    drafted = read_accum_record(accum_record_path(journal, _TRACK_EVAL))
+    write_accum_record(journal, _TRACK_EVAL, drafted | {"plan_id": "r3-20260914-00"})
+```
 Replace in `tests/test_engine_journal_readers.py`:
 ```python
     ("cli/engine/command.py", "_window_records"): "validates",
@@ -659,10 +674,10 @@ def venue_books(journal_dir: Path, boundaries: Iterable[datetime]) -> dict[datet
     books: dict[datetime, dict[str, float]] = {}
     for boundary in boundaries:
         path = accum_record_path(journal_dir, boundary)
-        if not path.exists():
-            continue
         try:
             doc = read_accum_record(path)
+        except FileNotFoundError:
+            continue
         except OSError as exc:
             raise EngineJournalError(f"accum record unreadable: {path}: {exc}") from exc
         try:
@@ -964,6 +979,7 @@ Expected: `4347 passed, 15 skipped`.
 | P9 | `grep -c -F -- 'except EngineJournalError as exc:' <(sed -n '/books = venue_books(journal_root/,/) from exc$/p' cli/engine/command.py)` | `unreadable_draft_record` |
 | P10 | `grep -c -x -F -- '        after = [*expected[1:], week_end]' cli/engine/executor.py` | `the-boundary-after` |
 | P11 | `grep -c -x -F -- '        except OSError as exc:' <(sed -n '/^def venue_books/,/^    return books$/p' cli/engine/accumledger.py)` | `cannot_be_opened` |
+| P12 | `grep -c -x -F -- '            now = _aware_utc(now)' cli/engine/executor.py` | `idle_tick_never_evaluates_tracking` |
 ```bash
 infra/scripts/mutate-probe.sh --file cli/engine/accumledger.py --control '1,$d' --mutation 's/leg\["held_qty"\] for leg in doc\["legs"\]/leg["cache_net"] for leg in doc["legs"]/' -- uv run pytest tests/test_engine_accumledger.py -k 'held_qty_base_keyed' -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file cli/engine/accumledger.py --control '1,$d' --mutation 's/^        if doc\["legs"\]:$/        if True:/' -- uv run pytest tests/test_engine_accumledger.py -k 'has_none' -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
@@ -976,9 +992,10 @@ infra/scripts/mutate-probe.sh --file cli/engine/command.py --control '1,$d' --mu
 infra/scripts/mutate-probe.sh --file cli/engine/command.py --control '1,$d' --mutation '/books = venue_books(journal_root/,/) from exc$/s/except EngineJournalError as exc:/except OSError as exc:/' -- uv run pytest tests/test_engine_tracking.py -k 'unreadable_draft_record' -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file cli/engine/executor.py --control '1,$d' --mutation 's/^        after = \[\*expected\[1:\], week_end\]$/        after = expected[1:]/' -- uv run pytest tests/test_engine_executor.py -k 'the-boundary-after' -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 infra/scripts/mutate-probe.sh --file cli/engine/accumledger.py --control '1,$d' --mutation '/^def venue_books/,/^    return books$/s/^        except OSError as exc:$/        except ValueError as exc:/' -- uv run pytest tests/test_engine_accumledger.py -k 'cannot_be_opened' -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
+infra/scripts/mutate-probe.sh --file cli/engine/executor.py --control '1,$d' --mutation 's/^            now = _aware_utc(now)$/            now = _aware_utc(now); self._evaluate_tracking(now)/' -- uv run pytest tests/test_engine_executor.py -k 'idle_tick_never_evaluates_tracking' -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 ```
 Expected: each arm's last line `mutate-probe: KILLED (control proven, tree restored byte-identically)`. An arm that prints anything else stops the task before Step 6: the implementer's report is not DONE, names the arm and pastes its last lines, and no verdict is committed.
-- [ ] **Step 6: Commit the verdicts** `test(engine): the venue book's eleven probe arms, through infra/scripts/mutate-probe.sh`, by the Probes constraint.
+- [ ] **Step 6: Commit the verdicts** `test(engine): the venue book's twelve probe arms, through infra/scripts/mutate-probe.sh`, by the Probes constraint.
 ### Task 2: The procedures page says the measure reads Kraken's book (spec D1, D3)
 Load `zcrypto-refine-rules` before this edit: the page is a top-level page under `infra/runbooks/`, its list items read for universals by the guard; the five changed sentences and the one added below add none and no list item.
 **Files:**
@@ -1098,17 +1115,17 @@ the engine on `81a8d6c7df63` since the 2026-11-12 converge | 3 |
 with:
 ```markdown
 the engine on `81a8d6c7df63` since the 2026-11-12 converge | 3 |
-| `00171` | rung 3's tracking measure on Kraken's book — the weekly trip and `tracking-report` score each cycle against each leg's `held_qty` in the next boundary's draft record, never the Cache's `held` in its cycle record (`[00171]`) | built on `feat/tracking-venue-book`; owed after its merge into `develop`, by plan `00171`'s Task 4: the W47 and W48 re-read from `develop`, recorded as a new entry in `docs/reference/rung3/days.md`, and the engine converged onto an image built from `develop` at or after the merge, its trip scoring the Cache until then | 3's gate |
+| `00171` | rung 3's tracking measure on Kraken's book — the weekly trip and `tracking-report` score each cycle against each leg's `held_qty` in the next boundary's draft record, never the Cache's `held` in its cycle record (`[00171]`) | built on `feat/tracking-venue-book`; owed after its merge into `develop`, by plan `00171`'s Task 4: the W47 and W48 re-read from `develop`, recorded as a new entry in `docs/reference/rung3/days.md`, and the engine converged onto an image built from `develop` at or after the merge, its trip scoring the Cache until then; and at the go/no-go, the owner's ruling on whether the re-read W47 and W48 count as decided for its item 1 | 3's gate |
 ```
 - [ ] **Step 3: The gate**, then the run, its own call — `consumers.sh` lists no direct reader for the log or the topic, so the run is the log's two shape guards and the three walkers over the topic files:
 ```bash
 uv run pytest tests/test_decisions_log_shape.py tests/test_decisions_log_ties.py tests/test_open_topics_frontmatter.py tests/test_topics_index.py tests/test_guidance_refs_resolve.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 ```
 Expected: `1216 passed`.
-- [ ] **Step 4: Commit** `docs(research): the [00171] entries, the tracking measure scored against Kraken's book, and T0018's row owing the re-read and the converge`, its body what changed and Step 3's command and result line.
+- [ ] **Step 4: Commit** `docs(research): the [00171] entries, the tracking measure scored against Kraken's book, and T0018's row owing the re-read, the converge and the go/no-go's ruling`, its body what changed and Step 3's command and result line.
 ### Task 4: After the merge — the W47 and W48 re-read, and the engine converge (spec D5, D6)
-No implementer runs it, and nothing here is committed on this branch. Its carrier in the tree is the `00171` row of `docs/open-topics/T0018-phase6-build-sequence.md`'s spec table (Task 3 Step 2): Step 1's record and Step 9's each rewrite that row's Status to name the half it delivered, and the half still owed. Every host read runs through `infra/scripts/host-run.sh zcrypto …`, one check per call, its output read whole; the converge line is the owner's to type.
-- [ ] **Step 1: The re-read**, the coordinator's, on the workstation from `develop` at or after the merge commit: the weekly read's command over the window the 2026-11-30 read took — `uv run zcrypto engine tracking-report --journal-dir /mnt/zhao-crypto/engine-journal --since 2026-11-15 --until 2026-11-29 --opening-holdings data/rung3/2026-11-15T20Z/opening-holdings.json --gate-from 2026-W47`, its output written under `set -o noclobber` to `data/rung3/weekly/2026-W48/tracking-report-venue-book.out`, a new name beside the W48 read's own `tracking-report.out`, which the 2026-11-30 entry cites and the redirect then cannot overwrite; the drift half alone moves, so the ledger export is not handed again. Its W47 and W48 rows are recorded in `docs/reference/rung3/days.md` as a new entry, `the weekly read's W47 and W48 re-read against Kraken's book`, citing that file, on a `records/rung3-week-<N>` branch carrying that file and T0018's `00171` row alone, the earlier entries unchanged; whether either week counts as decided is the owner's ruling at the go/no-go.
+No implementer runs it, and nothing here is committed on this branch. Its carrier in the tree is the `00171` row of `docs/open-topics/T0018-phase6-build-sequence.md`'s spec table (Task 3 Step 2): Step 1's record and Step 9's each rewrite that row's Status to name what it delivered and what is still owed, the go/no-go's ruling on the re-read weeks among it until the go/no-go records it. Every host read runs through `infra/scripts/host-run.sh zcrypto …`, one check per call, its output read whole; the converge line is the owner's to type.
+- [ ] **Step 1: The re-read**, the coordinator's, on the workstation from `develop` at or after the merge commit: the weekly read's command over the window the 2026-11-30 read took — `uv run zcrypto engine tracking-report --journal-dir /mnt/zhao-crypto/engine-journal --since 2026-11-15 --until 2026-11-29 --opening-holdings data/rung3/2026-11-15T20Z/opening-holdings.json --gate-from 2026-W47`, its output written under `set -o noclobber` to `data/rung3/weekly/2026-W48/tracking-report-venue-book.out`, a new name beside the W48 read's own `tracking-report.out`, which the 2026-11-30 entry cites and the redirect then cannot overwrite — a refused redirect means an earlier run's file is there, which is read, then moved aside to a name stamped with its UTC time, never removed, before the run is repeated; the drift half alone moves, so the ledger export is not handed again. Its W47 and W48 rows are recorded in `docs/reference/rung3/days.md` as a new entry, `the weekly read's W47 and W48 re-read against Kraken's book`, citing `data/rung3/weekly/2026-W48/tracking-report-venue-book.out` and stating that whether either week counts as decided for the go/no-go's item 1 is the owner's ruling, owed at the go/no-go, on a `records/rung3-week-<N>` branch carrying `docs/reference/rung3/days.md` and T0018's `00171` row alone, the earlier entries unchanged; T0018 lies outside the records directories of `infra/scripts/merge-gate.py`'s `RECORDS`, so the PR takes every arm of `merge-pr`'s gate, the pre-push read line included.
 - [ ] **Step 2: The image.** The engine image built from `develop` at or after the merge commit, its digest the CI build's, pulled on `zcrypto` (the engine role refuses a digest the host has not pulled), by `.claude/skills/zcrypto-rollout-image/SKILL.md`'s *Phase 0 — Preflight* and *Engine converges*.
 - [ ] **Step 3: The reads before a restart**, `infra/runbooks/engine-procedures.md#rung-3-after-a-restart` item 1's, and the running digest by value, `sudo docker inspect --format '{{.Config.Image}}' zcrypto-engine`, against `docs/reference/fleet-pins.md`'s engine row.
 - [ ] **Step 4: Kraken's maintenance feed**, `https://status.kraken.com/api/v2/scheduled-maintenances.json`, read whole by `.claude/rules/fleet-deploys.md`'s test, at planning; an entry that is a window over the planned time holds the converge.
