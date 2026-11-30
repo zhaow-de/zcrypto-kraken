@@ -316,12 +316,25 @@ c_canary_bypasses() {
 # COUNT_LIST_FEED_SNAPSHOT is the snapshot arm of the audit: set it and the count reads a recorded
 # feed instead of the network, which is how a test runs this line and how a rolled feed keeps its
 # coverage. Unset, the count is the live feed, as the corpus states it.
-# retire when: infra/ansible/scripts/converge.sh reads the scheduled-maintenances feed whole and refuses a venue-facing run inside a window, the refusal replacing this count
+# retire when: the fleet rule's Kraken window bullet is gone — kraken-window.py judges its read, never the row, so a window published after the read, or a pass outlasting the gate's horizon, still lands a row inside one
 c_converges_inside_a_kraken_window() {
   local feed=()
   if [ -n "${COUNT_LIST_FEED_SNAPSHOT:-}" ]; then feed=(--from-snapshot "$COUNT_LIST_FEED_SNAPSHOT"); fi
   # `--venue-facing` is the rule's own set; the audit's unnarrowed arm still reports every row.
   uv run python infra/scripts/deploy-log-audit.py maintenance --venue-facing "${feed[@]}" | sed -n 's/^rows inside an API-impacting window \([0-9][0-9]*\) of .*/\1/p'
+}
+
+# A row on a venue-facing host that books no `kraken_window` is a bypass no override names, a row appended by hand among
+# them, counted from the gate's merge into `develop`, never before it.
+# The constant is read at run time: a change to it re-judges rows, so the change that makes it reads this count before and after.
+# retire when: infra/scripts/kraken-window.py is gone — no Kraken window gate left to bypass
+c_kraken_window_bypasses() {
+  local since quiet added landed=""
+  since="$(round_closed_at)" || return 2
+  quiet="$(uv run python -c 'import importlib.util, json; s = importlib.util.spec_from_file_location("audit", "infra/scripts/deploy-log-audit.py"); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); print(json.dumps(sorted(m.NO_VENUE_EXPOSURE)))')" || return 2
+  added="$(git log --first-parent --diff-filter=A --format=%cI develop -- infra/scripts/kraken-window.py | tail -n 1)" || return 2
+  if [ -n "$added" ]; then landed="$(date -u -d "$added" +%Y-%m-%dT%H:%M:%SZ)" || return 2; fi
+  jq -s --arg since "$since" --arg landed "$landed" --argjson quiet "$quiet" 'map(select(($since == "" or (.ts | fromdate) >= ($since | fromdate)) and (.kraken_window.override == true or .kraken_window.feed_substituted == true or .kraken_window.gate_substituted == true or ($landed != "" and (.ts | fromdate) >= ($landed | fromdate) and (has("kraken_window") | not) and (.limit | IN($quiet[]) | not))))) | length' "${COUNT_LIST_DEPLOY_LOG:-docs/reference/deploy-log.jsonl}"
 }
 
 # shellcheck disable=SC2016  # the backticks are the drill-log row's literal Markdown fences
@@ -558,6 +571,7 @@ main() {
   emit "skip-gate-contract" c_skip_gate_contract
   emit "canary-bypasses-on-the-primary" c_canary_bypasses
   emit "converges-inside-a-kraken-window" c_converges_inside_a_kraken_window
+  emit "kraken-window-bypasses" c_kraken_window_bypasses
   emit "drills-on-the-primary" c_drills_on_the_primary
   emit "un-tagged-primary-runs" c_un_tagged_primary_runs
   emit "engine-rows-outside-the-gap" c_engine_rows_outside_the_gap
