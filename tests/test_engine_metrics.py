@@ -2020,7 +2020,9 @@ def test_the_freeze_and_the_undrafted_boundary_are_eager_at_zero_and_the_equity_
 
 
 def test_the_reconciliation_count_is_absent_until_the_first_read_and_the_read_moves_the_real_gauge(tmp_path):
-    from test_engine_executor import StubCache, StubClient, _cache_config, _executor, _executor_errors
+    from test_engine_executor import StubCache, StubClient
+
+    from tests.engine_executor_builders import _cache_config, _executor, _executor_errors
 
     registry = CollectorRegistry()
     metrics = command._ExecutionMetrics(registry)

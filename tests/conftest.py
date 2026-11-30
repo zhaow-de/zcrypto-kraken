@@ -376,7 +376,27 @@ def _liquidations_blocks_unattested(request, monkeypatch):
 
 # The engine executor's tests and the one file that borrows their doubles. `cli.engine.executor` is imported inside each
 # net's gated branch alone, so a run that never touches the executor pays no nautilus import.
-EXECUTOR_TESTS = ("test_engine_executor.py", "test_engine_metrics.py")
+EXECUTOR_TESTS = (
+    "test_engine_executor.py",
+    "test_engine_executor_boundary.py",
+    "test_engine_executor_cache_restore.py",
+    "test_engine_executor_equity.py",
+    "test_engine_executor_events.py",
+    "test_engine_executor_external.py",
+    "test_engine_executor_kill.py",
+    "test_engine_executor_ladder.py",
+    "test_engine_executor_ladder_cancels.py",
+    "test_engine_executor_one_door.py",
+    "test_engine_executor_plan_walls.py",
+    "test_engine_executor_reread.py",
+    "test_engine_executor_restart.py",
+    "test_engine_executor_restored_intents.py",
+    "test_engine_executor_submit.py",
+    "test_engine_executor_venue_reads.py",
+    "test_engine_executor_watchdog.py",
+    "test_engine_executor_withdrawal.py",
+    "test_engine_metrics.py",
+)
 _VERIFIED_VERSION = "1.230.0"  # in cli/engine/order-semantics-verified.json
 
 

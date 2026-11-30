@@ -146,7 +146,7 @@ PINNED_ENUM_VALUES = {
 # Entries whose real member set must EQUAL the pinned one. `PositionSide` is the only one that needs
 # it HERE: a new variant is acted on by a live read, and the assertion below says what that costs.
 # `LiquiditySide` is acted on too -- `cli/engine/tracking.py` raises on a name outside its three --
-# but its member set is already walked from `LiquiditySide.variants()` by tests/test_engine_executor.py
+# but its member set is already walked from `LiquiditySide.variants()` by tests/test_engine_executor_events.py
 # and tests/test_engine_metrics.py, so an added variant is red there and a second guard here would
 # only move where it is caught.
 EXHAUSTIVE_MEMBERS = {"PositionSide"}
