@@ -164,7 +164,7 @@ class SubjectError(Exception):
 
 
 # The class of every error a subject's build can raise from a compute package; one more is added here and to
-# `_COMPUTE_ERRORS` in tests/test_research_command.py.
+# `_COMPUTE_ERRORS` in tests/research_family_fixtures.py.
 EVALUATION_ERRORS = (AlphaError, BacktestError, BenchmarkError, FeatureError, PortfolioError, RiskError, ValidationError)
 
 
