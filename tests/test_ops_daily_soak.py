@@ -526,7 +526,7 @@ def test_the_soak_row_reaches_the_verdict_the_pass_prints(monkeypatch, capsys):
     monkeypatch.setattr(ops_daily, "read_verdict", lambda *a, **k: [])
     monkeypatch.setattr(ops_daily, "read_deploys", lambda *a, **k: [])
     monkeypatch.setattr(ops_daily, "read_reminders", lambda *a, **k: ops_daily.RemindersRead())
-    monkeypatch.setattr(ops_daily, "ssh_read", _host_answering(StampEpoch=str(int(datetime.now(timezone.utc).timestamp()))))
+    monkeypatch.setattr(ops_daily, "host_read", _host_answering(StampEpoch=str(int(datetime.now(timezone.utc).timestamp()))))
     monkeypatch.setattr(ops_daily, "soak_run", _soak_answering(_a_current_soak_payload()))
     assert ops_daily.main(["report"]) == 0
     assert f"- PASS {ops_daily.SOAK_CHECK}: 1 of 7 outside band" in capsys.readouterr().out
@@ -571,6 +571,6 @@ def test_a_report_that_forgets_its_soak_stub_meets_the_refusal(tmp_path, monkeyp
     monkeypatch.setattr(ops_daily, "read_verdict", lambda *a, **k: [])
     monkeypatch.setattr(ops_daily, "read_deploys", lambda *a, **k: [])
     monkeypatch.setattr(ops_daily, "read_reminders", lambda *a, **k: ops_daily.RemindersRead())
-    monkeypatch.setattr(ops_daily, "ssh_read", _host_answering(StampEpoch=str(int(datetime.now(timezone.utc).timestamp()))))
+    monkeypatch.setattr(ops_daily, "host_read", _host_answering(StampEpoch=str(int(datetime.now(timezone.utc).timestamp()))))
     with pytest.raises(AssertionError, match="must stub it"):
         ops_daily.main(["report"])

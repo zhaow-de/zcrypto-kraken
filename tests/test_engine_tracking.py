@@ -42,6 +42,7 @@ from cli.engine.tracking import (
 from cli.ohlc.dataset import write_parquet
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 from tests import basket_fixture
+from tests.zcrypto_logger import zcrypto_logger_restored
 
 pytestmark = pytest.mark.data
 
@@ -1174,7 +1175,8 @@ class _Run(NamedTuple):
 
 def _invoke(sliced: _Slice, argv: list[str]) -> _Run:
     before = _mtimes(sliced.root)
-    result = runner.invoke(app, argv)
+    with zcrypto_logger_restored():
+        result = runner.invoke(app, argv)
     return _Run(result.exit_code, result.output, before, _mtimes(sliced.root))
 
 

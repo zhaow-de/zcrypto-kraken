@@ -13,6 +13,7 @@ import json
 import os
 import posixpath
 import re
+import shlex
 import shutil
 import struct
 import subprocess
@@ -758,31 +759,45 @@ def ssh_alias(host: str) -> str:
 # not the fix, this read is. It is the one unit in the tree that can host unbounded operator work.
 AGENTBOARD_HOST = ssh_alias("ops")
 AGENTBOARD_UNIT = "zaccess-agentboard.service"
-# ONE list: the command asks for exactly these, and `read_agentboard_cgroup` unpacks them in this
+# ONE list: the block asks for exactly these, and `read_agentboard_cgroup` unpacks them in this
 # ORDER -- positionally -- so a name added or moved here needs the matching name in that unpack.
 AGENTBOARD_PROPERTIES = ("MemoryMax", "MemoryHigh", "MemoryPeak", "NRestarts")
-# The row names the fleet host an operator recognises; the command uses the ssh alias.
+
+
+@dataclass(frozen=True)
+class HostRead:
+    alias: str
+    block: str
+
+
+# Every host read goes through the wrapper.
+HOST_RUN = REPO_ROOT / "infra/scripts/host-run.sh"
+# The wrapper's `--timeout`. The local bound sits above it by the wrapper's kill grace and its two
+# record locks, so a slow read ends as the wrapper's own rc 124 with its end line written, never killed
+# mid-record from here.
+_HOST_RUN_SECONDS = _TIMEOUT
+_HOST_RUN_GRACE = 30
+
+
+def host_run_argv(alias: str) -> tuple[str, ...]:
+    return (str(HOST_RUN), "--timeout", str(_HOST_RUN_SECONDS), alias)
+
+
+def host_run_source(read: HostRead) -> str:
+    return f"infra/scripts/host-run.sh --timeout {_HOST_RUN_SECONDS} {read.alias} <<< {shlex.quote(read.block)}"
+
+
+# The row names the fleet host an operator recognises; the read uses the ssh alias.
 AGENTBOARD_CHECK = "agentboard cgroup on zcrypto-ops"
-AGENTBOARD_COMMAND = (
-    "ssh",
-    "-o",
-    "BatchMode=yes",
+AGENTBOARD_READ = HostRead(
     AGENTBOARD_HOST,
     f"systemctl show {AGENTBOARD_UNIT} " + " ".join(f"-p {p}" for p in AGENTBOARD_PROPERTIES),
 )
 
-# One ssh for every value, and every key printed unconditionally: an absent file then reads as an
+# One block for every value, and every key printed unconditionally: an absent file then reads as an
 # empty VALUE, where a conditional `echo` would leave a missing key indistinguishable from a command
-# that never ran. Read-only by construction -- `systemctl show`, `stat`, `test`, `tr` -- because this
-# instrument never acts on a host.
-UPGRADE_COMMAND = (
-    "ssh",
-    # Stdin is inherited, so a password prompt or a first-contact host-key confirmation -- the two
-    # this flag disables -- would hold this read until the timeout rather than failing it, a silent
-    # daily stall on the check for a host gone quiet. A CHANGED host key needs no flag: the client's
-    # default refuses that connection outright.
-    "-o",
-    "BatchMode=yes",
+# that never ran.
+UPGRADE_READ = HostRead(
     UPGRADE_HOST,
     f"systemctl show {UPGRADE_UNIT} -p Result -p ExecMainStatus -p ExecMainExitTimestamp; "
     f'echo "StampEpoch=$(stat -c %Y {UPGRADE_STAMP} 2>/dev/null)"; '
@@ -794,20 +809,34 @@ UPGRADE_COMMAND = (
 )
 
 
-def ssh_read(command: tuple[str, ...]) -> str:
-    """The live runner: one read-only remote command's stdout, timeout-guarded, non-zero raising."""
-    return subprocess.run(command, capture_output=True, text=True, timeout=_TIMEOUT, check=True).stdout
+def _host_run(alias: str, block: str) -> str:
+    try:
+        return subprocess.run(
+            host_run_argv(alias),
+            input=block,
+            capture_output=True,
+            text=True,
+            timeout=_HOST_RUN_SECONDS + _HOST_RUN_GRACE,
+            check=True,
+        ).stdout
+    except subprocess.CalledProcessError as exc:
+        raise subprocess.SubprocessError(f"{exc} {' '.join((exc.stderr or '').split())}".rstrip()) from exc
 
 
-def ssh_resolve(host: str, operands: list[str]) -> list[str]:
+def host_read(read: HostRead) -> str:
+    """The live runner: one read-only block's stdout through the wrapper, timeout-guarded, non-zero raising."""
+    return _host_run(read.alias, read.block)
+
+
+def host_resolve(host: str, operands: list[str]) -> list[str]:
     """The live resolver: what each operand really names on `host`, links followed, one path a line.
 
-    `readlink -f`, so a chain of links answers its final target rather than the next hop. The remote
-    shell expands a glob before readlink sees it, so one operand can answer several paths. `check=True`
-    keeps a non-zero ssh an exception the caller refuses on, never an empty answer read as clean.
+    `readlink -f`, so a chain of links answers its final target rather than the next hop. The operands
+    are joined unquoted, so the host's shell expands a glob before readlink sees it and one operand can
+    answer several paths. `check=True` keeps a non-zero rc an exception the caller refuses on, never an
+    empty answer read as clean.
     """
-    command = ("ssh", "-o", "BatchMode=yes", host, "readlink", "-f", "--", *operands)
-    return subprocess.run(command, capture_output=True, text=True, timeout=_TIMEOUT, check=True).stdout.splitlines()
+    return _host_run(host, " ".join(("readlink", "-f", "--", *operands))).splitlines()
 
 
 def read_agentboard_cgroup(*, runner) -> Check:
@@ -830,14 +859,14 @@ def read_agentboard_cgroup(*, runner) -> Check:
         return f"{int(raw) / gib:.1f} GiB" if raw.isdigit() else raw
 
     try:
-        fields = dict(line.split("=", 1) for line in runner(AGENTBOARD_COMMAND).splitlines() if "=" in line)
+        fields = dict(line.split("=", 1) for line in runner(AGENTBOARD_READ).splitlines() if "=" in line)
         hard, soft, peak, restarts = (fields[k] for k in AGENTBOARD_PROPERTIES)
-    # Same convention as the upgrade read: an unreachable host, a timeout and a non-zero ssh are
+    # Same convention as the upgrade read: an unreachable host, a timeout and a non-zero rc are
     # `unreadable`, never a FAIL. A FAIL here says the bridge is uncapped, which a dropped connection
     # does not show. A MISSING key lands here too; a non-numeric VALUE does not, because `_scale`
     # renders it verbatim rather than parsing it -- a stopped bridge must still report its cap.
     except (*_UNREACHABLE, subprocess.SubprocessError) as exc:
-        return Check(AGENTBOARD_CHECK, " ".join(AGENTBOARD_COMMAND), ok=False, value=f"unreadable: {exc}")
+        return Check(AGENTBOARD_CHECK, host_run_source(AGENTBOARD_READ), ok=False, value=f"unreadable: {exc}")
 
     value = f"MemoryMax={_scale(hard)}, MemoryHigh={_scale(soft)}, peak {_scale(peak)}, NRestarts={restarts}"
     if peak.isdigit() and hard.isdigit() and int(peak) > int(hard):
@@ -857,7 +886,7 @@ def read_agentboard_cgroup(*, runner) -> Check:
     uncapped = hard == "infinity"
     if uncapped:
         value += "; MemoryMax=infinity -- the cgroup is UNCAPPED"
-    return Check(AGENTBOARD_CHECK, " ".join(AGENTBOARD_COMMAND), ok=not uncapped, value=value)
+    return Check(AGENTBOARD_CHECK, host_run_source(AGENTBOARD_READ), ok=not uncapped, value=value)
 
 
 def read_unattended_upgrades(*, now: datetime, runner) -> Check:
@@ -866,7 +895,7 @@ def read_unattended_upgrades(*, now: datetime, runner) -> Check:
     Keyword-only `runner`, no default: an injection default is a live call site, not a seam.
     """
     try:
-        fields = dict(line.split("=", 1) for line in runner(UPGRADE_COMMAND).splitlines() if "=" in line)
+        fields = dict(line.split("=", 1) for line in runner(UPGRADE_READ).splitlines() if "=" in line)
         result = fields["Result"]
         status = fields["ExecMainStatus"]
         # systemd's human form, not ISO. The weekday is dropped rather than matched with `%a`, whose
@@ -877,10 +906,10 @@ def read_unattended_upgrades(*, now: datetime, runner) -> Check:
         exited = fields["ExecMainExitTimestamp"]
         ran = datetime.strptime(exited.split(" ", 1)[-1], "%Y-%m-%d %H:%M:%S %Z").replace(tzinfo=timezone.utc) if exited else None
         age = now - datetime.fromtimestamp(int(fields["StampEpoch"]), timezone.utc)
-    # An unreachable host, a timeout and a non-zero ssh are all `unreadable`, never a FAIL: a FAIL
+    # An unreachable host, a timeout and a non-zero rc are all `unreadable`, never a FAIL: a FAIL
     # here says the host's patching is broken, which is not what a dropped connection shows.
     except (*_UNREACHABLE, subprocess.SubprocessError) as exc:
-        return Check(UPGRADE_CHECK, " ".join(UPGRADE_COMMAND), ok=False, value=f"unreadable: {exc}")
+        return Check(UPGRADE_CHECK, host_run_source(UPGRADE_READ), ok=False, value=f"unreadable: {exc}")
     last = f"last run {ran:%Y-%m-%dT%H:%M:%SZ}" if ran else "no exit recorded"
     value = f"Result={result}, ExecMainStatus={status}, {last}, stamp {int(age.total_seconds() // 3600)} h old"
     # Informational, and deliberately not a Check of its own: a row that can never read FAIL is a
@@ -894,7 +923,7 @@ def read_unattended_upgrades(*, now: datetime, runner) -> Check:
     ran_ok = result == "success" and status == "0"
     return Check(
         UPGRADE_CHECK,
-        " ".join(UPGRADE_COMMAND),
+        host_run_source(UPGRADE_READ),
         ok=ran_ok and age <= UPGRADE_STALE_AFTER,
         value=value,
     )
@@ -914,7 +943,7 @@ SOAK_OUTSIDE_FAILS_AT = 3
 SOAK_CANONICAL = Path("/home/zhaow/Projects/zcrypto-kraken/data/ohlc-full")
 SOAK_CANONICAL_ENV = "ZCRYPTO_SOAK_CANONICAL"
 # Wide on purpose: the row is read once a day, and a slow reading is still a reading where a killed one is a
-# gap. `_TIMEOUT` above bounds one HTTP or ssh read and is not this.
+# gap. `_TIMEOUT` above bounds one HTTP or host read and is not this.
 _SOAK_TIMEOUT_SECONDS = 900
 # PROVISIONAL. The newest journaled cycle T scores the window to T-4h and a cycle lands every four hours, so a
 # current window ends under eight hours before the pass plus the journal's lag to the mount -- one archive-pull
@@ -1344,7 +1373,7 @@ def main(argv: list[str]) -> int:
         if not rest:
             print('usage: ops-daily.py classify --host <host> "<command>"')
             return 2
-        tier = classify_action(" ".join(rest), host=host, resolve=ssh_resolve)
+        tier = classify_action(" ".join(rest), host=host, resolve=host_resolve)
         print(tier.value)
         return 0 if tier is Tier.AUTONOMOUS else 3
     if not argv or argv[0] != "report":
@@ -1372,8 +1401,8 @@ def main(argv: list[str]) -> int:
         )
         return 2
     verdict = read_verdict(token)
-    verdict.append(read_unattended_upgrades(now=now, runner=ssh_read))
-    verdict.append(read_agentboard_cgroup(runner=ssh_read))
+    verdict.append(read_unattended_upgrades(now=now, runner=host_read))
+    verdict.append(read_agentboard_cgroup(runner=host_read))
     verdict.append(read_soak_verdict(now=now, runner=soak_run))
     verdict.append(read_rolling_head(now=now, root=ROLLING_HUB, tape_root=ROLLING_TAPE))
     report = build_report(
@@ -1792,7 +1821,7 @@ def _resolves_only_safe_paths(tokens: list[str], operands: list[str], *, host: s
     # At least one path per operand -- a FLOOR, since a glob expands to more; a short answer is a
     # refusal, an empty one included. It does not compose into "every operand was answered": one
     # operand's glob surplus can mask another's silence. What makes that unreachable through
-    # `ssh_resolve` is `readlink`'s all-or-nothing exit status under `check=True`, not this line.
+    # `host_resolve` is `readlink`'s all-or-nothing exit status under `check=True`, not this line.
     if not paths or len(resolved) < len(paths):
         return False
     return all(_path_is_read_safe(path) for path in resolved)
