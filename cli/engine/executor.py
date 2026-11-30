@@ -52,6 +52,7 @@ from cli.engine.accumledger import (
     accum_records_since,
     read_accum_record,
     validate_accum_record,
+    venue_books,
     write_accum_record,
 )
 from cli.engine.draftplan import (
@@ -968,10 +969,9 @@ def _cycle_records_through(journal_dir: Path, until: datetime) -> dict[datetime,
 def _stage(record: CycleRecord) -> CycleStages:
     """One journaled cycle as the shape `tracking.realized_drift` reads.
 
-    Only `cycle_ts`, `final`, `closes`, `nav` and `held` are read there; the remaining fields are structural and
-    carry no meaning for this caller -- the alternative, a private per-cycle drift loop here, is the
-    one thing this must not be: the number a human bands and the number the engine trips on have to
-    come from the same function.
+    The fields that function does not read are structural and carry no meaning for this caller -- the
+    alternative, a private per-cycle drift loop here, is the one thing this must not be: the number a
+    human bands and the number the engine trips on have to come from the same function.
 
     Raises when the record cannot be turned into a comparable stage. Both refusals are the
     fail-CLOSED direction of a fail-open trap: a missing `closes` (every artifact written before the
@@ -1003,7 +1003,6 @@ def _stage(record: CycleRecord) -> CycleStages:
         # Carried through so the boundary scores each cycle under the NAV it actually priced
         # against (T0150). None for records written before the key existed.
         nav=record.nav,
-        held=None if record.held is None else dict(record.held),
     )
 
 
@@ -4071,8 +4070,7 @@ class ProbeExecutor:
         expected = [week_start + timedelta(hours=_H4 * i) for i in range(_WEEK_BOUNDARIES)]
 
         exec_docs = exec_records_through(self._journal_dir, last)
-        # Through the boundary after the week: its record journals the book the week's last cycle traded to.
-        cycles = _cycle_records_through(self._journal_dir, week_end)
+        cycles = _cycle_records_through(self._journal_dir, last)
         week = [b for b in expected if b in exec_docs and b in cycles]
         if len(week) < _WEEK_BOUNDARIES:
             self._refuse_tracking(
@@ -4087,17 +4085,16 @@ class ProbeExecutor:
                 f"level or undrafted (first at {held_back[0].isoformat()}) -- the engine was not free to trade it"
             )
             return
-        # Each cycle is scored against the NEXT boundary's book, which its plan has ended before (`_SUBMISSION_WINDOW`).
-        if week_end not in cycles:
-            self._refuse_tracking(
-                f"{label}'s last cycle is scored against the book journaled at {week_end.isoformat()}, which no cycle record holds"
-            )
-            return
-        unbooked = [b for b in (*expected[1:], week_end) if cycles[b].held is None]
+        # Each cycle is scored against Kraken's book at the NEXT boundary, which its plan has ended before
+        # (`_SUBMISSION_WINDOW`), as that boundary's draft record journals it: the week's closing boundary drafts after
+        # this scoring, so a week is first scored at the boundary after it.
+        after = [*expected[1:], week_end]
+        books = venue_books(self._journal_dir, after)
+        unbooked = [b for b in after if b not in books]
         if unbooked:
             self._refuse_tracking(
-                f"{label} is scored against the next boundary's book, and the cycle record at "
-                f"{unbooked[0].isoformat()} journals none -- the venue read failed there"
+                f"{label} is scored against Kraken's book at the next boundary, and the draft record at "
+                f"{unbooked[0].isoformat()} journals none -- not drafted yet, absent, or its draft wrote no legs"
             )
             return
 
@@ -4131,7 +4128,7 @@ class ProbeExecutor:
         # priced against and is scored under THAT; the scalar below is the fallback for records
         # written before the field existed, which age out with the journal's retention.
         stages = [_stage(cycles[b]) for b in expected]
-        rows = realized_drift(stages, self._config.shadow_nav_eur, books={week_end: cycles[week_end].held})["cycles"]
+        rows = realized_drift(stages, self._config.shadow_nav_eur, books=books)["cycles"]
         values = [row["drift_bps"] for row in rows]
         mean = sum(values) / len(values)
         logger.info("%s tracked %.1f bps of NAV across %d cycles, against a %.1f bps band", label, mean, len(values), band)
