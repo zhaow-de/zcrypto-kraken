@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime
+import importlib.util
 import json
 import os
 import pathlib
@@ -877,6 +878,17 @@ WINDOWED = {
         }
         for ts in (BEFORE, AT)
     ],
+    "kraken-window-bypasses": [
+        {
+            "ts": ts,
+            "limit": "zcrypto-red",
+            "tags": "capture",
+            "rc": 0,
+            "extra_vars": {"kraken_window_override": "an approved fix inside the window"},
+            "kraken_window": {"verdict": "window", "windows": ["w1ndow000000"], "override": True, "feed_substituted": False},
+        }
+        for ts in (BEFORE, AT)
+    ],
     "capture-hosts-converged-within-an-hour": [  # a pair wholly before the close, and a pair whose later row is at it
         {"ts": "2026-09-24T14:00:00Z", "limit": "zcrypto", "tags": "capture", "rc": 0},
         {"ts": "2026-09-24T14:30:00Z", "limit": "zcrypto-red", "tags": "capture", "rc": 0},
@@ -965,6 +977,86 @@ def test_an_override_row_without_a_record_inside_the_fixed_gap_is_counted_as_a_b
     row["ts"] = "2026-09-24T17:00:00Z"
     for entry, count in (("engine-window-overrides", 1), ("engine-rows-outside-the-gap", 0)):
         assert _windowed(tmp_path, entry, git_dir, rows=[row]).stdout == f"{entry}\t{count}\n"
+
+
+GATE_COMMITTED, GATE_MERGED = "2026-09-24T15:01:00Z", "2026-09-24T18:01:00+02:00"  # the merge at AT, 16:01:00Z
+
+
+def _gate_merges(git_dir: pathlib.Path) -> pathlib.Path:
+    """The history's `develop` takes the gate by a merge an hour after the gate's own commit on its branch."""
+    work = git_dir.parent
+    git = ["git", "-C", str(work), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "checkout", "-q", "-b", "gate"], check=True)
+    (work / "infra" / "scripts").mkdir(parents=True)
+    (work / "infra" / "scripts" / "kraken-window.py").write_text("")
+    subprocess.run([*git, "add", "infra/scripts/kraken-window.py"], check=True)
+    commit = [*git, "commit", "-q", "-m", "feat: the gate"]
+    subprocess.run(commit, check=True, env={**os.environ, "GIT_COMMITTER_DATE": GATE_COMMITTED})
+    subprocess.run([*git, "checkout", "-q", "develop"], check=True)
+    merge = [*git, "merge", "-q", "--no-ff", "--no-edit", "-m", "Merge the gate", "gate"]
+    subprocess.run(merge, check=True, env={**os.environ, "GIT_COMMITTER_DATE": GATE_MERGED})
+    return git_dir
+
+
+CLEAR_READ = {"verdict": "clear", "windows": [], "override": False, "feed_substituted": False}
+
+
+@pytest.mark.parametrize(
+    ("booked", "limit", "counted"),
+    [
+        pytest.param(
+            {"verdict": "window", "windows": ["w1ndow000000"], "override": True, "feed_substituted": False},
+            "zcrypto-red",
+            1,
+            id="admitted-by-the-override",
+        ),
+        pytest.param({**CLEAR_READ, "feed_substituted": True}, "zcrypto-red", 1, id="read-from-a-stand-in-feed"),
+        pytest.param({"gate_substituted": True}, "zcrypto-mon", 1, id="judged-by-a-stand-in-gate"),
+        pytest.param(None, "zcrypto-red", 1, id="no-read-on-a-venue-facing-host"),
+        pytest.param(CLEAR_READ, "zcrypto-red", 0, id="a-clear-read"),
+        pytest.param(
+            {"verdict": "window", "windows": ["w1ndow000000"], "override": False, "feed_substituted": False},
+            "zcrypto-red",
+            0,
+            id="not-admitted-by-it",
+        ),
+        pytest.param(None, "zcrypto-mon", 0, id="no-read-on-a-host-with-no-venue-exposure"),
+    ],
+)
+def test_kraken_window_bypasses_counts_an_overridden_stand_in_or_missing_read_and_nothing_else(tmp_path, booked, limit, counted):
+    git_dir = _gate_merges(_history(tmp_path, closes_a_round=True))
+    entry = "kraken-window-bypasses"
+    row = {**{key: value for key, value in WINDOWED[entry][1].items() if key != "kraken_window"}, "limit": limit}
+    if booked is not None:
+        row["kraken_window"] = booked
+    assert _windowed(tmp_path, entry, git_dir, rows=[row]).stdout == f"{entry}\t{counted}\n"
+
+
+def test_kraken_window_bypasses_counts_a_row_with_no_read_from_the_gate_s_merge_into_develop(tmp_path):
+    entry = "kraken-window-bypasses"
+    # Before the gate's commit, between it and its merge, and at the merge; no row carries a read.
+    stamps = ("2026-09-24T14:30:00Z", "2026-09-24T15:30:00Z", AT)
+    rows = [{"ts": ts, "limit": "zcrypto-red", "tags": "capture", "rc": 0} for ts in stamps]
+    for merged, counted in ((False, 0), (True, 1)):
+        git_dir = _history(tmp_path / str(counted), closes_a_round=True)
+        if merged:
+            _gate_merges(git_dir)
+        assert _windowed(tmp_path, entry, git_dir, rows=rows, COUNT_LIST_ALL="1").stdout == f"{entry}\t{counted}\n", merged
+
+
+def test_kraken_window_bypasses_judges_every_host_by_the_audit_s_constant_and_owes_its_change_a_reading(tmp_path):
+    """A row with no read on each host `NO_VENUE_EXPOSURE` names counts nothing and one on a venue-facing host counts,
+    the constant read from the audit as this test reads it; the count's comment owes a change to it the count's reading
+    before and after, since the change re-judges every such row."""
+    spec = importlib.util.spec_from_file_location("deploy_log_audit_quiet", REPO / "infra" / "scripts" / "deploy-log-audit.py")
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+    entry = "kraken-window-bypasses"
+    git_dir = _gate_merges(_history(tmp_path, closes_a_round=True))
+    rows = [{"ts": AT, "limit": host, "tags": "", "rc": 0} for host in sorted(audit.NO_VENUE_EXPOSURE | {"zcrypto-red"})]
+    assert _windowed(tmp_path, entry, git_dir, rows=rows).stdout == f"{entry}\t1\n"
+    comment = re.search(r"((?:^#.*\n)+)c_kraken_window_bypasses\(\)", SCRIPT.read_text(), re.MULTILINE)
+    assert comment and "a change to it re-judges rows, so the change that makes it reads this count before and after" in comment[1]
 
 
 @pytest.mark.parametrize("entry", sorted(WINDOWED))
