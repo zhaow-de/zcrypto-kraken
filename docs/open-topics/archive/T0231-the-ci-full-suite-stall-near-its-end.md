@@ -35,7 +35,7 @@ Every pull request waits on this check before it can merge, and in a stalled run
 
 ## Readings
 
-Before and after the large-files PR, #917; the after rows ran over its code tip `93afff524da450a2cb0d1a9763c884e4565b45ff`, attempt 1 its own run and attempts 2 and 3 its reruns, each read as it completed; the before rows' log halves had expired when read.
+Before and after the large-files PR, #917; the after rows ran over its code tip `93afff524da450a2cb0d1a9763c884e4565b45ff`, each read as it completed; the before rows' log halves had expired when read.
 - before | 46429608194/1 | Run the cache restart harness: success, 265 s | Run the rest of the suite: success, 869 s | log: the log holds no line of 'Run the rest of the suite'
 - before | 46402695245/1 | Run the cache restart harness: success, 268 s | Run the rest of the suite: success, 627 s | log: the log holds no line of 'Run the rest of the suite'
 - before | 46335527044/1 | Run the cache restart harness: success, 281 s | Run the rest of the suite: success, 536 s | log: the log holds no line of 'Run the rest of the suite'
