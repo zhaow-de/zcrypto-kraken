@@ -1,9 +1,9 @@
 """A restored row's intent: read again by the re-read pass, written by its cancel ack, its mint or the startup's answer,
 and read at the venue when its copy cannot be read.
 
-Its tests reach `cli/config.py`, `cli/engine/instruments.py`, `cli/engine/journal.py` and `cli/engine/venue.py`
-through `tests/engine_executor_builders.py` and the doubles of `tests/test_engine_executor.py`; each is named here so
-`infra/scripts/consumers.sh --direct` maps it to this file."""
+Its tests reach `cli/config.py`, `cli/engine/executor.py`, `cli/engine/instruments.py`, `cli/engine/journal.py` and
+`cli/engine/venue.py` through `tests/engine_executor_builders.py` and the doubles of `tests/test_engine_executor.py`;
+each is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 
