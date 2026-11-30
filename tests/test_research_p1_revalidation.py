@@ -7,7 +7,7 @@ import pytest
 from cli.portfolio.revalidation import METRIC_KEYS, revalidation_metrics
 from cli.registry.observed import ObservedReader
 from cli.research import subjects
-from tests.test_research_command import _p1_revalidation_dataset
+from tests.research_family_fixtures import _p1_revalidation_dataset
 
 SUBJECT = "p1-revalidation"
 NO_VERDICT = (

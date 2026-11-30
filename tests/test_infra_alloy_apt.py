@@ -12,7 +12,7 @@ from ansible.template import Templar, trust_as_template
 from ansible.utils.collection_loader import AnsibleCollectionConfig
 
 from tests.alloy_part import module_entry
-from tests.test_infra_converge_guards import ANSIBLE, assert_that, find_task, load_tasks, set_facts, truthy, when_conditions
+from tests.ansible_tasks import ANSIBLE, assert_that, find_task, load_tasks, set_facts, truthy, when_conditions
 
 TASKS = ANSIBLE / "roles" / "alloy_apt" / "tasks"
 MAIN = TASKS / "main.yml"

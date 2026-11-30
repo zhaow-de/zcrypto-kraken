@@ -189,3 +189,125 @@ def test_a_code_change_to_a_module_the_engine_loads_is_full(repo: pathlib.Path, 
     out = _change(repo, capsys, ENGINE_TREE, {"cli/risk/limits.py": LIMITS.replace("return book", "return {}")})
     why = f"full cli/risk/limits.py — {CLOSURE}, cli.engine.feeders > cli.risk > cli.risk.limits; prove-inert exit "
     assert out[0] == "tier: full" and out[1].startswith(why) and len(out) == 2, out
+
+
+def test_a_test_helper_importing_cli_engine_is_full(repo: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:
+    before = "from cli.engine import x\n\n\ndef stub():\n    return 1\n"
+    out = _change(
+        repo, capsys, {"tests/engine_harness.py": before}, {"tests/engine_harness.py": before.replace("return 1", "return 2")}
+    )
+    assert out == [
+        "tier: full",
+        "full tests/engine_harness.py — a test helper importing cli.engine; prove-inert exit 1 (CODE CHANGED)",
+    ]
+
+
+def test_a_test_helper_importing_a_module_the_engine_loads_is_full(repo: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:
+    helper = "from cli.risk import apply_position_caps\n\nBOOK = 1\n"
+    out = _change(
+        repo, capsys, {**ENGINE_TREE, "tests/caps_fixtures.py": helper}, {"tests/caps_fixtures.py": helper.replace("= 1", "= 2")}
+    )
+    assert out == [
+        "tier: full",
+        "full tests/caps_fixtures.py — a test helper importing cli.risk; prove-inert exit 1 (CODE CHANGED)",
+    ]
+
+
+def test_a_test_helper_importing_no_production_module_stays_light(repo: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:
+    out = _change(repo, capsys, {"tests/plain_fixtures.py": "X = 1\n"}, {"tests/plain_fixtures.py": "X = 2\n"})
+    assert out == ["tier: light", "light tests/plain_fixtures.py"]
+
+
+def test_a_plan_naming_a_test_helper_is_full_when_it_imports_one(repo: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _commit(
+        repo, {"tests/registry_fixtures.py": "from cli.registry import errors\n", "tests/plain_fixtures.py": "X = 1\n"}, "helpers"
+    )
+    out = _run(repo, capsys, "--paths", "tests/registry_fixtures.py", "tests/plain_fixtures.py")
+    assert out == [
+        "tier: full",
+        "full tests/registry_fixtures.py — a test helper importing cli.registry, read as a non-prose change",
+    ]
+
+
+REGISTRY_HELPER = {"tests/registry_fixtures.py": "from cli.registry import errors\n"}
+THROUGH = "a test reaching cli.registry through its helpers"
+
+
+@pytest.mark.parametrize(
+    "statement", ["from tests.registry_fixtures import errors", "import registry_fixtures", "from tests import registry_fixtures"]
+)
+def test_a_test_reaching_cli_registry_through_a_helper_is_full(
+    repo: pathlib.Path, capsys: pytest.CaptureFixture[str], statement: str
+) -> None:
+    before = f"{statement}\n\n\ndef test_x():\n    assert 1 == 1\n"
+    out = _change(
+        repo, capsys, {**REGISTRY_HELPER, "tests/test_x.py": before}, {"tests/test_x.py": before.replace("1 == 1", "2 == 2")}
+    )
+    assert out == [
+        "tier: full",
+        f"full tests/test_x.py — {THROUGH}, tests/test_x.py > tests/registry_fixtures.py > cli.registry; "
+        "prove-inert exit 1 (CODE CHANGED)",
+    ]
+
+
+def test_a_test_reaching_cli_registry_through_a_helper_it_imports_in_a_function_is_full(
+    repo: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = "def test_x():\n    from tests.registry_fixtures import errors\n\n    assert 1 == 1\n"
+    out = _change(
+        repo, capsys, {**REGISTRY_HELPER, "tests/test_x.py": before}, {"tests/test_x.py": before.replace("1 == 1", "2 == 2")}
+    )
+    assert out == [
+        "tier: full",
+        f"full tests/test_x.py — {THROUGH}, tests/test_x.py > tests/registry_fixtures.py > cli.registry; "
+        "prove-inert exit 1 (CODE CHANGED)",
+    ]
+
+
+def test_a_plan_naming_a_test_two_helpers_from_the_engine_is_full(repo: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:
+    outer = "from tests.caps_fixtures import BOOK\n"
+    _commit(
+        repo,
+        {
+            **ENGINE_TREE,
+            "tests/caps_fixtures.py": "from cli.risk import apply_position_caps\n\nBOOK = 1\n",
+            "tests/outer_fixtures.py": outer,
+            "tests/test_outer.py": "import outer_fixtures\n",
+        },
+        "helpers",
+    )
+    out = _run(repo, capsys, "--paths", "tests/test_outer.py")
+    assert out == [
+        "tier: full",
+        "full tests/test_outer.py — a test reaching cli.risk through its helpers, "
+        "tests/test_outer.py > tests/outer_fixtures.py > tests/caps_fixtures.py > cli.risk, read as a non-prose change",
+    ]
+
+
+def test_a_test_whose_helper_imports_no_production_module_stays_light(
+    repo: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = "from tests.plain_fixtures import X\n\n\ndef test_x():\n    assert X == 1\n"
+    out = _change(
+        repo, capsys, {"tests/plain_fixtures.py": "X = 1\n", "tests/test_x.py": before}, {"tests/test_x.py": before + "\n"}
+    )
+    assert out == ["tier: light", "light tests/test_x.py"]
+
+
+def test_two_helpers_importing_each_other_end_the_walk(repo: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:
+    helpers = {"tests/a_fixtures.py": "import tests.b_fixtures\n", "tests/b_fixtures.py": "from tests import a_fixtures\n"}
+    _commit(repo, {**helpers, "tests/test_ab.py": "import a_fixtures\n"}, "helpers")
+    assert _run(repo, capsys, "--paths", "tests/test_ab.py", "tests/a_fixtures.py") == [
+        "tier: light",
+        "light tests/test_ab.py",
+        "light tests/a_fixtures.py",
+    ]
+
+
+def test_a_test_whose_helper_does_not_parse_is_full(repo: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _commit(repo, {"tests/broken_fixtures.py": "def (\n", "tests/test_b.py": "from tests.broken_fixtures import X\n"}, "b")
+    assert _run(repo, capsys, "--paths", "tests/test_b.py") == [
+        "tier: full",
+        "full tests/test_b.py — a test reaching tests/broken_fixtures.py, which does not parse, so its imports cannot be read, "
+        "read as a non-prose change",
+    ]

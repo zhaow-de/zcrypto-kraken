@@ -11,8 +11,9 @@ Per file of `git diff --name-only --no-renames <base>..<head>` -- a rename is it
   none   a Markdown file under docs/ or infra/runbooks/
   full   a file under FULL_PATHS, a cli/ module of the engine's and capture's load-time closure at <base> or at
          <head>, a file with `vault` in its path or a changed line naming ohlc-holdout, or a changed
-         tests/**/test_*.py importing a module of that closure or under cli/registry -- unless
-         `prove-inert.py <base> <file>` exits 0 or 3 for it
+         tests/**/*.py -- a test, or a helper the tests import -- importing a module of that closure or
+         under cli/registry, itself or through the tests/ helpers it imports, each read at <base> and <head> --
+         unless `prove-inert.py <base> <file>` exits 0 or 3 for it
   light  everything else
 The diff's tier is the highest of its files. prove-inert reads the after side from the working tree, so a file
 whose working copy differs from <head>, or that <head> deletes, is never made light by it.
@@ -21,8 +22,8 @@ The load-time closure starts from every module under cli/engine and cli/capture 
 outside a def or lambda and the package __init__ files above it.
 
 `--paths` decides from the paths a plan names, before the code exists: each is read as a non-prose change -- no
-diff, no prove-inert, no ohlc-holdout line -- the closure is read from the working tree, and a listed test file is
-full when it exists and imports one of those modules.
+diff, no prove-inert, no ohlc-holdout line -- the closure is read from the working tree, and a listed test or test
+helper is full when it exists and imports one of those modules, itself or through its tests/ helpers.
 """
 
 from __future__ import annotations
@@ -30,12 +31,13 @@ from __future__ import annotations
 import argparse
 import ast
 import collections
+import functools
 import importlib.util
 import os
 import pathlib
 import subprocess
 import sys
-from collections.abc import Container
+from collections.abc import Callable, Container, Sequence
 from typing import NamedTuple
 
 _HERE = pathlib.Path(__file__).resolve().parent
@@ -102,6 +104,10 @@ def none_eligible(path: str) -> bool:
 def is_test(path: str) -> bool:
     name = pathlib.PurePosixPath(path).name
     return path.startswith("tests/") and name.startswith("test_") and name.endswith(".py")
+
+
+def is_test_code(path: str) -> bool:
+    return path.startswith("tests/") and path.endswith(".py")
 
 
 def _under(name: str, roots: tuple[str, ...]) -> bool:
@@ -205,7 +211,62 @@ def production_imports(src: str, closure: Closure | None) -> list[str] | None:
     return sorted(found)
 
 
-def full_reason(path: str, *, names_holdout: bool, test_sources: list[str], closure: Closure | None) -> str | None:
+def helper_paths(src: str, exists: Callable[[str], bool]) -> list[str]:
+    """The modules under tests/ the source imports, in the spellings `consumers.sh --direct` reads."""
+    try:
+        tree = ast.parse(src)
+    except SyntaxError, ValueError:
+        return []
+    found: set[str] = set()
+    for child in ast.walk(tree):
+        if isinstance(child, ast.Import):
+            names = [alias.name for alias in child.names]
+        elif isinstance(child, ast.ImportFrom) and child.module and not child.level:
+            names = [child.module, *(f"{child.module}.{alias.name}" for alias in child.names)]
+        else:
+            continue
+        for name in names:
+            head, _, rest = name.partition(".")
+            if head == "tests" and rest:
+                candidate = f"tests/{rest.replace('.', '/')}.py"
+            elif not rest:
+                candidate = f"tests/{head}.py"
+            else:
+                continue
+            if exists(candidate):
+                found.add(candidate)
+    return sorted(found)
+
+
+def through_helpers(
+    path: str, kind: str, sources: Sequence[str], read: Callable[[str], Sequence[str]], closure: Closure | None
+) -> str | None:
+    """Why test code is full by the tests/ helpers it reaches, each read by `read` at the test's own revisions."""
+    seen = {path}
+    queue = collections.deque([((path,), sources)])
+    while queue:
+        chain, srcs = queue.popleft()
+        for helper in sorted({h for src in srcs for h in helper_paths(src, lambda p: bool(read(p)))} - seen):
+            seen.add(helper)
+            helper_srcs = read(helper)
+            for src in helper_srcs:
+                found = production_imports(src, closure)
+                if found is None:
+                    return f"{kind} reaching {helper}, which does not parse, so its imports cannot be read"
+                if found:
+                    return f"{kind} reaching {found[0]} through its helpers, {' > '.join((*chain, helper, found[0]))}"
+            queue.append(((*chain, helper), helper_srcs))
+    return None
+
+
+def full_reason(
+    path: str,
+    *,
+    names_holdout: bool,
+    test_sources: list[str],
+    closure: Closure | None,
+    read_helper: Callable[[str], Sequence[str]],
+) -> str | None:
     """Why a path is a full candidate before prove-inert is asked, None when it is not one."""
     for prefix in FULL_PATHS:
         if path == prefix or (prefix.endswith("/") and path.startswith(prefix)):
@@ -216,13 +277,15 @@ def full_reason(path: str, *, names_holdout: bool, test_sources: list[str], clos
         return f"its path names {VAULT}"
     if names_holdout:
         return f"a changed line names {HOLDOUT}"
-    if is_test(path):
+    if is_test_code(path):
+        kind = "a test" if is_test(path) else "a test helper"
         for src in test_sources:
             found = production_imports(src, closure)
             if found is None:
-                return "a test that does not parse, so its imports cannot be read"
+                return f"{kind} that does not parse, so its imports cannot be read"
             if found:
-                return f"a test importing {found[0]}"
+                return f"{kind} importing {found[0]}"
+        return through_helpers(path, kind, test_sources, read_helper, closure)
     return None
 
 
@@ -275,15 +338,26 @@ def classify_diff(root: pathlib.Path, base: str, head: str) -> list[tuple[str, s
     listed = _git(root, "diff", "--name-only", "-z", "--no-renames", f"{base}..{head}")
     paths = [p for p in listed.split("\0") if p]
     closure = None
-    if any(module_name(p) or is_test(p) for p in paths):
+    if any(module_name(p) or is_test_code(p) for p in paths):
         closure = load_closure(cli_sources_at(root, head)).merged(load_closure(cli_sources_at(root, base)))
+
+    @functools.cache
+    def read_helper(helper: str) -> tuple[str, ...]:
+        return tuple(s for s in (_at(root, base, helper), _at(root, head, helper)) if s is not None)
+
     out = []
     for path in paths:
         if none_eligible(path):
             out.append(("none", path, ""))
             continue
-        sources = [s for s in (_at(root, base, path), _at(root, head, path)) if s is not None] if is_test(path) else []
-        reason = full_reason(path, names_holdout=names_holdout(root, base, head, path), test_sources=sources, closure=closure)
+        sources = [s for s in (_at(root, base, path), _at(root, head, path)) if s is not None] if is_test_code(path) else []
+        reason = full_reason(
+            path,
+            names_holdout=names_holdout(root, base, head, path),
+            test_sources=sources,
+            closure=closure,
+            read_helper=read_helper,
+        )
         if reason is None:
             out.append(("light", path, ""))
             continue
@@ -294,6 +368,11 @@ def classify_diff(root: pathlib.Path, base: str, head: str) -> list[tuple[str, s
 
 def classify_paths(root: pathlib.Path, paths: list[str]) -> list[tuple[str, str, str]]:
     closure = load_closure({p.relative_to(root).as_posix(): p.read_text() for p in sorted(root.glob("cli/**/*.py"))})
+
+    @functools.cache
+    def read_helper(helper: str) -> tuple[str, ...]:
+        return (file.read_text(),) if (file := root / helper).is_file() else ()
+
     out = []
     for raw in paths:
         path = os.path.normpath(raw)
@@ -303,8 +382,8 @@ def classify_paths(root: pathlib.Path, paths: list[str]) -> list[tuple[str, str,
             out.append(("none", path, ""))
             continue
         file = root / path
-        sources = [file.read_text()] if is_test(path) and file.is_file() else []
-        reason = full_reason(path, names_holdout=False, test_sources=sources, closure=closure)
+        sources = [file.read_text()] if is_test_code(path) and file.is_file() else []
+        reason = full_reason(path, names_holdout=False, test_sources=sources, closure=closure, read_helper=read_helper)
         out.append(("full", path, f"{reason}, read as a non-prose change") if reason else ("light", path, ""))
     return out
 

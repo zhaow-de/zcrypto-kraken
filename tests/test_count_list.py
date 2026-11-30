@@ -35,7 +35,8 @@ CORPUS = (
 
 _ENTRY = re.compile(r'^\s*emit "([^"]+)"', re.MULTILINE)
 _CORPUS_ENTRY = re.compile(r"count: `infra/scripts/count-list\.sh ([a-z0-9-]+)`")
-NOT_NAMED = {"claude-commits-since-the-round-closed", "ambient-bytes"}
+# Read outside the corpus: the refine round's two, and the number docs/specs/00170-large-files-design.md watches.
+NOT_NAMED = {"claude-commits-since-the-round-closed", "ambient-bytes", "python-files-over-one-read"}
 _VALUE = re.compile(r"\d+(?: passed)?")
 
 
@@ -193,8 +194,8 @@ def test_every_rule_window_is_a_full_instant_and_not_a_bare_date():
     assert inlined == [], f"a window is inlined instead of naming its RULE_SINCE: {inlined}"
 
 
-def test_the_corpus_names_every_entry_but_the_two_the_script_carries_on_its_own():
-    """A corpus count names an entry that exists, and an entry the corpus does not name is one of the two -- a universal whose count is not run here is the finding."""
+def test_the_corpus_names_every_entry_but_those_read_outside_it():
+    """A corpus count names an entry that exists, and an entry the corpus does not name is one of `NOT_NAMED` -- a universal whose count is not run here is the finding."""
     names = _ENTRY.findall(SCRIPT.read_text())
     assert len(names) == len(set(names)), f"two entries answer to one name: {sorted(names)}"
     corpus = _corpus_entries()
@@ -741,6 +742,23 @@ def test_the_readonly_key_count_excludes_the_ops_alloy_secrets_template_and_no_o
 def test_the_readonly_key_count_sees_healthchecks_ios_spelling_as_well(repo):
     key = "K={{ healthchecks_readonly_api_key }}\n"
     assert _readonly_key_in_a_role(repo, {"infra/ansible/roles/capture/templates/compose.yaml.j2": key}) == "1"
+
+
+def _over_one_read(repo: pathlib.Path, sizes: dict[str, int]) -> str:
+    for rel, size in sizes.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text("x" * size)
+        _git(repo, "add", rel)
+    script = f'source "{SCRIPT}"; cd "{repo}"; c_python_files_over_one_read'
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True).stdout.strip()
+
+
+def test_the_read_count_holds_a_file_under_tests_to_45_kb_and_any_other_python_file_to_60_kb(repo):
+    under = {"tests/test_under.py": 44_999, "tests/under_fixtures.py": 44_999, "cli/under.py": 59_999, "tests/test_page.md": 90_000}
+    assert _over_one_read(repo, under) == "0"
+    (repo / "cli" / "untracked.py").write_text("x" * 90_000)
+    at = {"tests/test_at.py": 45_000, "tests/at_fixtures.py": 45_000, "cli/at.py": 60_000, "infra/scripts/below.py": 59_999}
+    assert _over_one_read(repo, at) == "3"
 
 
 @pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")

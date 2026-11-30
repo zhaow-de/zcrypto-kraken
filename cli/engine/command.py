@@ -79,6 +79,8 @@ from cli.ohlc.dataset import read_parquet, write_parquet
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 from cli.portfolio.errors import PortfolioError
 
+# --- the shared plumbing --------------------------------------------------------------------------
+
 logger = get_logger("engine.command")
 
 # `soak-check`'s null reference: the frozen unstamped set, whose span is an instrument of the null. The seed does not
@@ -180,6 +182,9 @@ def _sidecar_fields(boundary: datetime, path: Path) -> tuple[datetime, datetime,
         return cycle_ts, completed_at, f"{reason}: {offending}" if offending else reason
     except json.JSONDecodeError, KeyError, TypeError, ValueError, OSError:
         return boundary, boundary, "unreadable sidecar"
+
+
+# --- the gate evaluation --------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -371,6 +376,9 @@ def _write_prom_textfile(
     os.replace(tmp_path, path)
 
 
+# --- seed -----------------------------------------------------------------------------------------
+
+
 @engine_app.command()
 def seed(
     accept_holes: bool = typer.Option(
@@ -449,6 +457,9 @@ def seed(
     typer.echo(
         f"{len(report.entries)} series passed seam QA; appended {appended} bar(s), replaced {replaced} divergent tail row(s)"
     )
+
+
+# --- the run and its telemetry --------------------------------------------------------------------
 
 
 class _CycleGauges:
@@ -1074,6 +1085,9 @@ def run() -> None:
         node.dispose()
 
 
+# --- the cycle ------------------------------------------------------------------------------------
+
+
 def _echo_cycle_result(result: CycleResult) -> None:
     typer.echo(f"cycle {result.cycle_ts.isoformat()}: {result.status}")
     if result.status == "success":
@@ -1143,6 +1157,9 @@ def cycle(
     _echo_cycle_result(result)
     if result.status != "success":
         raise typer.Exit(code=1)
+
+
+# --- the reports ----------------------------------------------------------------------------------
 
 
 @engine_app.command()
@@ -2033,6 +2050,9 @@ def tracking_report(
     _emit_report(_render_tracking(payload), payload, as_json=json_out)
 
 
+# --- the exec operations --------------------------------------------------------------------------
+
+
 @engine_app.command(name="exec-status")
 def exec_status(
     state_dir: Optional[Path] = typer.Option(
@@ -2237,6 +2257,9 @@ def preflight(
     result = run_preflight(state_dir)
     typer.echo(result.to_json_line())
     raise typer.Exit(0 if result.ok else 1)
+
+
+# --- the drafts -----------------------------------------------------------------------------------
 
 
 def _read_draft_record(path: Path) -> CycleRecord:

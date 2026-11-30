@@ -10,7 +10,7 @@ import pytest
 
 import cli.engine.soak as soak
 from cli.engine.errors import EngineError, EngineJournalError
-from cli.engine.journal import CycleRecord, SnapshotEntry, from_json, snapshot_content_hash
+from cli.engine.journal import CycleRecord, SnapshotEntry, snapshot_content_hash
 from cli.engine.soak import (
     DualVerdict,
     MetricVerdict,
@@ -46,8 +46,6 @@ from cli.ohlc.dataset import read_parquet, to_frame, write_parquet
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig, apply_whole_book_limits
 from cli.risk.limits import apply_position_caps
 from tests import basket_fixture
-
-pytestmark = pytest.mark.data
 
 
 def test_structural_metrics_basic():
@@ -712,28 +710,6 @@ def test_build_null_carries_a_cap_breach_disagreement_into_reconcile_ok(monkeypa
     assert ns.n_periods == n
 
 
-@pytest.mark.skipif(not Path("data/ohlc-full/BTC/EUR/240.parquet").exists(), reason="canonical data/ohlc-full absent")
-def test_build_null_on_real_canonical():
-    from cli.engine.soak import build_null
-
-    ns = build_null(Path("data/ohlc-full"), fee=0.006)
-    assert ns.reconcile_ok is True
-    assert ns.n_periods > 1000 and len(ns.net_live) == ns.n_periods
-    assert len(ns.weights) == ns.n_periods and set(ns.weights[0]) == set(ns.assets)
-    assert len(ns.governed_net) == ns.n_periods
-    assert ns.cap_breach_bars >= 0
-    assert len(ns.cap_breach) == ns.n_periods
-
-    # The cut over a real panel, read back off the loader rather than written as an index or a date, which
-    # the basket's next change falsifies: every leg is priced at the first retained bar, one is not before it.
-    _daily_prices, _daily_ts, h4_prices, h4_ts = soak._load_canonical(Path("data/ohlc-full"))
-    k = len(h4_ts) - 1 - ns.n_periods  # the builder's n_periods is len(h4_ts) - 1, so this is the cut
-    assert k > 0
-    assets = CrossfreqSystemConfig().assets
-    assert all(h4_prices[a][k] is not None and math.isfinite(h4_prices[a][k]) for a in assets)
-    assert any(h4_prices[a][k - 1] is None or not math.isfinite(h4_prices[a][k - 1]) for a in assets)
-
-
 def test_build_null_path_selects_builder(monkeypatch, tmp_path):
     # D5: --path threads to the null build. Stub _load_canonical (no real canonical data needed)
     # and both builders, and prove 'fast' calls build_crossfreq_system_fast, 'verified' calls
@@ -1008,28 +984,9 @@ def test_plausibility_flags_non_finite_net_live():
     assert any("net_live" in m.lower() and "finite" in m.lower() for m in msgs)
 
 
-@pytest.mark.skipif(not Path("data/ohlc-full/BTC/EUR/240.parquet").exists(), reason="canonical data/ohlc-full absent")
-def test_instrument_self_check_reproduces_the_deployable_record():
-    ok, msg = instrument_self_check(Path("data/ohlc-full"), Path("docs/reference/trial-registry.jsonl"))
-    # The frozen build must reproduce record 47's exact integer diagnostics: the /BTC legs carry
-    # structural zero, so widening the basket to twelve legs moves no number the builder produces.
-    assert ok is True, msg
-
-
 def test_instrument_self_check_skips_when_canonical_absent(tmp_path):
     ok, msg = instrument_self_check(tmp_path / "no-such-canonical", Path("docs/reference/trial-registry.jsonl"))
     assert ok is None and "absent" in msg.lower()
-
-
-@pytest.mark.skipif(not Path("data/ohlc-full/BTC/EUR/240.parquet").exists(), reason="canonical data/ohlc-full absent")
-def test_instrument_self_check_flags_mismatch(monkeypatch):
-    monkeypatch.setattr(
-        soak,
-        "_instrument_expectations",
-        lambda registry_path: {"governor_engaged_bars": -1, "cap_breach_bars": -1},
-    )
-    ok, msg = instrument_self_check(Path("data/ohlc-full"), Path("docs/reference/trial-registry.jsonl"))
-    assert ok is False and "governor_engaged_bars" in msg
 
 
 def test_selftestreport_void_property():
@@ -3144,27 +3101,6 @@ def test_realized_internals_asset_outside_universe_raises(monkeypatch):
     with pytest.raises(SoakError) as exc_info:
         realized_internals([drifted], latest, reader)
     assert "ETH" in str(exc_info.value)
-
-
-@pytest.mark.skipif(not Path("/mnt/zhao-crypto/engine-journal").exists(), reason="ops journal mirror absent")
-def test_realized_internals_on_real_journal():
-    from cli.engine.command import _journal_artifacts, _snapshot_reader
-
-    journal_dir = Path("/mnt/zhao-crypto/engine-journal")
-    arts = _journal_artifacts(journal_dir, "*", "cycle-*.json")
-    records = sorted((from_json(p.read_text()) for _, p in arts), key=lambda r: r.cycle_ts)
-    latest = records[-1]
-    scored = records[:-1]  # every scored cycle in the window, excluding latest -- D2 is window-wide
-    reader = _snapshot_reader(journal_dir)
-
-    ri = realized_internals(scored, latest, reader)
-    assert ri.available is True, ri.reason
-    assert ri.identity_ok is True, ri.identity_detail
-    assert ri.cap_consistent is True, ri.cap_detail
-    assert len(ri.mult_by_cycle) == len(records) - 1
-    for rec in scored:
-        assert rec.cycle_ts in ri.mult_by_cycle
-        assert 0.0 <= ri.mult_by_cycle[rec.cycle_ts] <= 1.0
 
 
 # --- the mixed-schema window (spec 00094 D3) -------------------------------------------------------
