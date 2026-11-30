@@ -379,15 +379,25 @@ def test_a_book_keyed_in_another_offset_is_one_instant():
     assert out["cycles"][0]["drift_bps"] == pytest.approx(0.0)
 
 
+def test_realized_drift_without_books_is_a_type_error_not_an_unscored_window():
+    with pytest.raises(TypeError, match="books"):
+        realized_drift([_stage("2026-08-31T00:00:00+00:00")], 1000.0)
+
+
+def test_weekly_tracking_without_books_is_a_type_error_not_an_undecided_week():
+    with pytest.raises(TypeError, match="books"):
+        weekly_tracking([_stage("2026-08-31T00:00:00+00:00")], [], _MINIMUMS, 1000.0)
+
+
 def test_an_empty_window_answers_nan_rather_than_none():
     # One convention for "nothing to average" across both halves: `feeders._bps` renders NaN as
     # `n/a` and raises TypeError on None, and it is the renderer this payload feeds.
-    out = realized_drift([], 1000.0)
+    out = realized_drift([], 1000.0, books={})
     assert math.isnan(out["median_drift_bps"]) and math.isnan(out["p95_drift_bps"])
 
 
 def test_a_partial_iso_week_is_marked_and_carries_no_verdict():
-    out = weekly_tracking([_stage("2026-08-31T00:00:00+00:00")], [], _MINIMUMS, 1000.0)
+    out = weekly_tracking([_stage("2026-08-31T00:00:00+00:00")], [], _MINIMUMS, 1000.0, books={})
     wk = out["weeks"][0]
     assert (wk["iso_week"], wk["complete"], wk["within_band"]) == ("2026-W36", False, None)
     assert out["verdict"] == "insufficient-data"
@@ -406,7 +416,7 @@ def test_no_data_means_the_series_never_started_not_a_quiet_week():
 
 
 def test_before_any_fill_the_series_has_not_started():
-    out = weekly_tracking([_stage("2026-08-31T00:00:00+00:00")], [], _MINIMUMS, 1000.0)
+    out = weekly_tracking([_stage("2026-08-31T00:00:00+00:00")], [], _MINIMUMS, 1000.0, books={})
     assert out["weeks"][0]["realized_mean_bps"] is None
 
 

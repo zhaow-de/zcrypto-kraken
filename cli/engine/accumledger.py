@@ -153,7 +153,9 @@ def venue_books(journal_dir: Path, boundaries: Iterable[datetime]) -> dict[datet
         if datetime.fromisoformat(doc["cycle_ts"]) != boundary:
             raise EngineJournalError(f"accum record {path} names the boundary {doc['cycle_ts']}, not {boundary.isoformat()}")
         if doc["legs"]:
-            books[boundary] = {leg["symbol"].partition("/")[0]: leg["held_qty"] for leg in doc["legs"]}
+            books[boundary] = {
+                leg["symbol"].split("/")[0]: leg["held_qty"] for leg in doc["legs"] if leg["symbol"].endswith("/EUR")
+            }
     return books
 
 

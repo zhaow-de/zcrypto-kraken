@@ -235,17 +235,16 @@ def drift_bps(final: dict[str, float], closes: dict[str, float], held: dict[str,
     return drift_eur / nav * 10_000
 
 
-def realized_drift(stages: list[CycleStages], nav: float, *, books: dict[datetime, dict[str, float] | None] | None = None) -> dict:
+def realized_drift(stages: list[CycleStages], nav: float, *, books: dict[datetime, dict[str, float] | None]) -> dict:
     """Per-cycle drift against `books`' book at each stage's next boundary; a cycle with none is unscored."""
     if not math.isfinite(nav) or nav <= 0:
         raise EngineError(f"NAV must be finite and positive, got {nav!r} -- a negative one signs every drift_bps")
     ordered = sorted(stages, key=lambda s: s.cycle_ts)
-    held_at = books or {}
     rows: list[dict] = []
     unscored: list[str] = []
     for s in ordered:
         after = s.cycle_ts + _H4
-        held = held_at.get(after)
+        held = books.get(after)
         if held is None:
             unscored.append(s.cycle_ts.isoformat())
             continue
@@ -281,7 +280,7 @@ def weekly_tracking(
     *,
     rung_by_week: dict[str, int] | None = None,
     opening: OpeningHoldings | None = None,
-    books: dict[datetime, dict[str, float] | None] | None = None,
+    books: dict[datetime, dict[str, float] | None],
 ) -> dict:
     """That week's floor p95 against its realized MEAN drift (`realized_drift`) over its cycles with an active sleeve, from
     `opening`'s birth when given."""

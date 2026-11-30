@@ -304,6 +304,16 @@ def test_the_venue_book_is_each_legs_held_qty_base_keyed_never_its_cache_net(tmp
     assert venue_books(tmp_path, [CYCLE_TS]) == {CYCLE_TS: {"BTC": 0.001, "ETH": 0.032, "SOL": 0.18, "XRP": 10.0}}
 
 
+def test_the_venue_book_reads_only_the_eur_legs(tmp_path):
+    doc = _ok_doc(CYCLE_TS)
+    doc["legs"] = [
+        _leg("ETH/EUR", weight=0.05, close=2500.0, held_qty=1.0, delta_eur=0.0, outcome="on-target"),
+        _leg("ETH/BTC", weight=0.05, close=0.04, held_qty=9.0, delta_eur=0.0, outcome="on-target"),
+    ]
+    write_accum_record(tmp_path, CYCLE_TS, doc)
+    assert venue_books(tmp_path, [CYCLE_TS]) == {CYCLE_TS: {"ETH": 1.0}}
+
+
 @pytest.mark.parametrize("status", ["no-cycle", "book-unread", "window-closed", "refused"])
 def test_a_boundary_whose_draft_read_no_book_or_wrote_no_record_has_none(tmp_path, status):
     write_accum_record(tmp_path, CYCLE_TS, _no_cycle_doc(CYCLE_TS) | {"status": status})
