@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -10,6 +11,7 @@ from cli.engine.accumledger import (
     accum_records_since,
     read_accum_record,
     validate_accum_record,
+    venue_books,
     write_accum_record,
 )
 from cli.engine.errors import EngineJournalError
@@ -189,6 +191,13 @@ def test_a_leg_carrying_a_stray_key_is_refused():
         validate_accum_record(doc)
 
 
+def test_a_leg_whose_symbol_is_not_a_string_is_refused():
+    doc = _ok_doc(CYCLE_TS)
+    doc["legs"][0]["symbol"] = 1
+    with pytest.raises(EngineJournalError, match="accum leg 'symbol' must be a string, got 1"):
+        validate_accum_record(doc)
+
+
 @pytest.mark.parametrize("field", _RECORD_FIGURES)
 def test_a_non_finite_record_figure_is_refused(field):
     doc = _ok_doc(CYCLE_TS)
@@ -286,3 +295,70 @@ def test_accum_records_leave_the_report_byte_identical(tmp_path, monkeypatch):
         write_accum_record(tmp_path, CYCLE_TS.replace(hour=hh), _ok_doc(CYCLE_TS.replace(hour=hh)))
     with_records = runner.invoke(app, args)
     assert with_records.output == without.output and with_records.exit_code == without.exit_code
+
+
+def test_the_venue_book_is_each_legs_held_qty_base_keyed_never_its_cache_net(tmp_path):
+    doc = _ok_doc(CYCLE_TS)
+    doc["legs"][0]["cache_net"] = -0.00035576
+    write_accum_record(tmp_path, CYCLE_TS, doc)
+    assert venue_books(tmp_path, [CYCLE_TS]) == {CYCLE_TS: {"BTC": 0.001, "ETH": 0.032, "SOL": 0.18, "XRP": 10.0}}
+
+
+def test_the_venue_book_reads_only_the_eur_legs(tmp_path):
+    doc = _ok_doc(CYCLE_TS)
+    doc["legs"] = [
+        _leg("ETH/EUR", weight=0.05, close=2500.0, held_qty=1.0, delta_eur=0.0, outcome="on-target"),
+        _leg("ETH/BTC", weight=0.05, close=0.04, held_qty=9.0, delta_eur=0.0, outcome="on-target"),
+    ]
+    write_accum_record(tmp_path, CYCLE_TS, doc)
+    assert venue_books(tmp_path, [CYCLE_TS]) == {CYCLE_TS: {"ETH": 1.0}}
+
+
+@pytest.mark.parametrize("status", ["no-cycle", "book-unread", "window-closed", "refused"])
+def test_a_boundary_whose_draft_read_no_book_or_wrote_no_record_has_none(tmp_path, status):
+    write_accum_record(tmp_path, CYCLE_TS, _no_cycle_doc(CYCLE_TS) | {"status": status})
+    assert venue_books(tmp_path, [CYCLE_TS, CYCLE_TS + timedelta(hours=4)]) == {}
+
+
+def test_a_refused_draft_that_drafted_its_table_carries_its_book(tmp_path):
+    write_accum_record(tmp_path, CYCLE_TS, _ok_doc(CYCLE_TS) | {"status": "refused", "plan_id": None})
+    assert venue_books(tmp_path, [CYCLE_TS])[CYCLE_TS]["BTC"] == 0.001
+
+
+def test_a_draft_record_that_will_not_read_or_validate_raises_naming_its_path(tmp_path):
+    path = accum_record_path(tmp_path, CYCLE_TS)
+    path.parent.mkdir(parents=True)
+    path.write_text("{not json")
+    with pytest.raises(EngineJournalError, match=re.escape(f"accum record unreadable: {path}")):
+        venue_books(tmp_path, [CYCLE_TS])
+    path.write_text(json.dumps(_ok_doc(CYCLE_TS) | {"status": "pending"}))
+    with pytest.raises(EngineJournalError, match=re.escape(f"accum record invalid: {path}: accum record 'status'")):
+        venue_books(tmp_path, [CYCLE_TS])
+
+
+def test_a_draft_record_whose_leg_symbol_is_not_a_string_raises_naming_its_path(tmp_path):
+    path = accum_record_path(tmp_path, CYCLE_TS)
+    path.parent.mkdir(parents=True)
+    doc = _ok_doc(CYCLE_TS)
+    doc["legs"][0]["symbol"] = 1
+    path.write_text(json.dumps(doc))
+    with pytest.raises(EngineJournalError, match=re.escape(f"accum record invalid: {path}: accum leg 'symbol'")):
+        venue_books(tmp_path, [CYCLE_TS])
+
+
+def test_a_draft_record_that_cannot_be_opened_raises_naming_its_path(tmp_path):
+    # A directory at the record's path exists and will not open: IsADirectoryError, an OSError.
+    path = accum_record_path(tmp_path, CYCLE_TS)
+    path.mkdir(parents=True)
+    with pytest.raises(EngineJournalError, match=re.escape(f"accum record unreadable: {path}: ")):
+        venue_books(tmp_path, [CYCLE_TS])
+
+
+def test_a_draft_record_naming_another_boundary_than_its_path_raises(tmp_path):
+    path = accum_record_path(tmp_path, CYCLE_TS)
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(_ok_doc(CYCLE_TS + timedelta(hours=4))))
+    with pytest.raises(
+        EngineJournalError, match=re.escape("names the boundary 2026-11-09T16:00:00+00:00, not 2026-11-09T12:00:00+00:00")
+    ):
+        venue_books(tmp_path, [CYCLE_TS])

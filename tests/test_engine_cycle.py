@@ -997,7 +997,7 @@ def test_targets_are_identical_with_and_without_venue_state(tmp_path, monkeypatc
     assert none_result.targets == adversarial_result.targets == TARGETS
     assert none_result.orders == adversarial_result.orders
 
-    # `held` is the ONE venue-derived field the cycle record carries, so a raw byte compare would
+    # `held` is the ONE field the cycle record derives from `venue_state`, so a raw byte compare would
     # fail for the one difference that is supposed to exist: assert the position was journaled from
     # the adversarial read, then neutralise it and compare the rest byte-for-byte.
     none_record = from_json(none_result.record_path.read_text())

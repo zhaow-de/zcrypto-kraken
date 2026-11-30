@@ -764,15 +764,16 @@ def test_the_buys_are_bounded_by_the_sleeves_free_cash_and_never_by_the_accounts
 def test_a_closed_week_holding_an_undrafted_boundary_is_refused_naming_it(tmp_path):
     """42 `full` exec records with a `book-unread` record at one boundary: `_score_closed_week` refuses the week at that
     boundary; with the record `ok` it scores."""
-    _journal_week(tmp_path, fills=_HEALTHY_FILLS, lead=6)
+    journal = _journal_week(tmp_path, fills=_HEALTHY_FILLS, lead=6)
     undrafted = _IN_WEEK
-    write_accum_record(tmp_path / "journal", undrafted, _accum_doc(undrafted, "book-unread"))
+    drafted = read_accum_record(accum_record_path(journal, undrafted))
+    write_accum_record(journal, undrafted, _accum_doc(undrafted, "book-unread"))
     with _executor_errors(level=logging.WARNING) as records:
         tripped, states = _tracking_states(tmp_path)
     assert not tripped and states == [executor_module._TRACKING_UNSCORED]
     assert any(f"below the full level or undrafted (first at {undrafted.isoformat()})" in r.getMessage() for r in records)
 
-    write_accum_record(tmp_path / "journal", undrafted, _accum_doc(undrafted, "ok"))
+    write_accum_record(journal, undrafted, drafted)
     tripped, states = _tracking_states(tmp_path)
     assert not tripped and states == [executor_module._TRACKING_WITHIN_BAND]
 

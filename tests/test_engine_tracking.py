@@ -25,6 +25,7 @@ from typer.testing import CliRunner
 import cli.engine.tracking as tracking_module
 from cli.__main__ import app
 from cli.config import load_config
+from cli.engine.accumledger import ACCUM_SCHEMA_VERSION, accum_record_path, write_accum_record
 from cli.engine.command import _tracking_note, _tracking_row
 from cli.engine.errors import EngineError
 from cli.engine.feeders import CycleStages
@@ -237,9 +238,8 @@ def test_a_fill_line_carrying_credited_is_read_by_what_it_moved_the_row():
 _MINIMUMS = {"BTC": (0.00005, 0.45)}
 
 
-def _stage(ts, *, weight=1.0, close=50000.0, held=None):
-    # `held` is the BTC the boundary's book holds; A1 alone carries the book, so `weight=0.0` is a cycle with no
-    # active sleeve.
+def _stage(ts, *, weight=1.0, close=50000.0):
+    # A1 alone carries the book, so `weight=0.0` is a cycle with no active sleeve.
     return CycleStages(
         cycle_ts=datetime.fromisoformat(ts),
         sleeve_positions={"B": {"BTC": 0.0}, "A1": {"BTC": weight}, "A2": {"BTC": 0.0}},
@@ -250,7 +250,6 @@ def _stage(ts, *, weight=1.0, close=50000.0, held=None):
         multiplier=1.0,
         closes={"BTC": close},
         cap_bound=False,
-        held=None if held is None else {"BTC": held},
     )
 
 
@@ -275,16 +274,17 @@ def test_a_book_on_the_target_leaves_zero_drift():
 def test_a_cycle_is_scored_against_the_next_boundarys_book_not_its_own():
     """00Z's own book, read before its trading, holds nothing; 04Z's holds the 0.02 BTC target 00Z's trading bought. 00Z
     reads 0 bps against 04Z's book, where its own would read the whole NAV, 10000."""
-    stages = [_stage("2026-08-31T00:00:00+00:00", held=0.0), _stage("2026-08-31T04:00:00+00:00", held=0.02)]
-    out = realized_drift(stages, 1000.0, books={datetime.fromisoformat("2026-08-31T08:00:00+00:00"): {"BTC": 0.02}})
+    stages = [_stage("2026-08-31T00:00:00+00:00"), _stage("2026-08-31T04:00:00+00:00")]
+    books = {stages[0].cycle_ts: {"BTC": 0.0}, **_after(stages, 0.02)}
+    out = realized_drift(stages, 1000.0, books=books)
     assert [r["drift_bps"] for r in out["cycles"]] == [pytest.approx(0.0), pytest.approx(0.0)]
 
 
 def test_a_cycle_whose_next_boundary_journaled_no_book_is_unscored_not_read_as_flat():
-    """04Z's record journals no book -- its venue read failed -- so 00Z is not scored, where a flat read would put the
+    """04Z's draft journals no book -- its venue read failed -- so 00Z is not scored, where a flat read would put the
     whole NAV, 10000 bps, on it; 04Z, with no next boundary at all, is not scored either."""
-    stages = [_stage("2026-08-31T00:00:00+00:00", held=0.0), _stage("2026-08-31T04:00:00+00:00")]
-    out = realized_drift(stages, 1000.0)
+    stages = [_stage("2026-08-31T00:00:00+00:00"), _stage("2026-08-31T04:00:00+00:00")]
+    out = realized_drift(stages, 1000.0, books={stages[0].cycle_ts: {"BTC": 0.0}})
     assert out["cycles"] == []
     assert out["unscored"] == ["2026-08-31T00:00:00+00:00", "2026-08-31T04:00:00+00:00"]
 
@@ -379,15 +379,23 @@ def test_a_book_keyed_in_another_offset_is_one_instant():
     assert out["cycles"][0]["drift_bps"] == pytest.approx(0.0)
 
 
+def test_realized_drift_without_books_is_a_type_error_not_an_unscored_window():
+    with pytest.raises(TypeError, match="books"):
+        realized_drift([_stage("2026-08-31T00:00:00+00:00")], 1000.0)
+
+
+def test_weekly_tracking_without_books_is_a_type_error_not_an_undecided_week():
+    with pytest.raises(TypeError, match="books"):
+        weekly_tracking([_stage("2026-08-31T00:00:00+00:00")], [], _MINIMUMS, 1000.0)
+
+
 def test_an_empty_window_answers_nan_rather_than_none():
-    # One convention for "nothing to average" across both halves: `feeders._bps` renders NaN as
-    # `n/a` and raises TypeError on None, and it is the renderer this payload feeds.
-    out = realized_drift([], 1000.0)
+    out = realized_drift([], 1000.0, books={})
     assert math.isnan(out["median_drift_bps"]) and math.isnan(out["p95_drift_bps"])
 
 
 def test_a_partial_iso_week_is_marked_and_carries_no_verdict():
-    out = weekly_tracking([_stage("2026-08-31T00:00:00+00:00")], [], _MINIMUMS, 1000.0)
+    out = weekly_tracking([_stage("2026-08-31T00:00:00+00:00")], [], _MINIMUMS, 1000.0, books={})
     wk = out["weeks"][0]
     assert (wk["iso_week"], wk["complete"], wk["within_band"]) == ("2026-W36", False, None)
     assert out["verdict"] == "insufficient-data"
@@ -406,7 +414,7 @@ def test_no_data_means_the_series_never_started_not_a_quiet_week():
 
 
 def test_before_any_fill_the_series_has_not_started():
-    out = weekly_tracking([_stage("2026-08-31T00:00:00+00:00")], [], _MINIMUMS, 1000.0)
+    out = weekly_tracking([_stage("2026-08-31T00:00:00+00:00")], [], _MINIMUMS, 1000.0, books={})
     assert out["weeks"][0]["realized_mean_bps"] is None
 
 
@@ -1514,11 +1522,45 @@ def test_tracking_report_reads_the_series_from_its_birth_and_refuses_a_window_th
     assert "--since 2026-07-11 starts after the series' birth at 2026-07-10T20:00:00+00:00" in late.stdout
 
 
-def test_tracking_report_scores_each_cycle_against_the_book_the_next_record_journaled(tmp_path):
+def _draft_book(journal: Path, at: datetime, book: dict[str, float]) -> Path:
+    """`at`'s draft record as the boundary's draft writes it, each leg's `held_qty` Kraken's figure in `book` and its
+    `cache_net` the Cache's, a lot of 0.001 BTC Kraken does not hold."""
+    legs = [
+        {
+            "symbol": f"{base}/EUR",
+            "weight": 0.0,
+            "target_eur": 0.0,
+            "close": 1.0,
+            "held_qty": qty,
+            "cache_net": qty + (0.001 if base == "BTC" else 0.0),
+            "delta_eur": 0.0,
+            "outcome": "on-target",
+            "side": None,
+            "qty": None,
+            "notional_eur": None,
+            "reason": "",
+        }
+        for base, qty in sorted(book.items())
+    ]
+    figures = dict.fromkeys(("nav", "eur_total", "eur_free", "equity_eur", "hwm_eur", "drawdown_bps", "day_loss_bps"))
+    doc = figures | {
+        "schema_version": ACCUM_SCHEMA_VERSION,
+        "cycle_ts": at.isoformat(),
+        "drafted_at": at.isoformat(),
+        "status": "ok",
+        "day_loss_hold": False,
+        "plan_id": None,
+        "legs": legs,
+    }
+    return write_accum_record(journal, at, doc)
+
+
+def test_tracking_report_scores_each_cycle_against_krakens_book_the_next_draft_record_journaled(tmp_path):
     # Four synthetic cycles, Friday 16Z to Saturday 04Z, the window ending on Friday, a fill at 16Z starting the series.
-    # 16Z is scored against the book 20Z's record journals and 20Z against Saturday 00Z's, read past the window. Each book
-    # is the target of the cycle before it, so the week reads 0 bps, where 16Z's own book, flat, reads the whole of its
-    # target. Without Saturday 00Z's record 20Z is not scored, and the week carries no realized mean and names it.
+    # 16Z is scored against the book 20Z's draft record journals and 20Z against Saturday 00Z's, read past the window.
+    # Each book is the target of the cycle before it, so the week reads 0 bps; each cycle record's `held` and each draft
+    # record's `cache_net`, the Cache's, carry a lot of 0.001 BTC Kraken does not hold.
+    # Without Saturday 00Z's draft record 20Z is not scored, and the week carries no realized mean and names it.
     start = _SERIES_BIRTH - timedelta(hours=4)
     sliced = _synth_slice(tmp_path / "books", (2, 2, 2, 2), start=start)
     fill = _fill(at=(start + timedelta(minutes=1)).isoformat(), trade_id="T-16")
@@ -1530,45 +1572,42 @@ def test_tracking_report_scores_each_cycle_against_the_book_the_next_record_jour
     assert len(targets) == 2
     for offset, book in enumerate((dict.fromkeys(targets[0], 0.0), targets[0], targets[1])):
         at = start + timedelta(hours=4 * offset)
+        _draft_book(sliced.journal, at, book)
         path = sliced.journal / f"{at:%Y-%m-%d}" / f"cycle-{at:%H}.json"
-        path.write_text(json.dumps(json.loads(path.read_text()) | {"held": book}))
+        path.write_text(json.dumps(json.loads(path.read_text()) | {"held": book | {"BTC": book["BTC"] + 0.001}}))
 
     run = _invoke(sliced, argv)
     assert run.exit_code == 0, run.stdout
     (week,) = json.loads(run.stdout)["tracking"]["weeks"]
     assert (week["realized_mean_bps"], week["unscored_from"]) == (pytest.approx(0.0, abs=1e-6), None)
 
-    after = start + timedelta(hours=8)
-    (sliced.journal / f"{after:%Y-%m-%d}" / f"cycle-{after:%H}.json").unlink()
+    accum_record_path(sliced.journal, start + timedelta(hours=8)).unlink()
     (week,) = json.loads(_invoke(sliced, argv).stdout)["tracking"]["weeks"]
     assert (week["realized_mean_bps"], week["unscored_from"]) == (None, _SERIES_BIRTH.isoformat())
 
 
-def test_tracking_report_aborts_on_an_unreadable_record_past_the_window_naming_it(tmp_path):
-    # Two synthetic cycles, Friday 16Z and 20Z, the window ending on Friday, and Saturday 00Z's record past it corrupt.
+def test_tracking_report_aborts_on_an_unreadable_draft_record_past_the_window_naming_it(tmp_path):
+    # Two synthetic cycles, Friday 16Z and 20Z, the window ending on Friday, and Saturday 00Z's draft record past it corrupt.
     start = _SERIES_BIRTH - timedelta(hours=4)
     sliced = _synth_slice(tmp_path / "corrupt", (2, 2), start=start)
-    after = start + timedelta(hours=8)
-    path = sliced.journal / f"{after:%Y-%m-%d}" / f"cycle-{after:%H}.json"
+    path = accum_record_path(sliced.journal, start + timedelta(hours=8))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("not json")
 
     run = _invoke(sliced, _tracking_argv(sliced, "--until", start.date().isoformat()))
 
     assert run.exit_code == 1
-    assert f"unreadable cycle record {path}: invalid journal JSON" in run.stdout
-    assert "it journals the book the window's last cycle traded to" in run.stdout
+    assert f"accum record unreadable: {path}:" in run.stdout
+    assert "it journals Kraken's book a cycle of the window is scored against" in run.stdout
 
 
 def test_tracking_report_notes_a_week_whose_record_past_it_journals_no_book(tmp_path):
-    # Next Monday's record, the 43rd and past the window, keeps the fixture's `held=None` and the week's 42 a flat book, so
+    # Next Monday's draft record, past the window, is absent and the week's other 41 boundaries journal a flat book, so
     # the week's last cycle is the first it cannot score.
     sliced = _synth_slice(tmp_path / "week", (2,) * 43, start=_SYNTH_WEEK_START)
     last = _SYNTH_WEEK_START + timedelta(days=7) - timedelta(hours=4)
-    for offset in range(42):
-        at = _SYNTH_WEEK_START + timedelta(hours=4 * offset)
-        record = sliced.journal / f"{at:%Y-%m-%d}" / f"cycle-{at:%H}.json"
-        record.write_text(json.dumps(json.loads(record.read_text()) | {"held": dict.fromkeys(_MODEL_BASES, 0.0)}))
+    for offset in range(1, 42):
+        _draft_book(sliced.journal, _SYNTH_WEEK_START + timedelta(hours=4 * offset), dict.fromkeys(_MODEL_BASES, 0.0))
     fill = _fill(at=(_SYNTH_WEEK_START + timedelta(minutes=1)).isoformat(), trade_id="T-00")
     (sliced.journal / f"{_SYNTH_WEEK_START:%Y-%m-%d}" / "exec-00.json").write_text(
         json.dumps(_rec([fill], cycle_ts=_SYNTH_WEEK_START.isoformat()))
