@@ -212,35 +212,29 @@ def production_imports(src: str, closure: Closure | None) -> list[str] | None:
 
 
 def helper_paths(src: str, exists: Callable[[str], bool]) -> list[str]:
-    """The modules under tests/ the source imports outside a def or lambda, in the spellings
-    `consumers.sh --direct` reads."""
+    """The modules under tests/ the source imports, in the spellings `consumers.sh --direct` reads."""
     try:
         tree = ast.parse(src)
     except SyntaxError, ValueError:
         return []
     found: set[str] = set()
-    stack: list[ast.AST] = [tree]
-    while stack:
-        for child in ast.iter_child_nodes(stack.pop()):
-            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-                continue
-            if isinstance(child, ast.Import):
-                names = [alias.name for alias in child.names]
-            elif isinstance(child, ast.ImportFrom) and child.module and not child.level:
-                names = [child.module, *(f"{child.module}.{alias.name}" for alias in child.names)]
+    for child in ast.walk(tree):
+        if isinstance(child, ast.Import):
+            names = [alias.name for alias in child.names]
+        elif isinstance(child, ast.ImportFrom) and child.module and not child.level:
+            names = [child.module, *(f"{child.module}.{alias.name}" for alias in child.names)]
+        else:
+            continue
+        for name in names:
+            head, _, rest = name.partition(".")
+            if head == "tests" and rest:
+                candidate = f"tests/{rest.replace('.', '/')}.py"
+            elif not rest:
+                candidate = f"tests/{head}.py"
             else:
-                names = []
-            for name in names:
-                head, _, rest = name.partition(".")
-                if head == "tests" and rest:
-                    candidate = f"tests/{rest.replace('.', '/')}.py"
-                elif not rest:
-                    candidate = f"tests/{head}.py"
-                else:
-                    continue
-                if exists(candidate):
-                    found.add(candidate)
-            stack.append(child)
+                continue
+            if exists(candidate):
+                found.add(candidate)
     return sorted(found)
 
 

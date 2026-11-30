@@ -250,6 +250,20 @@ def test_a_test_reaching_cli_registry_through_a_helper_is_full(
     ]
 
 
+def test_a_test_reaching_cli_registry_through_a_helper_it_imports_in_a_function_is_full(
+    repo: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = "def test_x():\n    from tests.registry_fixtures import errors\n\n    assert 1 == 1\n"
+    out = _change(
+        repo, capsys, {**REGISTRY_HELPER, "tests/test_x.py": before}, {"tests/test_x.py": before.replace("1 == 1", "2 == 2")}
+    )
+    assert out == [
+        "tier: full",
+        f"full tests/test_x.py — {THROUGH}, tests/test_x.py > tests/registry_fixtures.py > cli.registry; "
+        "prove-inert exit 1 (CODE CHANGED)",
+    ]
+
+
 def test_a_plan_naming_a_test_two_helpers_from_the_engine_is_full(repo: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:
     outer = "from tests.caps_fixtures import BOOK\n"
     _commit(
