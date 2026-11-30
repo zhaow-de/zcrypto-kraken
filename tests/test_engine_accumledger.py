@@ -191,6 +191,13 @@ def test_a_leg_carrying_a_stray_key_is_refused():
         validate_accum_record(doc)
 
 
+def test_a_leg_whose_symbol_is_not_a_string_is_refused():
+    doc = _ok_doc(CYCLE_TS)
+    doc["legs"][0]["symbol"] = 1
+    with pytest.raises(EngineJournalError, match="accum leg 'symbol' must be a string, got 1"):
+        validate_accum_record(doc)
+
+
 @pytest.mark.parametrize("field", _RECORD_FIGURES)
 def test_a_non_finite_record_figure_is_refused(field):
     doc = _ok_doc(CYCLE_TS)
@@ -316,6 +323,16 @@ def test_a_draft_record_that_will_not_read_or_validate_raises_naming_its_path(tm
         venue_books(tmp_path, [CYCLE_TS])
     path.write_text(json.dumps(_ok_doc(CYCLE_TS) | {"status": "pending"}))
     with pytest.raises(EngineJournalError, match=re.escape(f"accum record invalid: {path}: accum record 'status'")):
+        venue_books(tmp_path, [CYCLE_TS])
+
+
+def test_a_draft_record_whose_leg_symbol_is_not_a_string_raises_naming_its_path(tmp_path):
+    path = accum_record_path(tmp_path, CYCLE_TS)
+    path.parent.mkdir(parents=True)
+    doc = _ok_doc(CYCLE_TS)
+    doc["legs"][0]["symbol"] = 1
+    path.write_text(json.dumps(doc))
+    with pytest.raises(EngineJournalError, match=re.escape(f"accum record invalid: {path}: accum leg 'symbol'")):
         venue_books(tmp_path, [CYCLE_TS])
 
 

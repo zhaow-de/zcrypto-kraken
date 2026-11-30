@@ -104,6 +104,8 @@ def validate_accum_record(doc: dict) -> None:
     for leg in doc["legs"]:
         if not isinstance(leg, dict) or frozenset(leg.keys()) != _LEG_KEYS:
             raise _key_error("accum leg", leg, _LEG_KEYS)
+        if not isinstance(leg["symbol"], str):
+            raise EngineJournalError(f"accum leg 'symbol' must be a string, got {leg['symbol']!r}")
         for field in _LEG_FIGURES:
             _require_figure(f"accum leg {leg['symbol']!r} {field!r}", leg[field], nullable=False)
         for field in _LEG_NULLABLE_FIGURES:
