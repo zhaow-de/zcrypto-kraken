@@ -17,15 +17,11 @@ from cli.registry.observed import ObservedReader
 from cli.research import subjects
 from cli.research.subjects import SubjectError
 from cli.validation import ValidationError
-from tests.test_research_command import (
+from tests.research_fixtures import (
     _CLEAN_HEAD,
     _anchor,
-    _attempts_log,  # noqa: F401 -- autouse: this import is what applies it in this module
-    _clean_tree,  # noqa: F401 -- autouse: this import is what applies it in this module
     _git_repo,
-    _ledger_default_off_the_committed_file,  # noqa: F401 -- autouse, applied here by this import as `_clean_tree` is
     _register_args,
-    _registry_default_off_the_committed_ledger,  # noqa: F401 -- autouse, applied here by this import as `_clean_tree` is
     _stub_dataset,
     _stub_eval,
     _stub_subject,

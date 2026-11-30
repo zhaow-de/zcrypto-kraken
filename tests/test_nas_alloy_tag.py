@@ -9,8 +9,8 @@ import yaml
 
 from tests.alloy_part import WRITERS as ALLOY_WRITERS
 from tests.alloy_part import carried, module_entry, scope_refusals
+from tests.ansible_tasks import ANSIBLE, NAS, assert_that, find_task, load_tasks, truthy, when_conditions
 from tests.test_alloy_version import alloy_version
-from tests.test_infra_converge_guards import ANSIBLE, NAS, assert_that, find_task, load_tasks, truthy, when_conditions
 from tests.test_pins_converged import pins
 
 TAG = "alloy"

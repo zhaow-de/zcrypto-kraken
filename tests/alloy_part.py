@@ -10,8 +10,8 @@ import yaml
 from ansible.playbook.handler import Handler
 from ansible.playbook.task import Task
 
+from tests.ansible_tasks import ANSIBLE, load_tasks
 from tests.test_alloy_version import alloy_version
-from tests.test_infra_converge_guards import ANSIBLE, load_tasks
 
 TAG = "alloy"
 ROLES = ANSIBLE / "roles"

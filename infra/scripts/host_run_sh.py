@@ -10,8 +10,7 @@ channel, and a command the judge has no model of handed a command name or a scri
 meets the rules as the operand of the shell command doing the same. A command the judge has no model of and that is
 handed neither is admitted on its own name. The judge guards against a session's mistake in a runbook block and is not
 a sandbox: a deliberately evasive spelling is outside it, and the session's rules, not this file, forbid one.
-`fleet_ssh_aliases` is the one parse of docs/reference/fleet.md's host table; tests/test_ops_daily.py reads the table
-through it too.
+`fleet_ssh_aliases` is the one parse of docs/reference/fleet.md's host table.
 
 Usage: host_run_sh.py judge --repo <checkout> --alias <alias> [--record --ts <stamp> --timeout <s>]  < block
 rc 0 admitted | rc 65 refused | rc 64 a block that is not text.

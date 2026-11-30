@@ -1,7 +1,5 @@
 """TDD for the soak verdict: `infra/scripts/ops_daily.py`'s scheduled reader of `zcrypto engine soak-check`,
-the journal-derived store it hands that command, and the runner that produces the payload. Split out of
-`tests/test_ops_daily.py`, which still names both scripts for `tests/test_scripts_have_tests.py` and still
-holds the payload builders and the autouse refusal, because report cases there stub `soak_run` with them."""
+the journal-derived store it hands that command, and the runner that produces the payload."""
 
 from __future__ import annotations
 
@@ -14,7 +12,8 @@ from pathlib import Path
 
 import polars as pl
 import pytest
-from test_ops_daily import (
+
+from tests.ops_daily_fixtures import (
     _SOAK_METRICS,
     _SOAK_NOW,
     _a_current_soak_payload,
@@ -22,9 +21,7 @@ from test_ops_daily import (
     _report,
     _soak_answering,
     _soak_payload,
-    live_soak_run,  # noqa: F401 -- autouse: this import is what registers it in this module
     ops_daily,
-    passing_rolling_head,  # noqa: F401 -- autouse, registered here by this import as `live_soak_run` is
 )
 
 

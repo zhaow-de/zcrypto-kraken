@@ -60,7 +60,7 @@ OPS_CONTEXT = {
     "ops_image": "ghcr.io/zhaow-de/zcrypto-capture",
     "ops_image_digest": "sha256:" + "c" * 64,
     # read from the role default the template interpolates, never re-typed: a changed default must
-    # reach this render too -- test_infra_converge_guards.py pins the probe to the same variable
+    # reach this render too -- test_infra_ops_role.py pins the probe to the same variable
     "ops_liquidations_container": yaml.safe_load(OPS_DEFAULTS.read_text())["ops_liquidations_container"],
     "ops_uid": 998,
     "ops_gid": 998,

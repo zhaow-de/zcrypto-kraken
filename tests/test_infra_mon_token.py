@@ -12,7 +12,7 @@ import yaml
 from ansible.errors import AnsibleTemplateError
 from ansible.parsing.vault import EncryptedString
 
-from tests.test_infra_converge_guards import assert_that, find_task, iter_tasks, load_tasks, set_facts, truthy, when_conditions
+from tests.ansible_tasks import assert_that, find_task, iter_tasks, load_tasks, set_facts, truthy, when_conditions
 
 REPO = Path(__file__).resolve().parents[1]
 ROLE = REPO / "infra/ansible/roles/mon"
