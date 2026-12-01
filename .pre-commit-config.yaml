@@ -38,6 +38,9 @@ repos:
         args: ["--allow-multiple-documents", "--unsafe"]
         exclude: '^infra/ansible/(group_vars/.*/vault\.yml|host_vars/.*/vault\.yml|vault-password\.sops\.yaml)$'
       - id: debug-statements
+        # It parses every staged .py file under the shared git hook's interpreter, the main checkout's venv, which can
+        # trail .python-version: pinned to python3.15, it moves with .python-version, or goes once that venv runs it.
+        language_version: python3.15
       - id: detect-private-key
       # A recorded file keeps its source's bytes, and a generated fixture its generator's: a digest file or a test
       # holds its sha256 or regenerates it.
