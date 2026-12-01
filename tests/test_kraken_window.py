@@ -359,6 +359,6 @@ def test_the_role_python_set_sees_the_shared_selfcheck_module():
 
 @pytest.mark.parametrize("path", _ROLE_PYTHON, ids=lambda path: path.name)
 def test_python_a_role_ships_loads_under_the_system_python3(path):
-    """node_common's selfcheck unit runs each role's selfcheck under the host's `/usr/bin/python3`, importing
-    `zcrypto_selfcheck` from beside it: no syntax or load-time call that interpreter refuses, in any of them."""
+    """node_common's selfcheck unit runs each role's selfcheck under the host's `/usr/bin/python3`, `zcrypto_selfcheck` on its
+    `PYTHONPATH`: no syntax or load-time call that interpreter refuses, in any of them."""
     _loads_under_the_system_interpreter(path, _ROLES / "node_common" / "files")
