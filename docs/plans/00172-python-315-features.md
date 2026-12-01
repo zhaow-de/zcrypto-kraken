@@ -1,10 +1,10 @@
 # Python 3.15's features applied where they leave behaviour unchanged Implementation Plan
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 **Goal:** Unpacking in comprehensions at the 82 sites under `cli/` and `tests/` the AST rule finds, `sentinel` at the 3 module-level identity sentinels under `tests/`, and `bytearray.take_bytes()` at `cli/vintage/fetch.py`'s one site, with no result any test reads moved.
-**Architecture:** One rewrite script, run from the implementer's scratch and never committed, lists the comprehension sites, compares the list with the one this plan carries, rewrites them and lists again (spec D1); four one-line replacements carry D2 and D3. No guard is added (D4).
+**Architecture:** A `language_version` pin on the commit gate's `debug-statements` hook lands first, so the shared git hook parses the new forms (spec D1). One rewrite script, run from the implementer's scratch and never committed, lists the comprehension sites, compares the list with the one this plan carries, rewrites them and lists again (spec D1); four one-line replacements carry D2 and D3. No guard is added (D4).
 **Tech Stack:** Python 3.15, pytest, ruff 0.17.6.
 **Spec:** `docs/specs/00172-python-315-features-design.md`
-**Tier** — `uv run python infra/scripts/tier.py --paths <the 60 files the tasks change>`:
+**Tier** — `uv run python infra/scripts/tier.py --paths <the 61 files the tasks change>`:
 ```
 tier: full
 full cli/engine/cycle.py — under cli/engine/, read as a non-prose change
@@ -37,7 +37,7 @@ full tests/test_trial_registry_provenance.py — a test importing cli.registry, 
 full tests/test_validation_cpcv.py — a test importing cli.validation, read as a non-prose change
 full tests/test_vintage_record.py — a test importing cli.capture.command, read as a non-prose change
 ```
-**Where the figures were measured.** The site list and the counts below were measured at `94673ce0f` with the runtime on 3.15.2; the script was run whole against a detached copy of that commit: every site rewrote, every file compiled, a second listing printed `sites 0`, and `ruff format` reformatted the multi-line sites.
+**Where the figures were measured.** The site list and the counts below were measured at `94673ce0f` with the runtime on 3.15.2; the script was run whole against a detached copy of that commit: every site rewrote, every file compiled, a second listing printed `sites 0`, and `ruff format cli tests` printed `6 files reformatted, 668 files left unchanged`.
 ## Global Constraints
 - The spec, `docs/specs/00172-python-315-features-design.md`, is the authority, and a task that names one of its decisions reads it there; where it is silent this plan rules, in *Rulings where the spec is silent*.
 - The worktree is `/home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/engine-arm-rc11` (branch `feat/engine-arm-2.0.0rc11.dev20261201`); every command runs with it as the working directory, and git takes `-C` that path. The main checkout is live.
@@ -45,23 +45,59 @@ full tests/test_vintage_record.py — a test importing cli.capture.command, read
 - Before Task 1's first command, `mkdir -p .tmp/implementer`, its own call: every pytest run takes `--basetemp=.tmp/implementer/pt`.
 - No file under `infra/` changes: a bare `python3` older than 3.15 runs `infra/scripts/` (spec D1).
 - **A replacement** is applied as the step gives it: the first fence after `Replace in <path>:` matches the file once, before the step, and is replaced whole by the fence after `with:`.
-- **The order of a commit:** write the task's files; the gate, `uv run pre-commit run -a`, re-run until clean, its rewrites staged; the task's test command, its own call, exactly as the task gives it; `git -C <the worktree> add <every path the commit changes>`, its own call; `git -C <the worktree> commit -F <a message file>`, its own call.
+- **The order of a commit:** write the task's files; the gate, `uv run pre-commit run -a`, re-run until clean; `git -C <the worktree> add <every path the commit changes>`, its own call, the gate's rewrites among them; the task's test command, its own call, exactly as the task gives it; `git -C <the worktree> commit -F <a message file>`, its own call.
 - **A message** says what changed, then names the test command on one line, exactly as it was run, in a code span, followed in the same paragraph by the result line it printed, pasted: `` `<the command>` — <its result line> ``. The test command runs over the staged tree: everything the commit changes is staged before it runs.
-- A comment or docstring stays only where a reader would act differently without it, and is correct; this plan adds none.
+- A comment or docstring stays only where a reader would act differently without it, and is correct; this plan adds one, above Task 1's pin.
 ## Rulings where the spec is silent
 - **The rewrite script lives in `.tmp/implementer/` and is never committed**: the sweep is one-shot, and a committed rewriter would be a tool nothing runs again.
-- **The test command of a task is the direct readers of the files it changes**, computed by `infra/scripts/consumers.sh --tests --direct`, under `-m "not slow"` with the record replay deselected; the data-gated files among them skip on a worktree without the datasets, and the branch's data-gated run is the pull request's (`open-pr`).
-- **`ruff format` runs over `cli` and `tests` after the rewrite**, and its result is part of Task 1's commit.
+- **The test command of a task is the direct readers of the files it changes**, computed by `infra/scripts/consumers.sh --tests --direct`, under `-m "not slow"` with the record replay deselected; a data-gated case among them skips where its dataset is absent, the rest of its file running, and the branch's data-gated run is the pull request's (`open-pr`).
+- **`ruff format` runs over `cli` and `tests` after the rewrite**, and its result is part of Task 2's commit.
 - **What a task writes is in the task, verbatim.** Nothing is written from a description.
+- **The pin is proven by the hook's two readings, not a probe.** It moves the interpreter `debug-statements` runs on, not a rule the hook holds: Task 1 reads the hook under the shared git hook's own interpreter over a scratch file holding one starred comprehension, before the edit and after it.
+- **A PEP 798 rewrite inside a test is not a guard change.** The new form is the nested one by the PEP's definition (D1), so an assertion it touches asserts what it asserted; Task 2 runs no probe, and its message says so without the verdict words.
+- **T0225 is resolved and archived by the coordinator** in the branch's closing commits, after the attended pass's write-up (`zcrypto-bump-nautilus` Step 5), its resolution naming this plan's commits with the bump's; no task here touches it.
 ## File structure
-- Task 1 modifies the 57 files under `cli/` and `tests/` that hold a site of the list in Step 2.
-- Task 2 modifies `tests/test_infra_engine_arming.py`, `tests/test_registry_replay.py`, `tests/test_vintage_record.py` and `cli/vintage/fetch.py`.
+- Task 1 modifies `.pre-commit-config.yaml`.
+- Task 2 modifies the 57 files under `cli/` and `tests/` that hold a site of the list in its Step 2.
+- Task 3 modifies `tests/test_infra_engine_arming.py`, `tests/test_registry_replay.py`, `tests/test_vintage_record.py` and `cli/vintage/fetch.py`.
 ## Review Focus
 1. Nothing under `infra/` changes: the closed world D1 names is the directory.
 2. Each rewrite is its nested form by PEP 798's definition: a two-generator comprehension, the inner loop unfiltered, synchronous and binding the bare name its element is; the operand parenthesized below `bitwise_or`; a generator's brackets kept.
-3. The three sentinels are compared by `is` alone.
+3. D2's failure mode holds for each of the three sentinels.
 4. `received` is read nowhere after `cli/vintage/fetch.py`'s take.
-### Task 1: Unpacking in comprehensions at the 82 sites (spec D1)
+5. The pin is `debug-statements`' one change, and its comment names what it follows.
+### Task 1: `debug-statements` on Python 3.15 (spec D1)
+**Files:** `.pre-commit-config.yaml`.
+- [ ] **Step 1: The red reading.** Each its own call:
+```bash
+printf 'x = [*y for y in [[1], [2]]]\n' > .tmp/implementer/pep798-probe.py
+```
+```bash
+P="$(sed -n 's/^INSTALL_PYTHON=//p' "$(git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/engine-arm-rc11 rev-parse --git-common-dir)/hooks/pre-commit")"; [ -x "$P" ] || exit 1; "$P" -V; "$P" -m pre_commit run debug-statements --files .tmp/implementer/pep798-probe.py
+```
+Expected: `Python 3.14.6`, then `debug statements (python)` … `Failed` with `.tmp/implementer/pep798-probe.py - Could not parse ast`, exit 1. Any other output stops the task and goes to the controller.
+- [ ] **Step 2: The pin.** Replace in `.pre-commit-config.yaml`:
+```yaml
+      - id: debug-statements
+```
+with:
+```yaml
+      - id: debug-statements
+        # It parses every staged .py file: pinned to `.python-version`'s Python, which the main checkout's venv above can trail.
+        language_version: python3.15
+```
+- [ ] **Step 3: The green reading.** Step 1's second command again, its own call. Expected: `Python 3.14.6`, then `debug statements (python)` … `Passed`, exit 0.
+- [ ] **Step 4: The gate, then stage.** `uv run pre-commit run -a` until clean; then, its own call:
+```bash
+git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/engine-arm-rc11 add .pre-commit-config.yaml
+```
+- [ ] **Step 5: The test command over the staged tree.** Its own call:
+```bash
+T="$(infra/scripts/consumers.sh --tests --direct .pre-commit-config.yaml 2>.tmp/implementer/consumers1.err | grep -v '^#' | grep -v '^$' | grep -v test_grafana_push_sh | sort -u | tr '\n' ' ' | sed 's/ *$//')"; [ -n "$T" ] || exit 1; echo "$T" > .tmp/implementer/task1-tests.txt; uv run pytest $T -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 8
+```
+Expected: a result line with `passed` and no `failed` or `error`.
+- [ ] **Step 6: Commit.** The message, written to `.tmp/implementer/task1-msg.txt`: a subject `chore(config): debug-statements runs on Python 3.15, which the shared git hook's interpreter trails`; a body saying what the pin changes and pasting Step 1's and Step 3's readings of the hook, each with the interpreter line; then the Step 5 command with its file list from `.tmp/implementer/task1-tests.txt`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
+### Task 2: Unpacking in comprehensions at the 82 sites (spec D1)
 **Files:** the 57 files under `cli/` and `tests/` that Step 2's list names.
 - [ ] **Step 1: Write the rewrite script.** Create `.tmp/implementer/pep798.py`:
 ```python
@@ -252,26 +288,26 @@ Expected on stderr: `sites 82`, exit 0 (each file compiled after its rewrite).
 ```bash
 uv run ruff format cli tests
 ```
-Expected: `N files reformatted, M files left unchanged`, N the multi-line sites' files.
+Expected: `6 files reformatted, 668 files left unchanged`.
 ```bash
 uv run python -I .tmp/implementer/pep798.py list
 ```
 Expected: no stdout, `sites 0` on stderr.
 ```bash
-git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/engine-arm-rc11 diff --name-only | grep -c -v -E '^(cli|tests)/'
+git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/engine-arm-rc11 diff --name-only | grep -v -E '^(cli|tests)/' | wc -l
 ```
-Expected: `0`.
+Expected: `0`, exit 0.
 - [ ] **Step 4: The gate, then stage.** `uv run pre-commit run -a` until clean, its own call each time; then, its own call:
 ```bash
 git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/engine-arm-rc11 add -u cli tests
 ```
 - [ ] **Step 5: The test command over the staged tree.** Its own call:
 ```bash
-T="$(infra/scripts/consumers.sh --tests --direct $(git diff --cached --name-only) 2>.tmp/implementer/consumers.err | grep -v '^#' | grep -v '^$' | grep -v test_grafana_push_sh | sort -u | tr '\n' ' ' | sed 's/ *$//')"; [ -n "$T" ] || exit 1; echo "$T" > .tmp/implementer/task1-tests.txt; uv run pytest $T -m "not slow" -k 'not test_every_record_past_47_replays_at_head' -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 8
+T="$(infra/scripts/consumers.sh --tests --direct $(git diff --cached --name-only) 2>.tmp/implementer/consumers2.err | grep -v '^#' | grep -v '^$' | grep -v test_grafana_push_sh | sort -u | tr '\n' ' ' | sed 's/ *$//')"; [ -n "$T" ] || exit 1; echo "$T" > .tmp/implementer/task2-tests.txt; uv run pytest $T -m "not slow" -k 'not test_every_record_past_47_replays_at_head' -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 8
 ```
 Expected: a result line with `passed` and no `failed` or `error`. A failure stops the task: a rewrite that moves a result is the spec's question, not a fix here.
-- [ ] **Step 6: Commit.** The message, written to `.tmp/implementer/task1-msg.txt`: a subject `refactor: unpacking in comprehensions at 82 sites under cli and tests`, a body saying the AST rule's population, the three parenthesized operands and that nothing under `infra/` changed, then the Step 5 command as `uv run pytest <the file list from .tmp/implementer/task1-tests.txt> -m "not slow" -k 'not test_every_record_past_47_replays_at_head' -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 8`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
-### Task 2: `sentinel` at three sites and `take_bytes` at one (spec D2, D3)
+- [ ] **Step 6: Commit.** The message, written to `.tmp/implementer/task2-msg.txt`: a subject `refactor: unpacking in comprehensions at 82 sites under cli and tests`, a body saying the AST rule's population, that nothing under `infra/` changed and that no probe ran, each rewrite being its nested form by PEP 798's definition, then the Step 5 command as `uv run pytest <the file list from .tmp/implementer/task2-tests.txt> -m "not slow" -k 'not test_every_record_past_47_replays_at_head' -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 8`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
+### Task 3: `sentinel` at three sites and `take_bytes` at one (spec D2, D3)
 **Files:** `tests/test_infra_engine_arming.py`, `tests/test_registry_replay.py`, `tests/test_vintage_record.py`, `cli/vintage/fetch.py`.
 - [ ] **Step 1: The four replacements.**
 Replace in `tests/test_infra_engine_arming.py`:
@@ -312,8 +348,8 @@ git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/engine-arm-rc11 add
 ```
 - [ ] **Step 3: The test command over the staged tree.** Its own call:
 ```bash
-T="$(infra/scripts/consumers.sh --tests --direct tests/test_infra_engine_arming.py tests/test_registry_replay.py tests/test_vintage_record.py cli/vintage/fetch.py 2>.tmp/implementer/consumers2.err | grep -v '^#' | grep -v '^$' | grep -v test_grafana_push_sh | sort -u | tr '\n' ' ' | sed 's/ *$//')"; [ -n "$T" ] || exit 1; echo "$T" > .tmp/implementer/task2-tests.txt; uv run pytest $T -m "not slow" -k 'not test_every_record_past_47_replays_at_head' -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 8
+T="$(infra/scripts/consumers.sh --tests --direct tests/test_infra_engine_arming.py tests/test_registry_replay.py tests/test_vintage_record.py cli/vintage/fetch.py 2>.tmp/implementer/consumers3.err | grep -v '^#' | grep -v '^$' | grep -v test_grafana_push_sh | sort -u | tr '\n' ' ' | sed 's/ *$//')"; [ -n "$T" ] || exit 1; echo "$T" > .tmp/implementer/task3-tests.txt; uv run pytest $T -m "not slow" -k 'not test_every_record_past_47_replays_at_head' -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 8
 ```
-Expected: a result line with `passed` and no `failed` or `error`; `tests/test_registry_replay.py` is data-gated and skips here.
-- [ ] **Step 4: Commit.** Subject `refactor: sentinel for three test sentinels, take_bytes for the vintage fetch body`; the body names the four sites and that each sentinel is compared by `is` alone; the Step 3 command with its file list from `.tmp/implementer/task2-tests.txt`, in a code span, and its result line; the trailers. Commit, its own call.
+Expected: exactly one `failed`, `tests/test_infra_engine_arming.py::test_arming_backstop_reads_the_real_committed_files` — the arming backstop refusing the pin `2.0.0rc11.dev20261201`, whose attended order-semantics pass is not yet recorded — and every other case passed or skipped, `tests/test_registry_replay.py`'s data-gated case among the skipped; at this plan's base the command printed `1 failed, 344 passed, 1 skipped`. Any other failure stops the task. No task edits `cli/engine/order-semantics-verified.json`: only the attended pass records a version there.
+- [ ] **Step 4: Commit.** Subject `refactor: sentinel for three test sentinels, take_bytes for the vintage fetch body`; the body names the four sites and how each sentinel is compared, as D2's failure mode states it, and the one known failure with its cause; the Step 3 command with its file list from `.tmp/implementer/task3-tests.txt`, in a code span, and its result line; the trailers. Commit, its own call.
 Decisions log: none — the sweep decides code form only; the branch's decisions on rung 3's subject (the bump's timing and its submission recovery policy) are the bump's, written by its write-up.
