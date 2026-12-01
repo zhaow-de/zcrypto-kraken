@@ -99,7 +99,7 @@ from nautilus_trader.adapters.kraken import (
 )
 from nautilus_trader.common import Environment, LogLevel
 from nautilus_trader.config import FileWriterConfig, LiveExecutionEngineConfig, LoggerConfig
-from nautilus_trader.live import LiveNode, LiveNodeBuilder
+from nautilus_trader.live import LiveNode, LiveNodeBuilder, SubmissionRecoveryPolicy
 from nautilus_trader.model import (
     AccountId,
     AccountType,
@@ -1782,12 +1782,7 @@ class ProbeStrategy(Strategy):
 
 
 def exec_client_config() -> KrakenExecutionClientConfig:
-    """The exec client, in the production engine's own shape: MARGIN spot account reporting in
-    ZEUR, under this harness's own account id. Both currency fields read ZEUR because that is
-    the `quote_currency.code` every EUR pair carries -- "EUR" would match nothing.
-
-    The credentials are never stored on a harness object, and the refusal below names the
-    VARIABLES, never their contents."""
+    """The exec client, in the production engine's own shape: `cli/engine/node.py`'s `_exec_client_config`."""
     api_key = os.environ.get(API_KEY_VAR, "")
     api_secret = os.environ.get(API_SECRET_VAR, "")
     missing = [name for name, value in ((API_KEY_VAR, api_key), (API_SECRET_VAR, api_secret)) if not value]
@@ -1827,7 +1822,8 @@ def build_node(args, strategy: ProbeStrategy) -> LiveNode:
     The adapter loads the venue's instrument universe itself on connect, so nothing here selects
     it. `filter_unclaimed_external_orders=False` keeps venue-tagged unclaimed orders in the cache,
     which is what lets probe 6 see state this harness did not place. `reconciliation_lookback_mins`
-    is the engine's, so the start reads the engine's window, not the account's whole history.
+    is the engine's, so the start reads the engine's window, not the account's whole history, and
+    `submission_recovery_policy` is the engine's, so the pass verifies the timeout events it runs.
 
     `delay_post_stop_secs` is the window in which a cancel issued from `on_stop` can still reach
     the venue, so it is sized to the same timeout the sequence gives a cancel to confirm."""
@@ -1839,9 +1835,10 @@ def build_node(args, strategy: ProbeStrategy) -> LiveNode:
                 reconciliation=True,
                 filter_unclaimed_external_orders=False,
                 reconciliation_lookback_mins=RECONCILIATION_LOOKBACK_MINS,
+                submission_recovery_policy=SubmissionRecoveryPolicy.RESOLVE_LOCALLY,
             )
         )
-        .with_timeout_connection(int(args.connect_timeout))
+        .with_timeout_connection_secs(int(args.connect_timeout))
         .with_delay_post_stop_secs(int(max(10.0, args.order_timeout)))
         .add_data_client(
             name=KRAKEN,

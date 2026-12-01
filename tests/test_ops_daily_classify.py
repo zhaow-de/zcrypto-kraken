@@ -763,13 +763,12 @@ def test_every_directory_read_root_ends_in_a_slash():
 # probed alone, a long one with its value attached, and a short one inside a two-letter cluster.
 _GREP_PATTERN_SOURCES = ("-e", "--regexp", "-f", "--file")
 _GREP_PATTERN_SOURCE_TOKENS = [
-    token
-    for source in _GREP_PATTERN_SOURCES
-    for token in (
+    *(
         [source, f"{source}=X"]
         if source.startswith("--")
         else [source, *(f"-{source[1]}{c}" for c in string.ascii_letters), *(f"-{c}{source[1]}" for c in string.ascii_letters)]
     )
+    for source in _GREP_PATTERN_SOURCES
 ]
 
 

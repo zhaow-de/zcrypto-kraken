@@ -70,7 +70,7 @@ def test_cpcv_disjoint_sorted_and_test_matches_groups():
         assert set(s["train"]).isdisjoint(s["test"])
         assert s["train"] == sorted(s["train"])
         assert s["test"] == sorted(s["test"])
-        expected_test = sorted(p for gi in s["test_groups"] for p in range(*groups[gi]))
+        expected_test = sorted(*range(*groups[gi]) for gi in s["test_groups"])
         assert s["test"] == expected_test
 
 

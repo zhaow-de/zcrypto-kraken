@@ -326,7 +326,7 @@ def _read_through(gen_dir: Path, head_path: Path, generation: int) -> tuple[Tabl
             raise TableError(entry["tick"], "the head's rows differ from the counts of the frames through it")
     versions = pl.concat([part.versions for part in loaded], how="vertical")
     coverage = pl.concat([part.coverage for part in loaded], how="vertical")
-    later_facts = pl.DataFrame([fact for part in loaded for fact in _facts(part.part)], schema=LATER_FACTS_SCHEMA)
+    later_facts = pl.DataFrame([*_facts(part.part) for part in loaded], schema=LATER_FACTS_SCHEMA)
     return TableRead(heads[-1], versions, coverage, later_facts), heads
 
 

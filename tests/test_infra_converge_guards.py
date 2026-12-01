@@ -663,7 +663,7 @@ def _stats(tasks: list[dict]):
 
 
 def test_no_stat_over_a_file_that_carries_a_secret_registers_its_checksum():
-    stats = [stat for path in sorted(ANSIBLE.glob("roles/*/tasks/*.yml")) for stat in _stats(load_tasks(path))]
+    stats = [*_stats(load_tasks(path)) for path in sorted(ANSIBLE.glob("roles/*/tasks/*.yml"))]
     secret = [stat for stat in stats if _SECRET_FILE.search(str(stat["path"]))]
     assert {str(stat["path"]) for stat in secret} >= {
         "/opt/zcrypto-capture/logship-secrets.env",

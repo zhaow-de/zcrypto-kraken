@@ -5,7 +5,7 @@ Topics worth follow-up are parked here, one file per topic; the file mechanics a
 ## Open
 
 - [T0221 — engine-procedures.md without the one-time rungs](T0221-engine-procedures-without-the-rungs.md) — ripe when: a milestone: rung 3's go/no-go decided, `engine-rung-3` step 9; check: `grep -c -i -E "rung 3.s go/no-go.*\(Decision:" docs/research/14.phase6-decisions.md` prints at least 1
-- [T0225 — Python 3.15](T0225-python-3-15-once-ansible-15-ships.md) — ripe when: an activity: a bump of `nautilus-trader` past `2.0.0rc9.dev20261106`; check: `uv.lock`'s `nautilus-trader` package reads a version other than `2.0.0rc9.dev20261106`
+- [T0232 — Retain unresolved submission recovery](T0232-retain-unresolved-submission-recovery.md) — ripe when: a milestone: rung 3's go/no-go decided, `engine-rung-3` step 9; check: `grep -c -i -E "rung 3.s go/no-go.*\(Decision:" docs/research/14.phase6-decisions.md` prints at least 1
 
 ## Partially done
 
@@ -233,6 +233,7 @@ Topics worth follow-up are parked here, one file per topic; the file mechanics a
 - [T0222 — A trial run on a branch that never merges spends uncounted](archive/T0222-a-trial-on-an-unmerged-branch-spends-uncounted.md)
 - [T0223 — Records 45 and 46 rebuilt as a B1 subject](archive/T0223-records-45-and-46-rebuilt-as-a-b1-subject.md)
 - [T0224 — The engine and the helper read Kraken's live ordermin](archive/T0224-the-engine-and-the-helper-read-krakens-live-ordermin.md)
+- [T0225 — Python 3.15](archive/T0225-python-3-15-once-ansible-15-ships.md)
 - [T0226 — A restored order the Cache reads filled keeps its remainder resting at Kraken](archive/T0226-a-restored-order-the-cache-reads-filled-keeps-its-remainder-resting.md)
 - [T0227 — The engine publishes the gate's bare level before the boundary folds its holds](archive/T0227-the-engine-publishes-the-gate-s-bare-level-before-the-boundary-folds-its-holds.md)
 - [T0229 — An order Kraken closes short of its size ends its intent ambiguous](archive/T0229-an-order-kraken-closes-short-of-its-size-ends-its-intent-ambiguous.md)

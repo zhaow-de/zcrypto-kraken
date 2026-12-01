@@ -5,7 +5,7 @@
 # invisible to it and `.github/dependabot.yml`'s docker ecosystem would propose nothing.
 FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
 
-FROM python:3.14-slim
+FROM python:3.15-slim
 LABEL org.opencontainers.image.source="https://github.com/zhaow-de/zcrypto-kraken"
 
 # Pinned, static uv binary copied from the official image — no apt/curl install step needed.

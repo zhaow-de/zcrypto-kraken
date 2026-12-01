@@ -275,7 +275,7 @@ def test_ansible_operator_messages_carry_no_internal_vocabulary(path, key, text)
 def _included_descriptions(base: Path = REPO) -> list[tuple[str, int, str]]:
     """What an include passes for a `Description=` line a shared template renders, where the unit walk reads only
     the template's `{{ … }}`."""
-    keys = {name for line in _shared_description_lines() for name in re.findall(r"\{\{\s*(\w+)\s*\}\}", line)}
+    keys = {*re.findall(r"\{\{\s*(\w+)\s*\}\}", line) for line in _shared_description_lines()}
     out = []
 
     def walk(node, rel):
@@ -317,7 +317,7 @@ def test_a_value_an_include_passes_into_a_shared_units_description_is_walked(tmp
         "  ansible.builtin.include_role: {name: node_common, tasks_from: sqlite-backup}\n"
         "  vars: {node_common_sqlite_backup_name: T0218}\n"
     )
-    assert [hit for _, _, line in _included_descriptions(tmp_path) for hit in _leaks(line)] == ["T0218"]
+    assert [*_leaks(line) for _, _, line in _included_descriptions(tmp_path)] == ["T0218"]
 
 
 def _systemd_descriptions() -> list[tuple[str, int, str]]:

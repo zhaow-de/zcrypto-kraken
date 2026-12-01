@@ -25,7 +25,7 @@ from nautilus_trader.adapters.kraken import (
 from nautilus_trader.common import CacheConfig, Environment, LogLevel, SerializationEncoding
 from nautilus_trader.config import LiveExecutionEngineConfig, LoggerConfig
 from nautilus_trader.infrastructure import RedisCacheConfig
-from nautilus_trader.live import LiveNode, LiveNodeBuilder
+from nautilus_trader.live import LiveNode, LiveNodeBuilder, SubmissionRecoveryPolicy
 from nautilus_trader.model import AccountId, AccountType, StrategyId, TraderId
 from nautilus_trader.trading import Strategy, StrategyConfig
 
@@ -468,7 +468,7 @@ def _logging_config() -> LoggerConfig:
 
 
 def _exec_engine_config() -> LiveExecutionEngineConfig:
-    """Every knob explicit (each at its library default but the lookback) because all are load-bearing here.
+    """Each knob below is stated because it is load-bearing here.
     Reconciliation is live exactly when exec_enabled flips on at deployment. `load_cache` is the
     restore itself: with a backing attached, `run()` loads the store's orders, positions and
     instruments before any client connects.
@@ -484,12 +484,17 @@ def _exec_engine_config() -> LiveExecutionEngineConfig:
     once set it stays set, since unsetting it imports that history again.
 
     The three in-flight knobs together set how long the engine waits on an unanswered order before
-    it mints that order's terminal event itself -- roughly the threshold plus the retries times the
-    interval. That terminal reaches the executor's ambiguous exit, which halts the plan, so the
+    it mints that order's terminal event itself -- roughly the retries times the threshold plus one
+    check interval. That terminal reaches the executor's ambiguous exit, which halts the plan, so the
     three of them decide how often an attended probe window stops on a slow venue rather than on a
     real one. They are stated at the values they already hold: no Kraken REST ack latency has been
     measured, so there is nothing to derive a different number from, and what an explicit statement
     buys is that an upstream default flip cannot move the live trade path silently.
+
+    `submission_recovery_policy` is stated `RESOLVE_LOCALLY`, the one policy the mint above exists
+    under, the library defaulting to `RETAIN_UNRESOLVED`. Under retention a timed-out submission
+    stays in flight with no event, and a timed-out cancel restores the order open with a flagged
+    `OrderCancelRejected`, which `_on_order_event` reads as the venue's refusal.
 
     The library's two venue polls stay off. Its reconciler's events reach the executor flagged
     `reconciliation=True`, and `_on_order_event` and `_venue_terminal_state` read a flagged terminal
@@ -505,6 +510,7 @@ def _exec_engine_config() -> LiveExecutionEngineConfig:
         inflight_check_interval_ms=2000,
         inflight_check_threshold_ms=5000,
         inflight_check_retries=5,
+        submission_recovery_policy=SubmissionRecoveryPolicy.RESOLVE_LOCALLY,
         open_check_interval_secs=None,
         position_check_interval_secs=None,
     )
@@ -605,7 +611,7 @@ def _cache_config() -> CacheConfig:
         persist_account_events=True,
         bulk_read_batch_size=None,
         drop_instruments_on_reset=True,
-        tick_capacity=10000,
+        data_capacity=10000,
         bar_capacity=10000,
         save_market_data=False,
     )

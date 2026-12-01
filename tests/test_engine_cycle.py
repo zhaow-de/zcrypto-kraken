@@ -1102,7 +1102,7 @@ def _twelve_symbol_alignment(series: dict) -> dict:
     """What the journal stores and the gate replay reads back: every symbol on the union of ALL
     TWELVE calendars, None at absences -- run_cycle's `_union_align` shape, built here so the
     contraction's idempotence is asserted against an independently constructed input."""
-    union = sorted({t for ts, _ in series.values() for t in ts})
+    union = sorted({*ts for ts, _ in series.values()})
     return {symbol: (list(union), [dict(zip(ts, closes)).get(t) for t in union]) for symbol, (ts, closes) in series.items()}
 
 
@@ -1320,7 +1320,7 @@ def test_a_btc_stamp_the_eur_legs_lack_moves_no_eur_window(tmp_path, monkeypatch
     # The perturbation really did reach the pipeline: the twelve-symbol union carries the stamp the
     # EUR legs skip (so the journaled snapshots do too), and the contraction is what drops it again.
     raw = {symbol: read_store_series(config.store_dir, symbol, 240) for symbol in ASSETS}
-    assert len({t for ts, _ in raw.values() for t in ts}) == _REAL_N_H4
+    assert len({*ts for ts, _ in raw.values()}) == _REAL_N_H4
     assert len(select_model_inputs(raw)[0]) == _REAL_N_H4 - 1
     snapshots = {(e.pair, e.grid): e for e in from_json(result.record_path.read_text()).snapshots}
     assert snapshots[("BTC/EUR", "240")].n_bars == _REAL_N_H4

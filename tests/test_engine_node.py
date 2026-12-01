@@ -23,6 +23,7 @@ from nautilus_trader.adapters.kraken import (
     KrakenExecutionClientFactory,
 )
 from nautilus_trader.common import LogLevel, SerializationEncoding
+from nautilus_trader.live import SubmissionRecoveryPolicy
 from nautilus_trader.model import AccountType
 
 from cli.config import CacheSettings, EngineConfig
@@ -1313,9 +1314,8 @@ def test_the_builder_is_given_the_production_client_and_engine_configs(tmp_path,
     assert exec_config.use_ws_trade is False
 
 
-# Each equals the library's own default, so the recorder-backed assertions above read the same
-# whether `_exec_engine_config` names the field or inherits it; the stand-in below is what tells a
-# stated value from an inherited one.
+# A stated value equal to the library's own default reads the same to the recorder-backed assertions
+# above whether `_exec_engine_config` names the field or inherits it; the stand-in below tells them apart.
 @pytest.mark.parametrize(
     ("field", "stated", "flipped"),
     [
@@ -1324,6 +1324,7 @@ def test_the_builder_is_given_the_production_client_and_engine_configs(tmp_path,
         ("inflight_check_interval_ms", 2000, 3000),
         ("inflight_check_threshold_ms", 5000, 7000),
         ("inflight_check_retries", 5, 7),
+        ("submission_recovery_policy", SubmissionRecoveryPolicy.RESOLVE_LOCALLY, SubmissionRecoveryPolicy.RETAIN_UNRESOLVED),
         ("load_cache", True, False),
     ],
 )
@@ -1369,7 +1370,7 @@ _CACHE_CONFIG_STATED = [
     ("persist_account_events", True, False),
     ("bulk_read_batch_size", None, 500),
     ("drop_instruments_on_reset", True, False),
-    ("tick_capacity", 10000, 5000),
+    ("data_capacity", 10000, 5000),
     ("bar_capacity", 10000, 5000),
     ("save_market_data", False, True),
 ]
@@ -1969,7 +1970,7 @@ DEAD = "127.0.0.1:1"  # nothing listens here, and nothing off this machine is re
 built = (
     LiveNode.builder(name="probe", trader_id=TraderId("PROBE-001"), environment=Environment.LIVE)
     .with_logging(LoggerConfig(stdout_level=LogLevel.INFO))
-    .with_timeout_connection(5)
+    .with_timeout_connection_secs(5)
     .add_data_client(
         name=KRAKEN,
         factory=KrakenDataClientFactory(),

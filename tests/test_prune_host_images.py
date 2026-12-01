@@ -103,7 +103,7 @@ def test_the_real_pins_file_parses_into_exactly_the_service_host_pairs_the_fleet
         ("valkey + sentinel", ("zcrypto-valkey3",)),
         ("alloy", ("zcrypto-valkey3",)),
     }
-    assert {h for row in rows for h in row.hosts} == set(pm.HOSTS)
+    assert {*row.hosts for row in rows} == set(pm.HOSTS)
     for row in rows:
         assert len(row.current) == 12, row
         first_pin = (

@@ -51,7 +51,7 @@ def test_an_alloy_run_runs_each_plays_always_tasks_and_its_alloy_part_and_nothin
 
 
 def _role_yaml() -> list[Path]:
-    return sorted(p for d in ("tasks", "handlers") for p in ROLES.glob(f"*/{d}/*.yml"))
+    return sorted(*ROLES.glob(f"*/{d}/*.yml") for d in ("tasks", "handlers"))
 
 
 def _every_tag(node) -> set[str]:
@@ -110,7 +110,7 @@ def _names_alloy(args) -> bool:
     if not isinstance(args, dict):
         return False
     values = [args[key] for key in ("name", "pkg", "package") if key in args]
-    items = [item for value in values for item in (value if isinstance(value, list) else str(value).split(","))]
+    items = [*(value if isinstance(value, list) else str(value).split(",")) for value in values]
     return any(ALLOY_PACKAGE.fullmatch(str(item).strip()) for item in items)
 
 

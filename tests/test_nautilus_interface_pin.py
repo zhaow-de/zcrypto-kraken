@@ -38,6 +38,7 @@ PINNED_SYMBOLS = [
     ("nautilus_trader.infrastructure", "RedisCacheConfig"),
     ("nautilus_trader.live", "LiveNode"),
     ("nautilus_trader.live", "LiveNodeBuilder"),
+    ("nautilus_trader.live", "SubmissionRecoveryPolicy"),
     ("nautilus_trader.model", "AccountId"),
     ("nautilus_trader.model", "AccountType"),
     ("nautilus_trader.model", "ClientOrderId"),
@@ -283,7 +284,7 @@ EXEC_ENGINE_DEFAULTS = {
     "snapshot_orders": False,
     "snapshot_positions": False,
     "snapshot_positions_interval_secs": None,
-    "submission_recovery_policy": SubmissionRecoveryPolicy.RESOLVE_LOCALLY,
+    "submission_recovery_policy": SubmissionRecoveryPolicy.RETAIN_UNRESOLVED,
 }
 
 
@@ -346,7 +347,7 @@ def test_the_cache_config_defaults_we_state_are_unchanged():
         "persist_account_events": True,
         "bulk_read_batch_size": None,
         "drop_instruments_on_reset": True,
-        "tick_capacity": 10000,
+        "data_capacity": 10000,
         "bar_capacity": 10000,
         "save_market_data": False,
     }

@@ -127,9 +127,7 @@ def test_with_no_interior_close_arm_bs_directions_positions_and_net_are_arm_as(c
     net_b = net_of_cost_hourly(slots, price_paths(prices, interior), cost_per_side=0.006)
     assert net_b == net_of_cost(book["asset_positions"], returns, cost_per_side=0.006)
     assert intra_turnover(slots) == 0.0
-    assert book_turnover({asset: [p for s in ps for p in s] for asset, ps in slots.items()}) == book_turnover(
-        book["asset_positions"]
-    )
+    assert book_turnover({asset: [*s for s in ps] for asset, ps in slots.items()}) == book_turnover(book["asset_positions"])
 
 
 def _dips(prices: dict[str, list[float | None]]) -> dict[str, list[tuple[float | None, float | None, float | None]]]:

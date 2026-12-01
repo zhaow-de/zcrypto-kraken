@@ -475,3 +475,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #915 | 2026-11-30 | feat(infra): iter-215 — converge refuses a run inside a Kraken window | iter-215 | 00168 | — |
 | #917 | 2026-11-30 | refactor(tests): 00170 — large files to one read, splits proven moves | — | 00170 | — |
 | #918 | 2026-11-30 | fix(engine): 00171 — the tracking measure scores Kraken's book | — | 00171 | — |
+| #923 | 2026-12-01 | feat(engine): 00172, T0225 — nautilus 2.0.0rc11 and Python 3.15 | — | 00172 | T0225 |

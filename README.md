@@ -33,7 +33,7 @@ Learning-for-Fun quant-trading research project for Kraken (spot + spot-margin).
 
 ## Requirements<a name="requirements"></a>
 
-- **Python 3.14** (pinned in `.python-version`).
+- **Python 3.15** (pinned in `.python-version`).
 - **[uv](https://docs.astral.sh/uv/)** — run `uv sync` to install/refresh the locked environment.
 
 ## Usage<a name="usage"></a>

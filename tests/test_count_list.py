@@ -41,7 +41,7 @@ _VALUE = re.compile(r"\d+(?: passed)?")
 
 
 def _corpus_entries() -> set[str]:
-    return {name for path in CORPUS for name in _CORPUS_ENTRY.findall(path.read_text())}
+    return {*_CORPUS_ENTRY.findall(path.read_text()) for path in CORPUS}
 
 
 def test_this_checkout_carries_what_the_counts_measure_from():

@@ -1182,7 +1182,7 @@ exit ${FAKE_RUN_RC:-0}
 
 
 def _record_files(tmp_path) -> list[str]:
-    return [m for line in invocations(tmp_path) for m in re.findall(r'"zcrypto_window_record": "([^"]+)"', line)]
+    return [*re.findall(r'"zcrypto_window_record": "([^"]+)"', line) for line in invocations(tmp_path)]
 
 
 def test_every_run_is_handed_one_record_file_that_is_gone_when_the_wrapper_exits(tmp_path):

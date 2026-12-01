@@ -538,7 +538,7 @@ def test_a_group_holds_the_destination_at_0750_and_every_file_in_it_at_0640_an_e
     # The files already carry the test user's group, so the gids above hold without a chgrp: its calls are the proof.
     calls = [json.loads(line) for line in (node.bin / "chgrp.log").read_text().splitlines()]
     assert all(call[:2] == ["--", group] for call in calls), calls
-    paths = [path for call in calls for path in call[2:]]
+    paths = [*call[2:] for call in calls]
     assert paths[0] == f"{node.dest}.incoming/{written.name}" and paths[-1] == str(node.dest), paths
     assert sorted(paths[1:-1]) == sorted([str(earlier), str(node.dest / written.name)]), paths
 

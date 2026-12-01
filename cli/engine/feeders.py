@@ -52,7 +52,7 @@ def cancellation_ratio(sleeve_positions: dict[str, dict[str, float]]) -> tuple[f
     exposure survives the 1/3 combination -- which nets opposing positions asset by asset, so the
     combined gross is NOT the mean of the sleeve grosses. NaN on a flat book (0/0), since reporting
     1.0 there would claim an agreement the cycle never demonstrated."""
-    assets = {a for book in sleeve_positions.values() for a in book}
+    assets = {*book for book in sleeve_positions.values()}
     third = 1 / 3
     combined_gross = sum(abs(sum(third * book.get(a, 0.0) for book in sleeve_positions.values())) for a in assets)
     grosses = stage_grosses(sleeve_positions)
