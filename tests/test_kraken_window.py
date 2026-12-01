@@ -312,14 +312,16 @@ def _standard_library_alone() -> None:
 SYSTEM_PYTHON = pathlib.Path("/usr/bin/python3")
 # Registered in sys.modules as a run registers __main__: a dataclass looks its own module up there while it is built.
 _LOAD_BY_PATH = (
-    "import importlib.util, sys; spec = importlib.util.spec_from_file_location('loaded', sys.argv[1]); "
+    "import importlib.util, sys; sys.path[:0] = sys.argv[2:]; "
+    "spec = importlib.util.spec_from_file_location('loaded', sys.argv[1]); "
     "module = sys.modules['loaded'] = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)"
 )
 
 
-def _loads_under_the_system_interpreter(path: pathlib.Path = GATE) -> None:
+def _loads_under_the_system_interpreter(path: pathlib.Path = GATE, *on_path: pathlib.Path) -> None:
     assert SYSTEM_PYTHON.is_file(), f"{SYSTEM_PYTHON} is missing, and {path.name}'s bound on its syntax is unproven"
-    loaded = subprocess.run([str(SYSTEM_PYTHON), "-I", "-c", _LOAD_BY_PATH, str(path)], capture_output=True, text=True)
+    argv = [str(SYSTEM_PYTHON), "-I", "-c", _LOAD_BY_PATH, str(path), *map(str, on_path)]
+    loaded = subprocess.run(argv, capture_output=True, text=True)
     assert loaded.returncode == 0, loaded.stderr
 
 
@@ -345,3 +347,18 @@ def test_a_script_a_system_python3_runs_loads_under_it(script):
     install, and the engine host's `sudo python3` runs cache-prefix-clear.py: no syntax or load-time call
     `/usr/bin/python3` refuses, in either."""
     _loads_under_the_system_interpreter(REPO / "infra" / "scripts" / script)
+
+
+_ROLES = REPO / "infra" / "ansible" / "roles"
+_ROLE_PYTHON = sorted(_ROLES.glob("*/files/*.py"))
+
+
+def test_the_role_python_set_sees_the_shared_selfcheck_module():
+    assert _ROLES / "node_common" / "files" / "zcrypto_selfcheck.py" in _ROLE_PYTHON
+
+
+@pytest.mark.parametrize("path", _ROLE_PYTHON, ids=lambda path: path.name)
+def test_python_a_role_ships_loads_under_the_system_python3(path):
+    """node_common's selfcheck unit runs each role's selfcheck under the host's `/usr/bin/python3`, importing
+    `zcrypto_selfcheck` from beside it: no syntax or load-time call that interpreter refuses, in any of them."""
+    _loads_under_the_system_interpreter(path, _ROLES / "node_common" / "files")
