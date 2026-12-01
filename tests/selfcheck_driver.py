@@ -11,7 +11,6 @@ from pathlib import Path
 SHARED = "zcrypto_selfcheck"
 
 
-# Never imported by path: a bytecode cache in a role's files/ names the checkout, whose `kraken` test_deploy_log_audit.py flags.
 def _exec(path: Path, module: types.ModuleType) -> types.ModuleType:
     exec(compile(path.read_text(), str(path), "exec"), module.__dict__)
     return module
