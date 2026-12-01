@@ -159,8 +159,7 @@ def test_the_venue_facing_derivation_still_holds():
                 payloads[f"vars:{group}"] = infra / "ansible" / "group_vars" / group
     walked = {name for name, d in payloads.items() if name.startswith("vars:") and d.is_dir()}
     assert {f"vars:{h}" for h in audit.NO_VENUE_EXPOSURE} | {"vars:all"} <= walked, walked
-    # The index's files alone: an untracked bytecode cache beside a role's script names the checkout, whose path
-    # carries `kraken`.
+    # An untracked bytecode cache beside a role's script names the checkout, whose path carries `kraken`.
     listed = subprocess.run(
         ["git", "-C", str(infra.parent), "ls-files", "-z", "--", "infra"], capture_output=True, text=True, check=True
     )
