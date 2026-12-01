@@ -1,5 +1,5 @@
 # Python 3.15's features applied where they leave behaviour unchanged: unpacking in comprehensions, `sentinel` and `bytearray.take_bytes`
-Branch `feat/engine-arm-2.0.0rc11.dev20261201`, cut from `develop` at `7a31be272` on 2026-12-01 by `zcrypto-bump-nautilus`, which carries the nautilus pin's move to `2.0.0rc11.dev20261201` and the runtime's move to Python 3.15 beside this change. This spec designs the third item of the owner's request, the feature sweep; its plan is `docs/plans/00172-python-315-features.md`, reviewed by `zcrypto-plan-review` before its first task.
+Branch `feat/engine-arm-2.0.0rc11.dev20261201` carries the nautilus pin's move to `2.0.0rc11.dev20261201` and the runtime's move to Python 3.15 beside this change. This spec designs the third item of the owner's request, the feature sweep; its plan is `docs/plans/00172-python-315-features.md`, reviewed by `zcrypto-plan-review` before its first task.
 ## Goal
 Every place in the tree where a feature new in Python 3.15 says the same thing more plainly with the same behaviour uses it, every feature or shape not adopted is named with the reason, and the sweep changes no result any test, record replay or engine boundary reads.
 ## The owner's word

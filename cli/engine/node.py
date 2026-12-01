@@ -485,17 +485,16 @@ def _exec_engine_config() -> LiveExecutionEngineConfig:
 
     The three in-flight knobs together set how long the engine waits on an unanswered order before
     it mints that order's terminal event itself -- roughly the retries times the threshold plus one
-    check interval, about 31 s as drills G and A1 measured. That terminal reaches the executor's
-    ambiguous exit, which halts the plan, so the
+    check interval. That terminal reaches the executor's ambiguous exit, which halts the plan, so the
     three of them decide how often an attended probe window stops on a slow venue rather than on a
     real one. They are stated at the values they already hold: no Kraken REST ack latency has been
     measured, so there is nothing to derive a different number from, and what an explicit statement
     buys is that an upstream default flip cannot move the live trade path silently.
 
-    `submission_recovery_policy` is stated `RESOLVE_LOCALLY`, the library's default being
-    `RETAIN_UNRESOLVED` since 2.0.0rc10: the mint above exists only under it. Under retention a
-    timed-out submission stays in flight with no event, and a timed-out cancel restores the order
-    open with a flagged `OrderCancelRejected`, which `_on_order_event` reads as the venue's refusal.
+    `submission_recovery_policy` is stated `RESOLVE_LOCALLY`, the one policy the mint above exists
+    under, the library defaulting to `RETAIN_UNRESOLVED`. Under retention a timed-out submission
+    stays in flight with no event, and a timed-out cancel restores the order open with a flagged
+    `OrderCancelRejected`, which `_on_order_event` reads as the venue's refusal.
 
     The library's two venue polls stay off. Its reconciler's events reach the executor flagged
     `reconciliation=True`, and `_on_order_event` and `_venue_terminal_state` read a flagged terminal
