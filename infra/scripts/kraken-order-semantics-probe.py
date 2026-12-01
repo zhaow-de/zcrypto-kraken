@@ -1782,11 +1782,7 @@ class ProbeStrategy(Strategy):
 
 
 def exec_client_config() -> KrakenExecutionClientConfig:
-    """The exec client, in the production engine's own shape (`cli/engine/node.py`'s `_exec_client_config`, which
-    `tests/test_order_semantics_probe.py` holds it to): a MARGIN spot account under this harness's own account id.
-
-    The credentials are never stored on a harness object, and the refusal below names the
-    VARIABLES, never their contents."""
+    """The exec client, in the production engine's own shape: `cli/engine/node.py`'s `_exec_client_config`."""
     api_key = os.environ.get(API_KEY_VAR, "")
     api_secret = os.environ.get(API_SECRET_VAR, "")
     missing = [name for name, value in ((API_KEY_VAR, api_key), (API_SECRET_VAR, api_secret)) if not value]
