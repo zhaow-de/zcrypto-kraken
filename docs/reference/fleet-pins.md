@@ -17,11 +17,11 @@ Reading rules:
 | capture | zcrypto | `1931596fd60b` — revision `9040ca59` | 2026-11-23 22:04:15 | `f102ca375382` |
 | capture | zcrypto-red | `1931596fd60b` — revision `9040ca59` | 2026-11-23 13:14:14 | `f102ca375382` |
 | engine | zcrypto | `81d5559fff70` — revision `0832a356` | 2026-12-01 00:20:52 | `6c760995ea6c` |
-| cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2026-11-29 16:42:39 | first pin |
+| cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2026-12-01 00:20:52 | first pin |
 | alloy | zcrypto | `9acc2529bc1e` — v1.22.0 | 2026-11-26 20:09:38 | `89a5a3201683` — v1.21.2 |
 | alloy | zcrypto-red | `9acc2529bc1e` — v1.22.0 | 2026-11-26 20:02:00 | `89a5a3201683` — v1.21.2 |
 | alloy | zcrypto-ops | `9acc2529bc1e` — v1.22.0 | 2026-11-26 17:18:49 | `89a5a3201683` — v1.21.2 |
-| alloy | nas | `9acc2529bc1e` — v1.22.0, upstream `grafana/alloy`, no `-compat` variant | 2026-11-26 18:27:00 | `89a5a3201683` — v1.21.2 |
+| alloy | nas | `9acc2529bc1e` — v1.22.0, upstream `grafana/alloy`, no `-compat` variant | 2026-12-01 00:30:05 | `89a5a3201683` — v1.21.2 |
 | valkey + sentinel | zcrypto-valkey1 | `418652cfb58e` — Valkey 9.1.2, upstream `valkey/valkey` | 2026-09-26 21:20:54 | first pin |
 | alloy | zcrypto-valkey1 | `9acc2529bc1e` — v1.22.0 | 2026-11-26 18:46:45 | `89a5a3201683` — v1.21.2 |
 | valkey + sentinel | zcrypto-valkey2 | `418652cfb58e` — Valkey 9.1.2, upstream `valkey/valkey` | 2026-09-26 21:24:03 | first pin |
