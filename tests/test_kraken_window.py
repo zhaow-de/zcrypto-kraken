@@ -320,7 +320,7 @@ _LOAD_BY_PATH = (
 
 def _loads_under_the_system_interpreter(path: pathlib.Path = GATE, *on_path: pathlib.Path) -> None:
     assert SYSTEM_PYTHON.is_file(), f"{SYSTEM_PYTHON} is missing, and {path.name}'s bound on its syntax is unproven"
-    argv = [str(SYSTEM_PYTHON), "-I", "-c", _LOAD_BY_PATH, str(path), *map(str, on_path)]
+    argv = [str(SYSTEM_PYTHON), "-I", "-B", "-c", _LOAD_BY_PATH, str(path), *map(str, on_path)]
     loaded = subprocess.run(argv, capture_output=True, text=True)
     assert loaded.returncode == 0, loaded.stderr
 
