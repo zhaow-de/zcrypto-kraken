@@ -468,7 +468,8 @@ def _logging_config() -> LoggerConfig:
 
 
 def _exec_engine_config() -> LiveExecutionEngineConfig:
-    """Every knob explicit (each at its library default but the lookback) because all are load-bearing here.
+    """Every knob explicit (each at its library default but the lookback and the submission recovery policy) because all
+    are load-bearing here.
     Reconciliation is live exactly when exec_enabled flips on at deployment. `load_cache` is the
     restore itself: with a backing attached, `run()` loads the store's orders, positions and
     instruments before any client connects.
