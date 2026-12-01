@@ -12,7 +12,7 @@
 
 ## Tooling
 
-- Python is 3.14 (`.python-version`); PEP 758 makes `except ValueError, IndexError:` valid — do not flag or "fix" it in review.
+- Python is 3.15 (`.python-version`); PEP 758 makes `except ValueError, IndexError:` valid — do not flag or "fix" it in review.
 - A new Markdown file is written with one line per paragraph and per list item — no filler blank lines; a fenced block keeps its own lines; an existing file is left as it is.
 - The commit gate is `uv run pre-commit run -a`; a run that rewrites files reports Failed, the rewrites unstaged — re-run until clean, then stage them.
 - A tree sweep that must see `.local/` runs `infra/scripts/sweep.sh -e <pattern>`, the pattern its own word: a bare `grep` honours `.gitignore` and reports clean over files it did not open. Its clean costs `--control <pattern>` that hit — the known positive proving the sweep could see.
