@@ -37,7 +37,7 @@ full tests/test_trial_registry_provenance.py — a test importing cli.registry, 
 full tests/test_validation_cpcv.py — a test importing cli.validation, read as a non-prose change
 full tests/test_vintage_record.py — a test importing cli.capture.command, read as a non-prose change
 ```
-**Where the figures were measured.** The site list and the counts below were measured at `94673ce0f` with the runtime on 3.15.2; the script was run whole against a detached copy of that commit: every site rewrote, every file compiled, a second listing printed `sites 0`, and `ruff format cli tests` printed `6 files reformatted, 668 files left unchanged`. Task 1's and Task 4's fences were applied to a detached scratch worktree at `4bf9a9602` and committed there through the commit hooks: Task 4's command read `55 passed`, and Task 1's arm and Task 4's two arms each printed `mutate-probe: KILLED (control proven, tree restored byte-identically)`; Task 2's rewrite of `tests/test_kraken_window.py` touches line 57 alone, neither of Task 4's anchors.
+**Where the figures were measured.** The site list and the counts below were measured at `94673ce0f` with the runtime on 3.15.2; the script was run whole against a detached copy of that commit: every site rewrote, every file compiled, a second listing printed `sites 0`, and `ruff format cli tests` printed `6 files reformatted, 668 files left unchanged`. Task 1's fences were applied to a detached scratch worktree at `4bf9a9602` and Task 4's to one at `583da1f65`, each committed there through the commit hooks: Task 4's command read `55 passed`, and Task 1's arm and Task 4's two arms each printed `mutate-probe: KILLED (control proven, tree restored byte-identically)`; Task 2's rewrite of `tests/test_kraken_window.py` touches line 57 alone, neither of Task 4's anchors.
 ## Global Constraints
 - The spec, `docs/specs/00172-python-315-features-design.md`, is the authority, and a task that names one of its decisions reads it there; where it is silent this plan rules, in *Rulings where the spec is silent*.
 - The worktree is `/home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/engine-arm-rc11` (branch `feat/engine-arm-2.0.0rc11.dev20261201`); every command runs with it as the working directory, and git takes `-C` that path. The main checkout is live.
@@ -416,8 +416,9 @@ with:
     [pytest.param("host_run_sh.py", id="host_run_sh"), pytest.param("cache-prefix-clear.py", id="cache_prefix_clear")],
 )
 def test_a_script_a_system_python3_runs_loads_under_it(script):
-    """host-run.sh runs its judge under the `python3` of `sudo` or of a PATH without uv's install, and the engine host's
-    `sudo python3` runs cache-prefix-clear.py: no syntax or load-time call `/usr/bin/python3` refuses, in either."""
+    """host-run.sh runs its judge, and the bash guard loads it, under the bare `python3` of a PATH that may lack uv's
+    install, and the engine host's `sudo python3` runs cache-prefix-clear.py: no syntax or load-time call
+    `/usr/bin/python3` refuses, in either."""
     _loads_under_the_system_interpreter(REPO / "infra" / "scripts" / script)
 ```
 - [ ] **Step 2: The gate, then stage.** `uv run pre-commit run -a` until clean; then, its own call:
@@ -430,13 +431,13 @@ T="$(infra/scripts/consumers.sh --tests --direct tests/test_kraken_window.py 2>.
 ```
 Expected: the list `tests/test_kraken_window.py`, and a result line with `passed` and no `failed` or `error`.
 - [ ] **Step 4: Commit.** The message, written to `.tmp/implementer/task4-msg.txt`: a subject `test(infra): host-run's judge and the cache clear load under /usr/bin/python3`; a body naming the two scripts and the `python3` each runs under, `infra/scripts/merge-gate.py`'s exclusion with spec D5's reason, the load's registration in `sys.modules`, and that its proof by `infra/scripts/mutate-probe.sh` is the next commit; then the Step 3 command with its file list from `.tmp/implementer/task4-tests.txt`, in a code span, and its result line; then the trailers. Commit, its own call.
-- [ ] **Step 5: The arms, on the committed tree** (*Probes*). Each arm's sed is `$a`, which appends a line at module level and so always changes its file. The control's line exits the load under any interpreter; the mutation's is a 3.15-only form that parses on 3.15, as the script's parse check requires, and that `/usr/bin/python3` refuses at load. Arm `host_run_sh`, its own call:
+- [ ] **Step 5: The arms, on the committed tree** (*Probes*). Each arm's sed is `$a`, which appends a line at module level and so always changes its file. The control's line fails the load under any interpreter, and raises `ImportError`, which `.claude/hooks/bash-guard.sh` catches while it loads host-run's judge, so a fleet-host command during the run is refused rather than run unjudged; the mutation's is a 3.15-only form that parses on 3.15, as the script's parse check requires, and that `/usr/bin/python3` refuses at load. Arm `host_run_sh`, its own call:
 ```bash
-infra/scripts/mutate-probe.sh --file infra/scripts/host_run_sh.py --control '$a raise SystemExit(1)' --mutation '$a _PROBE = [*y for y in [[1]]]' -- uv run pytest tests/test_kraken_window.py -k 'a_system_python3_runs and host_run_sh' -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
+infra/scripts/mutate-probe.sh --file infra/scripts/host_run_sh.py --control '$a raise ImportError("mutate-probe control")' --mutation '$a _PROBE = [*y for y in [[1]]]' -- uv run pytest tests/test_kraken_window.py -k 'a_system_python3_runs and host_run_sh' -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 ```
 Arm `cache_prefix_clear`, its own call:
 ```bash
-infra/scripts/mutate-probe.sh --file infra/scripts/cache-prefix-clear.py --control '$a raise SystemExit(1)' --mutation '$a _PROBE = sentinel("_PROBE")' -- uv run pytest tests/test_kraken_window.py -k 'a_system_python3_runs and cache_prefix_clear' -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
+infra/scripts/mutate-probe.sh --file infra/scripts/cache-prefix-clear.py --control '$a raise ImportError("mutate-probe control")' --mutation '$a _PROBE = sentinel("_PROBE")' -- uv run pytest tests/test_kraken_window.py -k 'a_system_python3_runs and cache_prefix_clear' -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 ```
 Each selection collects one case. Expected, each: `mutate-probe: KILLED (control proven, tree restored byte-identically)`.
 - [ ] **Step 6: Commit the verdicts**, subject `test(infra): the /usr/bin/python3 load of host-run's judge and the cache clear proven by infra/scripts/mutate-probe.sh`, by *Probes*.
