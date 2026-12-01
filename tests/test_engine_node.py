@@ -1314,9 +1314,8 @@ def test_the_builder_is_given_the_production_client_and_engine_configs(tmp_path,
     assert exec_config.use_ws_trade is False
 
 
-# Each but `submission_recovery_policy` equals the library's own default, so the recorder-backed
-# assertions above read the same whether `_exec_engine_config` names the field or inherits it; the
-# stand-in below is what tells a stated value from an inherited one.
+# A stated value equal to the library's own default reads the same to the recorder-backed assertions
+# above whether `_exec_engine_config` names the field or inherits it; the stand-in below tells them apart.
 @pytest.mark.parametrize(
     ("field", "stated", "flipped"),
     [

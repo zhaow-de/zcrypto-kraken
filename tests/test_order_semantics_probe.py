@@ -834,7 +834,6 @@ def test_the_harness_reconciles_over_the_engines_lookback_window(monkeypatch):
 
 
 def test_the_harness_runs_the_engines_submission_recovery_policy(monkeypatch):
-    """The pass verifies the timeout events the engine runs, so a flip of the engine's policy moves the harness's."""
     from cli.engine.node import _exec_engine_config
 
     strategy, _state = _strategy()
