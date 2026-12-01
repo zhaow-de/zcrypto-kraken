@@ -60,7 +60,7 @@ jobs:
           context: .
           file: infra/docker/Dockerfile
           # default variant is multi-arch (amd64 Linode + arm64); compat is amd64-only. Both base
-          # images (python:3.14-slim, ghcr.io/astral-sh/uv) are multi-arch and `uv sync` installs
+          # images (python:3.15-slim, ghcr.io/astral-sh/uv) are multi-arch and `uv sync` installs
           # wheels, so no Dockerfile change is needed for the arch split.
           platforms: ${{ matrix.platforms }}
           build-args: |
