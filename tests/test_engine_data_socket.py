@@ -109,7 +109,7 @@ from nautilus_trader.model import TraderId
 
 ws = "ws://127.0.0.1:%d" % WS_PORT
 built = (LiveNode.builder(name="p", trader_id=TraderId("P-001"), environment=Environment.LIVE)
-    .with_logging(LoggerConfig(stdout_level=LogLevel.INFO)).with_timeout_connection(15)
+    .with_logging(LoggerConfig(stdout_level=LogLevel.INFO)).with_timeout_connection_secs(15)
     .add_data_client(name=KRAKEN, factory=KrakenDataClientFactory(),
         config=KrakenDataClientConfig(product_type=KrakenProductType.SPOT,
             environment=KrakenEnvironment.LIVE, base_url="http://127.0.0.1:%d" % HTTP_PORT,

@@ -1361,6 +1361,13 @@ def _silent_listener() -> tuple[int, threading.Event]:
     return server.getsockname()[1], stop
 
 
+_UNREACHABLE_ERRORS = {
+    "refused": "run raised RuntimeError: failed to create cache database backing: Connection refused (os error 111): "
+    "Connection refused (os error 111)",
+    "silent": "run raised RuntimeError: failed to create cache database backing: timed out: timed out",
+}
+
+
 @pytest.mark.parametrize("shape", ["refused", "silent"])
 def test_the_cache_unreachable_at_start_fails_inside_the_budget_without_touching_the_venue(tmp_path, shape):
     """No server runs in either shape, so no server version moves the budget these bounds hold."""
@@ -1373,7 +1380,7 @@ def test_the_cache_unreachable_at_start_fails_inside_the_budget_without_touching
     finally:
         if stop is not None:
             stop.set()
-    assert record["errors"] == ["run raised RuntimeError: failed to create cache database backing"], record["errors"]
+    assert record["errors"] == [_UNREACHABLE_ERRORS[shape]], record["errors"]
     assert "at_start" not in record  # no strategy started
     assert private_calls == [], private_calls
     bound = 20 if shape == "refused" else 90
@@ -1769,8 +1776,8 @@ def test_a_close_the_first_start_missed_across_two_starts(tmp_path):
         [line.split("KRAKEN: ", 1)[1] for line in _lines(record["log"], "Reconciliation complete")] for record in (first, second)
     ]
     assert completes == [
-        ["reconciled=1, external=0, open=0, fills=0, positions=1, skipped=0, filtered=0"],
-        ["reconciled=1, external=0, open=0, fills=1, positions=0, skipped=0, filtered=0"],
+        ["reconciled=1, external=0, external_open=0, fills=0, positions=1, in_sync=0, filtered=0"],
+        ["reconciled=1, external=0, external_open=0, fills=1, positions=0, in_sync=0, filtered=0"],
     ], (
         f"{_BUMP}: the first start no longer books the close it missed as one position difference, or the second no longer "
         f"takes the closing fill with no second difference; upstream's dd8afce410 may have moved, which 2.0.0rc9.dev20261101 "
