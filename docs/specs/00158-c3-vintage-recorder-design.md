@@ -114,7 +114,7 @@ Eighteen requests per tick, 36 a day, made sequentially, retries apart (D7):
 - 2 a day to `api.alternative.me`.
 - 2 a day to `mempool.space`.
 
-The budget and licence cells quote each provider's own page as read on 2026-11-11 (the sources read, 00:25–00:35Z; BGeometrics' at 04:21–04:29Z, its quotes re-read at about 04:40Z), at the URL beside each quote. No copy of any page is recorded, and none of these quotes is a measurement; of the response headers the plan session recorded, BGeometrics' `X-RateLimit-Limit-Hour: 10` and `X-RateLimit-Limit-Day: 15` agree with its quote, and Coin Metrics' `x-ratelimit-limit` disagrees with its documented figure (D7).
+The budget and licence cells quote each provider's own page as read on 2026-11-11 (the sources read, 00:25–00:35Z; BGeometrics' at 04:21–04:29Z, its quotes re-read at about 04:40Z). No copy of any page is recorded, and none of these quotes is a measurement; of the response headers the plan session recorded, BGeometrics' `X-RateLimit-Limit-Hour: 10` and `X-RateLimit-Limit-Day: 15` agree with its quote, and Coin Metrics' `x-ratelimit-limit` disagrees with its documented figure (D7).
 
 | Source id | URL | Budget and publication | Licence and terms |
 |---|---|---|---|
