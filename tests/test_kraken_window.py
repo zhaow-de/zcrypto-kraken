@@ -310,15 +310,16 @@ def _standard_library_alone() -> None:
 
 
 SYSTEM_PYTHON = pathlib.Path("/usr/bin/python3")
+# Registered in sys.modules as a run registers __main__: a dataclass looks its own module up there while it is built.
 _LOAD_BY_PATH = (
-    "import importlib.util, sys; spec = importlib.util.spec_from_file_location('kraken_window', sys.argv[1]); "
-    "spec.loader.exec_module(importlib.util.module_from_spec(spec))"
+    "import importlib.util, sys; spec = importlib.util.spec_from_file_location('loaded', sys.argv[1]); "
+    "module = sys.modules['loaded'] = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)"
 )
 
 
-def _loads_under_the_system_interpreter() -> None:
-    assert SYSTEM_PYTHON.is_file(), f"{SYSTEM_PYTHON} is missing, and the gate's bound on its syntax is unproven"
-    loaded = subprocess.run([str(SYSTEM_PYTHON), "-I", "-c", _LOAD_BY_PATH, str(GATE)], capture_output=True, text=True)
+def _loads_under_the_system_interpreter(path: pathlib.Path = GATE) -> None:
+    assert SYSTEM_PYTHON.is_file(), f"{SYSTEM_PYTHON} is missing, and {path.name}'s bound on its syntax is unproven"
+    loaded = subprocess.run([str(SYSTEM_PYTHON), "-I", "-c", _LOAD_BY_PATH, str(path)], capture_output=True, text=True)
     assert loaded.returncode == 0, loaded.stderr
 
 
@@ -333,3 +334,14 @@ def test_the_gate_runs_under_the_system_interpreter(arm):
     """converge.sh runs the gate with the `python3` on the owner's PATH, which may be `/usr/bin/python3`: no
     third-party module, and no syntax or load-time call that interpreter refuses, in the gate or the audit it loads."""
     arm()
+
+
+@pytest.mark.parametrize(
+    "script",
+    [pytest.param("host_run_sh.py", id="host_run_sh"), pytest.param("cache-prefix-clear.py", id="cache_prefix_clear")],
+)
+def test_a_script_a_system_python3_runs_loads_under_it(script):
+    """host-run.sh runs its judge, and the bash guard loads it, under the bare `python3` of a PATH that may lack uv's
+    install, and the engine host's `sudo python3` runs cache-prefix-clear.py: no syntax or load-time call
+    `/usr/bin/python3` refuses, in either."""
+    _loads_under_the_system_interpreter(REPO / "infra" / "scripts" / script)
