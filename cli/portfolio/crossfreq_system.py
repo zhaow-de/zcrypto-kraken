@@ -598,7 +598,7 @@ def _a2_arm_asset_positions_fast(
     weights, ret_np, ret_valid = _inverse_vol_weight_arrays(rets, _A2_LOOKBACK)
     present = {a: np.array([p is not None for p in prices_by_asset[a]]) for a in assets}
     own = {a: np.array([p for p in prices_by_asset[a] if p is not None], dtype=np.float64) for a in assets}
-    windows = {w for lookbacks, _ in arms for w in lookbacks}
+    windows = {*lookbacks for lookbacks, _ in arms}
     signal = {(a, w): _map_own_to_union(_donchian_held(own[a], w, band=1.0), present[a]) for a in assets for w in windows}
 
     directions_by_lb: dict[tuple[int, ...], dict[str, np.ndarray]] = {}

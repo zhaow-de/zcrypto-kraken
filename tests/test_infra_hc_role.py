@@ -632,9 +632,7 @@ def test_the_superusers_two_values_travel_on_stdin_and_nowhere_else(name):
         "shell",
         "--no-imports",
     ]
-    assert {found for arg in argv for found in re.findall(r"\{\{\s*(\w+)", arg)} == {"hc_compose_dir"}, (
-        "a value on the command line"
-    )
+    assert {*re.findall(r"\{\{\s*(\w+)", arg) for arg in argv} == {"hc_compose_dir"}, "a value on the command line"
 
 
 @pytest.mark.parametrize(("name", "literals"), [(ADMIN_PROBE, set(VERDICTS)), (ADMIN_WRITE, set())])

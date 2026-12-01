@@ -151,7 +151,7 @@ def test_the_b2_full_inputs_reproduce_the_measured_basis(_reads):
         93_462,
         273_370,
     )
-    assert {s for scales in inputs.scales.values() for s in scales} == {0.5, 1.0}
+    assert {*scales for scales in inputs.scales.values()} == {0.5, 1.0}
 
     any_z = [any(z[a][k] is not None for a in z) for k in range(_RETURN_INDICES)]
     all_z = [all(z[a][k] is not None for a in z) for k in range(_RETURN_INDICES)]

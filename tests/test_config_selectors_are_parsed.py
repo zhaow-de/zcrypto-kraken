@@ -101,7 +101,7 @@ def _generic_readers(functions) -> frozenset[str]:
     """Functions that return a `.read_text()` of a path built from a parameter: `return path.read_text()`."""
     names = set()
     for name, params, values, _ in functions:
-        for c in (c for v in values for c in ast.walk(v)):
+        for c in (*ast.walk(v) for v in values):
             if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == "read_text":
                 if any(isinstance(x, ast.Name) and x.id in params for x in ast.walk(c.func.value)):
                     names.add(name)

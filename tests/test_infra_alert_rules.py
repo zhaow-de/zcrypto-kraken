@@ -1543,7 +1543,7 @@ def test_every_memory_limited_job_has_a_headroom_leg_or_a_recorded_absence():
                 return True
         return False
 
-    pairs = [pair for pairs in (*_LIMITED_JOBS.values(), *_LIMITED_UNITS.values()) for pair in pairs]
+    pairs = [*pairs for pairs in (*_LIMITED_JOBS.values(), *_LIMITED_UNITS.values())]
     missing = [pair for pair in pairs if not covered(*pair) and pair not in _HEADROOM_DELIBERATELY_ABSENT]
     assert not missing, f"memory-limited but no headroom leg and no recorded absence: {missing}"
     stale = [pair for pair in _HEADROOM_DELIBERATELY_ABSENT if covered(*pair)]
@@ -1608,7 +1608,7 @@ def test_the_headroom_summary_names_the_hosts_its_expression_actually_reads():
 
     rule = _rule(_ALLOY_HEADROOM)
     expr = " ".join(str(n.get("model", {}).get("expr", "")) for n in rule["data"])
-    selected = {h for match in re.findall(r'host=~?"([^"]+)"', expr) for h in match.split("|")}
+    selected = {*match.split("|") for match in re.findall(r'host=~?"([^"]+)"', expr)}
     assert selected <= set(vocabulary), f"the expression selects a host the notification template cannot name: {selected}"
 
     summary = rule["annotations"]["summary"]

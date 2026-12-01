@@ -55,10 +55,9 @@ def test_the_venue_facing_hosts_are_where_the_capture_engine_and_ops_roles_run()
     groups = pins.inventory_groups(REPO)
     plays = yaml.safe_load((REPO / "infra" / "ansible" / "site.yml").read_text())
     speaking = {
-        host
+        *groups[play["hosts"]]
         for play in plays
         if {"capture", "engine", "ops"} & {r["role"] if isinstance(r, dict) else r for r in play.get("roles") or []}
-        for host in groups[play["hosts"]]
     }
     script = (REPO / "infra" / "ansible" / "scripts" / "converge.sh").read_text()
     hosts = set(re.search(r'^HOSTS="([^"]*)"', script, re.MULTILINE).group(1).split())

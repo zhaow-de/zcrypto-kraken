@@ -44,7 +44,7 @@ def _fetch_maintenance_feed() -> dict:
 
 def _selected_assets(symbols: tuple[str, ...]) -> tuple[str, ...]:
     """Every asset a candidate symbol names, in the common spelling and, where the venue spells it differently, in Kraken's."""
-    common = {code for symbol in symbols for code in symbol.split("/")}
+    common = {*symbol.split("/") for symbol in symbols}
     kraken = {_COMMON_TO_KRAKEN[code] for code in common if code in _COMMON_TO_KRAKEN}
     return tuple(sorted(common | kraken))
 

@@ -281,8 +281,8 @@ def test_head_interior_tail_gaps_are_spliced_without_duplicating_any_row():
     ]
 
     blocks = splice_book(primary, secondary, gaps)
-    primary_ts = [t for b in blocks if b.source == "primary" for t in b.frame["ts"].to_list()]
-    secondary_ts = [t for b in blocks if b.source == "secondary" for t in b.frame["ts"].to_list()]
+    primary_ts = [*b.frame["ts"].to_list() for b in blocks if b.source == "primary"]
+    secondary_ts = [*b.frame["ts"].to_list() for b in blocks if b.source == "secondary"]
     assert primary_ts == [H + timedelta(seconds=o) for o in (600, 700, 1200, 1300)]
     assert secondary_ts == [H + timedelta(seconds=o) for o in (100, 300, 900, 2000, 3000)]
     assert _row_conservation_holds(primary, secondary, gaps, blocks)
@@ -310,7 +310,7 @@ def test_two_adjacent_gaps_sharing_one_primary_message_keep_it_exactly_once():
     primary_blocks = [b for b in blocks if b.source == "primary"]
     shared = [b for b in primary_blocks if b.frame["ts"].to_list() == [H + timedelta(seconds=1800)] * 2]
     assert len(shared) == 1  # the shared message appears in exactly one block, both rows together
-    primary_ts = [t for b in primary_blocks for t in b.frame["ts"].to_list()]
+    primary_ts = [*b.frame["ts"].to_list() for b in primary_blocks]
     assert primary_ts == [H + timedelta(seconds=o) for o in (0, 5, 1800, 1800, 3500, 3505)]
     assert _row_conservation_holds(primary, secondary, gaps, blocks)
 

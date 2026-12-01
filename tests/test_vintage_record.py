@@ -1505,9 +1505,7 @@ def _is_module(name: str) -> bool:
 
 def _taken(tree: ast.Module, bound: dict[str, set[str]]) -> list[tuple[str, str, ast.AST]]:
     """Each (module, name, node) taken: an ImportFrom's names, and each outermost chain's name past its longest module prefix."""
-    modules = VINTAGE_IMPORTS | {
-        name for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom)) for name in _imported(node)
-    }
+    modules = VINTAGE_IMPORTS | {*_imported(node) for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom))}
     inner = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
     taken = []
     for node in ast.walk(tree):

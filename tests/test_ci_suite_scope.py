@@ -30,7 +30,7 @@ def _job() -> dict:
 
 def _steps() -> list[dict]:
     """The job's steps, each `parallel:` group's own steps in its place."""
-    return [inner for step in _job()["steps"] for inner in step.get("parallel", [step])]
+    return [*step.get("parallel", [step]) for step in _job()["steps"]]
 
 
 def _pytest_argvs() -> list[list[str]]:
@@ -79,7 +79,7 @@ def _naming(node: object, name: str, at: str = "") -> list[str]:
             found += _naming(value, name, here)
         return found
     if isinstance(node, list):
-        return [place for i, item in enumerate(node) for place in _naming(item, name, f"{at}[{i}]")]
+        return [*_naming(item, name, f"{at}[{i}]") for i, item in enumerate(node)]
     return [at] if isinstance(node, str) and name in node else []
 
 

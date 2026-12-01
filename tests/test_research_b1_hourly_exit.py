@@ -275,7 +275,7 @@ def test_the_b1_hourly_exit_subject_registers_each_metric_from_its_own_call(tmp_
     bars = {"A" if arguments["book_net_returns"] == net_a else "B": outcome for arguments, outcome in kill_calls}
     grid = {(arguments["mean_block"], arguments["seed"]): outcome["p_value"] for arguments, outcome in spa_calls}
     turnover_a = book_turnover(arm_a)
-    turnover_b = book_turnover({a: [p for slots in arm_b[a] for p in slots] for a in _B2_ASSETS})
+    turnover_b = book_turnover({a: [*slots for slots in arm_b[a]] for a in _B2_ASSETS})
     expected = {
         "ann_sharpe_noc": sharpe(net_b, periods_per_year=2190),
         "ann_sharpe_noc_decisive": sharpe(net_b[1380:], periods_per_year=2190),

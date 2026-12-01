@@ -1635,7 +1635,7 @@ def _b1_hourly_exit_metrics(inputs: _B1HourlyExitInputs) -> dict:
     full = net_of_cost_verdict(net_b, net_a, mean_block=30, seed=42, n_resamples=_B1_N_RESAMPLES)
     from_2016 = net_of_cost_verdict(net_b[k16:], net_a[k16:], mean_block=30, seed=42, n_resamples=_B1_N_RESAMPLES)
     # Each asset's slot positions flattened in time order, so the intra-interval trades count (D3).
-    turnover_b = book_turnover({a: [p for slots in arm_b[a] for p in slots] for a in _ASSETS})
+    turnover_b = book_turnover({a: [*slots for slots in arm_b[a]] for a in _ASSETS})
     drawdown_b = max_drawdown(net_b)
     return {
         "ann_sharpe_noc": sharpe(net_b, periods_per_year=PPY_4H),
@@ -3684,7 +3684,7 @@ def _build_b4_ratio_legs_preflight(
 # docs/specs/00144 D8's matrix and the two instrument findings its metrics show: a change to it is a new spec and a new
 # trial, never an edit here.
 def _b4_ratio_legs_verdict(m: dict) -> str | None:
-    if not m["arm_a_passes"] or not any(n for held in m["ratio_held_per_year"].values() for n in held.values()):
+    if not m["arm_a_passes"] or not any(*held.values() for held in m["ratio_held_per_year"].values()):
         return None
     if not m["passes"]:
         return "reject"

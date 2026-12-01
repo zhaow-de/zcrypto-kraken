@@ -455,7 +455,7 @@ def test_the_writer_runners_argv(tmp_path):
     assert not {"-i", "-e", "--env-file"} & set(argv)
     assert not [argv[i + 1] for i, t in enumerate(argv) if t == "-v" and argv[i + 1].startswith("/mnt/")]
     write = get_command(app).commands["onchain"].commands["write"]
-    options = {opt for param in write.params for opt in param.opts}
+    options = {*param.opts for param in write.params}
     cli_args = argv[argv.index("write") + 1 :]
     assert [t for t in cli_args if t.startswith("--") and t not in options] == []
 

@@ -31,7 +31,7 @@ def _committed_entries() -> list[tuple[int, str]]:
     logs = subprocess.run(
         ["git", "-C", str(REPO), "ls-files", "docs/research/*decisions*"], capture_output=True, text=True, check=True
     ).stdout.split()
-    return _entries([line for log in logs for line in (REPO / log).read_text(encoding="utf-8").splitlines()])
+    return _entries([*(REPO / log).read_text(encoding="utf-8").splitlines() for log in logs])
 
 
 def _moved(iter_n: int, held: re.Match | None, remedy: str) -> str:
@@ -68,8 +68,8 @@ def _verdict_findings(iter_n: int, line: str, cited: list[int], trials: dict[int
 
 
 def _counted_findings(iter_n: int, header: str, judged: list[int], counted: dict[int, list[str]]) -> list[str]:
-    owed = {token for n in judged for token in counted.get(n, [])}
-    named = {token for held in _COUNTED.finditer(header) for token in held.group(1).split(", ")}
+    owed = {*counted.get(n, []) for n in judged}
+    named = {*held.group(1).split(", ") for held in _COUNTED.finditer(header)}
     found = []
     if missing := sorted(owed - named):
         found.append(

@@ -104,7 +104,7 @@ def _cli_options(*path: str) -> set[str]:
     command = get_command(app)
     for name in path:
         command = command.commands[name]
-    return {opt for param in command.params for opt in param.opts}
+    return {*param.opts for param in command.params}
 
 
 def _unit_lines(template: Path) -> list[str]:

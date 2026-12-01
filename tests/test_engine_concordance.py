@@ -119,7 +119,7 @@ START = date(2026, 1, 1)
 
 def test_gate_met_on_14_consecutive_clean_days():
     days = _days(START, 14)
-    entries = [e for d in days for e in _clean_day(d)]
+    entries = [*_clean_day(d) for d in days]
     status = evaluate_gate(entries, now=_past_cutoff(days[-1]))
     assert status.streak == 14
     assert status.gate_met
@@ -191,7 +191,7 @@ def test_hash_mismatch_resets_streak():
 
 def test_intra_day_evaluation_excludes_in_progress_day_without_breaking_streak():
     days = _days(START, 5)
-    entries = [e for d in days for e in _clean_day(d)]  # day 4's entries exist but aren't due yet
+    entries = [*_clean_day(d) for d in days]  # day 4's entries exist but aren't due yet
     now = datetime(days[4].year, days[4].month, days[4].day, 9, 0)  # well before day 4's 20:30 cutoff
     status = evaluate_gate(entries, now=now)
     assert status.streak == 4
@@ -207,7 +207,7 @@ def test_day_cutoff_anchor_discriminates_alternate_boundaries():
     counts too; a boundary shifted even one hour later would still exclude it, giving a different
     streak."""
     days = _days(START, 5)
-    entries = [e for d in days for e in _clean_day(d)]
+    entries = [*_clean_day(d) for d in days]
     now = datetime(days[4].year, days[4].month, days[4].day, 20, 35)  # 5 min past the 20:30 anchor
     status = evaluate_gate(entries, now=now)
     assert status.streak == 5  # day 4 is due (past 20:30) and clean, so it counts too
@@ -223,7 +223,7 @@ def test_day_cutoff_requires_the_freshness_window_not_just_the_hour():
     early. The per-cycle freshness bound is separately pinned by test_late_cycle_resets_streak --
     this covers only the DAY cutoff."""
     days = _days(START, 5)
-    entries = [e for d in days for e in _clean_day(d)]
+    entries = [*_clean_day(d) for d in days]
     now = datetime(days[4].year, days[4].month, days[4].day, 20, 15)  # inside 20:00-20:30
     status = evaluate_gate(entries, now=now)
     assert status.streak == 4, "day 4 is not due until 20:30 -- the freshness window is part of the cutoff"
@@ -252,13 +252,13 @@ def test_gate_streak_threshold_pinned_both_directions():
     assert concordance._GATE_STREAK_DAYS == 14
 
     days_at = _days(START, concordance._GATE_STREAK_DAYS)
-    entries_at = [e for d in days_at for e in _clean_day(d)]
+    entries_at = [*_clean_day(d) for d in days_at]
     status_at = evaluate_gate(entries_at, now=_past_cutoff(days_at[-1]))
     assert status_at.streak == concordance._GATE_STREAK_DAYS
     assert status_at.gate_met is True
 
     days_below = _days(START, concordance._GATE_STREAK_DAYS - 1)
-    entries_below = [e for d in days_below for e in _clean_day(d)]
+    entries_below = [*_clean_day(d) for d in days_below]
     status_below = evaluate_gate(entries_below, now=_past_cutoff(days_below[-1]))
     assert status_below.streak == concordance._GATE_STREAK_DAYS - 1
     assert status_below.gate_met is False
@@ -266,7 +266,7 @@ def test_gate_streak_threshold_pinned_both_directions():
 
 def test_gate_dead_engine_after_5_days_silence_resets_streak_not_stale_streak():
     days = _days(START, concordance._GATE_STREAK_DAYS)
-    entries = [e for d in days for e in _clean_day(d)]
+    entries = [*_clean_day(d) for d in days]
     now = _past_cutoff(days[-1] + timedelta(days=5))
     status = evaluate_gate(entries, now=now)
     assert status.streak == 0

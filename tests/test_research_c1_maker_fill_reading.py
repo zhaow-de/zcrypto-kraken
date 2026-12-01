@@ -125,7 +125,7 @@ def test_the_inputs_half_receives_only_the_columns_known_at_the_post(tmp_path, m
     )
     assert len(received) == 1 and set(received[0]) == set(PAIRS)
     assert all(columns == list(subjects._C1_INPUT_COLUMNS) for columns in received[0].values())
-    assert not set(OUTCOMES) & {column for columns in received[0].values() for column in columns}
+    assert not set(OUTCOMES) & {*columns for columns in received[0].values()}
 
 
 def _months(aug_posts):

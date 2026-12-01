@@ -267,7 +267,7 @@ def _union_align(raw_series: dict, interval: int) -> tuple[list[datetime], dict[
     """One shared calendar per grid over ALL TWELVE symbols -- the union of their stamps, None
     closes at absences. This is the JOURNALED evidence shape (and what replay_cycle's assembly
     requires); the builder's own inputs are the narrower `select_model_inputs` contraction."""
-    union_ts = sorted({t for (_, iv), (ts, _) in raw_series.items() if iv == interval for t in ts})
+    union_ts = sorted({*ts for (_, iv), (ts, _) in raw_series.items() if iv == interval})
     prices = {}
     for symbol in PAIR_KEYS:
         ts, closes = raw_series[(symbol, interval)]

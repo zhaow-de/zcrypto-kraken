@@ -1111,7 +1111,7 @@ def test_the_chunked_draw_yields_at_most_chunk_resamples_at_a_time_and_together_
 
     assert [rows.shape for rows in yielded] == [(7, 30), (7, 30), (7, 30), (4, 30)]
     whole = stationary_bootstrap_indices(30, mean_block=3, n_resamples=25, seed=7)
-    assert [row for rows in yielded for row in rows.tolist()] == whole
+    assert [*rows.tolist() for rows in yielded] == whole
 
 
 def test_no_chunk_but_the_last_is_alive_when_the_chunked_contrast_draws_the_next(monkeypatch):

@@ -40,7 +40,7 @@ def _resolving(mapping=None, *, raises=None):
         calls.append((host, list(operands)))
         if raises is not None:
             raise raises
-        return [path for operand in operands for path in (mapping or {}).get(operand, [operand])]
+        return [*(mapping or {}).get(operand, [operand]) for operand in operands]
 
     resolve.calls = calls
     return resolve
