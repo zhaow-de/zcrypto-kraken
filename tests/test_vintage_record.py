@@ -1439,7 +1439,7 @@ def _call_breaches(call: ast.Call, bound: dict[str, set[str]], module: str, func
         yield "fs"
 
 
-_MISSING = object()
+_MISSING = sentinel("_MISSING")
 
 
 def _inert(name: str) -> bool:

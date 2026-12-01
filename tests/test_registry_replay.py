@@ -57,7 +57,7 @@ class ReplayDiffers(Exception):
     difference."""
 
 
-_ABSENT = object()
+_ABSENT = sentinel("_ABSENT")
 
 
 def _shown(value) -> str:
