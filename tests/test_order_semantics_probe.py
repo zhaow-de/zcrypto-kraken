@@ -833,6 +833,20 @@ def test_the_harness_reconciles_over_the_engines_lookback_window(monkeypatch):
     assert config.reconciliation_lookback_mins == _exec_engine_config().reconciliation_lookback_mins
 
 
+def test_the_harness_runs_the_engines_submission_recovery_policy(monkeypatch):
+    """The pass verifies the timeout events the engine runs, so a flip of the engine's policy moves the harness's."""
+    from cli.engine.node import _exec_engine_config
+
+    strategy, _state = _strategy()
+    assembly = _Assembly()
+    monkeypatch.setattr(probe, "LiveNode", assembly)
+
+    probe.build_node(strategy.args, strategy)
+
+    [config] = assembly.exec_engine
+    assert config.submission_recovery_policy == _exec_engine_config().submission_recovery_policy
+
+
 # ---------------------------------------------------------------------------------------------
 # The version the run binds to
 # ---------------------------------------------------------------------------------------------
