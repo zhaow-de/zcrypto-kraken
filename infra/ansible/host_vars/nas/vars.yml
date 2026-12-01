@@ -53,7 +53,7 @@ nas_stack_dir: /volume1/docker/zcrypto-archive
 # verify --custody` every cycle, so a roll back to an image built before `1dac40132` logs
 # `vintages verify failed` at ERROR on every pass and leaves the custody copy unverified until the
 # pin moves; the raw rsync keeps landing ticks.
-nas_capture_image: ghcr.io/zhaow-de/zcrypto-capture@sha256:164b135f398ad2b04f1c7a3b9101f5d7657db88a39d0f3059c61c5555bad6c7f
+nas_capture_image: ghcr.io/zhaow-de/zcrypto-capture@sha256:a423a9b3a9b5c28366f5fce1e7bc61931db1d6d28405a5645dfaf889e2533c83
 nas_alloy_image: grafana/alloy@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
 
 # Spec 00102 D7: `full` re-hashes every segment each cycle, `incremental` hashes rsync's transfers

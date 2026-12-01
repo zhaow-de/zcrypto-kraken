@@ -16,12 +16,12 @@ Reading rules:
 | --- | --- | --- | --- | --- |
 | capture | zcrypto | `1931596fd60b` — revision `9040ca59` | 2026-11-23 22:04:15 | `f102ca375382` |
 | capture | zcrypto-red | `1931596fd60b` — revision `9040ca59` | 2026-11-23 13:14:14 | `f102ca375382` |
-| engine | zcrypto | `6c760995ea6c` — revision `355c01b0` | 2026-11-29 16:42:40 | `512ba1a02ea9` |
-| cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2026-11-29 16:42:39 | first pin |
+| engine | zcrypto | `81d5559fff70` — revision `0832a356` | 2026-12-01 00:20:52 | `6c760995ea6c` |
+| cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2026-12-01 00:20:52 | first pin |
 | alloy | zcrypto | `9acc2529bc1e` — v1.22.0 | 2026-11-26 20:09:38 | `89a5a3201683` — v1.21.2 |
 | alloy | zcrypto-red | `9acc2529bc1e` — v1.22.0 | 2026-11-26 20:02:00 | `89a5a3201683` — v1.21.2 |
 | alloy | zcrypto-ops | `9acc2529bc1e` — v1.22.0 | 2026-11-26 17:18:49 | `89a5a3201683` — v1.21.2 |
-| alloy | nas | `9acc2529bc1e` — v1.22.0, upstream `grafana/alloy`, no `-compat` variant | 2026-11-26 18:27:00 | `89a5a3201683` — v1.21.2 |
+| alloy | nas | `9acc2529bc1e` — v1.22.0, upstream `grafana/alloy`, no `-compat` variant | 2026-12-01 00:30:05 | `89a5a3201683` — v1.21.2 |
 | valkey + sentinel | zcrypto-valkey1 | `418652cfb58e` — Valkey 9.1.2, upstream `valkey/valkey` | 2026-09-26 21:20:54 | first pin |
 | alloy | zcrypto-valkey1 | `9acc2529bc1e` — v1.22.0 | 2026-11-26 18:46:45 | `89a5a3201683` — v1.21.2 |
 | valkey + sentinel | zcrypto-valkey2 | `418652cfb58e` — Valkey 9.1.2, upstream `valkey/valkey` | 2026-09-26 21:24:03 | first pin |
@@ -31,7 +31,7 @@ Reading rules:
 | ops (timers + liquidations) | zcrypto-ops | `6c760995ea6c` — revision `355c01b0` | 2026-11-27 21:55:20 | `98cfad6c97cf` |
 | bitcoind | zcrypto-ops | `987f63d5e223` — Bitcoin Core v32.1, the local build of `infra/docker/bitcoind/Dockerfile` | 2026-11-24 01:18:17 | first pin |
 | bitview | zcrypto-ops | `2dbc2962c54c` — BRK at `1a19c5e96976`, the local build of its `docker/Dockerfile` | 2026-11-24 11:09:02 | first pin |
-| archive-pull | nas | `164b135f398a` — revision `1dac4013`, the `-compat` build | 2026-11-12 13:53:41 | `c365dae0afee` |
+| archive-pull | nas | `a423a9b3a9b5` — revision `0832a356`, the `-compat` build | 2026-12-01 00:30:03 | `164b135f398a` |
 
 **Non-image pins.** `zaccess`'s `caddy` is an apt package the access role installs unversioned, clearing a `dpkg` hold, so it has no row and no rollback operand here; read its installed version off the host: `dpkg-query -W caddy`. Alloy on the hosts that run it as a package is installed at `alloy_deb_version` in `infra/ansible/group_vars/observed/alloy.yml`, held and pinned, and takes an `alloy` row in the table below: its version the host's `dpkg-query -W alloy` read after the converge that installs it, its notes `dpkg hold; pinned at 1001`; the word `held` in the notes, its reason after it, marks a host a wave left behind.
 
@@ -59,14 +59,14 @@ A constraint lives where it is enforced or executed: the NAS `-compat` rule, the
 The current pins and their operands; older digests are in this file's git log.
 
 - `1931596fd60b` = `sha256:1931596fd60b12c9a208d9def21d4949464440b6a3880e93941cebf588bf10a7` — revision `9040ca59`, AVX; capture on both hosts
-- `512ba1a02ea9` = `sha256:512ba1a02ea9524ea52ee2496c64bd6d9a31cedf64d1b6c771de9c4d6ccd3c44` — revision `bc217e61`, AVX; the engine's operand
-- `6c760995ea6c` = `sha256:6c760995ea6cc062f20b405cdab877ea9101a9341595d19b6339fa6d04acb389` — revision `355c01b0`, AVX; ops and the engine
+- `81d5559fff70` = `sha256:81d5559fff705e51b7e6c9cdbd93526c6d962faf25dfb58bd429789ae9d0c236` — revision `0832a356`, AVX; the engine
+- `6c760995ea6c` = `sha256:6c760995ea6cc062f20b405cdab877ea9101a9341595d19b6339fa6d04acb389` — revision `355c01b0`, AVX; ops, and the engine's operand
 - `98cfad6c97cf` = `sha256:98cfad6c97cff51f406062eecf118a7d0f511bde97d7ac502ec0cf1134f7c78e` — revision `3818d749`, AVX; the ops' operand
 - `987f63d5e223` = `sha256:987f63d5e2239038dfc40218aa29966f27aee83b045e47863e01756406fad9b4` — Bitcoin Core v32.1, a local image id; the on-chain node
 - `2dbc2962c54c` = `sha256:2dbc2962c54c6a7bbd9ce8e2d27fecd8469be1e6cf89245b939935edd1545d61` — BRK at `1a19c5e96976`, a local image id; the on-chain index
 - `f102ca375382` = `sha256:f102ca3753826c6aac0af4a3c98e0c7c5f5faca0b1906ca104ed99715bdefb62` — revision `7ab4fc1a`, AVX; the capture pair's operand
-- `164b135f398a` = `sha256:164b135f398ad2b04f1c7a3b9101f5d7657db88a39d0f3059c61c5555bad6c7f` — revision `1dac4013`, the `-compat` build; the NAS archive-pull
-- `c365dae0afee` = `sha256:c365dae0afee6d83b7f5569ae4d5bc9cc3b36f99c447ae38166ea81e381e83be` — revision `9040ca59`, the `-compat` build; the NAS archive-pull's operand
+- `164b135f398a` = `sha256:164b135f398ad2b04f1c7a3b9101f5d7657db88a39d0f3059c61c5555bad6c7f` — revision `1dac4013`, the `-compat` build; the NAS archive-pull's operand
+- `a423a9b3a9b5` = `sha256:a423a9b3a9b5c28366f5fce1e7bc61931db1d6d28405a5645dfaf889e2533c83` — revision `0832a356`, the `-compat` build; the NAS archive-pull
 - `418652cfb58e` = `sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd` — Valkey 9.1.2; the cache nodes
 - `76928c0d6b39` = `sha256:76928c0d6b39bdd5f1c15d519cf48c47a6aa18c1dc552f7af1c146d2aa003c14` — HAProxy 3.4.5; the engine host's cache proxy
 - `89a5a3201683` = `sha256:89a5a320168387336b9ac3c850609c3ba7757eadd4ae5f1d819deb35e9854b18` — Alloy v1.21.2; the container Alloy rows' operand
