@@ -846,17 +846,18 @@ def test_the_harness_runs_the_engines_submission_recovery_policy(monkeypatch):
     assert config.submission_recovery_policy == _exec_engine_config().submission_recovery_policy
 
 
-@pytest.mark.parametrize(
-    "field",
-    ["product_type", "environment", "spot_account_type", "margin_balance_asset", "spot_positions_quote_currency", "use_ws_trade"],
-)
-def test_the_harness_exec_client_is_the_engines_shape(monkeypatch, field):
+def test_the_harness_exec_client_is_the_engines_shape(monkeypatch):
     from cli.engine.node import _exec_client_config
 
     monkeypatch.setenv(probe.API_KEY_VAR, "k")
     monkeypatch.setenv(probe.API_SECRET_VAR, "s")
+    harness, engine = probe.exec_client_config(), _exec_client_config(("k", "s"))
+    fields = [name for name in dir(engine) if not name.startswith("_") and not callable(getattr(engine, name))]
 
-    assert getattr(probe.exec_client_config(), field) == getattr(_exec_client_config(("k", "s")), field)
+    assert "use_ws_trade" in fields
+    assert {f: getattr(harness, f) for f in fields if f != "account_id"} == {
+        f: getattr(engine, f) for f in fields if f != "account_id"
+    }
 
 
 # ---------------------------------------------------------------------------------------------

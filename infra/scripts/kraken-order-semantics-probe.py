@@ -1782,9 +1782,8 @@ class ProbeStrategy(Strategy):
 
 
 def exec_client_config() -> KrakenExecutionClientConfig:
-    """The exec client, in the production engine's own shape: MARGIN spot account reporting in
-    ZEUR, under this harness's own account id. Both currency fields read ZEUR because that is
-    the `quote_currency.code` every EUR pair carries -- "EUR" would match nothing.
+    """The exec client, in the production engine's own shape (`cli/engine/node.py`'s `_exec_client_config`, which
+    `tests/test_order_semantics_probe.py` holds it to): a MARGIN spot account under this harness's own account id.
 
     The credentials are never stored on a harness object, and the refusal below names the
     VARIABLES, never their contents."""
