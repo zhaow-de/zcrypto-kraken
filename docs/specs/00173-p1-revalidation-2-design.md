@@ -18,7 +18,7 @@ Measured 2026-12-01 on `zcrypto-ops`, the workstation, in the branch's worktree 
 
 ## The question and its rule
 
-00152's question at the second month: does record 47's book, scored on the 857 returns after the spent holdout window through 2026-11-29, stay inside the band its own in-sample history draws for a run of that length? The slice holds 00152's 659 returns and the 198 after them; the band at 857 is narrower than at 659.
+00152's question at the second month: does record 47's book, scored on the 857 returns after the spent holdout window through 2026-11-29, stay inside the band its own in-sample history draws for a run of that length? The slice holds 00152's 659 returns and the 198 after them.
 
 ## D1 — the pick: the owner's word
 
@@ -37,7 +37,8 @@ Measured 2026-12-01 on `zcrypto-ops`, the workstation, in the branch's worktree 
 ## D4 — the subject, beside the frozen module
 
 - **A new ruled subject**, `p1-revalidation-2`, in a new `cli/research/subjects_p1.py`, which never imports `cli.research.subjects`: 00152 D8's subject at `n_trials=8` and `spec` this file, with its three refusals — a `--window`, its own; a slice of fewer than 180 returns and a reference shorter than the slice, each `cli/portfolio/revalidation.py`'s `RevalidationError`, which the build re-raises as a `SubjectError`.
-- **The move**: `_crossfreq_book`, `_crossfreq_inputs`, `_RECORD44_CONFIG` and the two helpers `_crossfreq_inputs` reads, `_refuse_unfed_grids` and `_series`, leave the frozen module for `cli/research/subject_core.py`, which never imports the frozen module, and the frozen module imports all five back, so `record44-crossfreq`, `p1-revalidation` and `p1-reprice` bind the same objects. The move is proven by each name's bytecode and global-binding identity across the move, and lowers `tests/test_research_subjects_frozen.py`'s statement ceiling by the five statements in the same commit; the subject contract's module tuple names `subjects_p1`.
+- **The move**: the five statements of the chain the measured basis traces — `_crossfreq_book`, `_crossfreq_inputs`, `_RECORD44_CONFIG`, `_refuse_unfed_grids` and `_series` — leave the frozen module for `cli/research/subject_core.py`, which never imports the frozen module, and the frozen module imports all five back, so `record44-crossfreq`, `p1-revalidation` and `p1-reprice` bind the same objects. The move is proven by each name's bytecode and global-binding identity across the move, and lowers `tests/test_research_subjects_frozen.py`'s statement ceiling by the five statements in the same commit; the subject contract's module tuple names `subjects_p1`.
+- **The routing**: `infra/scripts/consumers.sh --direct` maps a changed file only to a test that names it, and CI skips the data-gated tests, so a data-gated test that reaches `cli/research/subject_core.py` through the `cli.research` package — the moved builder, `_capturing_union`, `Subject` — is routed to a change there only by naming it. Each names it in its module docstring, and a case of `tests/test_research_subjects_frozen.py` is the census that holds it: every `tests/test_*.py` whose module mark is `data` (`tests/test_data_gated_marker.py`'s reading) and which imports a `cli.research` module is a reader `consumers.sh --tests --direct cli/research/subject_core.py` lists.
 - **Proven before it reads the real set**: 00152 D8's subject cases run against `p1-revalidation-2` — the in-sample prefix off record 47 gives no verdict, fewer than 180 returns are refused — and its metrics carry `n_trials` 8 where `p1-revalidation`'s carry 6; D8's band, leg and holdout cases stay `cli/portfolio/revalidation.py`'s, which both subjects call unchanged.
 
 ## D5 — the hash rule and the order of work
