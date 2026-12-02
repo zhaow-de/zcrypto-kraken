@@ -127,7 +127,6 @@ def test_the_frozen_module_registers_no_new_subject():
 
 
 def test_no_key_of_the_registry_literal_has_two_owners():
-    """A `**` entry's key replaces an earlier one of the same name, so a family's subject would shadow a frozen one."""
     tree = _tree(REPO / FROZEN)
     merged = _merged(tree)
     assert merged, f"{FROZEN}'s SUBJECTS literal merges no family with `**`: the check reads nothing"
@@ -137,7 +136,7 @@ def test_no_key_of_the_registry_literal_has_two_owners():
         for (first, first_keys), (second, second_keys) in itertools.combinations(owners.items(), 2)
         for key in sorted(first_keys & second_keys)
     ]
-    assert shared == [], f"a key the SUBJECTS literal holds twice, the later owner's entry winning: {shared}"
+    assert shared == [], f"two owners of one SUBJECTS key, the later's entry winning: {shared}"
 
 
 def test_the_frozen_module_binds_no_new_top_level_name():
