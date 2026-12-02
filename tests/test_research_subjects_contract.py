@@ -30,7 +30,7 @@ from cli.portfolio.builder import CombinedSystemConfig, build_combined_system
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 from cli.registry import budget
 from cli.registry.observed import ObservedReader
-from cli.research import subject_core, subjects, subjects_c3
+from cli.research import subject_core, subjects, subjects_c3, subjects_p1
 from cli.validation import ValidationError
 from tests.l2_fills_fixtures import write_l2_fills_set
 from tests.l2_ladder_fixtures import write_l2_ladder_set
@@ -195,6 +195,7 @@ _RULED_FIXTURES = {
     "b4-sol-noborrow-rolling": _b4_sol_dataset,
     "c3-asopr-reentry": lambda tmp_path: _c3_dataset(tmp_path, subjects.SUBJECTS["c3-asopr-reentry"])[0],
     "p1-revalidation": _p1_revalidation_dataset,
+    "p1-revalidation-2": _p1_revalidation_dataset,
     "p1-reprice": lambda tmp_path: _declared_series(tmp_path, subjects.SUBJECTS["p1-reprice"])[0],
 }
 # Each ruled subject's count constant, which the tie raises so that a literal at a kill-bar site or a deflated Sharpe fails it.
@@ -217,6 +218,7 @@ _DECLARED_COUNT = {
     "b4-sol-noborrow-rolling": "_B4_SOL_N_TRIALS",
     "c3-asopr-reentry": "_C3_ASOPR_REENTRY_N_TRIALS",
     "p1-revalidation": "_P1_REVALIDATION_N_TRIALS",
+    "p1-revalidation-2": "_P1_REVALIDATION_2_N_TRIALS",
     "p1-reprice": "_P1_REPRICE_N_TRIALS",
 }
 
@@ -242,6 +244,7 @@ def test_the_ruled_subjects_declare_their_families_and_trial_counts():
         "b4-sol-noborrow-rolling": ("B4", 2),
         "c3-asopr-reentry": ("C3", 1),
         "p1-revalidation": ("P1", 6),
+        "p1-revalidation-2": ("P1", 8),
         "p1-reprice": ("P1", 7),
     }
     assert set(_RULED_FIXTURES) == set(declared) == set(_DECLARED_COUNT)
@@ -311,8 +314,8 @@ def _c3_dataset(tmp_path: Path, subject: subjects.Subject) -> tuple[Path, dateti
 # A subject whose build reads a dataset it does not declare brings its own fixture here, and b1-window-only shares
 # b1-conditioning's; the ruled B1 subjects and their pre-flights bring theirs, shorter than their declared series —
 # `_B1_BARS` 4h bars against `_declared_series`' 600 days — because each row that evaluates them runs arm A's kill bar,
-# and the trial's arm B's too, over the whole series; p1-revalidation brings its own, its slice reading bars from
-# 2026-07-10 that the declared series' 600 days from 2020 never reach; any other is fed its declared series.
+# and the trial's arm B's too, over the whole series; p1-revalidation and p1-revalidation-2 bring their own, their slice
+# reading bars from 2026-07-10 that the declared series' 600 days from 2020 never reach; any other is fed its declared series.
 _CONTRACT_DATASETS = {
     "b2-funding-derisk": lambda tmp_path, subject: (_b2_dataset(tmp_path), _B2_START),
     "b2-arm-a-bar": lambda tmp_path, subject: (_b2_dataset(tmp_path), _B2_START),
@@ -356,6 +359,7 @@ _CONTRACT_DATASETS = {
     "c2-lead-lag-reading": _c2_dataset,
     "c1-maker-fill-reading": lambda tmp_path, subject: (tmp_path / "data", write_l2_fills_set(tmp_path / "data", "ohlc-test")),
     "p1-revalidation": lambda tmp_path, subject: (_p1_revalidation_dataset(tmp_path), datetime(2025, 1, 1, tzinfo=UTC)),
+    "p1-revalidation-2": lambda tmp_path, subject: (_p1_revalidation_dataset(tmp_path), datetime(2025, 1, 1, tzinfo=UTC)),
     "engine-cost-reading": lambda tmp_path, subject: (tmp_path / "data", write_l2_ladder_set(tmp_path / "data", "ohlc-test")),
     "c3-onchain-reading": _c3_dataset,
     "c3-asopr-reentry": _c3_dataset,
@@ -436,7 +440,7 @@ def test_every_subject_evaluates_its_fixture_and_ends_an_input_it_cannot_evaluat
 
 
 # Every module a subject is built in, by name, so `infra/scripts/consumers.sh --direct` maps a change to any of them here.
-SUBJECT_MODULES = (subject_core, subjects, subjects_c3)
+SUBJECT_MODULES = (subject_core, subjects, subjects_c3, subjects_p1)
 
 
 def test_the_contract_names_every_subject_module():
