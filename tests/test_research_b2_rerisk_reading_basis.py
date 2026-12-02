@@ -1,4 +1,6 @@
-"""B2's re-risk reading's inputs against spec 00142's measured basis; no forward return."""
+"""B2's re-risk reading's inputs against spec 00142's measured basis; no forward return.
+
+`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 

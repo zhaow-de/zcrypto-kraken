@@ -1,5 +1,7 @@
 """B2 trial 2's inputs half on the frozen ohlc-full set and the funding set against spec 00137's measured basis, and arm A
-against records 45 and 50's stored figures: no bar, and no position or return of arm B."""
+against records 45 and 50's stored figures: no bar, and no position or return of arm B.
+
+`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 

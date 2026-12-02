@@ -1,5 +1,7 @@
 """B2 trial 8's inputs half against spec 00143's measured basis: positions, scales and turnover, and no return of either
-arm."""
+arm.
+
+`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 

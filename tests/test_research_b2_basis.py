@@ -1,6 +1,8 @@
 """The B2 trial's pre-flight on the data root the run reads: the subject's inputs half reproduces spec 00128's measured
 basis and its block is the one that spec names, so a re-promotion of the rolling set or the funding set fails here by
-design."""
+design.
+
+`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 

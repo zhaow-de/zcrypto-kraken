@@ -1,14 +1,20 @@
 """`cli/research/subjects.py` is frozen: a new family's subjects live in `cli/research/subjects_<family>.py`, which never
 imports it, and the frozen file registers no new subject and binds no new top-level name. A helper a new family needs
-moves out to `cli/research/subject_core.py`, which lowers the ceiling below in the same commit."""
+moves out to `cli/research/subject_core.py`, which lowers the ceiling below in the same commit. CI skips the data-gated
+tests, and `infra/scripts/consumers.sh --direct` maps a change only to a test that names the changed file, so each
+data-gated test that imports the `cli.research` package names `cli/research/subject_core.py`."""
 
 from __future__ import annotations
 
 import ast
+import subprocess
 from pathlib import Path
+
+from tests.test_data_gated_marker import _module_marks
 
 REPO = Path(__file__).resolve().parents[1]
 FROZEN = "cli/research/subjects.py"
+CORE = "cli/research/subject_core.py"
 # The subjects its own registry literal holds at the freeze; one leaves with its family's move, none arrives.
 FROZEN_SUBJECTS = frozenset(
     {
@@ -61,7 +67,7 @@ FROZEN_SUBJECTS = frozenset(
     }
 )
 # Its top-level statements, imports and the module docstring out, at the freeze: a move out lowers it, nothing raises it.
-CEILING = 311
+CEILING = 306
 
 
 def _tree(path: Path) -> ast.Module:
@@ -128,3 +134,29 @@ def test_the_sibling_scan_sees_each_spelling_of_the_import(tmp_path):
         (tmp_path / "cli" / "research" / f"subjects_family{i}.py").write_text(text)
     (tmp_path / "cli" / "research" / "subjects_clean.py").write_text("from cli.research.subject_core import Subject\n")
     assert siblings_importing_it(tmp_path) == [f"cli/research/subjects_family{i}.py" for i in range(len(spellings))]
+
+
+def _imports_the_research_package(tree: ast.Module) -> bool:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names = [f"{node.module}.{alias.name}" for alias in node.names]
+        else:
+            continue
+        if any(f"{name}.".startswith("cli.research.") for name in names):
+            return True
+    return False
+
+
+def test_every_data_gated_reader_of_the_research_package_names_subject_core():
+    consumers = [str(REPO / "infra" / "scripts" / "consumers.sh"), "--tests", "--direct", CORE]
+    readers = set(subprocess.run(["bash", *consumers], cwd=REPO, capture_output=True, text=True, check=True).stdout.split())
+    census = []
+    for path in sorted((REPO / "tests").glob("test_*.py")):
+        tree = _tree(path)
+        if "data" in _module_marks(tree) and _imports_the_research_package(tree):
+            census.append(path.relative_to(REPO).as_posix())
+    assert census, "no data-gated test imports the cli.research package: the census reads nothing"
+    unrouted = [path for path in census if path not in readers]
+    assert unrouted == [], f"name {CORE} in each one's module docstring: {unrouted}"
