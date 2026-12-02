@@ -183,6 +183,9 @@ def test_every_data_gated_reader_of_the_research_package_names_subject_core():
     )
     census = []
     for path in sorted(tracked.stdout.split()):
+        # Deleted or moved and not yet staged: the readers' `git grep` skips it too.
+        if not (REPO / path).is_file():
+            continue
         tree = _tree(REPO / path)
         if "data" in _module_marks(tree) and _imports_the_research_package(tree):
             census.append(path)
