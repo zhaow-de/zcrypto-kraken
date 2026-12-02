@@ -1,7 +1,7 @@
 # The engine adopts `RETAIN_UNRESOLVED` Implementation Plan
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 **Goal:** The executor reads the shapes nautilus-trader `2.0.0rc11.dev20261201` leaves under `RETAIN_UNRESOLVED` — a timed-out cancel undone by a flagged `OrderCancelRejected`, a submission retained in flight with no event, a stale open copy of an order Kraken closed — without a false page and without an order left resting unread; then `cli/engine/node.py` and the attended harness state that policy, six loopback cases driving the wheel's own timeout; then the pages, the version record, `T0232` and the decisions log say so.
-**Architecture:** Tasks 1 to 7 are the rework of `cli/engine/executor.py`, one decision of the spec each, landed under `RESOLVE_LOCALLY`, where Task 1's and Task 2's new arms are unreachable and the rest are live and conservative (spec D11). Task 8 corrects the executor's docstrings, Task 9 is the catch at the stop (spec D8), and Task 10 is the flip, the last commit to change a file under `cli/`, `tests/` or `infra/scripts/`. Tasks 11 to 15 are prose: the runbook pages, the rollback's read, drill F2's rung-3 form with the record's owed item, the topic's close and the decisions log. Every guard a task adds or changes is proven by `infra/scripts/mutate-probe.sh` on that task's committed tree.
+**Architecture:** Tasks 1 to 7 are the rework of `cli/engine/executor.py`, one decision of the spec each, landed under `RESOLVE_LOCALLY`, where Task 1's and Task 2's new arms are unreachable and the rest are live and conservative (spec D11). Task 8 corrects the executor's docstrings, Task 9 is the catch at the stop (spec D8), and Task 10 is the flip, the last commit to change a file under `cli/`, `tests/` or `infra/scripts/`. Tasks 11 to 15 are prose: the runbook pages, the rollback's two counts, drill F2's rung-3 form with the record's owed item, the topic's close and the decisions log. Every guard a task adds or changes is proven by `infra/scripts/mutate-probe.sh` on that task's committed tree.
 **Tech Stack:** Python 3.15, nautilus-trader `2.0.0rc11.dev20261201`, pytest, `tests/kraken_loopback.py` with a real `valkey-server`, `infra/scripts/mutate-probe.sh`.
 **Spec:** `docs/specs/00174-retain-unresolved-recovery-design.md`
 **Tier** — `uv run python infra/scripts/tier.py --paths <the 27 paths the tasks name>`, `T0232`'s file at both its paths:
@@ -24,7 +24,7 @@ full tests/test_engine_executor_restart.py — a test importing cli.engine.execg
 full tests/test_engine_executor_watchdog.py — a test importing cli.engine.execgate, read as a non-prose change
 full tests/test_engine_node.py — a test importing cli.config, read as a non-prose change
 ```
-**Where the figures were measured.** Every fence below was applied, in the plan's order, to a detached scratch worktree at `d4ea2731b`, each task committed there through the commit hooks before its arms ran; each task's tree was compared with the tree the code was first written and run on, and matched. The test commands read: Task 1 `1735 passed, 5 skipped, 240 warnings in 18.48s`, Task 2 `1748 passed, 5 skipped, 240 warnings in 19.26s`, Task 3 `1751 passed, 5 skipped, 240 warnings in 19.08s`, Task 4 `1759 passed, 5 skipped, 240 warnings in 19.13s`, Task 5 `1764 passed, 5 skipped, 240 warnings in 19.20s`, Task 6 `2044 passed, 5 skipped, 240 warnings in 22.11s`, Task 7 `1770 passed, 5 skipped, 240 warnings in 19.97s`, Task 8 `1770 passed, 5 skipped, 240 warnings in 20.03s`, Task 9 `1937 passed, 11 skipped, 244 warnings in 38.92s`, Task 10 `2131 passed, 6 skipped, 244 warnings in 36.53s`, Task 11 `2925 passed, 240 warnings in 16.64s`, Task 12 `3671 passed, 240 warnings in 31.07s`, Task 13 `1195 passed in 4.63s`, Task 14 `1373 passed in 3.61s`. Task 7's run of `tests/test_cache_restart.py` whole read `25 passed, 180 warnings in 219.03s (0:03:39)`; Task 10's six new cases read `6 passed, 180 warnings in 83.87s (0:01:23)` and its whole file `31 passed, 180 warnings in 282.70s (0:04:42)`. Each of the 61 arms printed `mutate-probe: KILLED (control proven, tree restored byte-identically)`, and each count line printed `1`. Task 13's command was run at that task's commit. Task 15's entries were appended there with stand-ins in their slots, no answer of the owner's being written anywhere, and its slot check printed `0` over them; its first entry's options were then rewritten as the coordinator put them to the owner, and the six were appended again, with the same check and the same `0`, on a second scratch worktree at `d4ea2731b`. The line numbers this plan cites are the final tree's.
+**The author's own measurement, which no task's record takes from here.** On 2026-12-02 every fence below was applied, in the plan's order, to a detached scratch worktree at `6947511ce`, each task committed there through the commit hooks before its arms ran; the run's log and its result lines are `.tmp/00174/plan/verify.log` and `.tmp/00174/plan/measured.json` in the authoring worktree, gitignored and no part of the branch. Each figure is run again by its task: a task pastes the result line its own run prints, an arm that does not print `mutate-probe: KILLED (control proven, tree restored byte-identically)` stops its task, and Task 10's whole-file run gates the flip's commit; no commit message takes a verdict or a result line from this paragraph. In that run the test commands read: Task 1 `1735 passed, 5 skipped, 240 warnings in 19.20s`, Task 2 `1748 passed, 5 skipped, 240 warnings in 19.05s`, Task 3 `1751 passed, 5 skipped, 240 warnings in 19.07s`, Task 4 `1760 passed, 5 skipped, 240 warnings in 18.32s`, Task 5 `1765 passed, 5 skipped, 240 warnings in 18.93s`, Task 6 `2045 passed, 5 skipped, 240 warnings in 22.21s`, Task 7 `1771 passed, 5 skipped, 240 warnings in 19.00s`, Task 8 `1771 passed, 5 skipped, 240 warnings in 20.37s`, Task 9 `1937 passed, 11 skipped, 244 warnings in 28.33s`, Task 10 `2131 passed, 6 skipped, 244 warnings in 36.15s`, Task 11 `2925 passed, 240 warnings in 16.96s`, Task 12 `3671 passed, 240 warnings in 30.85s`, Task 13 `1195 passed in 5.44s`, Task 14 `1373 passed in 4.41s`. Task 7's run of `tests/test_cache_restart.py` whole read `25 passed, 180 warnings in 218.96s (0:03:38)`; Task 10's six new cases read `6 passed, 180 warnings in 83.77s (0:01:23)` and its whole file `31 passed, 180 warnings in 253.40s (0:04:13)`. Each of the 62 arms printed the line above, and each count line printed `1`. Task 15's entries were appended there with stand-ins in their slots, no answer of the owner's being written anywhere, and its slot check printed `0` over them. The line numbers this plan cites are the final tree's.
 ## Global Constraints
 - The spec, `docs/specs/00174-retain-unresolved-recovery-design.md`, is the authority, and a task that names one of its decisions reads it there; where it is silent this plan rules, in *Rulings where the spec is silent*.
 - The worktree is `/home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/retain-unresolved` (branch `feat/00174-retain-unresolved-recovery`); each command runs with it as the working directory, and git takes `-C` that path. The main checkout is live.
@@ -36,9 +36,9 @@ full tests/test_engine_node.py — a test importing cli.config, read as a non-pr
 - A comment or docstring stays where a reader would act differently without it, and is correct; the ones this plan adds are in its fences, and a task adds no other.
 - **Probes** (the tier is `full`): each arm a task lists runs as its own call on that task's committed tree, the script refusing a dirty one, exactly as the fence gives it. An arm's `--control` is a mutation its test must fail under, which proves the probe bites; its `--mutation` is the fault the guard exists to catch; the `-k` names the test that must kill it. `: > .tmp/implementer/probes-task-<N>.txt` before a task's arms; after each arm, its own call, `cat >> .tmp/implementer/probes-task-<N>.txt <<'EOF'` appends three lines, pasted: the arm's id, its command as the fence gives it, and `printed: ` with the script's last line. An arm whose last line is not `mutate-probe: KILLED (control proven, tree restored byte-identically)` stops the task, and no verdict is committed. The verdicts ride an empty commit, `git -C <the worktree> commit --allow-empty -F .tmp/implementer/task<N>-probes-msg.txt`, its own call: the subject the task names, the probes file pasted whole as the body, then the trailers; it names no test run, the verdicts being its result.
 - **Slow cases.** A per-commit test command runs under `-m "not slow"`. Task 10's six loopback cases are each a slow row of `tests/slow-cases.txt`, between 61 s and 83 s measured; no probe runs through one, and Task 10's message records `probe skipped: slow case`. CI runs them in its own step, `uv run pytest tests/test_cache_restart.py -n 4 -m "not retired" --durations=30` (`.github/workflows/test-suite.yml:67`), the rest of the suite running with `--ignore=tests/test_cache_restart.py` (`:69`). Tasks 7 and 10 each run that file whole once, with `ZCRYPTO_RERUN_SLOW=1` so the local slow ledger deselects nothing.
-- **The owner's choices.** Five choices of the spec are the owner's (D8, D12, D13 and two of D14), each written here with its recommendation taken: Task 9 carries D8, Task 12 carries D12, Task 13 carries D13 and D14, and Task 15 writes each answer. A different ruling amends that task and its entry, and no other task.
+- **The owner's choices.** Five choices of the spec are the owner's (D8, D12, D13 and two of D14), each written here with its recommendation taken, and Task 15 writes each answer. A different ruling amends each carrier of that choice, listed here and nowhere else, beside its entry in Task 15. **D8** — Task 9 whole, and in Task 14's `## Resolution` the clause on `engine run` ending cleanly at a stop beside an unresolved submission; Task 10's loopback case of a refused cancel reads the raise off the node and stands under either ruling, and so does Task 13's reading of the stop, which is beside no unresolved submission. **D12** — Task 12 whole, and in Task 13's first replacement the sentence that opens `On a fail, or with the gap running out before the second clear`, which sends the same-gap rollback to Task 12's anchor. **D13** — Task 13's first replacement, the pointer at the *Rung-3 form* in its second, the three unread shapes in its third and its commit's subject, and in Task 14 the `## Resolution`'s clause naming the *Rung-3 form* as the read, its finding that opens `The suggested live read could not pass as written`, and Step 7's body. **D14, the place and the gate** — Task 13's first replacement (the gap's sequence and its two clears), its second (the open item) and its commit's subject, and in Task 14 the `## Resolution`'s clause on the open item gating the image and Step 7's body. **D14, the six-probe pass** — the last sentence of Task 13's second replacement. The enumeration is this plan's lines matching, per choice, `Submission recovery incomplete|unhandled exception|_RECOVERY_INCOMPLETE|ends cleanly`, `rollback|roll back|engine-rollback-across`, `Rung-3 form|drill-f2|venue read` and `Owed checks|DISCHARGED|bound image|gates that image|six-probe|same gap`, each hit read: outside the carriers above they are Task 15's entries, this plan's header, this bullet and *Review Focus*, which follow their tasks, and Task 4's `venue read`, there the startup classification's read of Kraken's orders.
 ## Rulings where the spec is silent
-- **`_minted_closed` is renamed `_never_answered`** (D2), and `tests/test_engine_executor_one_door.py`'s census row follows the name. The pass's INFO line, `the re-read pass reads %d row(s) this engine minted terminal against the venue`, keeps its text, the count now taking in the rows of an unanswered cancel: the runbooks quote it, and D9 lists no change to it.
+- **`_minted_closed` is renamed `_never_answered`** (D2), and `tests/test_engine_executor_one_door.py`'s census row follows the name. Three log lines of the executor keep the words `mints` and `minted`, their text unchanged, where the pass now also reads the rows of an unanswered cancel: the socket-down INFO `socket %s is down -- an order whose terminal this engine mints meanwhile is re-read at the venue once a socket is back`, the pass's WARNING `the re-read pass reads %d row(s) this engine minted terminal against the venue`, and in the pass's CRITICAL the words `an order this engine minted terminal may still rest at Kraken`. `tests/test_engine_executor_reread.py` asserts the first two whole, the drill page quotes the second and `infra/runbooks/engine.md` the third's words, the hand cancel the CRITICAL prescribes is the same under either policy, and D9 lists no change to them. Task 11's census is of the three pages it rewrites and no wider, for the reason D15's failure mode gives.
 - **The stub executor lists what the stub Cache holds open** (D4): with the classification read, a stub test that passes no `venue_orders` would reach the production reader, which `tests/conftest.py` refuses; `_ListsOpenWhatTheCacheHolds` is the builders' default.
 - **The time-box test loses its unfilled `rest-cancel` case** (D5). Under the acknowledgement deadline the unfilled `rest-cancel` case of `test_the_time_box_elapsing_while_a_rest_cancel_reprice_waits_ends_it_rest_cancel_ok_or_partial_with_no_cancel` cannot arise, an order with neither an acceptance nor a fill being revoked `_ACK_WAIT` after its submission, before the time box; the case is removed and the test's docstring says why.
 - **`OrderModifyRejected` is driven from the stub builders alone**: the node refuses `modify_order` (`cli/engine/node.py:442-446`), so no loopback case can send one, and Task 1's two parametrised cases feed the event.
@@ -66,7 +66,7 @@ full tests/test_engine_node.py — a test importing cli.config, read as a non-pr
 7. The policy's two source sites move in Task 10 and nowhere else: `cli/engine/node.py:517` and `infra/scripts/kraken-order-semantics-probe.py:1838`. The other mentions `git grep -n -e 'RESOLVE_LOCALLY' -e 'RETAIN_UNRESOLVED' -- cli tests infra/scripts` lists are prose or pins: `cli/engine/command.py:1085`, `cli/engine/executor.py:129`, `:185`, `:2071`, `:3195`, `:4882`, `cli/engine/node.py:495`, `:500`, `cli/engine/order-semantics-verified.json:26`, `tests/test_engine_command.py:1578`, `tests/test_engine_executor_external.py:817`, `tests/test_engine_executor_ladder_cancels.py:863`, `:900`, `tests/test_engine_node.py:1328` (the stand-in's row) and `tests/test_nautilus_interface_pin.py:287` (the library's default).
 8. Each loopback case asserts events, rows and log lines inside a 60 s window and no count of seconds; none reaches past 127.0.0.1.
 9. Tasks 11 to 13 add no list item to a top-level runbook page that says `every`, `never`, `always`, `only`, `any` or `cannot` without its count; `tests/test_guidance_guard.py` is among each task's readers.
-10. Tasks 9, 12, 13 and 15 are the owner's choices, and each stands alone.
+10. Each owner's choice has its carriers listed once, under *Global Constraints*; Task 15 writes the five answers, and a task outside that list does not change with a different ruling.
 ### Task 1: A flagged refusal is this engine's own unanswered command at the three event sites (spec D1)
 **Files:** `cli/engine/executor.py`, `tests/engine_executor_builders.py`, `tests/test_engine_executor_external.py`, `tests/test_engine_executor_ladder_cancels.py`.
 The set `_UNANSWERED` joins `_RECONCILED_TERMINALS` with the two refusals the library builds at an in-flight timeout under retention, and the four tests of the flag read it: the active intent's arm in `_on_order_event` (flag on the row's event, row `ambiguous`, pass armed, intent stranded with the sentence the minted terminal used), `_venue_terminal_state` and `_on_external_event` for an adopted order (WARNING, row `ambiguous`, nobody paged), and `_on_detached_event`. An unflagged refusal is the venue's and pages as before. `_EVENT_DEFAULTS` gains `OrderModifyRejected`. Under `RESOLVE_LOCALLY` the library builds no flagged refusal, so the new arms are unreachable until Task 10.
@@ -415,8 +415,8 @@ Replace in `cli/engine/executor.py`:
 with:
 ```python
         self._restored_fills: set[str] = set()
-        # The Cache's open orders Kraken has reported closed or does not list: nothing is sent to one for the life of
-        # the process, since a cancel of it is refused (`_adopt_resting_orders`, `_cancel_resting`).
+        # The Cache's open orders Kraken has reported closed or does not list, kept for the life of the process. A
+        # cancel of one is refused, which is why a reader of this set sends it none.
         self._stale_copies: set[str] = set()
         # The realized PnL the Cache held per instrument at construction, what a restored position
 ```
@@ -1588,7 +1588,7 @@ with:
 
     _deliver_external_event(ex, client, _event(OrderCanceled, client_order_id=_TXID, reconciliation=True))
 ```
-- [ ] **Step 7: `tests/test_engine_executor_restart.py`** — 7 replacements, in this order.
+- [ ] **Step 7: `tests/test_engine_executor_restart.py`** — 8 replacements, in this order.
 Replace in `tests/test_engine_executor_restart.py`:
 ```python
 from datetime import timedelta
@@ -1621,6 +1621,21 @@ with:
     _event,
     _executor,
     _executor_errors,
+```
+Replace in `tests/test_engine_executor_restart.py`:
+```python
+    _resting_executor,
+    _submitted_row,
+    _venue_reader,
+)
+```
+with:
+```python
+    _resting_executor,
+    _submitted_row,
+    _unaccepted_order,
+    _venue_reader,
+)
 ```
 Replace in `tests/test_engine_executor_restart.py`:
 ```python
@@ -1740,6 +1755,24 @@ def test_the_startup_pass_cancels_a_cache_open_order_only_when_kraken_lists_it_o
     assert ex._reconciliation_refusal is None
 
 
+def test_an_open_copy_with_no_kraken_id_is_cancelled_whatever_the_listing_holds(tmp_path):
+    """An open copy that carries no Kraken id -- a submission nobody acknowledged, its cancel out -- is cancelled by
+    its client order id whatever the listing holds, and is never called stale."""
+    order = _unaccepted_order("O-unacked")
+    order.apply(_event(OrderPendingCancel, client_order_id="O-unacked"))
+    assert order.venue_order_id is None and order.is_open
+    client = StubClient(StubCache(open_orders=[order]))
+    venue = _VenueOrders()
+    ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue)
+
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_timer(NOW)
+
+    assert venue.calls == [NOW - timedelta(hours=1)]  # the listing was read, and holds no order
+    assert [str(cid) for cid in client.canceled] == ["O-unacked"] and ex._stale_copies == set()
+    assert [r.getMessage() for r in records if "stale open copy" in r.getMessage()] == []
+
+
 def test_a_classification_read_that_fails_refuses_no_plan_and_cancels_what_the_cache_holds_open(tmp_path):
     """The read no row needed is the classification's alone: failing, it costs the stale-copy reading and nothing
     else -- one WARNING, every open order cancelled as with no read, and no plan refused."""
@@ -1819,16 +1852,17 @@ n() { sed "$2" "$1" | diff "$1" - | grep -c '^<'; }
 n cli/engine/executor.py 's/^                self._stale_copies.add(client_order_id)$/                pass/'
 n cli/engine/executor.py 's/^            if listing is not None and venue_order_id is not None and not listed_open:$/            if False:/'
 n cli/engine/executor.py 's/^            if listing is not None and venue_order_id is not None and not listed_open:$/            if listing is not None and venue_order_id is not None:/'
+n cli/engine/executor.py 's/^            if listing is not None and venue_order_id is not None and not listed_open:$/            if True:/'
+n cli/engine/executor.py 's/^            if listing is not None and venue_order_id is not None and not listed_open:$/            if listing is not None and not listed_open:/'
 n cli/engine/executor.py 's/could not be read for the startup classification/was not read for the startup classification/'
 n cli/engine/executor.py 's/^            if resting:$/            if False:/'
-n cli/engine/executor.py 's/^            if listing is not None and venue_order_id is not None and not listed_open:$/            if True:/'
 n cli/engine/executor.py 's/^            if listing is not None and venue_order_id is not None and not listed_open:$/            if venue_order_id is not None and not listed_open:/'
 n cli/engine/executor.py 's/^            owed = listed_open and _cancel_unanswered(order)$/            owed = True/'
 n cli/engine/executor.py 's/^            owed = listed_open and _cancel_unanswered(order)$/            owed = False/'
 n cli/engine/executor.py 's/(now - _VENUE_READ_MARGIN)$/(now - 2 * _VENUE_READ_MARGIN)/'
 n cli/engine/executor.py 's/^            reports = (self._venue_orders or read_venue_orders)(min(needed) - _VENUE_READ_MARGIN)$/            reports = []/'
 ```
-Expected: 11 lines, each `1`. Then the 17 arms, each its own call:
+Expected: 12 lines, each `1`. Then the 18 arms, each its own call:
 Arm `4-stale`:
 ```bash
 infra/scripts/mutate-probe.sh --file cli/engine/executor.py --control 's/^                self._stale_copies.add(client_order_id)$/                pass/' --mutation 's/^            if listing is not None and venue_order_id is not None and not listed_open:$/            if False:/' -- uv run pytest tests/test_engine_executor_restart.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k test_the_startup_pass_cancels_a_cache_open_order_only_when_kraken_lists_it_open
@@ -1836,6 +1870,10 @@ infra/scripts/mutate-probe.sh --file cli/engine/executor.py --control 's/^      
 Arm `4-listed-open`:
 ```bash
 infra/scripts/mutate-probe.sh --file cli/engine/executor.py --control 's/^            if listing is not None and venue_order_id is not None and not listed_open:$/            if False:/' --mutation 's/^            if listing is not None and venue_order_id is not None and not listed_open:$/            if listing is not None and venue_order_id is not None:/' -- uv run pytest tests/test_engine_executor_restart.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k test_the_startup_pass_cancels_a_cache_open_order_only_when_kraken_lists_it_open
+```
+Arm `4-no-kraken-id`:
+```bash
+infra/scripts/mutate-probe.sh --file cli/engine/executor.py --control 's/^            if listing is not None and venue_order_id is not None and not listed_open:$/            if True:/' --mutation 's/^            if listing is not None and venue_order_id is not None and not listed_open:$/            if listing is not None and not listed_open:/' -- uv run pytest tests/test_engine_executor_restart.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k test_an_open_copy_with_no_kraken_id_is_cancelled_whatever_the_listing_holds
 ```
 Arm `4-classification-read-fails`:
 ```bash
@@ -1898,7 +1936,7 @@ Arm `4-outside-the-cache`:
 infra/scripts/mutate-probe.sh --file cli/engine/executor.py --control 's/^            reports = (self._venue_orders or read_venue_orders)(min(needed) - _VENUE_READ_MARGIN)$/            reports = []/' --mutation 's/^            if listing is not None and venue_order_id is not None and not listed_open:$/            if listing is not None and venue_order_id is not None:/' -- uv run pytest tests/test_engine_executor_external.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k test_a_cancelled_row_beside_an_order_resting_outside_the_cache_leaves_its_intent_pending
 ```
 Expected of each: `mutate-probe: KILLED (control proven, tree restored byte-identically)`.
-- [ ] **Step 12: Commit the verdicts**, subject `test(engine): Task 4's 17 arms proven by infra/scripts/mutate-probe.sh`, by *Probes*.
+- [ ] **Step 12: Commit the verdicts**, subject `test(engine): Task 4's 18 arms proven by infra/scripts/mutate-probe.sh`, by *Probes*.
 ### Task 5: An order unacknowledged past the ack wait is cancelled by its client order id (spec D5)
 **Files:** `cli/engine/executor.py`, `tests/test_engine_executor_events.py`, `tests/test_engine_executor_ladder.py`, `tests/test_engine_executor_ladder_cancels.py`, `tests/test_engine_executor_watchdog.py`.
 In `_poll`'s `resting` branch, ahead of the level check: an intent with no venue order id, nothing filled and `placed_at` older than `_ACK_WAIT` is revoked with `no_venue_acknowledgement` at WARNING, the cancel going out by the client order id. No field is added: `placed_at` is stamped by `_enter(…, "resting")` at each submission, so a replacement order is aged from its own. The existing cases whose orders rested unacknowledged past `_ACK_WAIT` are re-pinned in the same commit, an acceptance added or the supersession moved inside the wait, and the unfilled `rest-cancel` case of `test_the_time_box_elapsing_while_a_rest_cancel_reprice_waits_ends_it_rest_cancel_ok_or_partial_with_no_cancel` goes, unreachable now, its docstring saying why.
@@ -2662,7 +2700,7 @@ Expected: a result line with `passed` and no `failed` or `error`.
 ```bash
 ZCRYPTO_RERUN_SLOW=1 uv run pytest tests/test_cache_restart.py -n 6 -m "not retired" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 ```
-Expected: `25 passed`: the rework changes the startup pass and the tick that `tests/test_cache_restart.py`'s cases drive, each of them slow and so outside Step 4's run.
+Expected: `25 passed`: the rework changes the startup pass and the tick that `tests/test_cache_restart.py`'s cases drive, 19 of them slow rows of `tests/slow-cases.txt` and so outside Step 4's run.
 - [ ] **Step 6: Commit.** The message, written to `.tmp/implementer/task7-msg.txt`: a subject `feat(engine): the kill sweep sends a stale copy no cancel, and the watchdog cases run on the retained fixture`; a body saying the skip and the fixture, and that their proof is the next commit; then the Step 4 command with its file list from `.tmp/implementer/task7-tests.txt`, in a code span, and its result line, and the loopback file's command and result line beside it; then the two trailers the session gives. Commit, its own call.
 - [ ] **Step 7: The arms, on the committed tree** (*Probes*). First, its own call, the lines each control and each mutation changes:
 ```bash
@@ -2799,7 +2837,7 @@ Expected: a result line with `passed` and no `failed` or `error`.
 - [ ] **Step 4: Commit.** The message, written to `.tmp/implementer/task8-msg.txt`: a subject `docs(engine): the executor's docstrings say what a timed-out cancel is under either policy`; a body saying which passages changed and that no statement changed; then the Step 3 command with its file list from `.tmp/implementer/task8-tests.txt`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
 ### Task 9: A stop beside an unresolved submission is a clean stop (spec D8, owner's)
 **Files:** `cli/engine/command.py`, `tests/test_engine_command.py`.
-*Owner's choice, the recommendation taken; a different ruling amends this task alone, no other task reading `_RECOVERY_INCOMPLETE`.* `cli/engine/command.py` catches, around `node.run()`, the one `RuntimeError` whose message opens with the library's `Submission recovery incomplete at shutdown:`, logs it with its ids at WARNING and returns as a clean stop does; every other raise leaves as before, the `finally` disposing the node either way.
+*Owner's choice (D8), the recommendation taken; its carriers are listed in Global Constraints, under the owner's choices, and no other task reads `_RECOVERY_INCOMPLETE`.* `cli/engine/command.py` catches, around `node.run()`, the one `RuntimeError` whose message opens with the library's `Submission recovery incomplete at shutdown:`, logs it with its ids at WARNING and returns as a clean stop does; every other raise leaves as before, the `finally` disposing the node either way.
 - [ ] **Step 1: `cli/engine/command.py`** — 2 replacements, in this order.
 Replace in `cli/engine/command.py`:
 ```python
@@ -2828,7 +2866,7 @@ with:
     # time it escapes, `cli/__main__.py` logs it at ERROR and compose's restart policy is the recovery, and a swallowed
     # start failure is a live-looking node that will never trade. The one raise caught is no failed start: under
     # `RETAIN_UNRESOLVED` the library raises `_RECOVERY_INCOMPLETE` out of a stop that completed beside a submission the
-    # venue never answered, an order the executor has already paged at its strand, so the stop is a clean one at WARNING.
+    # venue never answered. That stop completed, so it is a clean one, logged at WARNING with the library's own message.
     try:
         node.run()
     except RuntimeError as exc:
@@ -2901,15 +2939,15 @@ n cli/engine/command.py 's/^        if not str(exc).startswith(_RECOVERY_INCOMPL
 n cli/engine/command.py 's/^        if not str(exc).startswith(_RECOVERY_INCOMPLETE):$/        if str(exc).startswith(_RECOVERY_INCOMPLETE):/'
 ```
 Expected: 5 lines, each `1`. Then the 3 arms, each its own call:
-Arm `8-clean-stop`:
+Arm `9-clean-stop`:
 ```bash
 infra/scripts/mutate-probe.sh --file cli/engine/command.py --control 's/^_RECOVERY_INCOMPLETE = "Submission recovery incomplete at shutdown:"$/_RECOVERY_INCOMPLETE = "Submission recovery incomplete at stop:"/' --mutation 's/^        if not str(exc).startswith(_RECOVERY_INCOMPLETE):$/        if True:/' -- uv run pytest tests/test_engine_command.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k test_run_ends_cleanly_when_the_node_stops_beside_a_submission_the_venue_never_answered
 ```
-Arm `8-from-its-first-word`:
+Arm `9-from-its-first-word`:
 ```bash
 infra/scripts/mutate-probe.sh --file cli/engine/command.py --control 's/^        if not str(exc).startswith(_RECOVERY_INCOMPLETE):$/        if False:/' --mutation 's/^        if not str(exc).startswith(_RECOVERY_INCOMPLETE):$/        if _RECOVERY_INCOMPLETE not in str(exc):/' -- uv run pytest tests/test_engine_command.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k test_run_lets_a_raise_that_only_mentions_the_unresolved_submission_escape
 ```
-Arm `8-a-failed-start-leaves`:
+Arm `9-a-failed-start-leaves`:
 ```bash
 infra/scripts/mutate-probe.sh --file cli/engine/command.py --control 's/^        if not str(exc).startswith(_RECOVERY_INCOMPLETE):$/        if False:/' --mutation 's/^        if not str(exc).startswith(_RECOVERY_INCOMPLETE):$/        if str(exc).startswith(_RECOVERY_INCOMPLETE):/' -- uv run pytest tests/test_engine_command.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k test_run_lets_a_start_the_node_could_not_complete_escape
 ```
@@ -3159,7 +3197,10 @@ def test_a_cancel_kraken_never_got_times_out_strands_the_intent_and_is_re_cancel
     finally:
         valkey.stop()
     assert record["errors"] == [], record["errors"]
-    assert _own(record, "reconciliation")[2:] == [
+    # A flagged OrderAccepted is the library's re-read of the order while the cancel is out, and how many arrive is not
+    # this case's to count: they are left out here, and the two cancels below pin that none of them drew a cancel.
+    flagged_acceptance = {"type": "OrderAccepted", "reconciliation": True}
+    assert [event for event in _own(record, "reconciliation") if event != flagged_acceptance][2:] == [
         {"type": "OrderAccepted", "reconciliation": False},
         {"type": "OrderPendingCancel", "reconciliation": False},
         {"type": "OrderCancelRejected", "reconciliation": True},
@@ -3400,18 +3441,18 @@ n() { sed "$2" "$1" | diff "$1" - | grep -c '^<'; }
 n cli/engine/node.py 's/^        submission_recovery_policy=SubmissionRecoveryPolicy.RETAIN_UNRESOLVED,$/        submission_recovery_policy=SubmissionRecoveryPolicy.RESOLVE_LOCALLY,/'
 n cli/engine/node.py '/^        submission_recovery_policy=SubmissionRecoveryPolicy.RETAIN_UNRESOLVED,$/d'
 ```
-Expected: 2 lines, each `1`. Then the 1 arms, each its own call:
-Arm `9-stated`:
+Expected: 2 lines, each `1`. Then the 1 arm, its own call:
+Arm `10-stated`:
 ```bash
 infra/scripts/mutate-probe.sh --file cli/engine/node.py --control 's/^        submission_recovery_policy=SubmissionRecoveryPolicy.RETAIN_UNRESOLVED,$/        submission_recovery_policy=SubmissionRecoveryPolicy.RESOLVE_LOCALLY,/' --mutation '/^        submission_recovery_policy=SubmissionRecoveryPolicy.RETAIN_UNRESOLVED,$/d' -- uv run pytest tests/test_engine_node.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_the_engine_config_states_each_exec_knob_rather_than_inheriting_it and submission_recovery_policy'
 ```
-Expected of each: `mutate-probe: KILLED (control proven, tree restored byte-identically)`.
+Expected: `mutate-probe: KILLED (control proven, tree restored byte-identically)`.
 - [ ] **Step 12: Commit the verdicts**, subject `test(engine): Task 10's 1 arm proven by infra/scripts/mutate-probe.sh`, by *Probes*.
 ### Task 11: The pages that described the minted terminal (spec D15)
 **Files:** `infra/runbooks/engine-procedures.md`, `infra/runbooks/engine.md`, `infra/runbooks/drills-order-path.md`.
 The pre-probe step that counts the engine's own terminals, the `zcrypto-engine-error-logs` steps, and drills A1, G and F2 each say what the engine now does with an unanswered cancel or submission. No list item gains a universal.
 - [ ] **Step 1: Load `zcrypto-refine-rules`.** The three files are top-level pages under `infra/runbooks/`, whose list items the guidance guard reads; the replacements below are the whole edit.
-- [ ] **Step 2: `infra/runbooks/engine-procedures.md`** — 5 replacements, in this order.
+- [ ] **Step 2: `infra/runbooks/engine-procedures.md`** — 6 replacements, in this order.
 Replace the text in `infra/runbooks/engine-procedures.md`:
 ```text
 read how often the engine mints an order's terminal event for itself.** Past its in-flight retry budget the execution engine stops waiting on an unanswered order and publishes that order's `OrderCanceled`, or an `INFLIGHT_TIMEOUT` `OrderRejected`, on its own authority. The executor treats every one of those as an unknown venue outcome: the intent ends `ambiguous`, nothing is resubmitted, and the plan halts;
@@ -3451,6 +3492,14 @@ the re-read pass settles the row of a terminal the engine minted for itself
 with:
 ```text
 the re-read pass settles the row of an order whose cancel went unanswered
+```
+Replace the text in `infra/runbooks/engine-procedures.md`:
+```text
+zero is the expected reading where the window had no adopted cancel.
+```
+with:
+```text
+zero is the expected reading where the window had no adopted cancel. Both of those log counts are of cancels: a submission nobody acknowledged has no event and is in neither, and `sudo docker logs --since 24h zcrypto-engine | grep -c 'has no venue acknowledgement'` counts those from the executor's own WARNING, zero where each submission of the window was acknowledged inside the 30 s wait.
 ```
 - [ ] **Step 3: `infra/runbooks/engine.md`** — 6 replacements, in this order.
 Replace the text in `infra/runbooks/engine.md`:
@@ -3584,9 +3633,9 @@ on the cancel the library undoes, the CRITICAL `intent <n> of plan <id>: OrderCa
 ```
 - [ ] **Step 5: The census.** Its own call:
 ```bash
-git grep -n -e 'the mint' -e 'minted' -- infra/runbooks/engine-procedures.md infra/runbooks/engine.md infra/runbooks/drills-order-path.md ':!*vault.yml' ':!*.vault' ':!*.sops.*' ':!*vault-password' ':!*vault-password.*' ':!infra/ansible/files/*_ed25519' | cut -d: -f1,2
+git grep -c -e 'the mint' -e 'minted' -- infra/runbooks/engine-procedures.md infra/runbooks/engine.md infra/runbooks/drills-order-path.md ':!*vault.yml' ':!*.vault' ':!*.sops.*' ':!*vault-password' ':!*vault-password.*' ':!infra/ansible/files/*_ed25519'
 ```
-Expected, eight lines, each a mention that stays: `infra/runbooks/drills-order-path.md:454` (the pass's INFO line, quoted as the executor prints it), `infra/runbooks/engine-procedures.md:74` (the ledger read's label), `:651` (the equity series), `:653` and `infra/runbooks/engine.md:176` (the reconciliation-position rule), `infra/runbooks/engine-procedures.md:956` and `:963` (the fixture minter), and `infra/runbooks/engine.md:543` (the pass's CRITICAL line, quoted).
+Expected, three lines counting the eight mentions that stay: `infra/runbooks/drills-order-path.md:1` (the pass's WARNING line, quoted as the executor prints it), `infra/runbooks/engine-procedures.md:5` (the ledger read's label, the equity series, the reconciliation-position rule, and the fixture minter twice) and `infra/runbooks/engine.md:2` (the reconciliation-position rule, and the pass's CRITICAL line's own words). The census is these three pages' alone; the spec's D15 says why the wider one is dropped.
 - [ ] **Step 6: The gate, then stage.** `uv run pre-commit run -a` until clean; then, its own call:
 ```bash
 git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/retain-unresolved add infra/runbooks/engine-procedures.md infra/runbooks/engine.md infra/runbooks/drills-order-path.md
@@ -3597,9 +3646,9 @@ T="$(infra/scripts/consumers.sh --tests --direct infra/runbooks/engine-procedure
 ```
 Expected: a result line with `passed` and no `failed` or `error`.
 - [ ] **Step 8: Commit.** The message, written to `.tmp/implementer/task11-msg.txt`: a subject `docs(runbooks): the pages that described the minted terminal describe the undone cancel and the retained submission`; a body saying which three pages changed and that the census's eight remaining mentions are other things; then the Step 7 command with its file list from `.tmp/implementer/task11-tests.txt`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
-### Task 12: A rollback across the recovery policy reads the engine's log first (spec D12, owner's)
+### Task 12: A rollback across the recovery policy takes two counts and the owner's word (spec D12, owner's)
 **Files:** `infra/runbooks/engine-procedures.md`, `docs/reference/fleet-pins.md`.
-*Owner's choice, the recommendation taken; a different ruling amends this task alone.* The read sits beside the restart step it runs under, and the pins page points at it. The host line is the coordinator's to run at a rollback, through `infra/scripts/host-run.sh`; no step here runs it.
+*Owner's choice (D12), the recommendation taken; its carriers are listed in Global Constraints, under the owner's choices.* The two counts sit beside the restart step they run under, and the pins page points at them. Both are the coordinator's to run at a rollback, the Loki count from the workstation and the host line through `infra/scripts/host-run.sh`; no step here runs either.
 - [ ] **Step 1: Load `zcrypto-refine-rules`.** `infra/runbooks/engine-procedures.md` is a top-level runbook page and `docs/reference/fleet-pins.md` is read whole by the guidance guard.
 - [ ] **Step 2: `infra/runbooks/engine-procedures.md`** — one replacement.
 Replace the text in `infra/runbooks/engine-procedures.md`:
@@ -3610,13 +3659,19 @@ with:
 ````text
 <a name="engine-rollback-across-the-recovery-policy"></a>
 
-**A rollback from an image that states `RETAIN_UNRESOLVED` to one that states `RESOLVE_LOCALLY` reads the log first.** The newer image can leave in the store what the older executor reads wrongly: a submission the library retained unresolved, or an open copy of an order Kraken closed more than 720 minutes before the start, on which the older image pages falsely or drafts nothing; an open copy closed inside the 720 minutes the older image's own start heals. Before item 1's reads, on the host:
+**A rollback from an image that states `RETAIN_UNRESOLVED` to one that states `RESOLVE_LOCALLY` takes two counts first, and goes on the owner's word.** The newer image can leave in the store what the older executor reads wrongly: a submission the library retained unresolved, or an open copy of an order Kraken closed more than 720 minutes before the start, on which the older image pages falsely or drafts nothing; an open copy closed inside the 720 minutes the older image's own start heals. The tree has no read of the store's open or in-flight orders, so the shapes are read from the lines the executor wrote of them. Before item 1's reads, from the workstation, `<duration>` reaching back past the newer image's first start:
 
 ```
-sudo docker logs --since <duration> zcrypto-engine 2>&1 | grep -c -e 'has no venue acknowledgement' -e 'nothing waits on it' -e 'stale open copy'
+uv run python infra/scripts/grafana-query.py --loki 'sum(count_over_time({host="zcrypto", container="engine"} |= "cache restore:" [<duration>]))' 'sum(count_over_time({host="zcrypto", container="engine"} |~ "has no venue acknowledgement|no venue answer within|nothing waits on it|stale open copy" [<duration>]))' 'sum(count_over_time({host="zcrypto", container="engine"} |~ "the re-read pass could not read|external order event ignored: OrderCancelRejected|orders could not be read" [<duration>]))'
 ```
 
-The duration reaches back past the newer image's first start, and the same read without the `grep` prints the engine's lines before the count is read. At 0 the rollback goes: the rollout skill's engine converge on the digest `docs/reference/fleet-pins.md` held before the roll, inside the gap, under this step's reads. Above 0, whether to roll back onto a cleared store ([the prefix-wide form](#engine-clear-stored-account-prefix-wide), a flat book's procedure) or to hold the newer image and fix forward is the owner's call.
+and on the host, the running container's log:
+
+```
+sudo docker logs zcrypto-engine 2>&1 | grep -c -E 'has no venue acknowledgement|no venue answer within|nothing waits on it|stale open copy|the re-read pass could not read|external order event ignored: OrderCancelRejected|orders could not be read'
+```
+
+The first query counts the `cache restore:` lines, one a start, and shows the stream reaches back: `(no series)` on it is a failed read. The second and third together are Loki's count of the seven marks, `(no series)` on one of them its zero, and the host line is the other count. The seven marks, the first four in the second query: a submission nobody acknowledged (`has no venue acknowledgement`); a cancel or an IOC nobody answered inside the wait (`no venue answer within`); an in-flight order the executor stopped waiting on (`nothing waits on it`); an open copy of an order Kraken closed, named at a start or by the re-read pass (`stale open copy`); a re-read pass whose reads failed (`the re-read pass could not read`); a cancel nobody answered on an order with no ledgered row (`external order event ignored: OrderCancelRejected`); and a read of the orders that failed, a start's among them, which then names no copy (`orders could not be read`). The host count is the running process's alone, as far back as the container's log size keeps it: its start names each open copy Kraken closed more than 720 minutes before it, and its first draft names, or is held by, an order left in flight before it. Loki adds the lines of each earlier process since that first start, a removed container's among them, less those a cut of the shipping dropped. A count above 0 stops the rollback as planned: the lines are read, and whether to roll back onto a cleared store ([the prefix-wide form](#engine-clear-stored-account-prefix-wide), a flat book's procedure) or to hold the newer image and fix forward is the owner's call. Two counts of 0 are no go by themselves, being reads of the log and not of the store. They miss an order an earlier process left in flight whose line was dropped or not yet written at its stop, where the running process has drafted at no boundary since its start; and an open copy Kraken closed after the running process started with no line of the executor's about it, once that start is more than 720 minutes back. The coordinator puts the two counts, the running process's start time and the boundaries it has drafted to the owner, and the rollback goes on the owner's word: the rollout skill's engine converge on the digest `docs/reference/fleet-pins.md` held before the roll, inside the gap, under this step's reads.
 
 <a name="rung-3-pause"></a>
 ````
@@ -3628,7 +3683,7 @@ Such a roll back is weighed against those days, the owner's call.
 with:
 ```text
 Such a roll back is weighed against those days, the owner's call.
-- An engine image that states `RETAIN_UNRESOLVED` can leave in the store a submission retained unresolved, or an open copy of an order Kraken closed more than 720 minutes before a start, on which an image stating `RESOLVE_LOCALLY` pages falsely or drafts nothing. A rollback across that line goes after the read at [`engine-procedures.md#engine-rollback-across-the-recovery-policy`](../../infra/runbooks/engine-procedures.md#engine-rollback-across-the-recovery-policy); with a marked shape in the log the choice is the owner's.
+- An engine image that states `RETAIN_UNRESOLVED` can leave in the store a submission retained unresolved, or an open copy of an order Kraken closed more than 720 minutes before a start, on which an image stating `RESOLVE_LOCALLY` pages falsely or drafts nothing. A rollback across that line goes after the two counts at [`engine-procedures.md#engine-rollback-across-the-recovery-policy`](../../infra/runbooks/engine-procedures.md#engine-rollback-across-the-recovery-policy), and on the owner's word whatever they print.
 ```
 - [ ] **Step 4: The gate, then stage.** `uv run pre-commit run -a` until clean; then, its own call:
 ```bash
@@ -3639,10 +3694,10 @@ git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/retain-unresolved a
 T="$(infra/scripts/consumers.sh --tests --direct infra/runbooks/engine-procedures.md docs/reference/fleet-pins.md 2>.tmp/implementer/consumers12.err | grep -v '^#' | grep -v '^$' | grep -v test_grafana_push_sh | sort -u | tr '\n' ' ' | sed 's/ *$//')"; [ -n "$T" ] || exit 1; echo "$T" > .tmp/implementer/task12-tests.txt; uv run pytest $T tests/test_internal_terms_not_operator_visible.py -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 8
 ```
 Expected: a result line with `passed` and no `failed` or `error`.
-- [ ] **Step 6: Commit.** The message, written to `.tmp/implementer/task12-msg.txt`: a subject `docs(runbooks): a rollback across the recovery policy reads the engine's log first`; a body saying where the read lives, the three lines it counts and that the choice past a marked shape is the owner's; then the Step 5 command with its file list from `.tmp/implementer/task12-tests.txt`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
+- [ ] **Step 6: Commit.** The message, written to `.tmp/implementer/task12-msg.txt`: a subject `docs(runbooks): a rollback across the recovery policy takes two counts and the owner's word`; a body saying where the counts live, their two sources and seven marks, and that a marked shape leaves the choice to the owner and a zero takes the owner's word; then the Step 5 command with its file list from `.tmp/implementer/task12-tests.txt`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
 ### Task 13: Drill F2's rung-3 form is the venue read, and the record's item gates the image (spec D13, D14, owner's)
 **Files:** `infra/runbooks/drills-order-path.md`, `docs/reference/adapter-verification/2.0.0rc11.dev20261201.md`.
-*Owner's choices, each recommendation taken: the read's instrument (D13), its place in the converge's own gap and what it gates, and no re-run of the six-probe pass (D14). A different ruling on the instrument or the place amends this task's first replacement; one on the gate or the re-run amends its second.* The drill page's paragraph points at Task 12's read for the same-gap rollback. The item opens here and is discharged by the fleet's read, never by this branch.
+*Owner's choices, each recommendation taken: the read's instrument (D13), its place in the converge's own gap and what it gates, and no re-run of the six-probe pass (D14). Which replacement a different ruling amends is listed in Global Constraints, under the owner's choices, the drill paragraph's same-gap rollback, which is D12's, among them.* The item opens here and is discharged by the fleet's read, never by this branch.
 - [ ] **Step 1: Load `zcrypto-refine-rules`.** `infra/runbooks/drills-order-path.md` is a top-level runbook page.
 - [ ] **Step 2: `infra/runbooks/drills-order-path.md`** — one replacement.
 Replace the text in `infra/runbooks/drills-order-path.md`:
@@ -3653,7 +3708,7 @@ with:
 ```text
 A fill during the cut is the book's, and the re-read pass's holdings read takes it in.
 
-**The first engine image that states `RETAIN_UNRESOLVED` takes this form as its venue read, inside the gap of its own converge**, the open item under *Owed checks not discharged by this pass* in `docs/reference/adapter-verification/2.0.0rc11.dev20261201.md`. One gap carries, in order: [`engine-procedures.md#rung-3-after-a-restart`](engine-procedures.md#rung-3-after-a-restart) item 1's reads and the converge of the new digest; the boot's reads and the hold cleared for the drill's window; the cut, held to the freeze CRITICAL, and the reconnect; the restart the cut owes, under the same step; and, on a pass, the hold cleared again, the whole sequence done before the gap closes 15 minutes ahead of the next boundary. It starts where two hours of the gap remain and no cache slot falls inside them, clear of Kraken's windows by the feeds read whole at planning and again immediately before. The readings that pass, in order: no line `REJECTED by the venue (INFLIGHT_TIMEOUT)` and no `OrderCanceled was reconciled` for the plan's order; the intent stranded at CRITICAL by `OrderCancelRejected was reconciled, not received -- the venue never answered` about 31 s after the row's `OrderPendingCancel`, or by the ack deadline's `no venue answer within 30s of the cancelling`; the row `ambiguous`, its events carrying the flagged `OrderCancelRejected` where the first sentence fired; after `Reconnect succeeded`, `re-cancelled <id> (Kraken <txid>) -- it rested at Kraken (ACCEPTED) after a cancel this engine could not get answered; its row reads canceled`; the row's next event an unflagged `OrderCanceled`; Kraken's closed orders showing the order `canceled` with `vol_exec` 0, and its open orders empty; `the execution watchdog's freeze lifted`; then, at the restart the cut owes, a stop that logs neither `Submission recovery incomplete` nor `unhandled exception`, and a boot whose `cache restore: N order(s)` counts no order of the drill's, with no `stale open copy` line naming it. A reading that fails: one of those lines absent or its opposite present, the order open at Kraken three ticks after `Reconnect succeeded`, the freeze standing, or the plan's order filled. On a fail, or with the gap running out before the second clear, the previous digest is re-converged in the same gap after the read of the log that `docs/reference/fleet-pins.md`'s standing constraint names; a hold or a pause across the boundary instead costs the week and is the owner's to choose. A pass is this drill's entry in `docs/reference/drill-log.md`, the owed item rewritten DISCHARGED with the entry's date, and both restarts in `docs/reference/rung3/days.md`. What this read does not show stays in the record's *For the next pin*.
+**The first engine image that states `RETAIN_UNRESOLVED` takes this form as its venue read, inside the gap of its own converge**, the open item under *Owed checks not discharged by this pass* in `docs/reference/adapter-verification/2.0.0rc11.dev20261201.md`. One gap carries, in order: [`engine-procedures.md#rung-3-after-a-restart`](engine-procedures.md#rung-3-after-a-restart) item 1's reads and the converge of the new digest; the boot's reads and the hold cleared for the drill's window; the cut, held to the freeze CRITICAL, and the reconnect; the restart the cut owes, under the same step; and, on a pass, the hold cleared again, the drill's passing readings being what that step's item 5 takes for the record's item at this one restart, where the item still reads OPEN and its rewrite follows in the records' pull request; the whole sequence is done before the gap closes 15 minutes ahead of the next boundary. It starts where two hours of the gap remain and no cache slot falls inside them, clear of Kraken's windows by the feeds read whole at planning and again immediately before. The readings that pass, in order: no line `REJECTED by the venue (INFLIGHT_TIMEOUT)` and no `OrderCanceled was reconciled` for the plan's order; the intent stranded at CRITICAL by `OrderCancelRejected was reconciled, not received -- the venue never answered` about 31 s after the row's `OrderPendingCancel`, or by the ack deadline's `no venue answer within 30s of the cancelling`; the row `ambiguous`, its events carrying the flagged `OrderCancelRejected` where the first sentence fired; after `Reconnect succeeded`, `re-cancelled <id> (Kraken <txid>) -- it rested at Kraken (ACCEPTED) after a cancel this engine could not get answered; its row reads canceled`; the row's next event an unflagged `OrderCanceled`; Kraken's closed orders showing the order `canceled` with `vol_exec` 0, and its open orders empty; `the execution watchdog's freeze lifted`; then, at the restart the cut owes, a stop that logs neither `Submission recovery incomplete` nor `unhandled exception`, and a boot whose `cache restore: N order(s)` counts no order of the drill's, with no `stale open copy` line naming it. A reading that fails: one of those lines absent or its opposite present, the order open at Kraken three ticks after `Reconnect succeeded`, the freeze standing, or the plan's order filled. On a fail, or with the gap running out before the second clear, the rollback to the previous digest in the same gap is [`engine-procedures.md#engine-rollback-across-the-recovery-policy`](engine-procedures.md#engine-rollback-across-the-recovery-policy)'s, its two counts and the owner's word; a hold or a pause across the boundary instead costs the week and is the owner's to choose. A pass is this drill's entry in `docs/reference/drill-log.md`, the owed item rewritten DISCHARGED with the entry's date, and both restarts in `docs/reference/rung3/days.md`. What this read does not show stays in the record's *For the next pin*.
 ```
 - [ ] **Step 3: `docs/reference/adapter-verification/2.0.0rc11.dev20261201.md`** — 2 replacements, in this order.
 Replace the text in `docs/reference/adapter-verification/2.0.0rc11.dev20261201.md`:
@@ -3663,7 +3718,7 @@ on a flat account with no fill in the 720-minute lookback.
 with:
 ```text
 on a flat account with no fill in the 720-minute lookback.
-- **OPEN — the retained shapes read on the venue.** It binds an engine image that states `RETAIN_UNRESOLVED` in `cli/engine/node.py`'s `_exec_engine_config`; the image on `d34de5d5804b` states `RESOLVE_LOCALLY` on this same wheel, is not bound, and arms as it did. On a bound image the hold is cleared for drill F2's attended window alone until this item reads DISCHARGED: the *Rung-3 form* of `infra/runbooks/drills-order-path.md#drill-f2` names the sequence inside the converge's own gap and the readings that pass. The attended six-probe pass is not re-run for the harness's policy, which this record's probes read no timeout under.
+- **OPEN — the retained shapes read on the venue.** It binds an engine image that states `RETAIN_UNRESOLVED` in `cli/engine/node.py`'s `_exec_engine_config`; the image on `d34de5d5804b` states `RESOLVE_LOCALLY` on this same wheel, is not bound, and arms as it did. On a bound image the hold is cleared for drill F2's attended window and, on that drill's pass, once more after the restart the cut owes, in the same gap, this item's rewrite to DISCHARGED following in the records' pull request; no other start of a bound image is cleared while this item reads OPEN. The *Rung-3 form* of `infra/runbooks/drills-order-path.md#drill-f2` names the sequence inside the converge's own gap and the readings that pass. The attended six-probe pass is not re-run for the harness's policy, which this record's probes read no timeout under.
 ```
 Replace the text in `docs/reference/adapter-verification/2.0.0rc11.dev20261201.md`:
 ```text
@@ -3744,7 +3799,7 @@ Expected: a result line with `passed` and no `failed` or `error`.
 **Files:** `docs/research/14.phase6-decisions.md`.
 Six entries: the timing ruling of 2026-12-02 with its three options as the coordinator put them to the owner that day, and one for each of the five choices the spec marks *owner's* — the stop (D8), the rollback (D12), the read's instrument (D13), its place and gate (D14), and the six-probe pass (D14). The first carries the owner's answer, read from the spec. Each of the other five carries two slots, `{{STAMP-…}}` and `{{ANSWER-…}}`, for the owner's stamp and verbatim answer, which the coordinator supplies; `{{LOGGED}}` is the day `date -u +%F` prints when the entry is written.
 - [ ] **Step 1: Load `iteration-closeout`**, whose form the entries below follow.
-- [ ] **Step 2: The answers.** For each of the five slotted entries, the stamp and the verbatim answer are pasted from the coordinator's message into its two slots. An entry whose pair has not been supplied stops the task there, reported to the coordinator: no entry is committed with a slot in it, and none is filled from the recommendation. An answer that takes another option moves `**Taken** (owner, …), verbatim "…"` to that option's line and the entry's `(Decision: N)` with it, and the task that implements the choice is the coordinator's to amend first: Task 9 for D8, Task 12 for D12, Task 13 for D13 and D14.
+- [ ] **Step 2: The answers.** For each of the five slotted entries, the stamp and the verbatim answer are pasted from the coordinator's message into its two slots. An entry whose pair has not been supplied stops the task there, reported to the coordinator: no entry is committed with a slot in it, and none is filled from the recommendation. An answer that takes another option moves `**Taken** (owner, …), verbatim "…"` to that option's line and the entry's `(Decision: N)` with it, and each carrier of the choice is the coordinator's to amend first, as Global Constraints lists them under the owner's choices.
 - [ ] **Step 3: The entries.** Append to `docs/research/14.phase6-decisions.md`, after one blank line:
 ```text
 [00174] When is `T0232`, the adoption of `RETAIN_UNRESOLVED`, done: after rung 3's go/no-go, as `[00172]` parked it, or inside rung 3? (Decision: 3)
@@ -3762,9 +3817,9 @@ Six entries: the timing ruling of 2026-12-02 with its three options as the coord
 
 [00174] How is the engine rolled back from an image that states `RETAIN_UNRESOLVED`, whose store may hold a retained shape? (Decision: 1)
   Asked: the previous image is the same wheel stating `RESOLVE_LOCALLY`; on a store holding a retained submission, or a stale open copy Kraken closed more than 720 minutes before the start, its executor drafts nothing or pages twice (spec 00174 D12).
-  1. **The previous digest re-converged after one read of the engine's log for the lines that mark those shapes; with one found, the owner chooses then between a rollback onto a cleared store and holding the newer image to fix forward.** **Taken** (owner, {{STAMP-D12}}), verbatim "{{ANSWER-D12}}".
-  2. **The prefix-wide clear before each such rollback** — no read to take, at the cost of a flat book's procedure each time.
-  3. **Hold the newer image and fix forward, whatever the log shows** — no rollback route across the policy at all.
+  1. **Two counts of the lines that mark those shapes, then the owner's word**: Loki's over each process since the newer image's first start and the running container's own log; a count above 0 stops the rollback as planned, the owner choosing then between a rollback onto a cleared store and holding the newer image to fix forward, and two counts of 0 are put to the owner with what a log read leaves unread, the previous digest re-converged on that word. **Taken** (owner, {{STAMP-D12}}), verbatim "{{ANSWER-D12}}".
+  2. **The prefix-wide clear before each such rollback** — no count to take, at the cost of a flat book's procedure each time.
+  3. **Hold the newer image and fix forward, whatever the counts print** — no rollback route across the policy at all.
   Logged {{LOGGED}} on feat/00174-retain-unresolved-recovery.
 
 [00174] Which live read shows the retained shapes on the venue? (Decision: 1)
@@ -3775,7 +3830,7 @@ Six entries: the timing ruling of 2026-12-02 with its three options as the coord
 
 [00174] Where does that read sit in the rollout, and what does it gate? (Decision: 1)
   Asked: every start latches the hold, a boundary under it is below `full`, and the read needs a restart after it (spec 00174 D14).
-  1. **Inside the converge's own gap, gating the image staying**: the converge, the boot's reads, the hold cleared for the drill's window, F2, the restart the cut owes and, on a pass, the hold cleared again before the gap closes; on a fail, or with the gap running out, the rollback in the same gap; an open item in `docs/reference/adapter-verification/2.0.0rc11.dev20261201.md` binds an image stating `RETAIN_UNRESOLVED` until it reads DISCHARGED. **Taken** (owner, {{STAMP-D14-PLACE}}), verbatim "{{ANSWER-D14-PLACE}}".
+  1. **Inside the converge's own gap, gating the image staying**: the converge, the boot's reads, the hold cleared for the drill's window, F2, the restart the cut owes and, on a pass, the hold cleared a second time before the gap closes, the item's rewrite to DISCHARGED following in the records' pull request; on a fail, or with the gap running out, the rollback in the same gap; an open item in `docs/reference/adapter-verification/2.0.0rc11.dev20261201.md` binds an image stating `RETAIN_UNRESOLVED`, and no other start of such an image is cleared while it reads OPEN. The gap is chosen off Monday 2026-12-07, the weekly read's day, and off Kraken's window of 2026-12-08 10:00–12:00Z. **Taken** (owner, {{STAMP-D14-PLACE}}), verbatim "{{ANSWER-D14-PLACE}}".
   2. **A hold or a pause across the boundary on a fail**, in place of the same-gap rollback — it costs the week's score.
   3. **The read in a later gap than the converge's** — the image runs boundaries before its read, each restart finding the item open and the hold standing.
   Logged {{LOGGED}} on feat/00174-retain-unresolved-recovery.
