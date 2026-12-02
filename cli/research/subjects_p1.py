@@ -1,5 +1,5 @@
-"""P1's subjects beside the frozen `cli/research/subjects.py`, which merges `P1_SUBJECTS` into its registry before
-`C3_SUBJECTS`: record 47's book revalidated as of a later day, built through `cli/research/subject_core.py`."""
+"""P1's subjects beside the frozen `cli/research/subjects.py`, which merges `P1_SUBJECTS` into its registry: record 47's
+book revalidated as of a day."""
 
 from __future__ import annotations
 
