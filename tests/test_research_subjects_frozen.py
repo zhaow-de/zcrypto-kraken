@@ -7,9 +7,11 @@ data-gated test that imports the `cli.research` package names `cli/research/subj
 from __future__ import annotations
 
 import ast
+import itertools
 import subprocess
 from pathlib import Path
 
+from cli.research import subjects
 from tests.test_data_gated_marker import _module_marks
 
 REPO = Path(__file__).resolve().parents[1]
@@ -79,13 +81,24 @@ def _statements(tree: ast.Module) -> list[ast.stmt]:
     return [node for node in body if not isinstance(node, (ast.Import, ast.ImportFrom))]
 
 
-def _registered(tree: ast.Module) -> set[str]:
-    """The string keys of the dict literal the module binds to `SUBJECTS`, a merged sibling's `**` entry out."""
+def _subjects_literal(tree: ast.Module) -> ast.Dict:
     for node in tree.body:
         target = node.targets[0] if isinstance(node, ast.Assign) else getattr(node, "target", None)
         if isinstance(target, ast.Name) and target.id == "SUBJECTS" and isinstance(node.value, ast.Dict):
-            return {key.value for key in node.value.keys if isinstance(key, ast.Constant)}
+            return node.value
     raise AssertionError(f"{FROZEN} binds no dict literal to SUBJECTS")
+
+
+def _registered(tree: ast.Module) -> set[str]:
+    """The string keys of the dict literal the module binds to `SUBJECTS`, a merged sibling's `**` entry out."""
+    return {key.value for key in _subjects_literal(tree).keys if isinstance(key, ast.Constant)}
+
+
+def _merged(tree: ast.Module) -> list[str]:
+    literal = _subjects_literal(tree)
+    entries = [value for key, value in zip(literal.keys, literal.values) if key is None]
+    assert all(isinstance(value, ast.Name) for value in entries), f"a `**` entry of {FROZEN}'s SUBJECTS is not a bare name"
+    return [value.id for value in entries]
 
 
 def _imports_the_frozen_module(tree: ast.Module) -> bool:
@@ -111,6 +124,20 @@ def siblings_importing_it(root: Path) -> list[str]:
 
 def test_the_frozen_module_registers_no_new_subject():
     assert _registered(_tree(REPO / FROZEN)) <= FROZEN_SUBJECTS
+
+
+def test_no_key_of_the_registry_literal_has_two_owners():
+    """A `**` entry's key replaces an earlier one of the same name, so a family's subject would shadow a frozen one."""
+    tree = _tree(REPO / FROZEN)
+    merged = _merged(tree)
+    assert merged, f"{FROZEN}'s SUBJECTS literal merges no family with `**`: the check reads nothing"
+    owners = {FROZEN: _registered(tree)} | {f"**{name}": set(getattr(subjects, name)) for name in merged}
+    shared = [
+        f"{key}: {first} and {second}"
+        for (first, first_keys), (second, second_keys) in itertools.combinations(owners.items(), 2)
+        for key in sorted(first_keys & second_keys)
+    ]
+    assert shared == [], f"a key the SUBJECTS literal holds twice, the later owner's entry winning: {shared}"
 
 
 def test_the_frozen_module_binds_no_new_top_level_name():
@@ -152,11 +179,14 @@ def _imports_the_research_package(tree: ast.Module) -> bool:
 def test_every_data_gated_reader_of_the_research_package_names_subject_core():
     consumers = [str(REPO / "infra" / "scripts" / "consumers.sh"), "--tests", "--direct", CORE]
     readers = set(subprocess.run(["bash", *consumers], cwd=REPO, capture_output=True, text=True, check=True).stdout.split())
+    tracked = subprocess.run(
+        ["git", "ls-files", "--", ":(glob)tests/test_*.py"], cwd=REPO, capture_output=True, text=True, check=True
+    )
     census = []
-    for path in sorted((REPO / "tests").glob("test_*.py")):
-        tree = _tree(path)
+    for path in sorted(tracked.stdout.split()):
+        tree = _tree(REPO / path)
         if "data" in _module_marks(tree) and _imports_the_research_package(tree):
-            census.append(path.relative_to(REPO).as_posix())
+            census.append(path)
     assert census, "no data-gated test imports the cli.research package: the census reads nothing"
     unrouted = [path for path in census if path not in readers]
     assert unrouted == [], f"name {CORE} in each one's module docstring: {unrouted}"
