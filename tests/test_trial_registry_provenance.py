@@ -56,6 +56,7 @@ LANDED_N_TRIALS: dict[str, int] = {
     "c3-asopr-reentry": 1,
     "p1-revalidation": 6,
     "p1-reprice": 7,
+    "p1-revalidation-2": 8,
 }
 
 
@@ -994,6 +995,7 @@ def test_each_landed_subjects_n_trials_is_frozen_at_its_literal():
         "c3-asopr-reentry": 1,
         "p1-revalidation": 6,
         "p1-reprice": 7,
+        "p1-revalidation-2": 8,
     }, growth
     assert landed == {subject: {n} for subject, n in LANDED_N_TRIALS.items()}, growth
     assert all(SUBJECTS[subject].n_trials == n for subject, n in LANDED_N_TRIALS.items()), growth

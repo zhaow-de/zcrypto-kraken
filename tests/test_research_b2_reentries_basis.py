@@ -1,4 +1,6 @@
-"""B2 trials 6-7's inputs half against spec 00139's measured basis: no bar, and no return of either arm."""
+"""B2 trials 6-7's inputs half against spec 00139's measured basis: no bar, and no return of either arm.
+
+`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 

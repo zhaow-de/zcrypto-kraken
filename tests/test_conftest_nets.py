@@ -79,6 +79,7 @@ COVERED = {
     "test_research_subjects_contract.py": {"research", "liquidations"},
     "test_research_p1_reprice.py": {"research"},
     "test_research_p1_revalidation.py": {"research"},
+    "test_research_p1_revalidation_2.py": {"research"},
 }
 # A file importing a net's subject, in any spelling `_importing` reads, borrows the net, but for the files named beside it.
 _RESEARCH = _importing("test_research_command", "research_fixtures", "research_b2_fixtures", "research_family_fixtures")
@@ -94,6 +95,7 @@ SUBJECTS = {
             "test_research_c3_asopr_reentry.py",
             "test_research_p1_reprice.py",
             "test_research_p1_revalidation.py",
+            "test_research_p1_revalidation_2.py",
         ),
     ),
 }

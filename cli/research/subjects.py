@@ -127,7 +127,7 @@ from cli.features.derivatives import coverage_by_year, funding_zscore
 from cli.features.errors import FeatureError
 from cli.panel import ladder as panel_ladder
 from cli.portfolio.builder import build_combined_system
-from cli.portfolio.crossfreq_system import CrossfreqSystemConfig, CrossfreqSystemResult, _ffill_btc, build_crossfreq_system_fast
+from cli.portfolio.crossfreq_system import CrossfreqSystemConfig, _ffill_btc
 from cli.portfolio.record44_legs import benchmark_4h_net_of_cost, calendar_year_slices
 from cli.portfolio.repricing import METRIC_KEYS as REPRICING_KEYS
 from cli.portfolio.repricing import RepricingError, repricing_metrics, repricing_verdict
@@ -145,14 +145,20 @@ from cli.research.subject_core import (
     _B2_COST_PER_SIDE,
     _N_RESAMPLES,
     _RECORD33_CONFIG,
+    _RECORD44_CONFIG,
     EVALUATION_ERRORS,
     PPY_DAILY,
     Subject,
     SubjectError,
     _b2_over,
     _capturing_union,
+    _crossfreq_book,
+    _crossfreq_inputs,
+    _refuse_unfed_grids,
+    _series,
 )
 from cli.research.subjects_c3 import C3_SUBJECTS
+from cli.research.subjects_p1 import P1_SUBJECTS
 from cli.risk.errors import RiskError
 from cli.validation import ValidationError, max_drawdown, reality_check_pvalue, sharpe
 
@@ -161,63 +167,6 @@ PPY_4H = 2190
 
 def required_relpaths(subject: Subject) -> list[str]:
     return [f"{a}/EUR/{i}.parquet" for a in subject.assets for i in subject.intervals]
-
-
-def _series(dataset: str, asset: str, interval: int, as_of: str | None) -> str:
-    """Read as of a day, a series is the rolling dataset's pair and grid, which no file holds alone."""
-    if as_of is None:
-        return f"{dataset}/{asset}/EUR/{interval}.parquet"
-    return f"{dataset} {asset}/EUR at {interval} minutes as of {as_of}"
-
-
-def _refuse_unfed_grids(
-    dataset: str,
-    as_of: str | None,
-    daily_ts: list[datetime],
-    daily_prices: dict[str, list[float | None]],
-    h4_prices: dict[str, list[float | None]],
-) -> None:
-    """Refused here because `build_crossfreq_system_fast` admits both shapes and then fails on them with a plain
-    `ValueError` or `AttributeError`, which the command does not catch."""
-    for interval, prices in ((1440, daily_prices), (240, h4_prices)):
-        for asset, closes in prices.items():
-            if all(close is None for close in closes):
-                raise SubjectError(f"{_series(dataset, asset, interval, as_of)}: no close in the window read")
-    if daily_prices["BTC"][0] is None:
-        raise SubjectError(
-            f"{_series(dataset, 'BTC', 1440, as_of)}: no close at {daily_ts[0]}, the first daily stamp of the window read, "
-            "and the BTC forward fill cannot bridge a leading gap"
-        )
-
-
-# A legacy subject's cost is a literal of its own, never the shared default a re-price moves (docs/specs/00129 D5): a
-# replay of the record it stands for reads the cost that record ran on.
-_RECORD44_CONFIG = CrossfreqSystemConfig(fee_per_side=0.0040, spread_per_side=0.0020)
-
-
-def _crossfreq_inputs(
-    reader: ObservedReader,
-    dataset: str,
-    window: tuple[str, str] | None,
-    as_of: str | None = None,
-    accept_holes: bool = False,
-) -> tuple[list[datetime], dict[str, list[float | None]], list[datetime], dict[str, list[float | None]]]:
-    daily_ts, daily_prices = _capturing_union(reader, dataset, 1440, window, as_of, accept_holes)
-    h4_ts, h4_prices = _capturing_union(reader, dataset, 240, window, as_of, accept_holes)
-    _refuse_unfed_grids(dataset, as_of, daily_ts, daily_prices, h4_prices)
-    return daily_ts, daily_prices, h4_ts, h4_prices
-
-
-def _crossfreq_book(
-    reader: ObservedReader,
-    dataset: str,
-    window: tuple[str, str] | None,
-    as_of: str | None = None,
-    accept_holes: bool = False,
-) -> tuple[list[datetime], dict[str, list[float | None]], list[datetime], dict[str, list[float | None]], CrossfreqSystemResult]:
-    daily_ts, daily_prices, h4_ts, h4_prices = _crossfreq_inputs(reader, dataset, window, as_of, accept_holes)
-    result = build_crossfreq_system_fast(daily_prices, daily_ts, h4_prices, h4_ts, config=_RECORD44_CONFIG)
-    return daily_ts, daily_prices, h4_ts, h4_prices, result
 
 
 def _build_crossfreq(
@@ -5646,6 +5595,7 @@ SUBJECTS: dict[str, Subject] = {
         metric_keys=_ENGINE_COST_KEYS,
         seeds=(costs_ladder.SEED,),
     ),
+    **P1_SUBJECTS,
     **C3_SUBJECTS,
 }
 

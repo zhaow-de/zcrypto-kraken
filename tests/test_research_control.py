@@ -1,7 +1,9 @@
 """The controls that make the provenance mechanism non-vacuous (spec 00086 D7): record 44's figures
 are asserted against LITERALS *and* the real registry, since literals alone drift with the build and
 the registry alone lets a drifted registry and build cancel out; the synthetic control is deliberately
-ungated, building under `tmp_path` so a bare checkout still proves the identity path."""
+ungated, building under `tmp_path` so a bare checkout still proves the identity path.
+
+`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 

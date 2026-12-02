@@ -1,5 +1,7 @@
 """B1 trial 4's reads half against spec 00134's measured basis, computing no direction, and arm A against record 45's
-anchors at the registry's precision."""
+anchors at the registry's precision.
+
+`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 

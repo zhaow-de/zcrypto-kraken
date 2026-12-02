@@ -90,8 +90,8 @@ def test_the_crossfreq_book_forwards_its_as_of_and_accept_holes(monkeypatch):
         reads.append(arguments)
         return [], {}, [], {}
 
-    monkeypatch.setattr("cli.research.subjects._crossfreq_inputs", _record)
-    monkeypatch.setattr("cli.research.subjects.build_crossfreq_system_fast", lambda *inputs, **kwargs: None)
+    monkeypatch.setattr("cli.research.subject_core._crossfreq_inputs", _record)
+    monkeypatch.setattr("cli.research.subject_core.build_crossfreq_system_fast", lambda *inputs, **kwargs: None)
     reader = object()
 
     subjects._crossfreq_book(reader, "ohlc-test", None, as_of="2026-03-31", accept_holes=True)
@@ -148,7 +148,7 @@ def test_a_set_reaching_past_the_in_sample_end_is_refused_before_any_build(tmp_p
         raise AssertionError("a read past the in-sample end builds no book")
 
     monkeypatch.setattr("cli.portfolio.repricing.build_crossfreq_system_fast", unbuilt)
-    monkeypatch.setattr("cli.research.subjects.build_crossfreq_system_fast", unbuilt)
+    monkeypatch.setattr("cli.research.subject_core.build_crossfreq_system_fast", unbuilt)
 
     with pytest.raises(subjects.SubjectError) as refused:
         subjects.SUBJECTS[SUBJECT].build(ObservedReader(_p1_revalidation_dataset(tmp_path)), "ohlc-test", None)

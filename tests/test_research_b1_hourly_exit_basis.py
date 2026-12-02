@@ -1,5 +1,7 @@
 """B1 trial 5's reads half and interior hourly closes against spec 00135's measured basis, computing no state, and arm A
-against records 48 and 49's stored figures."""
+against records 48 and 49's stored figures.
+
+`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 
