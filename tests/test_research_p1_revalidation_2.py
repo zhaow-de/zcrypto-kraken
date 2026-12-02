@@ -1,4 +1,3 @@
-import math
 from dataclasses import fields
 from datetime import UTC, datetime
 from functools import partial
@@ -9,27 +8,9 @@ from cli.portfolio.revalidation import METRIC_KEYS, revalidation_metrics
 from cli.registry.observed import ObservedReader
 from cli.research import subjects, subjects_p1
 from tests.research_family_fixtures import _p1_revalidation_dataset
+from tests.test_research_p1_revalidation import NO_VERDICT, _bench, _bench_recorder, _UnreadReader
 
 SUBJECT = "p1-revalidation-2"
-NO_VERDICT = (
-    "instrument finding: the read's in-sample prefix does not rebuild record 47's book, 27337 returns at Sharpe 1.5609; no "
-    "verdict, the trial unspent"
-)
-
-
-def _bench(n: int) -> list[float]:
-    return [0.0001 * math.sin(i) for i in range(n)]
-
-
-def _bench_recorder(calls: list, h4_prices: dict[str, list[float | None]], *, cost_per_side: float) -> list[float]:
-    """Stands in for the real benchmark, which over the fixture puts a case at the slow line."""
-    calls.append((h4_prices, cost_per_side))
-    return _bench(len(next(iter(h4_prices.values()))) - 1)
-
-
-class _UnreadReader:
-    def read_series(self, *args, **kwargs):
-        raise AssertionError("a refused window reads no series")
 
 
 def test_the_build_returns_exactly_the_declared_keys(tmp_path, monkeypatch):
