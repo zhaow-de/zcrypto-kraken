@@ -480,9 +480,10 @@ def _advance_ticks(ex, *, minutes):
 
 
 def _advance_with_quotes(ex, client, clock, *, minutes, bid=30000.0, ask=30001.0):
-    """Ticks carrying a live quote on every one -- the only way to reach the time-box, since quote
-    silence would otherwise revoke the resting order first. Stops the moment a cancel goes out, so
-    each test delivers the venue's answer itself."""
+    """Ticks every 10 s carrying a live quote on each, so quote silence never revokes the resting order.
+    An order with neither an acceptance nor a fill is still cancelled `_ACK_WAIT` after its submission,
+    so a case that means to reach the time-box delivers one of them first. Stops the moment a cancel
+    goes out, so each test delivers the venue's answer itself."""
     end = clock.now + timedelta(minutes=minutes)
     while clock.now < end:
         clock.now += timedelta(seconds=10)

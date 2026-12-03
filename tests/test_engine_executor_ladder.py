@@ -14,7 +14,7 @@ from nautilus_trader.model import OrderSide, Price, TimeInForce
 from test_engine_executor import NOW, RecordingMetrics, StubCache, StubClient, _held
 
 from cli.engine.execgate import KILL_FILE, exec_dir
-from cli.engine.executor import set_executor_hooks
+from cli.engine.executor import _TIME_BOX, set_executor_hooks
 from cli.engine.probeplan import MODES
 from tests.engine_executor_builders import (
     _accepted,
@@ -657,18 +657,21 @@ def test_rest_cancel_mode_rests_five_percent_passive_and_never_executes(tmp_path
     assert _intent_outcome(tmp_path) == "rest_cancel_ok"
 
 
-def test_a_rest_cancel_drill_that_reaches_the_time_box_still_never_falls_back(tmp_path):
-    """The drill's order is never acknowledged, so the cancel-on-ack never fires and the time-box
-    is what ends it. A drill that fell back would emit the most aggressive order on this path --
-    a marketable IOC -- from an intent whose entire point is that it must not execute."""
+def test_a_part_filled_rest_cancel_order_with_no_acceptance_rests_to_its_time_box_and_never_falls_back(tmp_path):
+    """A fill ahead of any acceptance leaves neither the cancel-on-ack nor the acknowledgement deadline to end
+    the drill's order, so the time-box is what ends it. A drill that fell back would emit the most aggressive
+    order on this path -- a marketable IOC -- from an intent whose entire point is that it must not execute;
+    the fill makes the end `partial`."""
     ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-cancel")])
+    cid = client.last_order_id
+    _deliver_fill(ex, client, cid, 0.0001, px=28500.0)  # ahead of the acceptance: the streams' own ordering
 
     _advance_with_quotes(ex, client, clock, minutes=16)
-    assert client.canceled == [client.submitted[0][0].client_order_id]
-    ex.on_order_event(_canceled(client.last_order_id))
+    assert client.canceled == [cid] and clock.now >= NOW + _TIME_BOX  # the box's cancel, not the deadline's
+    ex.on_order_event(_canceled(cid))
 
     assert len(client.submitted) == 1
-    assert _intent_outcome(tmp_path) == "rest_cancel_ok"
+    assert _intent_outcome(tmp_path) == "partial"
 
 
 def test_a_rest_hold_order_never_crosses_the_spread_when_its_hold_elapses(tmp_path):
