@@ -549,8 +549,8 @@ def test_the_whole_draft_waits_on_a_tick_with_nothing_in_flight_and_created_at_i
 
 
 def test_a_draft_still_waiting_past_the_window_writes_window_closed(tmp_path):
-    """What holds the draft for 3h31 is an order in flight whose stamp cannot be read, which counts as in flight however
-    long it stands: one with a stamp is waited on for `_INFLIGHT_SETTLED` and no longer."""
+    """What holds the draft for 3h31 is an order in flight whose stamp cannot be read, which `_waited_on` waits on
+    however long it stands."""
     metrics = RecordingMetrics()
     set_executor_hooks(metrics=metrics)
     ex, client, clock = _boundary_executor(

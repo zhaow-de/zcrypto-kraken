@@ -656,8 +656,7 @@ def test_rest_cancel_mode_rests_five_percent_passive_and_never_executes(tmp_path
 def test_a_part_filled_rest_cancel_order_with_no_acceptance_rests_to_its_time_box_and_never_falls_back(tmp_path):
     """A fill ahead of any acceptance leaves neither the cancel-on-ack nor the acknowledgement deadline to end
     the drill's order, so the time-box is what ends it. A drill that fell back would emit the most aggressive
-    order on this path -- a marketable IOC -- from an intent whose entire point is that it must not execute;
-    the fill makes the end `partial`."""
+    order on this path -- a marketable IOC -- from an intent whose entire point is that it must not execute."""
     ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-cancel")])
     cid = client.last_order_id
     _deliver_fill(ex, client, cid, 0.0001, px=28500.0)  # ahead of the acceptance: the streams' own ordering

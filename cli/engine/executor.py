@@ -185,8 +185,8 @@ _POST_ONLY_MARKER = "POST_ONLY_REJECTED:"
 # reads it (spec 00100 D16).
 _RECONCILED_TERMINALS = frozenset({"OrderRejected", "OrderCanceled", "OrderExpired"})
 # What the execution engine publishes instead under `RETAIN_UNRESOLVED` when a cancel or a modify times out: the
-# rejection of its own command, flagged, the order restored to the status it had. The venue refused nothing. Read by
-# name and flag, never by the reason text, which is upstream's.
+# rejection of its own command, flagged, the order restored to the status it had. Read by name and flag, never by
+# the reason text, which is upstream's.
 _RECONCILED_REFUSALS = frozenset({"OrderCancelRejected", "OrderModifyRejected"})
 _UNANSWERED = _RECONCILED_TERMINALS | _RECONCILED_REFUSALS
 # What an ADOPTED order's row writes as its state, on BOTH paths that write one -- the startup
@@ -533,7 +533,7 @@ def _cancel_unanswered(order) -> bool:
     its last `OrderPendingCancel` or `OrderPendingUpdate` carries the `reconciliation` flag -- the timeout's own
     rejection or the library's re-read acceptance, either of which undoes the pending status with no word from the
     venue. An order whose cancel is out again reads in flight, and one the venue has since closed is not open. The
-    history is read because a restart restores it. A stand-in without those attributes reads as answered."""
+    history is read because a restart restores it."""
     if order is None or not bool(getattr(order, "is_open", False)) or bool(getattr(order, "is_inflight", False)):
         return False
     events = getattr(order, "events", None)
@@ -607,13 +607,8 @@ def _row_label(row: dict, venue_order_id: str | None) -> str:
 
 
 def _log_resting_outside_the_cache(label: str, report) -> None:
-    """A venue report stands in for a Cache order only when the Cache holds none under the row's
-    ids, or holds only a copy a minted terminal closed, which `_cached_order` withholds, so a report
-    that is not terminal names an order resting at Kraken of which the Cache holds no open copy:
-    one startup reconciliation dropped (`_cancel_resting` says how), or one closed on the engine's
-    own guess. The startup pass cancels what the Cache holds -- through it, or by txid a restored copy
-    closed by an event the library received (`_cancel_closed_copy`) -- and a kill trip what the Cache holds
-    open, so neither reaches it, and the operator is the only one who can."""
+    """Pages a report Kraken lists open for a row whose order the Cache holds no open copy of (`_cached_order`
+    withholds a minted-closed one): no sweep and no kill trip reaches it, only a hand cancel."""
     if report.order_status in _ADOPTED_TERMINAL_STATES:
         return
     logger.critical(
@@ -696,9 +691,8 @@ def cancel_venue_order(venue_order_id: str, instrument_id: str, *, base_url: str
     to cancel a closed copy (`Cannot cancel order: state is ...`, sent nowhere). The listing is cached first because the client
     resolves the pair through it. Returns on the venue's answer without reading its `count` --
     `{"count": 0}` and `{"count": 1}` return alike, which the loopback cases pin -- and raises on a
-    refusal the venue phrases as an error, or on anything short of an answer inside
-    `_VENUE_READ_TIMEOUT_SECONDS`. Which of the two Kraken gives for a txid already closed is
-    unmeasured; drill F2's record reads it."""
+    refusal the venue phrases as an error, `EOrder:Unknown order` for a txid already closed, or on
+    anything short of an answer inside `_VENUE_READ_TIMEOUT_SECONDS`."""
     from cli.engine.node import _ACCOUNT_ID
 
     client = _bare_client(base_url)
@@ -1804,30 +1798,16 @@ class ProbeExecutor:
         order's does. The claim list stays
         empty, so a genuinely external act -- the owner's sanctioned hand settle -- still matches no
         ledgered row and takes `_on_external_event`'s unmatched branch. Everything else is canceled
-        but a stale copy: a
-        resting opener is a pending widening the hold exists to forbid, and an order with no row
-        would fill with no appender. A stale copy is an open order of the Cache, restored or adopted,
-        whose txid the pass's one venue read reports closed or does not list: it rests nowhere, Kraken
-        refuses a cancel of it, and it is sent none and kept in `_stale_copies`; with no read, no copy
-        is stale.
+        but a stale copy (`_stale_copies`): a resting opener is a pending widening the hold exists to
+        forbid, and an order with no row would fill with no appender.
         Cancelling is always available to this pass; keeping is not -- an unreadable ledger
         justifies nothing, so it cancels everything but a stale copy rather than keeping what it cannot vouch for.
         A canceled close leg is re-dropped as a new signed-off plan.
 
-        At the gate's own level NONE the pass cancels EVERYTHING but a stale copy, ledgered reducers included: a trip
-        cancels resting orders, `_poll` already revokes even a resting close when the level drops
-        there, and "nothing is working at the venue" must not have a restart-shaped hole -- a kill file
-        that survived the restart is exactly the state the operator pulled the switch for.
-        "EVERYTHING" is everything the Cache holds open but a stale copy, which at startup includes every
-        order resting at the venue that reconciliation did not drop (`_cancel_resting` says why, and what it
-        drops) except one whose restored copy reads closed, which is the sweep's: its cancel by txid, or the
-        hand cancel its tail names where a minted terminal closed the copy, as the restored set's paragraph below says --
-        both of which need the sweep to read that order's row and the venue read to answer, so with the ledger
-        unreadable or the read failed it is neither cancelled nor named. The
-        gate's own level, never the folded one (`_fold_holds`): the pass's own `_read_venue_orders`
-        sets `_reconciliation_refusal` before the level is read, and folded, an unread reconciliation
-        would cancel every adopted order, ledgered reducers included -- unread, a ledgered reducer
-        stays resting, its row open for the next restart's read.
+        At the gate's own level NONE the pass cancels everything the Cache holds open but a stale copy, ledgered
+        reducers included, as a kill file that survived the restart demands -- the gate's own level, never the folded
+        one (`_fold_holds`), under which an unread reconciliation would cancel every ledgered reducer it should keep
+        resting for the next restart's read.
 
         EVERY matched row is attached, canceled ones included, before any cancel goes out: a cancel
         is a request, not an outcome, and an order can still fill between it and the venue's answer.
@@ -2048,9 +2028,7 @@ class ProbeExecutor:
     def _waited_on(self) -> list:
         """The Cache's in-flight orders whose last event is younger than `_INFLIGHT_SETTLED` by `ts_last` against this
         engine's clock: the ones the library may still be asking the venue about. An older one is named once per process
-        at WARNING and waited on by nothing -- the boundary's draft, a pickup that reads the venue, the re-read pass and
-        the refused-cancel read all gate on this list. An order whose stamp cannot be read, or reads zero, counts as in
-        flight. Raises when the Cache cannot be read; each caller has its own answer to that."""
+        at WARNING and waited on by nothing. Raises when the Cache cannot be read; each caller has its own answer to that."""
         now = self._now()
         waited = []
         for order in self._cache.orders_inflight(venue=_VENUE):
@@ -2080,16 +2058,12 @@ class ProbeExecutor:
         """The startup sweep at one more moment -- after the sockets come back, or after a cancel nobody
         answered with no socket held down -- over every open row of the window whose Cache order never
         got its answer (`_never_answered`): the cancel the venue never acknowledged, on the plan's own
-        order (drill F2's shape: the REST cancel fails in the cut and the library undoes it with a
-        flagged `OrderCancelRejected` while the order rests at Kraken) or on one the startup pass
-        adopted (drills G's and A1's: the venue cancels at the second asked and answers nothing this
-        engine applies, the timeout landing about 31 s on with the sockets up); under
-        `RESOLVE_LOCALLY` the same order is closed by a minted terminal, and is read here the same. The
-        venue's report settles each: a closed report as at startup, any open copy left stale in the
-        Cache, an open one by a cancel, since the Cache's own order is the guess the venue must answer.
-        The restored rows a fill reached or the startup pass cancelled by txid (`_restored_fills`) are
-        read too, open or closed: one whose Cache copy got its answer is repaired from its report and
-        sent no cancel, and any other settles as above.
+        order (drill F2's shape) or on one the startup pass adopted (drills G's and A1's). The venue's
+        report settles each: a closed report as at startup, any open copy left stale in the Cache, an
+        open one by a cancel, since the Cache's own order is the guess the venue must answer. The
+        restored rows a fill reached or the startup pass cancelled by txid (`_restored_fills`) are read
+        too, open or closed: one whose Cache copy got its answer is repaired from its report and sent no
+        cancel, and any other settles as above.
         The rows are read from the ledger and the Cache when the pass runs, not collected at the
         timeout: one can land before the socket's own deadline reports the cut, F2's order, and one the
         `cancelling` deadline had already stranded lands detached. No intent is written
@@ -2503,9 +2477,7 @@ class ProbeExecutor:
         needs them, which is every startup with nothing ledgered to compare; the
         holdings read the pass makes next (`_settle_positions_from_venue`) builds a client of its own at
         every startup. The one read is made all the same, from the pass's own `now`, when the Cache holds an
-        open order (`resting`): what it returns is kept in `_startup_listing` for the classification alone,
-        the rows' answer staying `{}`, and a failure there refuses no plan -- the listing stays None at
-        WARNING and the classification cancels what it does not keep, as it does with no read.
+        open order (`resting`), kept in `_startup_listing` for the classification alone; its failure refuses no plan.
 
         A read that fails leaves those rows unread and returns None, and that is a refusal, not a
         retry: the read is not repeated in this process (`read_venue_orders` says why), and every
@@ -2586,11 +2558,9 @@ class ProbeExecutor:
         a terminal this engine minted (`_minted_terminal`), when the Cache holds this engine's own
         guess and answers nothing, so the venue is asked. Inside the re-read pass (`in_pass`) an open order
         resting on a cancel nobody answered (`_cancel_unanswered`) is withheld the same way; at startup it is
-        the classification's (`_adopt_resting_orders`). Without the cache no order is closed that
-        way at startup -- reconciliation adopts open orders, and the void it can mint is not one of
-        those terminals -- so the startup sweeps read as before; with it, an order a previous process
-        closed with a minted terminal is restored closed, its terminal in its history, and is withheld
-        here at startup too, and `_venue_answers` says which restored rows the venue is asked over."""
+        the classification's (`_adopt_resting_orders`). With the cache, an order a previous process closed with
+        a minted terminal is restored closed and withheld here at startup too, and `_venue_answers` says which
+        restored rows the venue is asked over."""
         order = self._cache_lookup(row, venue_order_id)
         return None if _minted_terminal(order) or (in_pass and _cancel_unanswered(order)) else order
 
@@ -3201,8 +3171,7 @@ class ProbeExecutor:
             if active.phase_deadline is not None and now > active.phase_deadline:
                 if active.phase == "cancelling":
                     # The order may rest with no timeout event left to arm the pass: after the library's flagged
-                    # re-acceptance it reads ACCEPTED and out of flight. An order with no txid stays in flight and
-                    # gives the pass no row to read: the strand's CRITICAL is its page.
+                    # re-acceptance it reads ACCEPTED and out of flight.
                     self._arm_reread_after_mint()
                 self._strand_ambiguous(active, f"no venue answer within {int(_ACK_WAIT.total_seconds())}s of the {active.phase}")
             return
@@ -3225,8 +3194,7 @@ class ProbeExecutor:
             self._revoke(active, ("no_venue_acknowledgement",))
             return
         # The kill file, a disarm, the restart hold latching, and the venue leaving online all reach
-        # here as a level this intent no longer clears -- one condition, read off the same verdict --
-        # unless the acknowledgement deadline above has revoked the order first.
+        # here as a level this intent no longer clears -- one condition, read off the same verdict.
         if not _level_permits(verdict.level, active.intent):
             self._revoke(active, verdict.reasons)
             return
@@ -4531,12 +4499,10 @@ class ProbeExecutor:
         never saw or one it saw and mis-accounted, and both are reasons to stop rather than to place
         the next order against a position it cannot describe.
 
-        DELIBERATELY NOT reached from the five ambiguous exits (a raising submit, an unclassifiable
-        rejection, a cancel the venue rejected or the client denied, a cancel or IOC it never answered, and a terminal
-        or a refusal this engine's library flagged rather than received): each of those
-        means an order may still be live and may still legitimately fill, so `filled` is not an
-        expectation to hold the Cache to, and checking there would fire on a delayed venue answer
-        rather than on a divergence. The cost is real and accepted: a divergence born during an
+        DELIBERATELY NOT reached from the five ambiguous exits (`_drop_remainder_after_ambiguity` names
+        them): each of those means an order may still be live and may still legitimately fill, so
+        `filled` is not an expectation to hold the Cache to, and checking there would fire on a delayed
+        venue answer rather than on a divergence. The cost is real and accepted: a divergence born during an
         ambiguous intent is not caught here, and the next intent's `position_before` baselines it
         away. What covers it instead is that an ambiguous outcome already stops the whole plan and
         leaves an open row for the attended operator, which is the state that path exists to produce.
@@ -4606,20 +4572,11 @@ class ProbeExecutor:
             payload["reason"] = str(reason)
 
         if name in _UNANSWERED and getattr(event, "reconciliation", False):
-            # A flagged cancel or modify rejection (`_RECONCILED_REFUSALS`) takes this arm too, the order restored open
-            # rather than closed, and never the refused-cancel arm below, which reads Kraken's record for a refusal.
-            #
-            # This event was MINTED by the execution engine, not sent by the venue: past its in-flight retry budget it
-            # stops waiting on an unanswered order and publishes, on its own authority, the rejection of its own timed-out
-            # cancel or modify under `RETAIN_UNRESOLVED` -- nothing for a timed-out submission -- and under
-            # `RESOLVE_LOCALLY` the `OrderCanceled`, or the `INFLIGHT_TIMEOUT` `OrderRejected`. It
-            # says nothing about what happened at the venue, so the order may still be resting --
-            # which is the ambiguous exit's whole definition, and exactly what `_ACK_WAIT` expiring
-            # already means. A flagged terminal its reconciliation took from a venue report is read the
-            # same, at the cost of an intent stranded where the venue had answered and a row the re-read
-            # pass settles on its next tick: the direction to be wrong in. Taken ABOVE the dispatch so no
-            # arm below can reach `_fallback`, `_reprice` or `_finish_revoked` on it, and so an entry added
-            # to `_KRAKEN_ERROR_MARKERS` cannot turn the rejection into a resubmission.
+            # A flagged event -- the library's own timeout, or its transcription of a venue report -- is read as no
+            # venue answer, the order possibly still resting (the ambiguous exit; where the venue had answered, an
+            # intent stranded and a row the re-read pass settles), and is taken ABOVE the dispatch so no arm below --
+            # `_fallback`, `_reprice`, `_finish_revoked`, the refused-cancel read of Kraken's record, an entry added to
+            # `_KRAKEN_ERROR_MARKERS` -- can read it as a venue refusal or turn it into a resubmission.
             #
             # `OrderFilled` is excluded deliberately. A reconciled fill is the venue's OWN report
             # transcribed late -- its quantity and price are the venue's, and only the trade id is
@@ -4656,8 +4613,8 @@ class ProbeExecutor:
             # restart: the adapter's order reports carry no client order id, so reconciliation names
             # the order by its Kraken txid and this engine's own id no longer resolves it.
             if active.cancel_requested and getattr(event, "reconciliation", False):
-                # The library's re-read of Kraken's open list while this intent's cancel is out, not a venue event:
-                # evidence on the row with its txid, and no state, no count, no second cancel; the phase's deadline stands.
+                # The library's re-read of Kraken's open list while this intent's cancel is out, not a venue event: evidence on
+                # the row, and nothing else.
                 payload["reconciliation"] = True
                 payload["venue_order_id"] = str(event.venue_order_id)
                 self._update_row(active, event=payload)
@@ -4909,8 +4866,7 @@ class ProbeExecutor:
         one still resting by txid on the bare client, the hand cancel being the fallback its CRITICAL
         lines name. The line is a
         WARNING and pages nothing: on the pinned wheel the venue's answer to a cancel of an order
-        reconciled as external is not one this engine applies, so the library's flagged event -- its
-        `OrderCancelRejected` under `RETAIN_UNRESOLVED`, a minted terminal under `RESOLVE_LOCALLY` -- is
+        reconciled as external is not one this engine applies, so the library's flagged event is
         the expected end of an adopt-pass cancel and not a fault. Keyed on the flag and the event's name (`_UNANSWERED`), as the
         own-order path is, and never on the mechanism that set the flag: a synthesis route nothing
         here enumerates is covered by construction, while the library's other events carry the flag

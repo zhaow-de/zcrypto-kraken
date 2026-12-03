@@ -616,9 +616,7 @@ def test_a_withdrawn_fill_on_a_finished_row_is_read_at_the_venue_by_its_txid(tmp
 
 def test_the_venue_is_read_once_from_the_earliest_row_that_needs_it_and_from_now_when_none_does(tmp_path):
     """No row needing it -- nothing ledgered, a row the Cache answers, a finished row with no fill --
-    means no read for a row: the one read is then the classification's, from the pass's own `now`, for
-    the open order the Cache holds. Rows that need it are answered by ONE read, which is the
-    classification's too."""
+    leaves the one read to the classification; rows that need it share that ONE read."""
     early, late = NOW - timedelta(hours=8), NOW - timedelta(hours=4)
     _submitted_row(tmp_path, "O-cached", reduce_only=True, when=late, venue_order_id="OCACHE-D0000-000001")
     _submitted_row(tmp_path, "O-unfilled", reduce_only=False, when=early, index=1, venue_order_id="OUNFIL-LED00-000002")
@@ -836,10 +834,6 @@ def test_a_venue_report_still_resting_for_an_order_the_cache_lacks_is_logged_cri
     ],
 )
 def test_the_startup_pass_cancels_a_cache_open_order_only_when_kraken_lists_it_open(tmp_path, reports, stale, said):
-    """A cancel of an order Kraken has closed is refused, and on an `EXTERNAL` copy the refusal is never applied:
-    the copy then reads in flight for the life of the process. So an open copy Kraken does not list open is
-    named, remembered and sent nothing; one it lists open is cancelled as before. No row needs the read: it is
-    the classification's own, from the pass's `now`."""
     client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
     venue = _VenueOrders(*[_report(_TXID, *status) for status in reports])
     ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue)
@@ -859,8 +853,6 @@ def test_the_startup_pass_cancels_a_cache_open_order_only_when_kraken_lists_it_o
 
 
 def test_the_builders_default_venue_reader_answers_one_read_and_fails_a_later_one(tmp_path):
-    """A case that hands `_executor` no `venue_orders` has the first read of the default answered from the stub Cache,
-    whoever makes it, and a second one fails the case."""
     reader = _executor(tmp_path, client=StubClient())._venue_orders
     assert reader(NOW) == []
     with pytest.raises(pytest.fail.Exception, match="pass venue_orders"):
@@ -886,8 +878,7 @@ def test_an_open_copy_with_no_kraken_id_is_cancelled_on_a_listing_that_holds_no_
 
 
 def test_a_classification_read_that_fails_refuses_no_plan_and_cancels_what_the_cache_holds_open(tmp_path):
-    """The read no row needed is the classification's alone: failing, it costs the stale-copy reading and nothing
-    else -- one WARNING, every open order cancelled as with no read, and no plan refused."""
+    """The read no row needed is the classification's alone: failing, it costs the stale-copy reading and nothing else."""
     client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
     venue = _VenueOrders(raises=RuntimeError("timed out"))
     ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue)

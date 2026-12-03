@@ -865,10 +865,9 @@ def test_a_second_disposal_cumulates_against_the_first_ones_resolved_notional(tm
 
 @pytest.mark.parametrize("kind", [OrderCancelRejected, OrderModifyRejected])
 def test_a_refusal_the_engine_minted_strands_the_intent_and_reads_no_kraken_record(tmp_path, kind):
-    """Under `RETAIN_UNRESOLVED` a cancel or modify that times out is answered by the engine's own rejection of the
-    command, flagged, the order back open. The venue refused nothing: the row reads `ambiguous` with the flag, the
-    intent's reason is the mint's, and the refused-cancel arm -- its read of Kraken's record, its line -- is not
-    reached. `test_a_cancel_rejection_parks_the_intent_ambiguous_and_halts_the_plan` is the unflagged arm."""
+    """Under `RETAIN_UNRESOLVED` a cancel or modify that times out is answered by the engine's own flagged rejection
+    of the command, which the refused-cancel arm never reads.
+    `test_a_cancel_rejection_parks_the_intent_ambiguous_and_halts_the_plan` is the unflagged arm."""
     venue = _VenueOrders()
     ex, client, clock = _resting_executor(
         tmp_path, intents=[_intent(), _intent(symbol="ETH/EUR", notional_eur=20.0)], venue_orders=venue
@@ -990,7 +989,7 @@ def _left_in_flight_since(when):
 def test_a_refused_cancel_reads_krakens_record_past_an_order_the_library_has_stopped_asking_about(tmp_path, age, read):
     """The in-flight gate exists so the bare client's signed read does not race the library's query; past the
     library's whole ladder it sends none, so an order in flight for 60 s holds nothing off and is named once.
-    One second younger, it holds the read, and the refused cancel's line names it. The clock reads off the second."""
+    One second younger, it holds the read, and the refused cancel's line names it."""
     ex, client, clock, venue, cid = _refused_after_a_short_fill(tmp_path)
     venue.reports = [_closed_short(cid)]
     clock.now += timedelta(microseconds=250_000)

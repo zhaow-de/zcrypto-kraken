@@ -483,16 +483,12 @@ def _exec_engine_config() -> LiveExecutionEngineConfig:
     imports the account's whole history as EXTERNAL orders and the positions their fills net to, and
     once set it stays set, since unsetting it imports that history again.
 
-    The three in-flight knobs together set how long the library asks the venue about an unanswered
-    order before it gives up -- at most the retries plus one, times the threshold plus one check
-    interval, the figure `_INFLIGHT_SETTLED` in the executor must outlast. What it does then is the
-    policy's, below. A timed-out cancel or modify of the plan's own order reaches the executor's
-    ambiguous exit, which halts the plan, so the three of them decide how often an attended probe
-    window stops on a slow venue rather than on a real one; a timed-out submission the library
-    leaves in flight with no event, for the executor's acknowledgement wait to cancel by its client
-    order id. They are stated at the values they already hold: no Kraken REST ack latency has been
-    measured, so there is nothing to derive a different number from, and what an explicit statement
-    buys is that an upstream default flip cannot move the live trade path silently.
+    The three in-flight knobs set how long the library asks the venue about an unanswered order before it gives
+    up -- at most the retries plus one, times the threshold plus one check interval, the figure `_INFLIGHT_SETTLED`
+    in the executor must outlast -- and so how often a timed-out cancel or modify of the plan's own order halts an
+    attended probe window on a slow venue; they are stated at the values they already hold, no Kraken REST ack
+    latency being measured to derive others from, so that an upstream default flip cannot move the live trade
+    path silently.
 
     `submission_recovery_policy` is stated `RETAIN_UNRESOLVED`, the library's default, so an upstream
     default flip cannot move it: the library closes no order on its own word. A timed-out submission

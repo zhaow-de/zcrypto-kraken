@@ -465,7 +465,7 @@ def test_a_repeated_drop_of_one_endpoint_keeps_the_grace_running_from_its_first_
 def test_the_freeze_lifts_over_an_order_whose_cancel_timed_out_and_a_later_sweep_sends_its_stale_copy_nothing(tmp_path):
     """The cut's own order rests on a cancel nobody answered: the return's pass reads it, Kraken reports it closed,
     the row settles and the freeze lifts, the Cache's copy left open and stale. A sweep after that cancels every
-    other open order and sends the stale copy nothing, since Kraken refuses a cancel of an order it has closed."""
+    other open order and sends the stale copy nothing."""
     ex, client, clock = _frozen_executor(tmp_path)  # Kraken reports the order CANCELED
     ex.on_socket_state(_socket(SocketState.CONNECTED, "kraken-spot-data-streams"))
     ex.on_socket_state(_socket(SocketState.CONNECTED, "kraken-spot-user-streams"))

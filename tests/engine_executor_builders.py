@@ -159,8 +159,7 @@ def _executor(
         config=config if config is not None else _config(tmp_path),
         clock=clock if clock is not None else (lambda: NOW),
         # Kraken listing open what the Cache holds open unless a case hands in its own reader: the startup
-        # pass reads the venue's orders whenever the Cache holds an open one, and a case with no row for the
-        # read then classifies its orders as a start that adopted them from Kraken's open list does.
+        # pass reads the venue's orders whenever the Cache holds an open one.
         venue_orders=venue_orders if venue_orders is not None else _ListsOpenWhatTheCacheHolds(client),
         venue_cancel=venue_cancel,
         # An empty trade history unless a case hands one in: a withdrawal test's shortfall then trips
@@ -179,9 +178,7 @@ def _executor(
 
 
 class _ListsOpenWhatTheCacheHolds:
-    """The `venue_orders` reader of a start whose Cache took its open orders from Kraken's open list: each
-    order the stub Cache holds open under a txid is reported with its own status and figures, and nothing else. It
-    answers the first read made of it, whoever makes it, and fails the case on a later one."""
+    """The `venue_orders` reader of a start whose Cache took its open orders from Kraken's open list."""
 
     def __init__(self, client):
         self._client = client
@@ -1141,8 +1138,8 @@ def _the_ten_at(weight: float) -> dict[str, float]:
 
 
 def _left_pending_cancel(*, stamped_at: datetime | None = None):
-    """An order the startup pass cancels and the venue has not answered: PENDING_CANCEL, in flight in the Cache's
-    terms, its last event at `stamped_at`, or with no stamp to read."""
+    """An order the startup pass cancels and the venue has not answered, in flight in the Cache's terms, its last
+    event at `stamped_at`, or with no stamp to read."""
     order = _open_order("O-left-by-the-last-process", venue_order_id="OLEFT-AAAAA-BBBBBB")
     order.is_inflight = True
     if stamped_at is not None:

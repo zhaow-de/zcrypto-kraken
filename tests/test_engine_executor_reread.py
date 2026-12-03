@@ -469,8 +469,7 @@ def test_the_reread_pass_waits_while_a_startup_cancel_of_an_adopted_order_is_sti
     """`_active` None is not nothing in flight: the startup pass's cancels of adopted orders, and a
     trip's, leave orders PENDING_CANCEL with no intent live, and the library's in-flight check
     queries those on the same key. The pass waits for a tick on which the Cache holds no order of
-    this process in flight that the library may still be asking about -- one younger than
-    `_INFLIGHT_SETTLED`, or whose stamp reads zero or cannot be read -- and the minted terminal that
+    this process the library may still be asking about (`_waited_on`), and the minted terminal that
     ends the library's query is what frees it here."""
     earlier = NOW - timedelta(hours=4)
     minted, pending = _TXID, "OBBBBB-BBBBB-BBBBBB"
@@ -1084,9 +1083,6 @@ def _rest_cancel_re_read_while_its_cancel_is_out(tmp_path, *, venue_orders=None,
 
 
 def test_a_flagged_acceptance_while_the_cancel_is_out_is_recorded_and_moves_nothing(tmp_path):
-    """The library's read of Kraken's open list, not a venue event: one more event on the row with the flag and
-    the txid, and no state write, no second `accepted` count, no second cancel from `rest-cancel`, the phase and
-    its deadline standing."""
     ex, client, clock, metrics, re_read = _rest_cancel_re_read_while_its_cancel_is_out(tmp_path)
     deadline = ex._active.phase_deadline
     clock.now += timedelta(seconds=10)
@@ -1106,7 +1102,7 @@ def test_a_flagged_acceptance_while_the_cancel_is_out_is_recorded_and_moves_noth
 
 
 def test_a_flagged_acceptance_with_no_cancel_out_takes_the_acceptance_arm(tmp_path):
-    """The negative: the same flagged event on an order nobody asked to cancel is its acceptance, as today."""
+    """The negative: the same flagged event on an order nobody asked to cancel is its acceptance."""
     ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-hold", offset_pct=5.0, hold_minutes=45)])
     metrics = RecordingMetrics()
     set_executor_hooks(metrics=metrics)
@@ -1184,7 +1180,7 @@ def test_the_pass_stops_waiting_on_an_order_the_library_has_stopped_asking_about
 
 
 def test_an_in_flight_order_whose_stamp_reads_zero_holds_the_pass_however_long_it_has_stood(tmp_path):
-    """The negative: with no stamp to age it by, the order counts as in flight and the pass waits, as before."""
+    """The negative: a stamp of zero ages nothing, so the order counts as in flight and the pass waits."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
     _stuck_in_flight(client)

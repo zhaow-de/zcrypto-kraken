@@ -2003,8 +2003,7 @@ os._exit(0)
 
 
 def test_a_node_that_cannot_finish_starting_raises_out_of_run():
-    """The load-bearing library property under `engine run`'s `node.run()`, whose one catch is a stop's raise
-    beside an unresolved submission and lets a start's raise through: a start that cannot
+    """The load-bearing library property under `engine run`'s `node.run()`: a start that cannot
     complete ends in a raise, not in a node that rests. Were it ever to return quietly instead, or
     to hang past its own budget, the engine would come up looking alive and trade nothing -- and the
     subprocess timeout below is what catches the hanging half."""

@@ -815,9 +815,8 @@ def test_every_cache_and_strategy_id_read_in_the_executor_goes_through_the_handl
 
 @pytest.mark.parametrize("kind, pending", [(OrderCancelRejected, OrderPendingCancel), (OrderModifyRejected, OrderPendingUpdate)])
 def test_a_refusal_the_engine_minted_on_an_adopted_order_marks_its_row_ambiguous_and_pages_nobody(tmp_path, kind, pending):
-    """The opener reads pending the engine's command -- the pass's cancel, or a modify -- and no answer came: under
-    `RETAIN_UNRESOLVED` the engine publishes the rejection of its own command, flagged, and the library restores the
-    order ACCEPTED. The row takes `ambiguous` with the flag, the one
+    """The opener's command -- the pass's cancel, or a modify -- goes unanswered: under `RETAIN_UNRESOLVED` the library
+    publishes its rejection, flagged, and restores the order ACCEPTED. The row takes `ambiguous` with the flag, the one
     line is the mint's WARNING, and the hand-cancel CRITICAL of a refusal the venue sent is not logged.
     `test_a_cancel_the_venue_refused_on_an_adopted_order_logs_the_hand_cancel_and_leaves_the_row_accepted` is the
     unflagged arm."""
