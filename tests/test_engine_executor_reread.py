@@ -1076,6 +1076,7 @@ def test_a_flagged_acceptance_while_the_cancel_is_out_is_recorded_and_moves_noth
     its deadline standing."""
     ex, client, clock, metrics, re_read = _rest_cancel_re_read_while_its_cancel_is_out(tmp_path)
     deadline = ex._active.phase_deadline
+    clock.now += timedelta(seconds=10)
 
     ex.on_order_event(re_read)
 
