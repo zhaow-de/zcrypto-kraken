@@ -3201,7 +3201,8 @@ class ProbeExecutor:
             if active.phase_deadline is not None and now > active.phase_deadline:
                 if active.phase == "cancelling":
                     # The order may rest with no timeout event left to arm the pass: after the library's flagged
-                    # re-acceptance it reads ACCEPTED and out of flight, and with no txid no timeout is published.
+                    # re-acceptance it reads ACCEPTED and out of flight. An order with no txid stays in flight and
+                    # gives the pass no row to read: the strand's CRITICAL is its page.
                     self._arm_reread_after_mint()
                 self._strand_ambiguous(active, f"no venue answer within {int(_ACK_WAIT.total_seconds())}s of the {active.phase}")
             return

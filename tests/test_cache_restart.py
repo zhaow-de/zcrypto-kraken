@@ -1949,7 +1949,7 @@ def _cancel_kraken_executed_in_silence(tmp_path: Path, valkey: _Valkey) -> tuple
 
 
 def test_a_cancel_kraken_never_got_times_out_strands_the_intent_and_is_re_cancelled_by_the_pass(tmp_path):
-    """The plan's own order rests and its cancel is lost. The ack deadline strands the intent and arms the pass,
+    """The plan's own order rests and its cancel is lost. The `cancelling` deadline strands the intent and arms the pass,
     the library's ladder re-opens the copy, on its flagged rejection or a flagged acceptance, and the pass, finding
     the order still open at Kraken, cancels it by its Kraken id: Kraken's frame closes the copy and the row."""
     valkey = _Valkey(tmp_path / "valkey")

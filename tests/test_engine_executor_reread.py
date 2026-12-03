@@ -1118,7 +1118,7 @@ def test_a_flagged_acceptance_with_no_cancel_out_takes_the_acceptance_arm(tmp_pa
     assert row["events"][-1] == {"type": "OrderAccepted", "at": clock.now.isoformat(), "venue_order_id": _TXID}
 
 
-def test_the_ack_deadline_after_a_flagged_acceptance_sends_the_pass_to_the_order_which_it_re_cancels(tmp_path):
+def test_the_cancelling_deadline_after_a_flagged_acceptance_sends_the_pass_to_the_order_which_it_re_cancels(tmp_path):
     """After the re-read acceptance the order reads ACCEPTED and out of flight, so no timeout event follows: the
     `cancelling` deadline's strand is what arms the pass, and the pass reads the open copy as an unanswered cancel."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))

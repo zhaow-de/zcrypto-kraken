@@ -138,7 +138,7 @@ def test_a_cancel_the_client_denied_before_sending_parks_the_intent_ambiguous_at
         "plan p-1 dropped after intent 0 ended ambiguous -- 1 later intent(s) will not run",
     ]
     assert len(client.submitted) == 1
-    intent = _intent_entry(tmp_path, 0)  # read on the denial's own tick, 25 s inside the cancel's ack deadline
+    intent = _intent_entry(tmp_path, 0)  # read on the denial's own tick, 25 s inside the `cancelling` deadline
     assert (intent["outcome"], intent["reasons"]) == ("ambiguous", ["cancel denied before it was sent: NoExecutionClient"])
     row = _record(tmp_path)["submitted"][0]
     assert (row["state"], row["events"][-1]["type"]) == ("accepted", "OrderCancelDenied")
