@@ -350,17 +350,13 @@ def test_a_rest_cancel_ladder_spent_by_rejections_ends_unfilled_and_never_crosse
     assert intent["outcome"] == "unfilled" and intent["reasons"] == ["reprice budget exhausted"]
 
 
-@pytest.mark.parametrize("filled_before, outcome", [(0.2, "partial")])
-def test_the_time_box_elapsing_while_a_rest_cancel_reprice_waits_ends_it_rest_cancel_ok_or_partial_with_no_cancel(
-    tmp_path, filled_before, outcome
-):
+def test_the_time_box_elapsing_while_a_rest_cancel_reprice_waits_ends_it_partial_with_no_cancel(tmp_path):
     """A mode built never to fill takes no IOC when its box elapses inside the wait; a fill that
     landed ahead of the acceptance makes the end `partial`, since the name alone says nothing filled.
     The unfilled twin is not a case: a `rest-cancel` order is cancelled at its acceptance, and one with
     neither an acceptance nor a fill is revoked `_ACK_WAIT` after its submission, so none rests to the box."""
     ex, client, clock = _resting_executor(tmp_path, bid=30.0, ask=30.05, intents=[_intent(mode="rest-cancel")])
-    if filled_before:
-        _deliver_fill(ex, client, "O-1", filled_before, px=30.0)  # ahead of the acceptance: the streams' own ordering
+    _deliver_fill(ex, client, "O-1", 0.2, px=30.0)  # ahead of the acceptance: the streams' own ordering
     _advance_with_quotes(ex, client, clock, minutes=14.75, bid=30.0, ask=30.05)
     ex.on_order_event(_canceled("O-1"))  # the venue's own cancel; ticks have arrived since: repriced at once
     assert len(client.submitted) == 2
@@ -372,7 +368,7 @@ def test_the_time_box_elapsing_while_a_rest_cancel_reprice_waits_ends_it_rest_ca
 
     assert client.canceled == [] and len(client.submitted) == 2
     intent = _intent_entry(tmp_path, 0)
-    assert (intent["outcome"], intent["filled_qty"]) == (outcome, filled_before)
+    assert (intent["outcome"], intent["filled_qty"]) == ("partial", 0.2)
 
 
 def test_a_raise_inside_a_waiting_reprice_journals_the_fills_that_already_happened(tmp_path):

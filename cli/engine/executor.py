@@ -173,10 +173,10 @@ _DAY_LOSS_HOLD_BPS = 300
 _MARK_FIGURES = ("equity_eur", "hwm_eur", "drawdown_bps", "day_loss_bps", "day_loss_hold")
 _KRAKEN_ERROR_MARKERS = ("EOrder:", "EGeneral:", "EAccount:")
 _POST_ONLY_MARKER = "POST_ONLY_REJECTED:"
-# The terminal order events the execution engine can MINT rather than receive. Past
-# `inflight_check_retries` it stops waiting on an unanswered in-flight order and publishes one of
-# these itself, carrying `reconciliation=True`. `OrderFilled` carries the same flag and is
-# deliberately absent -- `_on_order_event` says why.
+# The terminal order events the execution engine can MINT rather than receive, carrying `reconciliation=True`: its
+# reconciliation publishes one where a venue report rather than an order event closes an order, and under
+# `RESOLVE_LOCALLY`, past `inflight_check_retries`, it stops waiting on an unanswered in-flight order and publishes one
+# of these itself. `OrderFilled` carries the same flag and is deliberately absent -- `_on_order_event` says why.
 #
 # `OrderFillVoided` carries it too and is absent for a different reason: it cannot be dispatched to
 # a strategy here at all. The only route to one at this venue is the mass-status reconciliation the
@@ -608,10 +608,12 @@ def _row_label(row: dict, venue_order_id: str | None) -> str:
 
 def _log_resting_outside_the_cache(label: str, report) -> None:
     """A venue report stands in for a Cache order only when the Cache holds none under the row's
-    ids, so a report that is not terminal names an order resting at Kraken that startup
-    reconciliation dropped (`_cancel_resting` says how). The startup pass cancels what the Cache holds
-    -- through it, or by txid a restored copy the library closed (`_cancel_closed_copy`) -- and a kill
-    trip what the Cache holds open, so neither reaches it, and the operator is the only one who can."""
+    ids, or holds only a copy a minted terminal closed, which `_cached_order` withholds, so a report
+    that is not terminal names an order resting at Kraken of which the Cache holds no open copy:
+    one startup reconciliation dropped (`_cancel_resting` says how), or one closed on the engine's
+    own guess. The startup pass cancels what the Cache holds -- through it, or by txid a restored copy
+    the library closed (`_cancel_closed_copy`) -- and a kill trip what the Cache holds open, so neither
+    reaches it, and the operator is the only one who can."""
     if report.order_status in _ADOPTED_TERMINAL_STATES:
         return
     logger.critical(
@@ -1819,7 +1821,9 @@ class ProbeExecutor:
         "EVERYTHING" is everything the Cache holds open but a stale copy, which at startup includes every
         order resting at the venue that reconciliation did not drop (`_cancel_resting` says why, and what it
         drops) except one whose restored copy reads closed, which is the sweep's: its cancel by txid, or the
-        hand cancel its tail names where a minted terminal closed the copy, as the restored set's paragraph below says. The
+        hand cancel its tail names where a minted terminal closed the copy, as the restored set's paragraph below says --
+        both of which need the sweep to read that order's row and the venue read to answer, so with the ledger
+        unreadable or the read failed it is neither cancelled nor named. The
         gate's own level, never the folded one (`_fold_holds`): the pass's own `_read_venue_orders`
         sets `_reconciliation_refusal` before the level is read, and folded, an unread reconciliation
         would cancel every adopted order, ledgered reducers included -- unread, a ledgered reducer
@@ -4604,9 +4608,10 @@ class ProbeExecutor:
             # A flagged cancel or modify rejection (`_RECONCILED_REFUSALS`) takes this arm too, the order restored open
             # rather than closed, and never the refused-cancel arm below, which reads Kraken's record for a refusal.
             #
-            # This terminal was MINTED by the execution engine, not sent by the venue: past its
-            # in-flight retry budget it stops waiting on an unanswered order and publishes the
-            # `OrderCanceled`, or the `INFLIGHT_TIMEOUT` `OrderRejected`, on its own authority. It
+            # This event was MINTED by the execution engine, not sent by the venue: past its in-flight retry budget it
+            # stops waiting on an unanswered order and publishes, on its own authority, the rejection of its own timed-out
+            # cancel or modify under `RETAIN_UNRESOLVED` -- nothing for a timed-out submission -- and under
+            # `RESOLVE_LOCALLY` the `OrderCanceled`, or the `INFLIGHT_TIMEOUT` `OrderRejected`. It
             # says nothing about what happened at the venue, so the order may still be resting --
             # which is the ambiguous exit's whole definition, and exactly what `_ACK_WAIT` expiring
             # already means. Taken ABOVE the dispatch so no arm below can reach `_fallback`,

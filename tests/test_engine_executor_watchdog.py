@@ -110,7 +110,7 @@ def test_a_three_second_blip_revokes_nothing_and_a_partial_cut_past_the_grace_re
     assert _intent_outcome(tmp_path) == "revoked" and "socket_down" in _intent_entry(tmp_path, 0)["reasons"]
 
 
-def test_a_cut_of_both_endpoints_past_the_grace_sends_the_cancel_and_the_row_ends_ambiguous_on_the_minted_terminal(tmp_path):
+def test_a_cut_of_both_endpoints_past_the_grace_sends_the_cancel_and_the_row_ends_ambiguous_on_the_flagged_rejection(tmp_path):
     ex, client, clock = _frozen_executor(tmp_path)  # both endpoints down, the freeze's one cancel out and timed out
     assert ex._frozen and [str(cid) for cid in client.canceled] == ["O-1"]
     assert _intent_outcome(tmp_path) == "ambiguous" and ex._plan is None

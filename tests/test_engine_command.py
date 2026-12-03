@@ -906,7 +906,8 @@ def test_cycle_rejects_a_future_boundary(tmp_path, monkeypatch):
 
 class _FakeNode:
     """`LiveNode` as `engine run` uses it: `run` and `dispose`, both on the thread that built it.
-    `run` raises whatever it is handed, standing in for a start the node aborted on its own."""
+    `run` raises whatever it is handed, standing in for a start the node aborted on its own or for a
+    stop's raise beside a submission the venue never answered."""
 
     def __init__(self, raises=None):
         self._raises = raises
@@ -1094,6 +1095,39 @@ def test_run_lets_a_start_the_node_could_not_complete_escape(tmp_path, monkeypat
     assert isinstance(result.exception, RuntimeError), f"{result.exception!r}\n{out}"
     assert "Startup reconciliation timeout reached" in str(result.exception)
     assert disposed == ["disposed"], "the node was left undisposed on the way out"
+
+
+def test_run_ends_cleanly_when_the_node_stops_beside_a_submission_the_venue_never_answered(tmp_path, monkeypatch):
+    """Under `RETAIN_UNRESOLVED` the library raises out of a stop that completed, naming the client order ids it
+    still holds unresolved. The node ran, stopped and wrote its store, so `engine run` ends as a clean stop does,
+    the ids on one WARNING line, the node disposed."""
+    disposed: list[str] = []
+    _run_env(monkeypatch, tmp_path)
+    raised = 'Submission recovery incomplete at shutdown: unresolved client order IDs ["O-20261202-172218-001-000-1"]'
+    node = _fake_node(RuntimeError(raised))
+    node.dispose = lambda: disposed.append("disposed")
+    monkeypatch.setattr("cli.engine.node.build_shadow_node", lambda config: node)
+    warnings: list[str] = []
+    monkeypatch.setattr(command.logger, "warning", lambda msg, *args: warnings.append(msg % args))
+
+    result = runner.invoke(app, ["engine", "run"])
+
+    assert result.exit_code == 0 and result.exception is None, _output(result)
+    assert warnings == [f"the node stopped beside a submission the venue never answered -- {raised}"]
+    assert disposed == ["disposed"]
+
+
+def test_run_lets_a_raise_that_only_mentions_the_unresolved_submission_escape(tmp_path, monkeypatch):
+    """The catch is the library's message from its first word: a start that failed and quotes the same text
+    further in is still a failed start, and leaves as one."""
+    _run_env(monkeypatch, tmp_path)
+    raised = "Startup reconciliation timeout reached after Submission recovery incomplete at shutdown: unresolved"
+    monkeypatch.setattr("cli.engine.node.build_shadow_node", lambda config: _fake_node(RuntimeError(raised)))
+
+    result = runner.invoke(app, ["engine", "run"])
+
+    assert result.exit_code != 0 and isinstance(result.exception, RuntimeError)
+    assert str(result.exception) == raised
 
 
 def test_engine_startup_latches_the_restart_hold(tmp_path, monkeypatch):
@@ -1572,36 +1606,3 @@ def test_the_opening_writer_refuses_an_export_with_an_order_resting_on_a_basket_
         result, out = _write_opening(tmp_path / name, rows)
         assert result.exit_code != 0 and f"{held} held against a resting order" in _output(result), (name, _output(result))
         assert not out.parent.exists(), name
-
-
-def test_run_ends_cleanly_when_the_node_stops_beside_a_submission_the_venue_never_answered(tmp_path, monkeypatch):
-    """Under `RETAIN_UNRESOLVED` the library raises out of a stop that completed, naming the client order ids it
-    still holds unresolved. The node ran, stopped and wrote its store, so `engine run` ends as a clean stop does,
-    the ids on one WARNING line, the node disposed."""
-    disposed: list[str] = []
-    _run_env(monkeypatch, tmp_path)
-    raised = 'Submission recovery incomplete at shutdown: unresolved client order IDs ["O-20261202-172218-001-000-1"]'
-    node = _fake_node(RuntimeError(raised))
-    node.dispose = lambda: disposed.append("disposed")
-    monkeypatch.setattr("cli.engine.node.build_shadow_node", lambda config: node)
-    warnings: list[str] = []
-    monkeypatch.setattr(command.logger, "warning", lambda msg, *args: warnings.append(msg % args))
-
-    result = runner.invoke(app, ["engine", "run"])
-
-    assert result.exit_code == 0 and result.exception is None, _output(result)
-    assert warnings == [f"the node stopped beside a submission the venue never answered -- {raised}"]
-    assert disposed == ["disposed"]
-
-
-def test_run_lets_a_raise_that_only_mentions_the_unresolved_submission_escape(tmp_path, monkeypatch):
-    """The catch is the library's message from its first word: a start that failed and quotes the same text
-    further in is still a failed start, and leaves as one."""
-    _run_env(monkeypatch, tmp_path)
-    raised = "Startup reconciliation timeout reached after Submission recovery incomplete at shutdown: unresolved"
-    monkeypatch.setattr("cli.engine.node.build_shadow_node", lambda config: _fake_node(RuntimeError(raised)))
-
-    result = runner.invoke(app, ["engine", "run"])
-
-    assert result.exit_code != 0 and isinstance(result.exception, RuntimeError)
-    assert str(result.exception) == raised

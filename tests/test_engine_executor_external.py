@@ -714,7 +714,7 @@ def test_a_cancel_the_client_denied_on_an_adopted_order_logs_the_hand_cancel_and
 
 
 def test_a_mint_landing_detached_after_the_ack_deadline_stranded_the_intent_records_the_flag_on_its_row(tmp_path):
-    """The third mint site. The ack deadline fires on the first tick after 30 s, and the library's
+    """The third mint site. The `cancelling` deadline fires on the first tick after 30 s, and the library's
     mint, past its own in-flight budget, can land later, so a tick between the two strands the intent
     first and the minted terminal then lands detached, for an order no intent holds: the row keeps
     its state, no state claim being the detached path's rule, and the event carries the flag as at
@@ -849,7 +849,7 @@ def test_a_refusal_the_engine_minted_on_an_adopted_order_marks_its_row_ambiguous
 
 
 def test_a_refusal_the_engine_minted_landing_detached_records_the_flag_and_arms_the_re_read(tmp_path):
-    """The ack deadline strands the intent first, then the engine's own flagged `OrderCancelRejected` lands on a
+    """The `cancelling` deadline strands the intent first, then the engine's own flagged `OrderCancelRejected` lands on a
     row no intent holds: its event carries the flag, and the re-read pass is armed for the order that may rest."""
     ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-hold", offset_pct=5.0, hold_minutes=45)])
     order = _resting_limit_order("O-1", venue_order_id=_TXID)

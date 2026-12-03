@@ -923,8 +923,8 @@ def test_an_order_with_no_acknowledgement_past_the_ack_wait_is_cancelled_by_its_
 
 
 def test_the_cancel_of_an_unacknowledged_order_that_kraken_refuses_pages_and_ends_ambiguous(tmp_path):
-    """`EOrder:Unknown order` is what Kraken says of an order it never took, and nothing says it of one that filled
-    and closed first: the unflagged refusal keeps the refused arm, CRITICAL and `ambiguous`."""
+    """`EOrder:Unknown order` is what Kraken says of an order it never took, and what it says of one that filled and
+    closed before the cancel is unmeasured: the unflagged refusal keeps the refused arm, CRITICAL and `ambiguous`."""
     ex, client, clock = _resting_executor(tmp_path)
     cid = client.last_order_id
     _unacknowledged_for(ex, clock, 35)

@@ -614,7 +614,7 @@ def test_a_withdrawn_fill_on_a_finished_row_is_read_at_the_venue_by_its_txid(tmp
     assert "shows 0 filled at the venue, less than the 0.001" in _kill_file(tmp_path).read_text()
 
 
-def test_the_venue_is_read_once_from_the_earliest_row_that_needs_it_and_only_when_one_does(tmp_path):
+def test_the_venue_is_read_once_from_the_earliest_row_that_needs_it_and_from_now_when_none_does(tmp_path):
     """No row needing it -- nothing ledgered, a row the Cache answers, a finished row with no fill --
     means no read for a row: the one read is then the classification's, from the pass's own `now`, for
     the open order the Cache holds. Rows that need it are answered by ONE read, which is the
@@ -867,9 +867,9 @@ def test_the_builders_default_venue_reader_answers_one_read_and_fails_a_later_on
         reader(NOW)
 
 
-def test_an_open_copy_with_no_kraken_id_is_cancelled_whatever_the_listing_holds(tmp_path):
+def test_an_open_copy_with_no_kraken_id_is_cancelled_on_a_listing_that_holds_no_order(tmp_path):
     """An open copy that carries no Kraken id -- a submission nobody acknowledged, its cancel out -- is cancelled by
-    its client order id whatever the listing holds, and is never called stale."""
+    its client order id on a listing that holds no order, and is never called stale."""
     order = _unaccepted_order("O-unacked")
     order.apply(_event(OrderPendingCancel, client_order_id="O-unacked"))
     assert order.venue_order_id is None and order.is_open
