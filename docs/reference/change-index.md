@@ -478,3 +478,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #923 | 2026-12-01 | feat(engine): 00172, T0225 — nautilus 2.0.0rc11 and Python 3.15 | — | 00172 | T0225 |
 | #926 | 2026-12-02 | feat(research): iter-217 — record 47 revalidated again, trial 66 adopts | iter-217 | 00173 | T0122 |
 | #929 | 2026-12-03 | feat(engine): 00174, T0232 — the engine adopts RETAIN_UNRESOLVED | — | 00174 | T0232 |
+| #931 | 2026-12-03 | docs(reference): 00174 — drill F2 passes, the retained shapes discharged | — | 00174 | — |
