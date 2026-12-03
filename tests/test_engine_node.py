@@ -1325,7 +1325,7 @@ def test_the_builder_is_given_the_production_client_and_engine_configs(tmp_path,
         ("inflight_check_interval_ms", 2000, 3000),
         ("inflight_check_threshold_ms", 5000, 7000),
         ("inflight_check_retries", 5, 7),
-        ("submission_recovery_policy", SubmissionRecoveryPolicy.RESOLVE_LOCALLY, SubmissionRecoveryPolicy.RETAIN_UNRESOLVED),
+        ("submission_recovery_policy", SubmissionRecoveryPolicy.RETAIN_UNRESOLVED, SubmissionRecoveryPolicy.RESOLVE_LOCALLY),
         ("load_cache", True, False),
     ],
 )

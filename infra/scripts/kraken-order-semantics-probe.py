@@ -1835,7 +1835,7 @@ def build_node(args, strategy: ProbeStrategy) -> LiveNode:
                 reconciliation=True,
                 filter_unclaimed_external_orders=False,
                 reconciliation_lookback_mins=RECONCILIATION_LOOKBACK_MINS,
-                submission_recovery_policy=SubmissionRecoveryPolicy.RESOLVE_LOCALLY,
+                submission_recovery_policy=SubmissionRecoveryPolicy.RETAIN_UNRESOLVED,
             )
         )
         .with_timeout_connection_secs(int(args.connect_timeout))
