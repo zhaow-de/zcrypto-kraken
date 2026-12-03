@@ -16,7 +16,7 @@ Reading rules:
 | --- | --- | --- | --- | --- |
 | capture | zcrypto | `d34de5d5804b` — revision `14eaa7ef` | 2026-12-02 10:27:50 | `1931596fd60b` |
 | capture | zcrypto-red | `d34de5d5804b` — revision `14eaa7ef` | 2026-12-01 22:40:22 | `1931596fd60b` |
-| engine | zcrypto | `d34de5d5804b` — revision `14eaa7ef` | 2026-12-02 10:28:43 | `81d5559fff70` |
+| engine | zcrypto | `0d90468db4c8` — revision `cdf0a51e` | 2026-12-03 14:25:13 | `d34de5d5804b` |
 | cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2026-12-02 10:28:43 | first pin |
 | alloy | zcrypto | `9acc2529bc1e` — v1.22.0 | 2026-11-26 20:09:38 | `89a5a3201683` — v1.21.2 |
 | alloy | zcrypto-red | `9acc2529bc1e` — v1.22.0 | 2026-11-26 20:02:00 | `89a5a3201683` — v1.21.2 |
@@ -59,9 +59,9 @@ A constraint lives where it is enforced or executed: the NAS `-compat` rule, the
 
 The current pins and their operands; older digests are in this file's git log.
 
-- `d34de5d5804b` = `sha256:d34de5d5804bfb24a981a05f2ebd24559866d4b54ce08f3f432658cbc7d4775e` — revision `14eaa7ef`, AVX; capture on both hosts, the engine, and ops
+- `0d90468db4c8` = `sha256:0d90468db4c86dcd1c4ac031c2e46613cb442c0d0992fd831da18bf4c7b081c6` — revision `cdf0a51e`, AVX; the engine
+- `d34de5d5804b` = `sha256:d34de5d5804bfb24a981a05f2ebd24559866d4b54ce08f3f432658cbc7d4775e` — revision `14eaa7ef`, AVX; capture on both hosts and ops, and the engine's operand
 - `1931596fd60b` = `sha256:1931596fd60b12c9a208d9def21d4949464440b6a3880e93941cebf588bf10a7` — revision `9040ca59`, AVX; the capture pair's operand
-- `81d5559fff70` = `sha256:81d5559fff705e51b7e6c9cdbd93526c6d962faf25dfb58bd429789ae9d0c236` — revision `0832a356`, AVX; the engine's operand
 - `6c760995ea6c` = `sha256:6c760995ea6cc062f20b405cdab877ea9101a9341595d19b6339fa6d04acb389` — revision `355c01b0`, AVX; the ops' operand
 - `987f63d5e223` = `sha256:987f63d5e2239038dfc40218aa29966f27aee83b045e47863e01756406fad9b4` — Bitcoin Core v32.1, a local image id; the on-chain node
 - `2dbc2962c54c` = `sha256:2dbc2962c54c6a7bbd9ce8e2d27fecd8469be1e6cf89245b939935edd1545d61` — BRK at `1a19c5e96976`, a local image id; the on-chain index
