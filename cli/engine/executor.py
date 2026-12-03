@@ -4370,8 +4370,8 @@ class ProbeExecutor:
             return
         for order in resting:
             client_order_id = str(getattr(order, "client_order_id", ""))
-            if client_order_id in requested:
-                continue
+            if client_order_id in requested or client_order_id in self._stale_copies:
+                continue  # a copy Kraken has reported closed cannot rest, and its cancel is refused
             try:
                 self._client.cancel_order(order.client_order_id)
             except Exception:

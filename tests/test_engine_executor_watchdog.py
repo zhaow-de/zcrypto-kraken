@@ -11,7 +11,15 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from nautilus_trader.common import SocketState
-from nautilus_trader.model import OrderAccepted, OrderCanceled, OrderStatus, VenueOrderId
+from nautilus_trader.model import (
+    ClientOrderId,
+    OrderAccepted,
+    OrderCanceled,
+    OrderCancelRejected,
+    OrderPendingCancel,
+    OrderStatus,
+    VenueOrderId,
+)
 from test_engine_executor import (
     NOW,
     RecordingMetrics,
@@ -60,11 +68,10 @@ from tests.engine_executor_builders import (
 
 
 def _frozen_executor(tmp_path, *, venue_orders=None, venue_cancel=None, venue_holdings=None):
-    """The cut carried to the mint: a rest-hold order accepted under `_TXID` and held in the Cache, both
+    """The cut carried to the timeout: a rest-hold order accepted under `_TXID` and held in the Cache, both
     endpoints reported down, ticks with quotes past the grace so the freeze's cancel is the one, then
-    the terminal the engine mints for itself, which gives the re-read pass a row to read. The minted
-    order moves to the Cache's closed list, as the real Cache lists a canceled order where the stub's
-    lists are static, so a later sweep finds nothing open."""
+    the engine's own flagged rejection of that cancel, which gives the re-read pass a row to read. The
+    order stays in the Cache's open list, ACCEPTED again and out of flight."""
     ex, client, clock = _resting_executor(
         tmp_path,
         intents=[_intent(mode="rest-hold", offset_pct=5.0, hold_minutes=45)],
@@ -78,12 +85,12 @@ def _frozen_executor(tmp_path, *, venue_orders=None, venue_cancel=None, venue_ho
     ex.on_socket_state(_socket(SocketState.DISCONNECTED, "kraken-spot-data-streams"))
     ex.on_socket_state(_socket(SocketState.DISCONNECTED, "kraken-spot-user-streams"))
     _advance_with_quotes(ex, client, clock, minutes=1)
-    minted = _event(OrderCanceled, client_order_id="O-1", reconciliation=True)
-    order.apply(minted)
-    client.cache._open_orders.remove(order)
-    client.cache._closed_orders.append(order)
-    ex.on_order_event(minted)
-    assert _record(tmp_path)["submitted"][0]["state"] == "ambiguous"  # the mint landed: the pass has a row to read
+    order.apply(_event(OrderPendingCancel, client_order_id="O-1"))
+    undone = _event(OrderCancelRejected, client_order_id="O-1", reason="INFLIGHT_TIMEOUT", reconciliation=True)
+    order.apply(undone)
+    ex.on_order_event(undone)
+    assert (order.status, order.is_inflight) == (OrderStatus.ACCEPTED, False)
+    assert _record(tmp_path)["submitted"][0]["state"] == "ambiguous"  # the timeout landed: the pass has a row to read
     return ex, client, clock
 
 
@@ -104,7 +111,7 @@ def test_a_three_second_blip_revokes_nothing_and_a_partial_cut_past_the_grace_re
 
 
 def test_a_cut_of_both_endpoints_past_the_grace_sends_the_cancel_and_the_row_ends_ambiguous_on_the_minted_terminal(tmp_path):
-    ex, client, clock = _frozen_executor(tmp_path)  # both endpoints down, the freeze's one cancel out, the terminal minted
+    ex, client, clock = _frozen_executor(tmp_path)  # both endpoints down, the freeze's one cancel out and timed out
     assert ex._frozen and [str(cid) for cid in client.canceled] == ["O-1"]
     assert _intent_outcome(tmp_path) == "ambiguous" and ex._plan is None
     assert "was reconciled, not received" in _intent_entry(tmp_path, 0)["reasons"][0]
@@ -453,3 +460,20 @@ def test_a_repeated_drop_of_one_endpoint_keeps_the_grace_running_from_its_first_
     clock.now += timedelta(seconds=11)
     ex.on_timer(clock.now)  # 31 s after the first drop, 11 s after the second
     assert ex._frozen
+
+
+def test_the_freeze_lifts_over_an_order_whose_cancel_timed_out_and_a_later_sweep_sends_its_stale_copy_nothing(tmp_path):
+    """The cut's own order rests on a cancel nobody answered: the return's pass reads it, Kraken reports it closed,
+    the row settles and the freeze lifts, the Cache's copy left open and stale. A sweep after that cancels every
+    other open order and sends the stale copy nothing, since Kraken refuses a cancel of an order it has closed."""
+    ex, client, clock = _frozen_executor(tmp_path)  # Kraken reports the order CANCELED
+    ex.on_socket_state(_socket(SocketState.CONNECTED, "kraken-spot-data-streams"))
+    ex.on_socket_state(_socket(SocketState.CONNECTED, "kraken-spot-user-streams"))
+    ex.on_timer(clock.now)
+    assert not ex._frozen and _record(tmp_path)["submitted"][0]["state"] == "canceled"
+    assert ex._stale_copies == {"O-1"} and client.cache.order(ClientOrderId("O-1")).is_open
+    _hold_in_cache(client, _resting_limit_order("O-other"))
+
+    ex._cancel_resting(None)
+
+    assert [str(cid) for cid in client.canceled] == ["O-1", "O-other"]  # the freeze's one cancel of O-1, and no second
