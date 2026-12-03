@@ -688,10 +688,10 @@ def read_venue_fills(since: datetime, *, base_url: str | None = None) -> list:
 
 def cancel_venue_order(venue_order_id: str, instrument_id: str, *, base_url: str | None = None) -> None:
     """Cancel one order at the venue by its txid, on a client of its own (`_bare_client`) and on
-    `read_venue_orders`' terms: the re-read pass's cancel of an order the Cache holds closed by a
-    terminal this engine minted, and the startup pass's of a restored order whose copy the library
-    closed while Kraken lists it open, both of which the strategy handle refuses to cancel
-    (`Cannot cancel order: state is ...`, sent nowhere). The listing is cached first because the client
+    `read_venue_orders`' terms: the re-read pass's cancel of an order whose Cache copy reads closed by
+    a terminal this engine minted or open on a cancel nobody answered, and the startup pass's of a
+    restored order whose copy the library closed while Kraken lists it open; the strategy handle refuses
+    to cancel a closed copy (`Cannot cancel order: state is ...`, sent nowhere). The listing is cached first because the client
     resolves the pair through it. Returns on the venue's answer without reading its `count` --
     `{"count": 0}` and `{"count": 1}` return alike, which the loopback cases pin -- and raises on a
     refusal the venue phrases as an error, or on anything short of an answer inside
@@ -1772,8 +1772,8 @@ class ProbeExecutor:
 
     def _stranded_rows(self) -> str:
         """The rows a disarmed engine's lift waits on: the open rows less those this process marked unmatched,
-        which the pass leaves out too. Wider than the pass's population, the rows a mint closed: an order whose
-        cancel the cut swallowed rests at Kraken before its mint lands as after. Read from the day before the
+        which the pass leaves out too. Wider than the pass's open rows, `_never_answered`'s and `_restored_fills`':
+        an order whose cancel the cut swallowed rests at Kraken before its timeout lands as after. Read from the day before the
         cut's (`_frozen_at`) through today, not over the two-day window, whose roll would drop a row the cut left
         open while the engine stays disarmed and lift the freeze with no read. A ledger that cannot be read
         holds the freeze."""
@@ -1817,7 +1817,9 @@ class ProbeExecutor:
         there, and "nothing is working at the venue" must not have a restart-shaped hole -- a kill file
         that survived the restart is exactly the state the operator pulled the switch for.
         "EVERYTHING" is everything the Cache holds open but a stale copy, which at startup includes every
-        order resting at the venue that reconciliation did not drop: `_cancel_resting` says why, and what it drops. The
+        order resting at the venue that reconciliation did not drop (`_cancel_resting` says why, and what it
+        drops) except one whose restored copy reads closed, which is the sweep's: its cancel by txid, or the
+        hand cancel its tail names where a minted terminal closed the copy, as the restored set's paragraph below says. The
         gate's own level, never the folded one (`_fold_holds`): the pass's own `_read_venue_orders`
         sets `_reconciliation_refusal` before the level is read, and folded, an unread reconciliation
         would cancel every adopted order, ledgered reducers included -- unread, a ledgered reducer
@@ -1849,7 +1851,7 @@ class ProbeExecutor:
         With the cache enabled the Cache may already hold this engine's OWN orders and positions from a
         previous process (spec 00120 D6, D7): the sweep takes the venue's report over the Cache's copy for
         every order of the restored set (`_venue_answers`); one the venue reports closed has its row
-        written from the report and is sent no cancel, its stale open copy left in the Cache, and one it
+        written from the report and is sent no cancel, any open copy left stale in the Cache, and one it
         reports open is cancelled by txid in the sweep when the library closed its copy, whatever its row's
         `reduce_only` (`_cancel_closed_copy`; a copy a minted terminal closed `_cached_order` withholds, and
         the sweep's tail names its hand cancel), and otherwise classified as an adopted one is -- cancelled
@@ -2079,13 +2081,14 @@ class ProbeExecutor:
         adopted (drills G's and A1's: the venue cancels at the second asked and answers nothing this
         engine applies, the timeout landing about 31 s on with the sockets up); under
         `RESOLVE_LOCALLY` the same order is closed by a minted terminal, and is read here the same. The
-        restored rows a fill reached or the startup pass cancelled by txid (`_restored_fills`) are read
-        too, open or closed. The
-        venue's report settles each: a closed report as at startup, its stale open copy left in the
+        venue's report settles each: a closed report as at startup, any open copy left stale in the
         Cache, an open one by a cancel, since the Cache's own order is the guess the venue must answer.
+        The restored rows a fill reached or the startup pass cancelled by txid (`_restored_fills`) are
+        read too, open or closed: one whose Cache copy got its answer is repaired from its report and
+        sent no cancel, and any other settles as above.
         The rows are read from the ledger and the Cache when the pass runs, not collected at the
         timeout: one can land before the socket's own deadline reports the cut, F2's order, and one the
-        ack deadline had already stranded lands detached. No intent is written
+        `cancelling` deadline had already stranded lands detached. No intent is written
         but a restored row's, once the pass's report has answered it (`_settle_restored_intent`): each
         other is terminal at its strand or by the startup sweep, and a plan may be running beside the pass.
         A read that fails spends one try and the tick asks again; past the budget the rows keep their
@@ -2093,7 +2096,7 @@ class ProbeExecutor:
         not read for, and a startup inside the re-attach window reads them too, under the restart rule
         the error-logs page names. A read that fails while an endpoint is held down closes the arm at
         WARNING instead of spending a try: the cut stands and a socket's return arms three again, so a
-        return's arm the other endpoint's drop left standing -- F2's order, the mint ahead of the first
+        return's arm the other endpoint's drop left standing -- F2's order, the timeout ahead of the first
         `DISCONNECTED` and the execution socket's own drop later -- spends no budget into the cut; a
         stale entry, an endpoint whose `CONNECTED` never comes under its drop's string, then closes
         every return's arm at its first failed read, the read's CRITICAL never reaching the page while
@@ -2103,7 +2106,7 @@ class ProbeExecutor:
         venue's holdings (`_settle_positions_from_venue`), so an opposing hand trade the state machine
         refused settles at the next such arm; a run whose read fails returns before the settle. A settle
         that fails spends one try whether or not an endpoint is held down, so the next tick runs the pass
-        again under the same budget over the rows still open; a run whose settle answers closes the arm and stamps
+        again under the same budget over the rows not yet settled; a run whose settle answers closes the arm and stamps
         `_reread_completed_at`, the completion the watchdog's freeze lifts on (`_lift_freeze`).
         Wrapped whole: a raise here may never drop a plan."""
         self._reread_armed_by = None  # a return's arm is consumed by this run, whatever it reads
@@ -2221,8 +2224,8 @@ class ProbeExecutor:
         its terminal state and both trips exactly as a resting one does. A report that is still open
         is an order reconciliation dropped, which `_log_resting_outside_the_cache` logs CRITICAL at
         startup; the re-read pass cancels it instead (`_recancel`), by txid on the bare client, since
-        the row is this engine's own record of an order it placed or adopted and the Cache's closed
-        copy is why no cancel through the strategy handle reaches it. At startup a restored row whose
+        the row is this engine's own record of an order it placed or adopted and no cancel through the
+        strategy handle reaches a closed copy. At startup a restored row whose
         copy the library closed while its report reads open is cancelled the same way
         (`_cancel_closed_copy`), after the pass's one read and before the classification.
 
@@ -2231,7 +2234,8 @@ class ProbeExecutor:
         turned into a refusal of every plan. Outside the restored set the order behind such a row is neither
         attached nor kept by the pass above, and `_on_external_event` says what becomes of its later fills; a
         restored copy is attached at construction and, resting in the Cache, kept as a ledgered reducer or
-        cancelled through the strategy handle.
+        cancelled through the strategy handle -- or sent nothing as a stale copy where the venue's read does not
+        list its txid.
 
         Wrapped twice, and both wrappings earn their place. PER ROW, so one row's failure -- its
         lookup, its repair, or its trip -- costs only that row and the rest still get their repairs.
@@ -2304,10 +2308,10 @@ class ProbeExecutor:
                     if report is None:
                         self._mark_unmatched(boundary, row, venue_order_id)
                         continue
-                    # Re-attached under the id the Cache holds the order by -- closed by this process's mint in the pass, or
-                    # a previous process's on a restored copy -- so no mirror `_attached` holds for the row, the one
-                    # `_read_restored` built under an EXTERNAL copy's id included, keeps a figure a later fill or a
-                    # terminal's intent write would read stale.
+                    # Re-attached under the id the Cache holds the order by -- closed by a mint or left open by an unanswered
+                    # cancel, this process's in the pass or a previous process's on a restored copy -- so no mirror
+                    # `_attached` holds for the row, the one `_read_restored` built under an EXTERNAL copy's id included,
+                    # keeps a figure a later fill or a terminal's intent write would read stale.
                     order = self._cache_lookup(row, venue_order_id) if recancel or self._restored_row(row) else None
                     order_id = None if order is None else str(order.client_order_id)
                     unanswered = recancel and _cancel_unanswered(order)
@@ -2316,7 +2320,7 @@ class ProbeExecutor:
                     if recancel and report.order_status not in _ADOPTED_TERMINAL_STATES:
                         answered = self._recancel(boundary, row, venue_order_id, report, order_id=order_id, unanswered=unanswered)
                         if self._restored_row(row):
-                            # A restored row whose minted terminal stood for an order still resting: the
+                            # A restored row whose minted terminal or unanswered cancel stood for an order still resting: the
                             # re-cancel writes it `canceled` from the repaired figure, and its intent is
                             # written then, as the closed report's arm below writes it.
                             self._answer(client_order_id, answered)
@@ -2345,8 +2349,8 @@ class ProbeExecutor:
                         self._answer(client_order_id, answered)
                         if recancel:
                             # A restored row a fill reached whose terminal the library minted -- D7's race,
-                            # the ack flagged `reconciliation` -- takes this path, and the repair is what its
-                            # intent waited for.
+                            # the ack flagged `reconciliation` -- or whose copy rests on a cancel nobody answered
+                            # takes this path, and the repair is what its intent waited for.
                             self._restored_fills.discard(client_order_id)
                             self._settle_restored_intent(boundary, row)
                 except Exception:
@@ -4389,7 +4393,7 @@ class ProbeExecutor:
         for order in resting:
             client_order_id = str(getattr(order, "client_order_id", ""))
             if client_order_id in requested or client_order_id in self._stale_copies:
-                continue  # a copy Kraken has reported closed cannot rest, and its cancel is refused
+                continue  # a copy Kraken has reported closed or does not list cannot rest, and its cancel is refused
             try:
                 self._client.cancel_order(order.client_order_id)
             except Exception:
@@ -5351,7 +5355,7 @@ class ProbeExecutor:
         payload = self._fill_payload(event, qty) if is_fill else {"type": type(event).__name__, "at": self._now().isoformat()}
         if not is_fill and type(event).__name__ in _UNANSWERED and getattr(event, "reconciliation", False):
             # The third mint site: the engine minted a terminal or a refusal for an order no intent holds --
-            # the ack deadline stranded the intent first, or a reprice superseded the order -- and it lands here.
+            # the `cancelling` or `ioc` deadline stranded the intent first, or a reprice superseded the order -- and it lands here.
             payload["reconciliation"] = True  # the mint's own evidence on the detached path
             self._arm_reread_after_mint()  # the detached site: the order may rest, and no intent of this process will ask
             self._answered.discard(row["client_order_id"])  # a mint answers nothing: the intent waits for a report
