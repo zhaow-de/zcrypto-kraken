@@ -538,13 +538,10 @@ wheels = [
 
 [[package]]
 name = "nautilus-trader"
-version = "2.0.0rc11.dev20261201"
+version = "2.0.0rc11.dev20261203+21033"
 source = { registry = "https://packages.nautechsystems.io/simple" }
 wheels = [
-    { url = "https://packages.nautechsystems.io/simple/nautilus-trader/nautilus_trader-2.0.0rc11.dev20261201-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:2ebce04532d7f683e8bafe2b9e32822d6ac1c129c8e9d06924ad798d1bcafef1" },
-    { url = "https://packages.nautechsystems.io/simple/nautilus-trader/nautilus_trader-2.0.0rc11.dev20261201-cp315-cp315-manylinux_2_34_aarch64.whl", hash = "sha256:63885c1359210fce83df3f318d467a0e6cb1c65639d0983988958aa3694174e6" },
-    { url = "https://packages.nautechsystems.io/simple/nautilus-trader/nautilus_trader-2.0.0rc11.dev20261201-cp315-cp315-manylinux_2_34_x86_64.whl", hash = "sha256:c02d9dcd3f82f834013eb84bea8a10e62af52785f1aae34060e020cf17fdff15" },
-    { url = "https://packages.nautechsystems.io/simple/nautilus-trader/nautilus_trader-2.0.0rc11.dev20261201-cp315-cp315-win_amd64.whl", hash = "sha256:bee5a68ddd16fcdeaba132ad4c85563f7c3ed55e1d3fc5883dd6dcd2051d3598" },
+    { url = "https://packages.nautechsystems.io/simple/nautilus-trader/nautilus_trader-2.0.0rc11.dev20261203+21033-cp315-cp315-manylinux_2_34_x86_64.whl", hash = "sha256:596036ff3efe3c5b03f0a4186b3790760e436e2ac69fc98a92e7e2ea43d39061" },
 ]
 
 [[package]]
@@ -1141,7 +1138,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "nautilus-trader", specifier = "===2.0.0rc11.dev20261201", index = "https://packages.nautechsystems.io/simple" },
+    { name = "nautilus-trader", specifier = "===2.0.0rc11.dev20261203+21033", index = "https://packages.nautechsystems.io/simple" },
     { name = "numpy", specifier = "==2.5.5" },
     { name = "polars", specifier = "==2.2.0" },
     { name = "prometheus-client", specifier = "==0.26.0" },
