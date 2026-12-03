@@ -1182,8 +1182,7 @@ class _ActiveIntent:
     # the kill file revoked it -- and only the first is `rest_hold_expired`. Matching on
     # `revoke_reasons`' text instead would tie the outcome to a string written for a human.
     hold_expired: bool = False
-    # Likewise a rest-cancel order reaching `_on_cancel_ack` ends `rest_cancel_ok` (or `partial`) only off the drill's own
-    # cancel -- the one its acceptance sends with no cancel already out, or its time box's -- set where that cancel is
+    # Likewise a rest-cancel order ends `rest_cancel_ok` only off the drill's own cancel, marked where that cancel is
     # sent; a revoke's cancel leaves it False.
     drill_cancel: bool = False
     # `quote_seq` counts the ticks stored since the intent started and `priced_seq` is its value when
@@ -4817,8 +4816,6 @@ class ProbeExecutor:
             if active.intent.mode == "rest-hold" and active.hold_expired:
                 self._finish_active("rest_hold_expired" if active.filled == 0.0 else "partial", (), active.filled)
                 return
-            # A rest-hold or rest-cancel order the kill file (or any other revoke) took off the book falls through
-            # to `_finish_revoked`, which is correct: it was revoked, not held to its expiry or cancelled by the drill.
             self._finish_revoked(active)
             return
 
