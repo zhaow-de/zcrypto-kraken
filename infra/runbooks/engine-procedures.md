@@ -757,9 +757,9 @@ What restarts the engine inside the rung is a crash or a start the supervisor he
 
 <a name="engine-rollback-across-the-recovery-policy"></a>
 
-**A rollback from an image that states `RETAIN_UNRESOLVED` to one that states `RESOLVE_LOCALLY` goes by one route, on reads of state and not on the log.** The newer image can leave in the store what the older executor reads wrongly: a submission the library retained unresolved, or an open copy of an order Kraken closed more than 720 minutes before the start, on which the older image pages falsely or drafts nothing; an open copy closed inside the 720 minutes the older image's own start heals. The tree has no read an operator can run of the store's in-flight orders or of its `EXTERNAL` copies; the boot line names the engine's own open orders at each start. So a line of the engine's about such a shape, found in Loki, the unit's journal or the container's log, is shown to the owner as evidence of it, and a line not found is evidence of nothing and admits no rollback.
+**A rollback from an image that states `RETAIN_UNRESOLVED` to one that states `RESOLVE_LOCALLY` takes the owner's word and a cleared store, on reads of state and not on the log.** The newer image can leave in the store what the older executor reads wrongly: a submission the library retained unresolved, or an open copy of an order Kraken closed more than 720 minutes before the start, on which the older image pages falsely or drafts nothing. The tree has no read an operator can run of the store's in-flight orders or of its `EXTERNAL` copies; the boot line names the engine's own open orders at each start. So a line of the engine's about such a shape, found in Loki, the unit's journal or the container's log, is shown to the owner as evidence of it, and a line not found is evidence of nothing and admits no rollback.
 
-**A rollback across the policy takes the owner's word and a cleared store**: [the prefix-wide form](#engine-clear-stored-account-prefix-wide), which its step 1 admits on Kraken flat. With the account not flat there is no rollback: the newer image stays and is fixed forward.
+The clear is [the prefix-wide form](#engine-clear-stored-account-prefix-wide), which its step 1 admits on Kraken flat. With the account not flat there is no rollback: the newer image stays and is fixed forward.
 
 <a name="rung-3-pause"></a>
 
