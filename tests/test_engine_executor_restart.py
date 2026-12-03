@@ -930,7 +930,8 @@ def test_a_ledgered_reducer_whose_cancel_went_unanswered_is_cancelled_where_one_
     """A reducer rests on its row's word that it should. A cancel this engine sent it that nobody answered --
     the open copy's history ending on the flagged rejection -- is the engine's later word that it should not, so
     the pass cancels it while Kraken lists it open, whatever its row's `reduce_only`. With Kraken's orders unread,
-    nothing lists it open and it is kept as with no cancel sent."""
+    nothing lists it open and it is kept as with no cancel sent; the Cache answering for the row, the read was the
+    classification's alone, and its failure refuses no plan."""
     earlier = NOW - timedelta(hours=4)
     _submitted_row(tmp_path, "O-reducer", reduce_only=True, when=earlier, venue_order_id=_TXID)
     order = _resting_limit_order(_TXID, venue_order_id=_TXID)
@@ -950,3 +951,12 @@ def test_a_ledgered_reducer_whose_cancel_went_unanswered_is_cancelled_where_one_
         if kept
         else f"canceling adopted resting order {_TXID} -- a cancel this engine sent it went unanswered"
     ]
+    assert ex._reconciliation_refusal is None
+    assert [r.getMessage() for r in records if "could not be read" in r.getMessage()] == (
+        []
+        if read
+        else [
+            "the venue's orders could not be read for the startup classification -- no ledgered row needed the read, "
+            "and every open order the Cache holds is classified without it"
+        ]
+    )

@@ -770,7 +770,7 @@ def test_a_fill_beyond_the_passs_repair_that_the_cache_holds_whole_is_credited_w
     assert row["filled_qty"] == pytest.approx(0.0003)
 
 
-def test_a_mint_landing_detached_after_the_ack_deadline_stranded_the_intent_arms_the_pass_which_re_cancels_the_order(
+def test_a_mint_landing_detached_after_the_cancelling_deadline_stranded_the_intent_arms_the_pass_which_re_cancels_the_order(
     tmp_path,
 ):
     """The third mint site: the `cancelling` deadline fires on the first tick after 30 s and the

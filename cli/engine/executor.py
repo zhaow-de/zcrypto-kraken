@@ -612,8 +612,8 @@ def _log_resting_outside_the_cache(label: str, report) -> None:
     that is not terminal names an order resting at Kraken of which the Cache holds no open copy:
     one startup reconciliation dropped (`_cancel_resting` says how), or one closed on the engine's
     own guess. The startup pass cancels what the Cache holds -- through it, or by txid a restored copy
-    the library closed (`_cancel_closed_copy`) -- and a kill trip what the Cache holds open, so neither
-    reaches it, and the operator is the only one who can."""
+    closed by an event the library received (`_cancel_closed_copy`) -- and a kill trip what the Cache holds
+    open, so neither reaches it, and the operator is the only one who can."""
     if report.order_status in _ADOPTED_TERMINAL_STATES:
         return
     logger.critical(
@@ -4614,9 +4614,11 @@ class ProbeExecutor:
             # `RESOLVE_LOCALLY` the `OrderCanceled`, or the `INFLIGHT_TIMEOUT` `OrderRejected`. It
             # says nothing about what happened at the venue, so the order may still be resting --
             # which is the ambiguous exit's whole definition, and exactly what `_ACK_WAIT` expiring
-            # already means. Taken ABOVE the dispatch so no arm below can reach `_fallback`,
-            # `_reprice` or `_finish_revoked` on it, and so an entry added to
-            # `_KRAKEN_ERROR_MARKERS` cannot turn the rejection into a resubmission.
+            # already means. A flagged terminal its reconciliation took from a venue report is read the
+            # same, at the cost of an intent stranded where the venue had answered and a row the re-read
+            # pass settles on its next tick: the direction to be wrong in. Taken ABOVE the dispatch so no
+            # arm below can reach `_fallback`, `_reprice` or `_finish_revoked` on it, and so an entry added
+            # to `_KRAKEN_ERROR_MARKERS` cannot turn the rejection into a resubmission.
             #
             # `OrderFilled` is excluded deliberately. A reconciled fill is the venue's OWN report
             # transcribed late -- its quantity and price are the venue's, and only the trade id is

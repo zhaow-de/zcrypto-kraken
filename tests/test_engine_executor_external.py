@@ -714,7 +714,7 @@ def test_a_cancel_the_client_denied_on_an_adopted_order_logs_the_hand_cancel_and
     assert _intent_outcome(tmp_path, 0, earlier) == "revoked"
 
 
-def test_a_mint_landing_detached_after_the_ack_deadline_stranded_the_intent_records_the_flag_on_its_row(tmp_path):
+def test_a_mint_landing_detached_after_the_cancelling_deadline_stranded_the_intent_records_the_flag_on_its_row(tmp_path):
     """The third mint site. The `cancelling` deadline fires on the first tick after 30 s, and the library's
     mint, past its own in-flight budget, can land later, so a tick between the two strands the intent
     first and the minted terminal then lands detached, for an order no intent holds: the row keeps
@@ -828,7 +828,7 @@ def test_a_refusal_the_engine_minted_on_an_adopted_order_marks_its_row_ambiguous
     ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY))
     ex.on_timer(NOW)
     assert [str(cid) for cid in client.canceled] == [_TXID]
-    client.cache.order(ClientOrderId(_TXID)).apply(_event(pending, client_order_id=_TXID))  # the library's, on the command
+    _deliver_external_event(ex, client, _event(pending, client_order_id=_TXID))  # the library's, on the command
     assert client.cache.order(ClientOrderId(_TXID)).status != OrderStatus.ACCEPTED
 
     with _executor_errors(level=logging.WARNING) as records:
@@ -843,6 +843,7 @@ def test_a_refusal_the_engine_minted_on_an_adopted_order_marks_its_row_ambiguous
     ]
     row = _record(tmp_path, earlier)["submitted"][0]
     assert row["state"] == "ambiguous"
+    assert [e["type"] for e in row["events"]] == ["OrderAccepted", pending.__name__, kind.__name__]
     assert row["events"][-1] == {
         "type": kind.__name__,
         "at": NOW.isoformat(),
