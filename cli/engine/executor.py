@@ -3145,6 +3145,23 @@ class ProbeExecutor:
                 self._strand_ambiguous(active, f"no venue answer within {int(_ACK_WAIT.total_seconds())}s of the {active.phase}")
             return
 
+        if (
+            active.venue_order_id is None
+            and active.order_filled == 0.0
+            and active.placed_at is not None
+            and now - active.placed_at > _ACK_WAIT
+        ):
+            # No acceptance and no fill since the submission: under `RETAIN_UNRESOLVED` the library keeps such an
+            # order SUBMITTED and in flight for good and publishes nothing a strategy receives, and `orders_open`
+            # -- the trip's sweep, the startup classification -- never lists it. The cancel by client order id is
+            # the one that reaches it; its answer, or the `cancelling` deadline, ends the intent.
+            logger.warning(
+                "order %s has no venue acknowledgement %ds after its submission -- cancelling it by its client order id",
+                active.client_order_id,
+                int((now - active.placed_at).total_seconds()),
+            )
+            self._revoke(active, ("no_venue_acknowledgement",))
+            return
         # The kill file, a disarm, the restart hold latching, and the venue leaving online all reach
         # here as a level this intent no longer clears -- one condition, read off the same verdict.
         if not _level_permits(verdict.level, active.intent):

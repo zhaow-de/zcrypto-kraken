@@ -883,3 +883,102 @@ def test_a_refusal_the_engine_minted_strands_the_intent_and_reads_no_kraken_reco
     assert _intent_entry(tmp_path, 0)["reasons"] == [f"{kind.__name__} was reconciled, not received -- the venue never answered"]
     assert venue.calls == []
     assert not [r for r in records if "REJECTED by the venue" in r.getMessage()]
+
+
+# --- an order the venue never acknowledged ---------------------------------------------------------
+
+
+def _unacknowledged_for(ex, clock, seconds):
+    """Ticks every 5 s with a live quote on each, so nothing but the order's own age can revoke it."""
+    for _ in range(seconds // 5):
+        clock.now += timedelta(seconds=5)
+        ex.on_quote(_quote())
+        ex.on_timer(clock.now)
+
+
+def test_an_order_with_no_acknowledgement_past_the_ack_wait_is_cancelled_by_its_client_id_and_ends_revoked(tmp_path):
+    """Under `RETAIN_UNRESOLVED` a submission nobody answers stays SUBMITTED and in flight for good and no event
+    reaches a strategy, so the executor's own clock is the bound: past `_ACK_WAIT` the order is cancelled by its
+    client order id at WARNING, and Kraken's acknowledgement of the cancel ends the intent `revoked`."""
+    ex, client, clock = _resting_executor(tmp_path, intents=[_intent(), _intent(symbol="ETH/EUR", notional_eur=20.0)])
+    cid = client.last_order_id
+    _unacknowledged_for(ex, clock, 30)
+    assert client.canceled == [] and ex._active.phase == "resting"  # 30 s is the bound itself: not past it
+
+    with _executor_errors(level=logging.WARNING) as records:
+        _unacknowledged_for(ex, clock, 5)
+
+    assert [str(c) for c in client.canceled] == [cid] and ex._active.phase == "cancelling"
+    assert [(r.levelno, r.getMessage()) for r in records] == [
+        (
+            logging.WARNING,
+            f"order {cid} has no venue acknowledgement 35s after its submission -- cancelling it by its client order id",
+        )
+    ]
+    ex.on_order_event(_accepted(cid))
+    ex.on_order_event(_canceled(cid))
+    entry = _intent_entry(tmp_path, 0)
+    assert (entry["outcome"], entry["reasons"]) == ("revoked", ["no_venue_acknowledgement"])
+    assert _record(tmp_path)["submitted"][0]["state"] == "canceled" and len(client.submitted) == 1
+
+
+def test_the_cancel_of_an_unacknowledged_order_that_kraken_refuses_pages_and_ends_ambiguous(tmp_path):
+    """`EOrder:Unknown order` is what Kraken says of an order it never took, and nothing says it of one that filled
+    and closed first: the unflagged refusal keeps the refused arm, CRITICAL and `ambiguous`."""
+    ex, client, clock = _resting_executor(tmp_path)
+    cid = client.last_order_id
+    _unacknowledged_for(ex, clock, 35)
+    assert [str(c) for c in client.canceled] == [cid]
+
+    with _executor_errors() as records:
+        ex.on_order_event(_event(OrderCancelRejected, client_order_id=cid, reason="EOrder:Unknown order"))
+
+    assert _intent_outcome(tmp_path) == "ambiguous"
+    assert [r.getMessage() for r in records if r.levelno == logging.CRITICAL][0] == (
+        f"cancel of {cid} was REJECTED by the venue (EOrder:Unknown order), and no Kraken order id reached this engine "
+        "for it, so its record was not read -- its intent ends ambiguous and the plan stops here"
+    )
+
+
+def test_the_cancel_of_an_unacknowledged_order_nobody_answers_is_stranded_by_the_deadline_which_arms_the_pass(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path)
+    _unacknowledged_for(ex, clock, 35)
+    assert ex._reread_tries == 0
+
+    with _executor_errors() as records:
+        _unacknowledged_for(ex, clock, 35)
+
+    assert _intent_outcome(tmp_path) == "ambiguous" and len(client.canceled) == 1
+    assert [r.getMessage() for r in records if r.levelno == logging.CRITICAL][0].endswith(
+        "no venue answer within 30s of the cancelling -- the plan stops here"
+    )
+    assert ex._reread_tries == executor_module._REREAD_ATTEMPTS
+
+
+@pytest.mark.parametrize("answer", ["acceptance", "fill"])
+def test_an_order_the_venue_acknowledged_or_filled_is_not_revoked_by_its_age(tmp_path, answer):
+    """The negatives: an acceptance, or a fill landing ahead of one, is the venue's word that it holds the order."""
+    ex, client, clock = _resting_executor(tmp_path)
+    cid = client.last_order_id
+    if answer == "acceptance":
+        ex.on_order_event(_accepted(cid))
+    else:
+        _deliver_fill(ex, client, cid, 0.0001)
+
+    _unacknowledged_for(ex, clock, 60)
+
+    assert client.canceled == [] and ex._active.phase == "resting"
+
+
+def test_a_replacement_order_is_aged_from_its_own_submission(tmp_path):
+    """A post-only rejection's reprice replaces the order 25 s in, and the replacement's 30 s start there."""
+    ex, client, clock = _resting_executor(tmp_path)
+    _unacknowledged_for(ex, clock, 25)
+    ex.on_order_event(_rejected(client.last_order_id, "POST_ONLY_REJECTED: would cross", due_post_only=True))
+    ex.on_quote(_quote())
+    assert len(client.submitted) == 2
+
+    _unacknowledged_for(ex, clock, 30)
+    assert client.canceled == []
+    _unacknowledged_for(ex, clock, 5)
+    assert [str(c) for c in client.canceled] == [client.last_order_id]

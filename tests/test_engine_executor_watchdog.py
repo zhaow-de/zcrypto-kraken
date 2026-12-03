@@ -89,6 +89,7 @@ def _frozen_executor(tmp_path, *, venue_orders=None, venue_cancel=None, venue_ho
 
 def test_a_three_second_blip_revokes_nothing_and_a_partial_cut_past_the_grace_revokes_the_resting_intent_on_its_ack(tmp_path):
     ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-hold", offset_pct=5.0, hold_minutes=45)])
+    ex.on_order_event(_event(OrderAccepted, client_order_id=client.last_order_id, venue_order_id=VenueOrderId(_TXID)))
     ex.on_socket_state(_socket(SocketState.DISCONNECTED, "kraken-spot-user-streams"))
     clock.now += timedelta(seconds=3)
     ex.on_timer(clock.now)  # a tick inside the blip, so a grace shorter than the blip would freeze here

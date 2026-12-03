@@ -183,6 +183,7 @@ def test_the_time_box_elapsing_while_a_reprice_waits_fires_the_ioc_with_no_cance
 
 def test_the_hold_elapsing_while_a_rest_hold_reprice_waits_ends_it_expired_with_no_cancel(tmp_path):
     ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-hold", offset_pct=5.0, hold_minutes=10)])
+    ex.on_order_event(_accepted(client.last_order_id))
     _advance_with_quotes(ex, client, clock, minutes=9.75)
     ex.on_order_event(_rejected(client.last_order_id, "POST_ONLY_REJECTED: would cross", due_post_only=True))
     assert len(client.submitted) == 2
@@ -349,12 +350,14 @@ def test_a_rest_cancel_ladder_spent_by_rejections_ends_unfilled_and_never_crosse
     assert intent["outcome"] == "unfilled" and intent["reasons"] == ["reprice budget exhausted"]
 
 
-@pytest.mark.parametrize("filled_before, outcome", [(0.0, "rest_cancel_ok"), (0.2, "partial")])
+@pytest.mark.parametrize("filled_before, outcome", [(0.2, "partial")])
 def test_the_time_box_elapsing_while_a_rest_cancel_reprice_waits_ends_it_rest_cancel_ok_or_partial_with_no_cancel(
     tmp_path, filled_before, outcome
 ):
     """A mode built never to fill takes no IOC when its box elapses inside the wait; a fill that
-    landed ahead of the acceptance makes the end `partial`, since the name alone says nothing filled."""
+    landed ahead of the acceptance makes the end `partial`, since the name alone says nothing filled.
+    The unfilled twin is not a case: a `rest-cancel` order is cancelled at its acceptance, and one with
+    neither an acceptance nor a fill is revoked `_ACK_WAIT` after its submission, so none rests to the box."""
     ex, client, clock = _resting_executor(tmp_path, bid=30.0, ask=30.05, intents=[_intent(mode="rest-cancel")])
     if filled_before:
         _deliver_fill(ex, client, "O-1", filled_before, px=30.0)  # ahead of the acceptance: the streams' own ordering
@@ -674,6 +677,7 @@ def test_a_rest_hold_order_never_crosses_the_spread_when_its_hold_elapses(tmp_pa
     `!=` where `==` belongs at the fallback -- and it puts the most aggressive order on the path
     from the intent built least to want it."""
     ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-hold", offset_pct=5.0, hold_minutes=1)])
+    ex.on_order_event(_accepted(client.last_order_id))
     _advance_with_quotes(ex, client, clock, minutes=3)
     assert client.canceled == [client.submitted[0][0].client_order_id]
 
