@@ -5,7 +5,6 @@ Topics worth follow-up are parked here, one file per topic; the file mechanics a
 ## Open
 
 - [T0221 — engine-procedures.md without the one-time rungs](T0221-engine-procedures-without-the-rungs.md) — ripe when: a milestone: rung 3's go/no-go decided, `engine-rung-3` step 9; check: `grep -c -i -E "rung 3.s go/no-go.*\(Decision:" docs/research/14.phase6-decisions.md` prints at least 1
-- [T0232 — Retain unresolved submission recovery](T0232-retain-unresolved-submission-recovery.md) — ripe when: a milestone: rung 3's go/no-go decided, `engine-rung-3` step 9; check: `grep -c -i -E "rung 3.s go/no-go.*\(Decision:" docs/research/14.phase6-decisions.md` prints at least 1
 
 ## Partially done
 
@@ -239,3 +238,4 @@ Topics worth follow-up are parked here, one file per topic; the file mechanics a
 - [T0229 — An order Kraken closes short of its size ends its intent ambiguous](archive/T0229-an-order-kraken-closes-short-of-its-size-ends-its-intent-ambiguous.md)
 - [T0230 — The margin floor reads a free-margin figure refreshed only at connect](archive/T0230-the-margin-floor-reads-a-free-margin-figure-refreshed-only-at-connect.md)
 - [T0231 — The CI full suite stall near its end](archive/T0231-the-ci-full-suite-stall-near-its-end.md)
+- [T0232 — Retain unresolved submission recovery](archive/T0232-retain-unresolved-submission-recovery.md)
