@@ -124,6 +124,12 @@ _TIME_BOX = timedelta(minutes=15)
 # forever, which leaves `self._plan` non-None and makes the executor ignore every later plan file
 # until a restart: a dead engine that looks alive.
 _ACK_WAIT = timedelta(seconds=30)
+# How long after its last event an order reading in flight still holds the bare client's signed requests off. The
+# library's in-flight check asks the venue about such an order `inflight_check_retries` times and then stops for good
+# -- under `RETAIN_UNRESOLVED` leaving it in flight, across every restart -- so past its whole ladder nothing of the
+# execution client's can race a bare read for the key's nonce. `tests/test_engine_node.py` holds this above the ladder
+# `_exec_engine_config` states.
+_INFLIGHT_SETTLED = timedelta(seconds=60)
 _MAX_REPRICES = 5
 _MAX_IOC_ATTEMPTS = 3
 _REST_CANCEL_OFFSET = 0.05
@@ -1264,6 +1270,7 @@ class ProbeExecutor:
         # The rows the re-read pass repaired from the venue's report in this process, whose later
         # fills `_fill_credit` caps at what the Cache's order holds beyond the row.
         self._rows_the_pass_repaired: set[str] = set()
+        self._inflight_disregarded: set[str] = set()  # the orders `_waited_on` has named, each once per process
         self._reconciliation_positions_logged: set[str] = set()
         # When the gate was last evaluated, for the idle refresh: the process's startup evaluation
         # published moments before this construction.
@@ -2009,17 +2016,49 @@ class ProbeExecutor:
 
     def _nothing_in_flight(self) -> bool:
         """No intent of this process live, and no order of it in flight in the Cache's own terms --
-        `orders_inflight`, the set the library's in-flight check queries -- so the pass's signed
+        `orders_inflight`, the set the library's in-flight check queries, less the ones it has stopped
+        asking about (`_waited_on`) -- so the pass's signed
         requests race nothing of the execution client's: `_active` None alone leaves the startup
         pass's cancels of adopted orders, and a trip's, PENDING_CANCEL with no intent live. A Cache
         that cannot be read holds the pass, and the pickup of a plan with a margin open (`extends_margin`), or under the
         cache an opening intent (`_accept_plan`), until the read answers, when its expiry refuses the file; never a plan
         otherwise."""
         try:
-            return self._active is None and not list(self._cache.orders_inflight(venue=_VENUE))
+            return self._active is None and not self._waited_on()
         except Exception:
             logger.exception("executor in-flight read raised -- the re-read pass and a held pickup wait for the next tick")
             return False
+
+    def _waited_on(self) -> list:
+        """The Cache's in-flight orders whose last event is younger than `_INFLIGHT_SETTLED` by `ts_last` against this
+        engine's clock: the ones the library may still be asking the venue about. An older one is named once per process
+        at WARNING and waited on by nothing -- the boundary's draft, a pickup that reads the venue, the re-read pass and
+        the refused-cancel read all gate on this list. An order whose stamp cannot be read, or reads zero, counts as in
+        flight. Raises when the Cache cannot be read; each caller has its own answer to that."""
+        now = self._now()
+        waited = []
+        for order in self._cache.orders_inflight(venue=_VENUE):
+            try:
+                stamp = int(order.ts_last)
+                if stamp <= 0:
+                    raise ValueError(stamp)
+                since = datetime.fromtimestamp(stamp / 1e9, tz=timezone.utc)
+            except Exception:
+                waited.append(order)
+                continue
+            if now - since < _INFLIGHT_SETTLED:
+                waited.append(order)
+                continue
+            client_order_id = str(order.client_order_id)
+            if client_order_id not in self._inflight_disregarded:
+                self._inflight_disregarded.add(client_order_id)
+                logger.warning(
+                    "order %s has read %s and in flight since %s with no answer -- nothing waits on it",
+                    client_order_id,
+                    order.status.name,
+                    since.isoformat(),
+                )
+        return waited
 
     def _reread_pass(self, now: datetime) -> None:
         """The startup sweep at one more moment -- after the sockets come back, or after a terminal this
@@ -4678,7 +4717,7 @@ class ProbeExecutor:
         if not self._gate_armed:
             return "the engine reads disarmed, so Kraken's record of the order was not read"
         try:
-            in_flight = [str(order.client_order_id) for order in self._cache.orders_inflight(venue=_VENUE)]
+            in_flight = [str(order.client_order_id) for order in self._waited_on()]
         except Exception:
             logger.warning("the Cache's in-flight orders could not be read at the refused cancel", exc_info=True)
             return "the Cache's in-flight orders could not be read, so Kraken's record of the order was not read"

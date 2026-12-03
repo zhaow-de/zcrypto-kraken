@@ -1135,3 +1135,58 @@ def test_the_ack_deadline_after_a_flagged_acceptance_sends_the_pass_to_the_order
         f"re-cancelled O-1 (Kraken {_TXID}) -- it rested at Kraken (ACCEPTED) after a cancel this engine could not get "
         "answered; its row reads canceled"
     ]
+
+
+def _stuck_in_flight(client, *, stamped_at=None):
+    """A real order held PENDING_CANCEL in the Cache, its last event stamped `stamped_at`, or unstamped."""
+    order = _resting_limit_order("O-stuck", venue_order_id="OSTUCK-AAAAA-BBBBBB")
+    stamp = 0 if stamped_at is None else int(stamped_at.timestamp()) * 1_000_000_000
+    order.apply(_event(OrderPendingCancel, client_order_id="O-stuck", ts_event=stamp, ts_init=stamp))
+    assert order.is_inflight and order.ts_last == stamp
+    _hold_in_cache(client, order)
+
+
+def test_the_pass_stops_waiting_on_an_order_the_library_has_stopped_asking_about_and_names_it_once(tmp_path):
+    """A cancel by client id nobody answered, or a submission the library retained, reads in flight for good. The
+    pass waits on it for `_INFLIGHT_SETTLED` from its last event -- the library's whole ladder and more -- and then
+    runs, the order named at WARNING once however many ticks follow."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    cancel = _VenueCancel()
+    ex, client, clock = _minted_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=cancel)
+    since = clock.now
+    _stuck_in_flight(client, stamped_at=since)
+    _reconnect(ex)
+
+    with _executor_errors(level=logging.WARNING) as records:
+        for _ in range(11):  # 55 s: the library may still be asking
+            clock.now += timedelta(seconds=5)
+            ex.on_timer(clock.now)
+        assert venue.calls == [] and cancel.calls == []
+        for _ in range(3):  # 60 s and on
+            clock.now += timedelta(seconds=5)
+            ex.on_timer(clock.now)
+        _reconnect(ex)  # a second arm reads the in-flight orders again, past the same order
+        clock.now += timedelta(seconds=5)
+        ex.on_timer(clock.now)
+        assert ex._reread_tries == 0
+
+    assert len(venue.calls) == 1 and cancel.calls == [(_TXID, "BTC/EUR.KRAKEN")]
+    assert [r.getMessage() for r in records if "nothing waits on it" in r.getMessage()] == [
+        f"order O-stuck has read PENDING_CANCEL and in flight since {since.isoformat()} with no answer -- nothing waits on it"
+    ]
+
+
+def test_an_in_flight_order_whose_stamp_cannot_be_read_holds_the_pass_however_long_it_has_stood(tmp_path):
+    """The negative: with no stamp to age it by, the order counts as in flight and the pass waits, as before."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    ex, client, clock = _minted_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
+    _stuck_in_flight(client)
+    _reconnect(ex)
+
+    with _executor_errors(level=logging.WARNING) as records:
+        for _ in range(24):  # two minutes
+            clock.now += timedelta(seconds=5)
+            ex.on_timer(clock.now)
+
+    assert venue.calls == [] and ex._reread_tries == executor_module._REREAD_ATTEMPTS
+    assert [r.getMessage() for r in records if "nothing waits on it" in r.getMessage()] == []

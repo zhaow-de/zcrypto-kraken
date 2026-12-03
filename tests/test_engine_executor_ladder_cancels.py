@@ -982,3 +982,38 @@ def test_a_replacement_order_is_aged_from_its_own_submission(tmp_path):
     assert client.canceled == []
     _unacknowledged_for(ex, clock, 5)
     assert [str(c) for c in client.canceled] == [client.last_order_id]
+
+
+# --- an order the library has stopped asking about --------------------------------------------------
+
+
+def _left_in_flight_since(when):
+    """A real order the Cache reads in flight since `when`: PENDING_CANCEL, its last event stamped then."""
+    order = _resting_limit_order("O-left-by-the-last-process", venue_order_id="OLEFT-AAAAA-BBBBBB")
+    stamp = int(when.timestamp()) * 1_000_000_000
+    order.apply(_event(OrderPendingCancel, client_order_id="O-left-by-the-last-process", ts_event=stamp, ts_init=stamp))
+    assert order.is_inflight and order.ts_last == stamp
+    return order
+
+
+@pytest.mark.parametrize("age, read", [(timedelta(seconds=59), False), (timedelta(seconds=60), True)])
+def test_a_refused_cancel_reads_krakens_record_past_an_order_the_library_has_stopped_asking_about(tmp_path, age, read):
+    """The in-flight gate exists so the bare client's signed read does not race the library's query; past the
+    library's whole ladder it sends none, so an order in flight for 60 s holds nothing off and is named once.
+    One second younger, it holds the read as before."""
+    ex, client, clock, venue, cid = _refused_after_a_short_fill(tmp_path)
+    venue.reports = [_closed_short(cid)]
+    client.cache._open_orders.append(_left_in_flight_since(clock.now - age))
+
+    with _executor_errors(logging.WARNING) as records:
+        _refuse(ex, cid)
+
+    assert (venue.calls != []) is read
+    assert [r.getMessage() for r in records if "nothing waits on it" in r.getMessage()] == (
+        [
+            f"order O-left-by-the-last-process has read PENDING_CANCEL and in flight since {(clock.now - age).isoformat()} "
+            "with no answer -- nothing waits on it"
+        ]
+        if read
+        else []
+    )
