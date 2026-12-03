@@ -2013,6 +2013,7 @@ def test_a_cancel_kraken_executed_in_silence_settles_the_row_and_the_next_start_
     [row] = node.rows()
     assert row["state"] == "canceled", row
     assert _executor_lines(record["log"], "CRITICAL") == [], record["log"][-3000:]
+    assert _executor_lines(record["log"], "ERROR") == [], record["log"][-3000:]
 
 
 def test_a_stale_copy_at_a_start_past_the_lookback_is_named_and_sent_no_cancel(tmp_path):
@@ -2026,7 +2027,7 @@ def test_a_stale_copy_at_a_start_past_the_lookback_is_named_and_sent_no_cancel(t
             venue.balances = {"ZEUR": lb.balance("1000.00000000")}
             venue.errors["CancelOrder"] = "EOrder:Unknown order"
             record = node.run(2, venue, data, exec_, window=PHASE2_WINDOW)
-            assert venue.cancel_forms == []
+            assert venue.private_calls.count("CancelOrder") == 0, venue.private_calls
     finally:
         valkey.stop()
     assert record["errors"] == [], record["errors"]
@@ -2037,6 +2038,7 @@ def test_a_stale_copy_at_a_start_past_the_lookback_is_named_and_sent_no_cancel(t
     [row] = node.rows()
     assert row["state"] == "canceled", row
     assert _executor_lines(record["log"], "CRITICAL") == [], record["log"][-3000:]
+    assert _executor_lines(record["log"], "ERROR") == [], record["log"][-3000:]
 
 
 def _unacknowledged_submission(tmp_path: Path, plan_id: str, *, refused: bool) -> tuple[_Node, dict, dict, list]:
@@ -2081,6 +2083,7 @@ def test_a_submission_kraken_never_acknowledged_is_cancelled_by_its_client_id_an
         f"order {row['client_order_id']} has no venue acknowledgement " in line and "cancelling it by its client order id" in line
     )
     assert _executor_lines(record["log"], "CRITICAL") == [], record["log"][-3000:]
+    assert _executor_lines(record["log"], "ERROR") == [], record["log"][-3000:]
 
 
 def test_a_refused_cancel_of_an_unacknowledged_submission_pages_and_the_stop_raises_only_the_librarys_unresolved_ids(tmp_path):
@@ -2143,5 +2146,10 @@ def test_an_adopted_orders_cancel_kraken_executed_in_silence_marks_its_row_ambig
     [copy] = record["at_end"]["orders"]
     assert (copy["strategy_id"], copy["status"], copy["is_open"]) == ("EXTERNAL", "ACCEPTED", True), copy
     assert _executor_lines(record["log"], "CRITICAL") == [], record["log"][-3000:]
+    assert _executor_lines(record["log"], "ERROR") == [], record["log"][-3000:]
+    reconciled = _lines(record["log"], "was reconciled, not received")
+    rejected = record["external"][-1]["client_order_id"]
+    assert reconciled and " WARNING zcrypto.engine.executor " in reconciled[0], record["log"][-3000:]
+    assert f"OrderCancelRejected for {rejected} was reconciled, not received" in reconciled[0], reconciled
     [stale] = _lines(record["log"], "its stale open copy stays in the Cache and no cancel is sent")
     assert f"order {wire['txid']} is canceled at the venue" in stale, stale
