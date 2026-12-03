@@ -17,7 +17,9 @@ from nautilus_trader.model import (
     OrderAccepted,
     OrderCanceled,
     OrderCancelRejected,
+    OrderModifyRejected,
     OrderPendingCancel,
+    OrderPendingUpdate,
     OrderStatus,
     VenueOrderId,
 )
@@ -64,6 +66,7 @@ from tests.engine_executor_builders import (
     _resting_executor,
     _socket,
     _submitted_row,
+    _unix_nanos,
 )
 
 
@@ -125,6 +128,7 @@ def test_a_reconnect_after_a_cancel_nobody_answered_re_cancels_the_order_still_r
     row = _record(tmp_path)["submitted"][0]
     assert row["state"] == "canceled"
     assert row["events"][-1] == {"event": "recancelled", "at": clock.now.isoformat(), "venue_order_id": _TXID}
+    assert ex._stale_copies == set()  # the re-cancelled copy is not named stale: a later sweep may cancel it again
     assert _intent_outcome(tmp_path) == "ambiguous"
     assert metrics.orders == []
     assert [r.getMessage() for r in records if r.getMessage().startswith("re-cancelled")] == [
@@ -154,7 +158,6 @@ def test_a_reconnect_after_a_minted_terminal_re_cancels_the_order_still_resting_
         f"re-cancelled O-1 (Kraken {_TXID}) -- it rested at Kraken (ACCEPTED) after a terminal this engine minted; "
         "its row reads canceled"
     ]
-    assert ex._stale_copies == set()
 
 
 def _order_after(*kinds, in_flight=False):
@@ -171,6 +174,7 @@ def _order_after(*kinds, in_flight=False):
     "kinds, in_flight, expected",
     [
         ([(OrderPendingCancel, False), (OrderCancelRejected, True)], False, True),  # the timeout's own rejection
+        ([(OrderPendingUpdate, False), (OrderModifyRejected, True)], False, True),  # a modify's, the same way
         ([(OrderPendingCancel, False), (OrderAccepted, True)], False, True),  # the library's re-read acceptance
         ([(OrderPendingCancel, False), (OrderCancelRejected, False)], False, False),  # the venue refused: an answer
         ([(OrderPendingCancel, False), (OrderAccepted, False)], False, False),
@@ -482,8 +486,9 @@ def test_the_reread_pass_waits_while_a_startup_cancel_of_an_adopted_order_is_sti
     ex.on_timer(NOW)
     _after_the_start(venue, _report(minted, OrderStatus.ACCEPTED))
     assert [str(cid) for cid in client.canceled] == [minted, pending]
+    stamp = _unix_nanos(NOW)  # the engine's clock: the library may still be asking about the order
     for order in orders:  # the handle's own `OrderPendingCancel`, which the library applies on the cancel
-        order.apply(_event(OrderPendingCancel, client_order_id=str(order.client_order_id)))
+        order.apply(_event(OrderPendingCancel, client_order_id=str(order.client_order_id), ts_event=stamp, ts_init=stamp))
     _deliver_external_event(ex, client, _event(OrderCanceled, client_order_id=minted, reconciliation=True))
 
     _reconnect(ex)
@@ -1142,7 +1147,7 @@ def test_the_ack_deadline_after_a_flagged_acceptance_sends_the_pass_to_the_order
 def _stuck_in_flight(client, *, stamped_at=None):
     """A real order held PENDING_CANCEL in the Cache, its last event stamped `stamped_at`, or unstamped."""
     order = _resting_limit_order("O-stuck", venue_order_id="OSTUCK-AAAAA-BBBBBB")
-    stamp = 0 if stamped_at is None else int(stamped_at.timestamp()) * 1_000_000_000
+    stamp = 0 if stamped_at is None else _unix_nanos(stamped_at)
     order.apply(_event(OrderPendingCancel, client_order_id="O-stuck", ts_event=stamp, ts_init=stamp))
     assert order.is_inflight and order.ts_last == stamp
     _hold_in_cache(client, order)

@@ -1108,7 +1108,7 @@ def test_run_ends_cleanly_when_the_node_stops_beside_a_submission_the_venue_neve
     node.dispose = lambda: disposed.append("disposed")
     monkeypatch.setattr("cli.engine.node.build_shadow_node", lambda config: node)
     warnings: list[str] = []
-    monkeypatch.setattr(command.logger, "warning", lambda msg, *args: warnings.append(msg % args))
+    monkeypatch.setattr(command.logger, "warning", lambda msg, *args, **kwargs: warnings.append(msg % args))
 
     result = runner.invoke(app, ["engine", "run"])
 
@@ -1127,6 +1127,19 @@ def test_run_lets_a_raise_that_only_mentions_the_unresolved_submission_escape(tm
     result = runner.invoke(app, ["engine", "run"])
 
     assert result.exit_code != 0 and isinstance(result.exception, RuntimeError)
+    assert str(result.exception) == raised
+
+
+def test_run_lets_a_raise_of_another_kind_carrying_the_unresolved_submission_message_escape(tmp_path, monkeypatch):
+    """The catch is the library's `RuntimeError`: another kind of raise opening on the same words is not the stop it
+    names, and leaves as a failed start does."""
+    _run_env(monkeypatch, tmp_path)
+    raised = 'Submission recovery incomplete at shutdown: unresolved client order IDs ["O-20261202-172218-001-000-1"]'
+    monkeypatch.setattr("cli.engine.node.build_shadow_node", lambda config: _fake_node(ValueError(raised)))
+
+    result = runner.invoke(app, ["engine", "run"])
+
+    assert result.exit_code != 0 and isinstance(result.exception, ValueError)
     assert str(result.exception) == raised
 
 

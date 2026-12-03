@@ -921,13 +921,16 @@ def test_a_read_a_row_needed_that_fails_leaves_the_classification_cancelling_and
     assert ex._reconciliation_refusal is not None
 
 
-@pytest.mark.parametrize("unanswered, kept", [(False, True), (True, False)])
+@pytest.mark.parametrize(
+    "unanswered, read, kept", [(False, True, True), (True, True, False), (True, False, True)], ids=["answered", "owed", "unread"]
+)
 def test_a_ledgered_reducer_whose_cancel_went_unanswered_is_cancelled_where_one_nobody_cancelled_is_kept(
-    tmp_path, unanswered, kept
+    tmp_path, unanswered, read, kept
 ):
     """A reducer rests on its row's word that it should. A cancel this engine sent it that nobody answered --
     the open copy's history ending on the flagged rejection -- is the engine's later word that it should not, so
-    the pass cancels it while Kraken lists it open, whatever its row's `reduce_only`."""
+    the pass cancels it while Kraken lists it open, whatever its row's `reduce_only`. With Kraken's orders unread,
+    nothing lists it open and it is kept as with no cancel sent."""
     earlier = NOW - timedelta(hours=4)
     _submitted_row(tmp_path, "O-reducer", reduce_only=True, when=earlier, venue_order_id=_TXID)
     order = _resting_limit_order(_TXID, venue_order_id=_TXID)
@@ -935,7 +938,7 @@ def test_a_ledgered_reducer_whose_cancel_went_unanswered_is_cancelled_where_one_
         order.apply(_event(OrderPendingCancel, client_order_id=_TXID))
         order.apply(_event(OrderCancelRejected, client_order_id=_TXID, reason="INFLIGHT_TIMEOUT", reconciliation=True))
     client = StubClient(StubCache(open_orders=[order]))
-    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED)) if read else _VenueOrders(raises=RuntimeError("timed out"))
     ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue)
 
     with _executor_errors(level=logging.WARNING) as records:

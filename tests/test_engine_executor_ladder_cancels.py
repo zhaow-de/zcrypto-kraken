@@ -55,6 +55,7 @@ from tests.engine_executor_builders import (
     _report,
     _resting_executor,
     _rung2_record,
+    _unix_nanos,
 )
 
 # --- the ladder's fix round -----------------------------------------------------------------------
@@ -352,12 +353,16 @@ def test_a_refused_cancel_whose_read_raises_stays_ambiguous(tmp_path):
 
 
 def test_a_refused_cancel_with_no_acceptance_reads_nothing_and_stays_ambiguous(tmp_path):
+    """The acknowledgement deadline's cancel of an order Kraken never acknowledged. `EOrder:Unknown order` is what
+    Kraken says of an order it never took, and what it says of one that filled and closed before the cancel is
+    unmeasured: the unflagged refusal keeps the refused arm, CRITICAL and `ambiguous`, with no txid to read."""
     venue = _VenueOrders()
     ex, client, clock = _resting_executor(
         tmp_path, intents=[_intent(), _intent(symbol="ETH/EUR", notional_eur=20.0)], venue_orders=venue
     )
     cid = client.last_order_id
-    _advance_with_quotes(ex, client, clock, minutes=16)
+    _unacknowledged_for(ex, clock, 35)
+    assert [str(c) for c in client.canceled] == [cid]
 
     with _executor_errors(logging.CRITICAL) as records:
         _refuse(ex, cid)
@@ -382,7 +387,7 @@ def test_a_refused_cancel_of_a_replacement_not_yet_accepted_reads_nothing(tmp_pa
     ex.on_quote(_quote())
     second = client.last_order_id
     assert second != first
-    _advance_with_quotes(ex, client, clock, minutes=16)
+    _unacknowledged_for(ex, clock, 35)  # the replacement's acknowledgement deadline
     assert client.canceled == [second]
 
     _refuse(ex, second)
@@ -421,7 +426,7 @@ def test_a_refused_cancel_on_a_disarmed_engine_reads_nothing_and_stays_ambiguous
 def test_a_refused_cancel_with_an_order_in_flight_reads_nothing_and_stays_ambiguous(tmp_path):
     ex, client, clock, venue, cid = _refused_after_a_short_fill(tmp_path)
     venue.reports = [_closed_short(cid)]
-    client.cache._open_orders.append(_left_pending_cancel())
+    client.cache._open_orders.append(_left_pending_cancel(stamped_at=clock.now))  # the library may still be asking
 
     with _executor_errors(logging.CRITICAL) as records:
         _refuse(ex, cid)
@@ -899,7 +904,8 @@ def _unacknowledged_for(ex, clock, seconds):
 def test_an_order_with_no_acknowledgement_past_the_ack_wait_is_cancelled_by_its_client_id_and_ends_revoked(tmp_path):
     """Under `RETAIN_UNRESOLVED` a submission nobody answers stays SUBMITTED and in flight for good and no event
     reaches a strategy, so the executor's own clock is the bound: past `_ACK_WAIT` the order is cancelled by its
-    client order id at WARNING, and Kraken's acknowledgement of the cancel ends the intent `revoked`."""
+    client order id at WARNING, and Kraken's acknowledgement of the cancel ends the intent `revoked` and the plan with it,
+    the next intent not run for the revoke."""
     ex, client, clock = _resting_executor(tmp_path, intents=[_intent(), _intent(symbol="ETH/EUR", notional_eur=20.0)])
     cid = client.last_order_id
     _unacknowledged_for(ex, clock, 30)
@@ -920,24 +926,8 @@ def test_an_order_with_no_acknowledgement_past_the_ack_wait_is_cancelled_by_its_
     entry = _intent_entry(tmp_path, 0)
     assert (entry["outcome"], entry["reasons"]) == ("revoked", ["no_venue_acknowledgement"])
     assert _record(tmp_path)["submitted"][0]["state"] == "canceled" and len(client.submitted) == 1
-
-
-def test_the_cancel_of_an_unacknowledged_order_that_kraken_refuses_pages_and_ends_ambiguous(tmp_path):
-    """`EOrder:Unknown order` is what Kraken says of an order it never took, and what it says of one that filled and
-    closed before the cancel is unmeasured: the unflagged refusal keeps the refused arm, CRITICAL and `ambiguous`."""
-    ex, client, clock = _resting_executor(tmp_path)
-    cid = client.last_order_id
-    _unacknowledged_for(ex, clock, 35)
-    assert [str(c) for c in client.canceled] == [cid]
-
-    with _executor_errors() as records:
-        ex.on_order_event(_event(OrderCancelRejected, client_order_id=cid, reason="EOrder:Unknown order"))
-
-    assert _intent_outcome(tmp_path) == "ambiguous"
-    assert [r.getMessage() for r in records if r.levelno == logging.CRITICAL][0] == (
-        f"cancel of {cid} was REJECTED by the venue (EOrder:Unknown order), and no Kraken order id reached this engine "
-        "for it, so its record was not read -- its intent ends ambiguous and the plan stops here"
-    )
+    following = _intent_entry(tmp_path, 1)
+    assert (following["outcome"], following["reasons"]) == ("refused", ["not run -- intent 0 was revoked mid-flight"])
 
 
 def test_the_cancel_of_an_unacknowledged_order_nobody_answers_is_stranded_by_the_deadline_which_arms_the_pass(tmp_path):
@@ -990,7 +980,7 @@ def test_a_replacement_order_is_aged_from_its_own_submission(tmp_path):
 def _left_in_flight_since(when):
     """A real order the Cache reads in flight since `when`: PENDING_CANCEL, its last event stamped then."""
     order = _resting_limit_order("O-left-by-the-last-process", venue_order_id="OLEFT-AAAAA-BBBBBB")
-    stamp = int(when.timestamp()) * 1_000_000_000
+    stamp = _unix_nanos(when)
     order.apply(_event(OrderPendingCancel, client_order_id="O-left-by-the-last-process", ts_event=stamp, ts_init=stamp))
     assert order.is_inflight and order.ts_last == stamp
     return order
@@ -1000,15 +990,19 @@ def _left_in_flight_since(when):
 def test_a_refused_cancel_reads_krakens_record_past_an_order_the_library_has_stopped_asking_about(tmp_path, age, read):
     """The in-flight gate exists so the bare client's signed read does not race the library's query; past the
     library's whole ladder it sends none, so an order in flight for 60 s holds nothing off and is named once.
-    One second younger, it holds the read as before."""
+    One second younger, it holds the read, and the refused cancel's line names it. The clock reads off the second."""
     ex, client, clock, venue, cid = _refused_after_a_short_fill(tmp_path)
     venue.reports = [_closed_short(cid)]
+    clock.now += timedelta(microseconds=250_000)
     client.cache._open_orders.append(_left_in_flight_since(clock.now - age))
 
     with _executor_errors(logging.WARNING) as records:
         _refuse(ex, cid)
 
     assert (venue.calls != []) is read
+    held = "order O-left-by-the-last-process of this engine is in flight, so Kraken's record of the order was not read"
+    refused = [r.getMessage() for r in records if r.levelno == logging.CRITICAL and "REJECTED by the venue" in r.getMessage()]
+    assert [held in line for line in refused] == ([] if read else [True])
     assert [r.getMessage() for r in records if "nothing waits on it" in r.getMessage()] == (
         [
             f"order O-left-by-the-last-process has read PENDING_CANCEL and in flight since {(clock.now - age).isoformat()} "

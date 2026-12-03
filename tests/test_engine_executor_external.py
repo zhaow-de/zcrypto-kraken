@@ -21,6 +21,7 @@ from nautilus_trader.model import (
     OrderExpired,
     OrderModifyRejected,
     OrderPendingCancel,
+    OrderPendingUpdate,
     OrderRejected,
     OrderStatus,
     VenueOrderId,
@@ -812,10 +813,11 @@ def test_every_cache_and_strategy_id_read_in_the_executor_goes_through_the_handl
     assert (source.count("self._client.cache"), source.count("self._client.strategy_id")) == (0, 0)
 
 
-@pytest.mark.parametrize("kind", [OrderCancelRejected, OrderModifyRejected])
-def test_a_refusal_the_engine_minted_on_an_adopted_order_marks_its_row_ambiguous_and_pages_nobody(tmp_path, kind):
-    """The pass cancelled the opener and no answer came: under `RETAIN_UNRESOLVED` the engine publishes the rejection
-    of its own command, flagged, and the order reads ACCEPTED again. The row takes `ambiguous` with the flag, the one
+@pytest.mark.parametrize("kind, pending", [(OrderCancelRejected, OrderPendingCancel), (OrderModifyRejected, OrderPendingUpdate)])
+def test_a_refusal_the_engine_minted_on_an_adopted_order_marks_its_row_ambiguous_and_pages_nobody(tmp_path, kind, pending):
+    """The opener reads pending the engine's command -- the pass's cancel, or a modify -- and no answer came: under
+    `RETAIN_UNRESOLVED` the engine publishes the rejection of its own command, flagged, and the library restores the
+    order ACCEPTED. The row takes `ambiguous` with the flag, the one
     line is the mint's WARNING, and the hand-cancel CRITICAL of a refusal the venue sent is not logged.
     `test_a_cancel_the_venue_refused_on_an_adopted_order_logs_the_hand_cancel_and_leaves_the_row_accepted` is the
     unflagged arm."""
@@ -826,6 +828,8 @@ def test_a_refusal_the_engine_minted_on_an_adopted_order_marks_its_row_ambiguous
     ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY))
     ex.on_timer(NOW)
     assert [str(cid) for cid in client.canceled] == [_TXID]
+    client.cache.order(ClientOrderId(_TXID)).apply(_event(pending, client_order_id=_TXID))  # the library's, on the command
+    assert client.cache.order(ClientOrderId(_TXID)).status != OrderStatus.ACCEPTED
 
     with _executor_errors(level=logging.WARNING) as records:
         _deliver_external_event(ex, client, _event(kind, client_order_id=_TXID, reason="EOrder:Unknown order", reconciliation=True))

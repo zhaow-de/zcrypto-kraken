@@ -846,6 +846,7 @@ def test_a_resting_orders_placement_time_belongs_to_the_order_and_to_no_other_ph
     ex.on_quote(_quote())  # the tick the reprice waits for, newer than the one that priced the rejected order
     assert len(client.submitted) == 2  # the rejection repriced: nothing was ever resting
     assert ex._active.placed_at == clock.now, "the replacement order's age starts with it"
+    ex.on_order_event(_accepted(client.last_order_id))  # acknowledged: the kill file, not the deadline, revokes it
 
     replaced_at = clock.now
     clock.now = NOW + timedelta(minutes=8)

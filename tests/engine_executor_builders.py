@@ -34,6 +34,7 @@ from nautilus_trader.model import (
     OrderFilled,
     OrderModifyRejected,
     OrderPendingCancel,
+    OrderPendingUpdate,
     OrderRejected,
     OrderSide,
     OrderStatusReport,
@@ -397,6 +398,7 @@ _EVENT_DEFAULTS = {
     OrderCanceled: {"reconciliation": False},
     OrderExpired: {"reconciliation": False},
     OrderPendingCancel: {"account_id": _ACCOUNT_ID, "reconciliation": False},
+    OrderPendingUpdate: {"account_id": _ACCOUNT_ID, "reconciliation": False},
     OrderRejected: {"account_id": _ACCOUNT_ID, "reason": "the venue said no", "reconciliation": False},
     OrderCancelRejected: {"reason": "the venue said no", "reconciliation": False},
     OrderModifyRejected: {"reason": "the venue said no", "reconciliation": False},
@@ -430,6 +432,11 @@ def _event(cls, **overrides):
     }
     kwargs["client_order_id"] = ClientOrderId(client_order_id)
     return cls(**kwargs)
+
+
+def _unix_nanos(when: datetime) -> int:
+    """`when` as an event's `ts_event`, exact to its microsecond, which `_waited_on` reads back to the same instant."""
+    return (when - datetime(1970, 1, 1, tzinfo=timezone.utc)) // timedelta(microseconds=1) * 1_000
 
 
 def _accepted(client_order_id):
@@ -1133,9 +1140,11 @@ def _the_ten_at(weight: float) -> dict[str, float]:
     return {symbol: weight if symbol.endswith("/EUR") else 0.0 for symbol in INSTRUMENT_IDS}
 
 
-def _left_pending_cancel():
+def _left_pending_cancel(*, stamped_at: datetime | None = None):
     """An order the startup pass cancels and the venue has not answered: PENDING_CANCEL, in flight in the Cache's
-    terms."""
+    terms, its last event at `stamped_at`, or with no stamp to read."""
     order = _open_order("O-left-by-the-last-process", venue_order_id="OLEFT-AAAAA-BBBBBB")
     order.is_inflight = True
+    if stamped_at is not None:
+        order.ts_last = _unix_nanos(stamped_at)
     return order
