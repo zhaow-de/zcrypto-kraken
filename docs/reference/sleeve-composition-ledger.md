@@ -149,3 +149,15 @@ At the pre-transition cycle the book is A1's gross ÷ 6 exactly, its one target 
 | **final book gross** (Σ\|target weight\|, governed) | **0** | **0.005230021640665879** |
 
 Its three targets, ADA/EUR, LINK/EUR and SOL/EUR, were each `carried` under its buy floor, so the 16Z boundary placed nothing. A2 alone began inside 2026-W48, so a band step 3 can rest on needs W49 to W51 and exists no earlier than Sunday 2026-12-20 closes W51.
+
+### 2026-12-03 — A2 goes flat; no sleeve carries the book
+
+| | last pre-transition cycle<br>2026-12-03 04Z | first post-transition cycle<br>2026-12-03 08Z |
+| --- | --- | --- |
+| `zcrypto_engine_active_sleeves` | 1 | **0** |
+| `sleeve_gross{sleeve="B"}` | 0 | 0 |
+| `sleeve_gross{sleeve="A1"}` | 0 | 0 |
+| `sleeve_gross{sleeve="A2"}` | 0.03205977015950409 | 0 |
+| **final book gross** (Σ\|target weight\|, governed) | **0.005343295026584016** | **0** |
+
+At the pre-transition cycle the book is A2's gross ÷ 6, its three targets ADA/EUR, DOGE/EUR and SOL/EUR each `carried` under its buy floor; after it the book holds no target, and the 12Z cycle reads the same, so the step is not one cycle's blip. No order was placed on either side of it. A2 alone ran from 2026-11-23 16Z, inside 2026-W48, to 2026-12-03 04Z, inside 2026-W49, so that composition closes with no complete ISO week, and the band step 3 was to rest on W49 to W51 does not exist: a flat cycle is not scored (`cli/engine/tracking.py`'s `active`), so a band now needs three complete ISO weeks after a sleeve next re-arms.
