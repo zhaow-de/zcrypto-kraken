@@ -573,7 +573,10 @@ _ONE_DOOR_CALLERS = {
     ("_cached_order", "_cache_lookup"): "the minted-terminal filter over the lookup",
     ("_cache_lookup", "_cache.order"): "the lookup itself, by the row's own id",
     ("_cache_lookup", "_cache.client_order_id"): "the lookup itself, by txid through the Cache's own index",
-    ("_minted_closed", "_cache_lookup"): "whether the copy was minted closed, the re-read pass's population",
+    (
+        "_never_answered",
+        "_cache_lookup",
+    ): "whether the copy was minted closed or rests on an unanswered cancel, the re-read pass's population",
     ("_read_venue_orders", "_cached_order"): "whether a row the venue is not asked over needs the read all the same",
     (
         "_reconcile_adopted_rows",

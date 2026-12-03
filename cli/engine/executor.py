@@ -517,6 +517,25 @@ def _minted_terminal(order) -> bool:
     )
 
 
+_PENDING_COMMANDS = frozenset({"OrderPendingCancel", "OrderPendingUpdate"})
+
+
+def _cancel_unanswered(order) -> bool:
+    """Whether `order` rests on a cancel or a modify nobody answered: it is open, not in flight, and the event after
+    its last `OrderPendingCancel` or `OrderPendingUpdate` carries the `reconciliation` flag -- the timeout's own
+    rejection or the library's re-read acceptance, either of which undoes the pending status with no word from the
+    venue. An order whose cancel is out again reads in flight, and one the venue has since closed is not open. The
+    history is read because a restart restores it. A stand-in without those attributes reads as answered."""
+    if order is None or not bool(getattr(order, "is_open", False)) or bool(getattr(order, "is_inflight", False)):
+        return False
+    events = getattr(order, "events", None)
+    history = list(events()) if callable(events) else []
+    for at in range(len(history) - 1, -1, -1):
+        if type(history[at]).__name__ in _PENDING_COMMANDS:
+            return at + 1 < len(history) and bool(getattr(history[at + 1], "reconciliation", False))
+    return False
+
+
 def _unread_what(venue_order_id: str) -> str:
     """The `what` of the `ambiguous` mark on a row whose txid (`_read_id`) the venue read does not return."""
     return f"the venue's order read has no order {venue_order_id}"
@@ -1327,6 +1346,9 @@ class ProbeExecutor:
         # the re-read pass has not repaired since: a fill's credit is nothing (`_fill_credit`) and the pass repairs
         # the row from the venue's cumulative figure.
         self._restored_fills: set[str] = set()
+        # The Cache's open orders Kraken has reported closed or does not list, kept for the life of the process. A
+        # cancel of one is refused, which is why a reader of this set sends it none.
+        self._stale_copies: set[str] = set()
         # The realized PnL the Cache held per instrument at construction, what a restored position
         # carried in from a previous run, subtracted from the gauge so it reads this process's own.
         self._realized_baseline: dict[InstrumentId, float] = {}
@@ -2024,7 +2046,7 @@ class ProbeExecutor:
             rows = {
                 row["client_order_id"]: (boundary, row)
                 for boundary, row in open_submitted_rows(self._journal_dir, now, since=self._frozen_at)
-                if (self._minted_closed(row) or row["client_order_id"] in self._restored_fills) and not self._marked_here(row)
+                if (self._never_answered(row) or row["client_order_id"] in self._restored_fills) and not self._marked_here(row)
             }
             # A restored row a fill reached and a terminal then closed before this pass -- the venue's
             # cancel ack, an expiry -- or one the startup pass cancelled by its txid (`_cancel_closed_copy`)
@@ -2099,14 +2121,15 @@ class ProbeExecutor:
         self._venue_fills_failed = False
         self._venue_fills_floor = min((boundary for boundary, _ in entries), default=None)
 
-    def _minted_closed(self, row: dict) -> bool:
-        """Whether the Cache's order for `row` was closed by a terminal this engine minted, read off its
-        history (`_minted_terminal`). A Cache that cannot be read answers no."""
+    def _never_answered(self, row: dict) -> bool:
+        """Whether the Cache's order for `row` was closed by a terminal this engine minted (`_minted_terminal`) or
+        rests on a cancel nobody answered (`_cancel_unanswered`), read off its history. A Cache that cannot be read
+        answers no."""
         try:
             order = self._cache_lookup(row, self._read_id(row))
         except Exception:
             return False
-        return _minted_terminal(order)
+        return _minted_terminal(order) or _cancel_unanswered(order)
 
     # --- the startup reconciliation of the adopted rows ----------------------------------------
 
@@ -2160,7 +2183,7 @@ class ProbeExecutor:
             for client_order_id, (boundary, row) in rows.items():
                 try:
                     venue_order_id = self._read_id(row)
-                    order = self._cached_order(row, venue_order_id)
+                    order = self._cached_order(row, venue_order_id, in_pass=recancel)
                     report = None if venue_orders is None or venue_order_id is None else venue_orders.get(venue_order_id)
                     restored = order is not None and self._venue_answers(row, finished=False)
                     if (
@@ -2221,10 +2244,11 @@ class ProbeExecutor:
                     # terminal's intent write would read stale.
                     order = self._cache_lookup(row, venue_order_id) if recancel or self._restored_row(row) else None
                     order_id = None if order is None else str(order.client_order_id)
+                    unanswered = recancel and _cancel_unanswered(order)
                     if recancel:
                         self._rows_the_pass_repaired.add(client_order_id)
                     if recancel and report.order_status not in _ADOPTED_TERMINAL_STATES:
-                        answered = self._recancel(boundary, row, venue_order_id, report, order_id=order_id)
+                        answered = self._recancel(boundary, row, venue_order_id, report, order_id=order_id, unanswered=unanswered)
                         if self._restored_row(row):
                             # A restored row whose minted terminal stood for an order still resting: the
                             # re-cancel writes it `canceled` from the repaired figure, and its intent is
@@ -2243,6 +2267,14 @@ class ProbeExecutor:
                         venue_order_id=venue_order_id,
                         from_report=True,
                     )
+                    if unanswered:
+                        # The row is settled from Kraken's closed report and nothing closes the Cache's copy in this process.
+                        self._stale_copies.add(order_id)
+                        logger.warning(
+                            "order %s is %s at the venue -- its stale open copy stays in the Cache and no cancel is sent",
+                            order_id,
+                            _ADOPTED_TERMINAL_STATES[report.order_status],
+                        )
                     if self._restored_row(row):
                         self._answer(client_order_id, answered)
                         if recancel:
@@ -2280,6 +2312,7 @@ class ProbeExecutor:
         *,
         order_id: str | None = None,
         cache_status: str | None = None,
+        unanswered: bool = False,
     ) -> bool:
         """The re-read pass's cancel of an order the venue still reports open, and the startup pass's of a
         restored copy that reads `cache_status` (`_cancel_closed_copy`), whose lines name it: the report's fills
@@ -2339,9 +2372,10 @@ class ProbeExecutor:
         row["state"] = "canceled"
         if cache_status is None:
             logger.warning(
-                "re-cancelled %s -- it rested at Kraken (%s) after a terminal this engine minted; its row reads canceled",
+                "re-cancelled %s -- it rested at Kraken (%s) after %s; its row reads canceled",
                 label,
                 report.order_status.name,
+                "a cancel this engine could not get answered" if unanswered else "a terminal this engine minted",
             )
         else:
             logger.warning(
@@ -2459,16 +2493,18 @@ class ProbeExecutor:
             self._venue_fills_read = filled
         return self._venue_fills_read.get(venue_order_id, 0.0) >= ledgered - _OVERFILL_TOLERANCE
 
-    def _cached_order(self, row: dict, venue_order_id: str | None):
+    def _cached_order(self, row: dict, venue_order_id: str | None, *, in_pass: bool = False):
         """The Cache's answer for `row`: its order (`_cache_lookup`), unless that order was closed by
         a terminal this engine minted (`_minted_terminal`), when the Cache holds this engine's own
-        guess and answers nothing, so the venue is asked. Without the cache no order is closed that
+        guess and answers nothing, so the venue is asked. Inside the re-read pass (`in_pass`) an open order
+        resting on a cancel nobody answered (`_cancel_unanswered`) is withheld the same way; at startup it is
+        the classification's (`_adopt_resting_orders`). Without the cache no order is closed that
         way at startup -- reconciliation adopts open orders, and the void it can mint is not one of
         those terminals -- so the startup sweeps read as before; with it, an order a previous process
         closed with a minted terminal is restored closed, its terminal in its history, and is withheld
         here at startup too, and `_venue_answers` says which restored rows the venue is asked over."""
         order = self._cache_lookup(row, venue_order_id)
-        return None if _minted_terminal(order) else order
+        return None if _minted_terminal(order) or (in_pass and _cancel_unanswered(order)) else order
 
     def _cache_lookup(self, row: dict, venue_order_id: str | None):
         """The Cache's order for `row`: by the id this engine minted, then by the txid the row
