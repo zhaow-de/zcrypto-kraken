@@ -2061,19 +2061,21 @@ class ProbeExecutor:
         return waited
 
     def _reread_pass(self, now: datetime) -> None:
-        """The startup sweep at one more moment -- after the sockets come back, or after a terminal this
-        engine minted with no socket held down -- over every open row of the window whose Cache order
-        was closed by a terminal this engine minted: the cancel the venue never acknowledged, on the
-        plan's own order (drill F2's shape: the REST cancel fails in the cut and the engine mints
-        `OrderCanceled` while the order rests at Kraken) or on one the startup pass adopted (drills G's
-        and A1's: the venue cancels at the second asked and answers nothing this engine applies, the
-        mint landing about 31 s on with the sockets up). The venue's report settles each: a closed
-        report as at startup, an open one by a cancel, since the Cache's own order is the guess the
-        venue must answer. The rows are read from the ledger and the Cache when the pass runs, not
-        collected at the mint: a mint can land before the socket's own deadline reports the cut, F2's
-        order, and a mint the ack deadline had already stranded lands detached. No intent is written
+        """The startup sweep at one more moment -- after the sockets come back, or after a cancel nobody
+        answered with no socket held down -- over every open row of the window whose Cache order never
+        got its answer (`_never_answered`): the cancel the venue never acknowledged, on the plan's own
+        order (drill F2's shape: the REST cancel fails in the cut and the library undoes it with a
+        flagged `OrderCancelRejected` while the order rests at Kraken) or on one the startup pass
+        adopted (drills G's and A1's: the venue cancels at the second asked and answers nothing this
+        engine applies, the timeout landing about 31 s on with the sockets up); under
+        `RESOLVE_LOCALLY` the same order is closed by a minted terminal, and is read here the same. The
+        venue's report settles each: a closed report as at startup, its stale open copy left in the
+        Cache, an open one by a cancel, since the Cache's own order is the guess the venue must answer.
+        The rows are read from the ledger and the Cache when the pass runs, not collected at the
+        timeout: one can land before the socket's own deadline reports the cut, F2's order, and one the
+        ack deadline had already stranded lands detached. No intent is written
         but a restored row's, once the pass's report has answered it (`_settle_restored_intent`): each
-        other is terminal at its mint or by the startup sweep, and a plan may be running beside the pass.
+        other is terminal at its strand or by the startup sweep, and a plan may be running beside the pass.
         A read that fails spends one try and the tick asks again; past the budget the rows keep their
         state and the line names the hand cancel and, when the ledger read succeeded, each row it could
         not read for, and a startup inside the re-attach window reads them too, under the restart rule
@@ -4506,7 +4508,7 @@ class ProbeExecutor:
 
         DELIBERATELY NOT reached from the five ambiguous exits (a raising submit, an unclassifiable
         rejection, a cancel the venue rejected or the client denied, a cancel or IOC it never answered, and a terminal
-        this engine minted for itself rather than received): each of those
+        or a refusal this engine's library flagged rather than received): each of those
         means an order may still be live and may still legitimately fill, so `filled` is not an
         expectation to hold the Cache to, and checking there would fire on a delayed venue answer
         rather than on a divergence. The cost is real and accepted: a divergence born during an
@@ -4853,8 +4855,9 @@ class ProbeExecutor:
             logger.exception("executor external-order-event handling raised -- continuing")
 
     def _venue_terminal_state(self, event) -> str | None:
-        """The row state a non-fill event writes: `ambiguous` for a terminal the engine minted, else
-        read off the VENUE's own order, and none for a refused cancel, which logs CRITICAL.
+        """The row state a non-fill event writes: `ambiguous` for a terminal the engine minted or a
+        cancel its library timed out, else read off the VENUE's own order, and none for a cancel the
+        venue refused, which logs CRITICAL.
 
         An event the execution engine MINTED for itself writes `ambiguous`, and that is decided
         first, before the order is even read. Past its in-flight retry budget the engine stops
@@ -4875,8 +4878,9 @@ class ProbeExecutor:
         one still resting by txid on the bare client, the hand cancel being the fallback its CRITICAL
         lines name. The line is a
         WARNING and pages nothing: on the pinned wheel the venue's answer to a cancel of an order
-        reconciled as external is not one this engine applies, so the mint is the expected end of an
-        adopt-pass cancel and not a fault. Keyed on the flag and the terminal's name, as the
+        reconciled as external is not one this engine applies, so the library's flagged event -- its
+        `OrderCancelRejected` under `RETAIN_UNRESOLVED`, a minted terminal under `RESOLVE_LOCALLY` -- is
+        the expected end of an adopt-pass cancel and not a fault. Keyed on the flag and the terminal's name, as the
         own-order path is, and never on the mechanism that set the flag: a synthesis route nothing
         here enumerates is covered by construction, while the library's non-terminals carry the flag
         too and a flagged acceptance or cancel-side event writes nothing; the cost when the flag
@@ -5511,7 +5515,7 @@ class ProbeExecutor:
 
         Five callers, one meaning -- "this process cannot say what reached the venue": a raising
         submit, an unclassifiable rejection, a cancel the venue rejected or the client denied, a cancel or IOC it never
-        answered, and a terminal this engine minted for itself rather than received. Each has
+        answered, and a terminal or a refusal the library flagged rather than received. Each has
         already journaled its own intent by the time it gets here, and each leaves the row in one of
         `execledger._OPEN_ORDER_STATES` so re-attach still sees the order.
         """
