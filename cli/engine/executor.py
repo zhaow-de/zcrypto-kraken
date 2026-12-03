@@ -1182,8 +1182,10 @@ class _ActiveIntent:
     # the kill file revoked it -- and only the first is `rest_hold_expired`. Matching on
     # `revoke_reasons`' text instead would tie the outcome to a string written for a human.
     hold_expired: bool = False
-    # Likewise a rest-cancel order the acknowledgement deadline pulled (`_poll`) was revoked, not the drill's own cancel.
-    ack_expired: bool = False
+    # Likewise a rest-cancel order reaching `_on_cancel_ack` ends `rest_cancel_ok` (or `partial`) only off the drill's own
+    # cancel -- the one its acceptance sends with no cancel already out, or its time box's -- set where that cancel is
+    # sent; a revoke's cancel leaves it False.
+    drill_cancel: bool = False
     # `quote_seq` counts the ticks stored since the intent started and `priced_seq` is its value when
     # the live order was priced, so a reprice can tell a tick that arrived after that order from the
     # one that priced it.
@@ -3193,7 +3195,6 @@ class ProbeExecutor:
                 active.client_order_id,
                 int((now - active.placed_at).total_seconds()),
             )
-            active.ack_expired = True
             self._revoke(active, ("no_venue_acknowledgement",))
             return
         # The kill file, a disarm, the restart hold latching, and the venue leaving online all reach
@@ -3213,6 +3214,7 @@ class ProbeExecutor:
             active.cancel_requested = True
             active.falling_back = active.intent.mode == "execute"
             active.hold_expired = active.intent.mode == "rest-hold"
+            active.drill_cancel = active.intent.mode == "rest-cancel"
             active.revoke_reasons = ("time box elapsed",)
             self._enter(active, "cancelling")
             self._cancel(active)
@@ -4627,7 +4629,10 @@ class ProbeExecutor:
             self._update_row(active, state="accepted", event=payload)
             _inc_order("accepted")
             if active.intent.mode == "rest-cancel":
-                # The drill's whole shape: rest, be acknowledged, come straight back off the book.
+                # The drill's whole shape: rest, be acknowledged, come straight back off the book. With a cancel already
+                # out -- a revoke's or the time box's -- this one is its second, and the mark stays as that one left it.
+                if not active.cancel_requested:
+                    active.drill_cancel = True
                 active.cancel_requested = True
                 self._enter(active, "cancelling")
                 self._cancel(active)
@@ -4806,14 +4811,14 @@ class ProbeExecutor:
             if active.falling_back:
                 self._resubmit_on_event(active, self._fallback)
                 return
-            if active.intent.mode == "rest-cancel" and not active.ack_expired:
+            if active.intent.mode == "rest-cancel" and active.drill_cancel:
                 self._finish_active("rest_cancel_ok" if active.filled == 0.0 else "partial", (), active.filled)
                 return
             if active.intent.mode == "rest-hold" and active.hold_expired:
                 self._finish_active("rest_hold_expired" if active.filled == 0.0 else "partial", (), active.filled)
                 return
-            # A rest-hold order the kill file (or any other revoke) took off the book falls through
-            # to `_finish_revoked`, which is correct: it was revoked, not held to its expiry.
+            # A rest-hold or rest-cancel order the kill file (or any other revoke) took off the book falls through
+            # to `_finish_revoked`, which is correct: it was revoked, not held to its expiry or cancelled by the drill.
             self._finish_revoked(active)
             return
 

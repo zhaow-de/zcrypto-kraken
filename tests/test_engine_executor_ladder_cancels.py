@@ -12,6 +12,7 @@ import logging
 from datetime import timedelta
 
 import pytest
+from nautilus_trader.common import SocketState
 from nautilus_trader.model import (
     OrderCancelDenied,
     OrderCanceled,
@@ -55,6 +56,7 @@ from tests.engine_executor_builders import (
     _report,
     _resting_executor,
     _rung2_record,
+    _socket,
     _unix_nanos,
 )
 
@@ -952,6 +954,59 @@ def test_a_rest_cancel_order_accepted_after_its_ack_wait_cancel_is_cancelled_aga
     assert (entry["outcome"], entry["reasons"]) == ("revoked", ["no_venue_acknowledgement"])
     assert _record(tmp_path)["submitted"][0]["state"] == "canceled"
     assert [str(c) for c in client.canceled] == [cid, cid]
+
+
+def test_a_rest_cancel_order_the_kill_file_pulled_before_its_acceptance_ends_revoked_not_rest_cancel_ok(tmp_path):
+    ex, client, clock = _resting_executor(
+        tmp_path, intents=[_intent(mode="rest-cancel"), _intent(symbol="ETH/EUR", notional_eur=20.0)]
+    )
+    cid = client.last_order_id
+    (exec_dir(tmp_path) / KILL_FILE).touch()
+    _unacknowledged_for(ex, clock, 5)
+    assert [str(c) for c in client.canceled] == [cid]
+    ex.on_order_event(_canceled(cid))
+
+    entry = _intent_entry(tmp_path, 0)
+    assert (entry["outcome"], entry["reasons"]) == ("revoked", ["kill_switch"])
+    assert _record(tmp_path)["submitted"][0]["state"] == "canceled" and len(client.submitted) == 1
+    following = _intent_entry(tmp_path, 1)
+    assert (following["outcome"], following["reasons"]) == ("refused", ["not run -- intent 0 was revoked mid-flight"])
+
+
+def test_a_rest_cancel_order_quote_silence_pulled_before_its_acceptance_ends_revoked_not_rest_cancel_ok(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-cancel")])
+    _unacknowledged_for(ex, clock, 10)
+    clock.now += timedelta(seconds=10)
+    # Replaced 20 s in off the tick of 10 s in, so the feed falls silent ahead of the replacement's own `_ACK_WAIT`.
+    ex.on_order_event(_rejected(client.last_order_id, "POST_ONLY_REJECTED: would cross", due_post_only=True))
+    cid = client.last_order_id
+    assert len(client.submitted) == 2
+    for _ in range(5):
+        clock.now += timedelta(seconds=5)
+        ex.on_timer(clock.now)
+    assert [str(c) for c in client.canceled] == [cid]
+    ex.on_order_event(_canceled(cid))
+
+    entry = _intent_entry(tmp_path, 0)
+    assert (entry["outcome"], entry["reasons"]) == ("revoked", ["quote_silence"])
+    assert _record(tmp_path)["submitted"][1]["state"] == "canceled"
+
+
+def test_a_rest_cancel_order_the_watchdogs_freeze_pulled_before_its_acceptance_ends_revoked_not_rest_cancel_ok(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-cancel")])
+    ex.on_socket_state(_socket(SocketState.DISCONNECTED, "kraken-spot-data-streams"))
+    _unacknowledged_for(ex, clock, 20)
+    # Replaced 20 s into the cut, so the freeze falls due ahead of the replacement's own `_ACK_WAIT`.
+    ex.on_order_event(_rejected(client.last_order_id, "POST_ONLY_REJECTED: would cross", due_post_only=True))
+    cid = client.last_order_id
+    assert len(client.submitted) == 2
+    _unacknowledged_for(ex, clock, 15)
+    assert ex._frozen and [str(c) for c in client.canceled] == [cid]
+    ex.on_order_event(_canceled(cid))
+
+    entry = _intent_entry(tmp_path, 0)
+    assert (entry["outcome"], entry["reasons"]) == ("revoked", ["socket_down"])
+    assert _record(tmp_path)["submitted"][1]["state"] == "canceled"
 
 
 def test_the_cancel_of_an_unacknowledged_order_nobody_answers_is_stranded_by_the_deadline_which_arms_the_pass(tmp_path):
