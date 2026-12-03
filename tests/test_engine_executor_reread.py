@@ -40,6 +40,7 @@ from tests.engine_executor_builders import (
     _TXID,
     _accepted,
     _adopted_executor,
+    _after_the_start,
     _boundary,
     _canceled,
     _deliver_external_event,
@@ -255,7 +256,8 @@ def test_a_reconnect_after_a_minted_cancel_of_an_adopted_opener_re_cancels_it_an
     ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue, venue_cancel=cancel)
     ex.on_timer(NOW)
     assert [str(cid) for cid in client.canceled] == [_TXID] and _intent_outcome(tmp_path, 0, earlier) == "revoked"
-    assert venue.calls == []  # the Cache answered the startup pass, so the venue was not read
+    assert venue.calls == [NOW - timedelta(hours=1)]  # the classification's read alone: the Cache answered for the row
+    venue.calls.clear()
     _deliver_external_event(ex, client, _event(OrderCanceled, client_order_id=_TXID, reconciliation=True))
     assert _record(tmp_path, earlier)["submitted"][0]["state"] == "ambiguous"
 
@@ -359,7 +361,7 @@ def test_a_reconnect_reads_the_venue_for_no_row_the_engine_did_not_mint_terminal
     _reconnect(ex)
     ex.on_timer(NOW + timedelta(seconds=5))
 
-    assert venue.calls == [] and client.canceled == []
+    assert venue.calls == [NOW - timedelta(hours=1)] and client.canceled == []  # the startup's one read, and no other
 
 
 def test_each_socket_reported_down_arms_the_pass_on_its_own_return_and_the_connect_itself_arms_nothing(tmp_path):
@@ -434,10 +436,11 @@ def test_the_pass_waits_for_a_tick_with_nothing_of_this_process_in_flight(tmp_pa
     _pending_plan_entry(tmp_path, earlier, n_intents=1)
     _submitted_row(tmp_path, "O-opener", reduce_only=False, when=earlier, venue_order_id=_TXID)
     client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
-    venue = _VenueOrders(_report(_TXID, OrderStatus.CANCELED))
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     clock = _Clock()
     ex = _executor(tmp_path, client=client, clock=clock, venue_orders=venue, venue_cancel=_VenueCancel())
     ex.on_timer(clock.now)
+    _after_the_start(venue, _report(_TXID, OrderStatus.CANCELED))
     _drop_plan(tmp_path, _plan_dict())
     clock.now += timedelta(seconds=5)
     ex.on_timer(clock.now)
@@ -470,11 +473,12 @@ def test_the_reread_pass_waits_while_a_startup_cancel_of_an_adopted_order_is_sti
     _submitted_row(tmp_path, "O-b", reduce_only=False, when=earlier, index=1, venue_order_id=pending)
     orders = [_resting_limit_order(minted, venue_order_id=minted), _resting_limit_order(pending, venue_order_id=pending)]
     client = StubClient(StubCache(open_orders=orders))
-    venue = _VenueOrders(_report(minted, OrderStatus.ACCEPTED))
+    venue = _VenueOrders(_report(minted, OrderStatus.ACCEPTED), _report(pending, OrderStatus.ACCEPTED))
     ex = _executor(
         tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue, venue_cancel=_VenueCancel()
     )
     ex.on_timer(NOW)
+    _after_the_start(venue, _report(minted, OrderStatus.ACCEPTED))
     assert [str(cid) for cid in client.canceled] == [minted, pending]
     for order in orders:  # the handle's own `OrderPendingCancel`, which the library applies on the cancel
         order.apply(_event(OrderPendingCancel, client_order_id=str(order.client_order_id)))
@@ -551,10 +555,11 @@ def test_a_minted_cancel_of_an_adopted_opener_with_the_sockets_up_is_settled_fro
     _pending_plan_entry(tmp_path, earlier, n_intents=1)
     _submitted_row(tmp_path, "O-opener", reduce_only=False, when=earlier, venue_order_id=_TXID)
     client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
-    venue = _VenueOrders(_report(_TXID, OrderStatus.CANCELED))
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     cancel = _VenueCancel()
     ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue, venue_cancel=cancel)
     ex.on_timer(NOW)
+    _after_the_start(venue, _report(_TXID, OrderStatus.CANCELED))
     assert [str(cid) for cid in client.canceled] == [_TXID] and _intent_outcome(tmp_path, 0, earlier) == "revoked"
     metrics = RecordingMetrics()
     set_executor_hooks(metrics=metrics)
@@ -609,11 +614,12 @@ def test_a_mint_while_a_socket_is_held_down_arms_nothing_and_the_sockets_return_
     earlier = NOW - timedelta(hours=4)
     _submitted_row(tmp_path, "O-opener", reduce_only=False, when=earlier, venue_order_id=_TXID)
     client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
-    venue = _VenueOrders(_report(_TXID, OrderStatus.CANCELED))
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     ex = _executor(
         tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue, venue_cancel=_VenueCancel()
     )
     ex.on_timer(NOW)
+    _after_the_start(venue, _report(_TXID, OrderStatus.CANCELED))
     ex.on_socket_state(_socket(SocketState.DISCONNECTED))
 
     _deliver_external_event(ex, client, _event(OrderCanceled, client_order_id=_TXID, reconciliation=True))

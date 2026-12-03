@@ -157,7 +157,10 @@ def _executor(
         gate=gate if gate is not None else _gate(tmp_path),
         config=config if config is not None else _config(tmp_path),
         clock=clock if clock is not None else (lambda: NOW),
-        venue_orders=venue_orders,
+        # Kraken listing open what the Cache holds open unless a case hands in its own reader: the startup
+        # pass reads the venue's orders whenever the Cache holds an open one, and a case with no row for the
+        # read then classifies its orders as a start that adopted them from Kraken's open list does.
+        venue_orders=venue_orders if venue_orders is not None else _ListsOpenWhatTheCacheHolds(client),
         venue_cancel=venue_cancel,
         # An empty trade history unless a case hands one in: a withdrawal test's shortfall then trips
         # as it did before the history became the check's second source.
@@ -172,6 +175,39 @@ def _executor(
         # Every leg listed TRADING unless a case hands in its own: a case that drafts reaches no status read.
         instrument_statuses=instrument_statuses if instrument_statuses is not None else _all_trading,
     )
+
+
+class _ListsOpenWhatTheCacheHolds:
+    """The `venue_orders` reader of a start whose Cache took its open orders from Kraken's open list: each
+    order the stub Cache holds open under a txid is reported with its own status and figures, and nothing else. It
+    answers the first read made of it, whoever makes it, and fails the case on a later one."""
+
+    def __init__(self, client):
+        self._client = client
+        self._asked = False
+
+    def __call__(self, since):
+        if self._asked:
+            pytest.fail("a later venue read reached the builders' default -- pass venue_orders")
+        self._asked = True
+        cache = getattr(self._client, "cache", None)
+        return [
+            _report(
+                str(order.venue_order_id),
+                order.status,
+                filled_qty=str(order.filled_qty),
+                quantity=str(order.quantity),
+            )
+            for order in getattr(cache, "_open_orders", [])
+            if getattr(order, "venue_order_id", None) is not None
+        ]
+
+
+def _after_the_start(venue, *reports):
+    """The venue's answers from here on, the startup pass's own read dropped from `calls`: at the start Kraken
+    listed open what the Cache held open, and what a case reads is a later read's answer."""
+    venue.reports[:] = list(reports)
+    venue.calls.clear()
 
 
 def _all_trading() -> dict[str, str]:

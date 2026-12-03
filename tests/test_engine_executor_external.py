@@ -527,7 +527,7 @@ def test_a_cancelled_row_beside_an_order_resting_outside_the_cache_leaves_its_in
     _submitted_row(tmp_path, "O-opener", reduce_only=False, when=earlier, venue_order_id=_TXID)
     _submitted_row(tmp_path, "O-outside", reduce_only=False, when=earlier, venue_order_id="OOUTSD-AAAAA-BBBBBB")
     client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
-    venue = _VenueOrders(_report("OOUTSD-AAAAA-BBBBBB", OrderStatus.ACCEPTED))
+    venue = _VenueOrders(_report("OOUTSD-AAAAA-BBBBBB", OrderStatus.ACCEPTED), _report(_TXID, OrderStatus.ACCEPTED))
     ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue)
 
     ex.on_timer(NOW)

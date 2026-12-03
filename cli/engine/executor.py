@@ -1349,6 +1349,9 @@ class ProbeExecutor:
         # The Cache's open orders Kraken has reported closed or does not list, kept for the life of the process. A
         # cancel of one is refused, which is why a reader of this set sends it none.
         self._stale_copies: set[str] = set()
+        # The venue's orders by txid as the startup pass's one read returned them, for the classification of the
+        # Cache's open orders; None while no read has returned, when no copy is called stale (`_read_venue_orders`).
+        self._startup_listing: dict | None = None
         # The realized PnL the Cache held per instrument at construction, what a restored position
         # carried in from a previous run, subtracted from the gauge so it reads this process's own.
         self._realized_baseline: dict[InstrumentId, float] = {}
@@ -1867,7 +1870,7 @@ class ProbeExecutor:
             )
             rows, finished, ledger_read = {}, {}, False
         self._reset_fills_read([*rows.values(), *finished.values()])
-        venue_orders = self._read_venue_orders(rows, finished)
+        venue_orders = self._read_venue_orders(rows, finished, resting=resting, now=now)
         self._settle_positions_from_venue("the startup pass")
         self._reconcile_adopted_rows(rows, venue_orders)
         self._reconcile_finished_rows(finished, venue_orders)
@@ -1900,22 +1903,32 @@ class ProbeExecutor:
             if attached is not None:
                 self._attach(attached, client_order_id, venue_order_id=venue_order_id)
             own = self._cache_enabled and str(getattr(order, "strategy_id", "")) == str(self._strategy_id)
-            report = None if not venue_orders or venue_order_id is None else venue_orders.get(venue_order_id)
-            if client_order_id in self._restored and report is not None and report.order_status in _ADOPTED_TERMINAL_STATES:
-                # The venue's report alone decides: a row a mint closed can stand for an order still resting.
+            listing = self._startup_listing
+            report = None if listing is None or venue_order_id is None else listing.get(venue_order_id)
+            listed_open = report is not None and report.order_status not in _ADOPTED_TERMINAL_STATES
+            if listing is not None and venue_order_id is not None and not listed_open:
+                # The venue's read alone decides: a row a mint closed can stand for an order still resting, and a
+                # cancel of an order Kraken has closed is refused -- the refusal unapplied on an EXTERNAL copy, which
+                # then reads in flight for the life of the process, and paged twice on a copy under this engine's id.
+                self._stale_copies.add(client_order_id)
                 logger.warning(
-                    "restored order %s is %s at the venue -- its stale open copy stays in the Cache and no cancel is sent",
+                    "%s order %s is %s at the venue -- its stale open copy stays in the Cache and no cancel is sent",
+                    "restored" if client_order_id in self._restored else "adopted",
                     client_order_id,
-                    _ADOPTED_TERMINAL_STATES[report.order_status],
+                    "not listed" if report is None else _ADOPTED_TERMINAL_STATES[report.order_status],
                 )
                 continue
             payload = attached[1].get("order") if attached is not None else None
-            if isinstance(payload, dict) and payload.get("reduce_only") is True and not cancel_all:
+            # A reducer rests on its row's word; a cancel this engine sent it that nobody answered is its later word.
+            owed = listed_open and _cancel_unanswered(order)
+            if isinstance(payload, dict) and payload.get("reduce_only") is True and not cancel_all and not owed:
                 logger.warning("adopted resting order %s is a ledgered reducer -- left resting and re-attached", client_order_id)
                 continue
             reason = (
                 f"the gate reads none ({', '.join(verdict.reasons) or '-'})"
                 if cancel_all
+                else "a cancel this engine sent it went unanswered"
+                if owed
                 else "the ledger does not carry it as a resting reducer"
             )
             if own:
@@ -2424,11 +2437,14 @@ class ProbeExecutor:
         if open_row:
             row["state"] = "ambiguous"
 
-    def _read_venue_orders(self, rows: dict, finished: dict) -> dict | None:
+    def _read_venue_orders(self, rows: dict, finished: dict, *, resting=(), now: datetime | None = None) -> dict | None:
         """The venue's own orders by txid, for the rows the Cache cannot answer for: `{}` when no row
-        needs them, which is every startup with nothing ledgered to compare, and so no order read; the
+        needs them, which is every startup with nothing ledgered to compare; the
         holdings read the pass makes next (`_settle_positions_from_venue`) builds a client of its own at
-        every startup.
+        every startup. The one read is made all the same, from the pass's own `now`, when the Cache holds an
+        open order (`resting`): what it returns is kept in `_startup_listing` for the classification alone,
+        the rows' answer staying `{}`, and a failure there refuses no plan -- the listing stays None at
+        WARNING and the classification cancels what it does not keep, as it does with no read.
 
         A read that fails leaves those rows unread and returns None, and that is a refusal, not a
         retry: the read is not repeated in this process (`read_venue_orders` says why), and every
@@ -2449,10 +2465,21 @@ class ProbeExecutor:
                 except Exception:
                     continue  # the sweep reads this row again, and logs what fails there
         if not needed:
+            if resting:
+                try:
+                    reports = (self._venue_orders or read_venue_orders)(now - _VENUE_READ_MARGIN)
+                    self._startup_listing = {str(report.venue_order_id): report for report in reports}
+                except Exception:
+                    logger.warning(
+                        "the venue's orders could not be read for the startup classification -- no ledgered row needed "
+                        "the read, and every open order the Cache holds is classified without it",
+                        exc_info=True,
+                    )
             return {}
         try:
             reports = (self._venue_orders or read_venue_orders)(min(needed) - _VENUE_READ_MARGIN)
-            return {str(report.venue_order_id): report for report in reports}
+            self._startup_listing = {str(report.venue_order_id): report for report in reports}
+            return self._startup_listing
         except Exception:
             self._reconciliation_refusal = (
                 f"the startup reconciliation could not read the venue's orders, so {len(needed)} ledgered row(s) "

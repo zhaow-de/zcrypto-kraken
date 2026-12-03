@@ -12,7 +12,7 @@ import logging
 from datetime import timedelta
 
 import pytest
-from nautilus_trader.model import OrderStatus, Quantity, VenueOrderId
+from nautilus_trader.model import OrderCancelRejected, OrderPendingCancel, OrderStatus, Quantity, VenueOrderId
 from test_engine_executor import (
     NOW,
     RecordingMetrics,
@@ -39,6 +39,7 @@ from tests.engine_executor_builders import (
     _deliver_external_event,
     _deliver_fill,
     _drop_plan,
+    _event,
     _executor,
     _executor_errors,
     _fill,
@@ -54,6 +55,7 @@ from tests.engine_executor_builders import (
     _report,
     _resting_executor,
     _submitted_row,
+    _unaccepted_order,
     _venue_reader,
 )
 
@@ -614,15 +616,17 @@ def test_a_withdrawn_fill_on_a_finished_row_is_read_at_the_venue_by_its_txid(tmp
 
 def test_the_venue_is_read_once_from_the_earliest_row_that_needs_it_and_only_when_one_does(tmp_path):
     """No row needing it -- nothing ledgered, a row the Cache answers, a finished row with no fill --
-    means no read and no second client. Rows that need it are answered by ONE read."""
+    means no read for a row: the one read is then the classification's, from the pass's own `now`, for
+    the open order the Cache holds. Rows that need it are answered by ONE read, which is the
+    classification's too."""
     early, late = NOW - timedelta(hours=8), NOW - timedelta(hours=4)
     _submitted_row(tmp_path, "O-cached", reduce_only=True, when=late, venue_order_id="OCACHE-D0000-000001")
     _submitted_row(tmp_path, "O-unfilled", reduce_only=False, when=early, index=1, venue_order_id="OUNFIL-LED00-000002")
     update_submitted_row(tmp_path / "journal", _boundary(early), "O-unfilled", state="canceled")
     cache = StubCache(open_orders=[_open_order("OCACHE-D0000-000001", venue_order_id="OCACHE-D0000-000001")])
-    idle = _VenueOrders()
+    idle = _VenueOrders(_report("OCACHE-D0000-000001", OrderStatus.ACCEPTED))
     _executor(tmp_path, client=StubClient(cache), gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=idle).on_timer(NOW)
-    assert idle.calls == []
+    assert idle.calls == [NOW - timedelta(hours=1)]
 
     _submitted_row(tmp_path, "O-closed", reduce_only=True, when=late, index=2, venue_order_id=_TXID)
     _submitted_row(tmp_path, "O-finished", reduce_only=False, when=early, index=3, venue_order_id="OFINIS-HED00-000003")
@@ -731,7 +735,7 @@ def test_a_row_whose_events_record_two_txids_vouches_for_neither_order(tmp_path)
     fill = {"event": "fill", "at": earlier.isoformat(), "qty": 0.0004, "px": 30000.0, "venue_order_id": other}
     update_submitted_row(tmp_path / "journal", _boundary(earlier), "O-conflict", event=fill, add_filled_qty=0.0004)
     client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
-    venue = _VenueOrders()
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
 
     for _ in range(2):
         _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue).on_timer(NOW)
@@ -747,7 +751,7 @@ def test_a_row_whose_events_record_two_txids_vouches_for_neither_order(tmp_path)
         }
     ]
     assert [str(cid) for cid in client.canceled] == [_TXID, _TXID]  # canceled as unledgered, by each process
-    assert venue.calls == []
+    assert venue.calls == [NOW - timedelta(hours=1)] * 2  # each process's classification read; none for the row
 
 
 @pytest.mark.parametrize("finished", [False, True])
@@ -817,3 +821,129 @@ def test_a_venue_report_still_resting_for_an_order_the_cache_lacks_is_logged_cri
         else []
     )
     assert not _kill_file(tmp_path).exists()
+
+
+# --- the classification reads Kraken's own list ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "reports, stale, said",
+    [
+        ([], True, "not listed"),  # Kraken lists nothing under the txid: closed before the read's hour, or never open
+        ([(OrderStatus.CANCELED,)], True, "canceled"),
+        ([(OrderStatus.FILLED,)], True, "filled"),
+        ([(OrderStatus.ACCEPTED,)], False, None),  # the order rests: cancelled as an order with no row
+    ],
+)
+def test_the_startup_pass_cancels_a_cache_open_order_only_when_kraken_lists_it_open(tmp_path, reports, stale, said):
+    """A cancel of an order Kraken has closed is refused, and on an `EXTERNAL` copy the refusal is never applied:
+    the copy then reads in flight for the life of the process. So an open copy Kraken does not list open is
+    named, remembered and sent nothing; one it lists open is cancelled as before. No row needs the read: it is
+    the classification's own, from the pass's `now`."""
+    client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
+    venue = _VenueOrders(*[_report(_TXID, *status) for status in reports])
+    ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue)
+
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_timer(NOW)
+
+    assert venue.calls == [NOW - timedelta(hours=1)]
+    assert [str(cid) for cid in client.canceled] == ([] if stale else [_TXID])
+    assert ex._stale_copies == ({_TXID} if stale else set())
+    assert [r.getMessage() for r in records if "stale open copy" in r.getMessage()] == (
+        [f"adopted order {_TXID} is {said} at the venue -- its stale open copy stays in the Cache and no cancel is sent"]
+        if stale
+        else []
+    )
+    assert ex._reconciliation_refusal is None
+
+
+def test_the_builders_default_venue_reader_answers_one_read_and_fails_a_later_one(tmp_path):
+    """A case that hands `_executor` no `venue_orders` has the first read of the default answered from the stub Cache,
+    whoever makes it, and a second one fails the case."""
+    reader = _executor(tmp_path, client=StubClient())._venue_orders
+    assert reader(NOW) == []
+    with pytest.raises(pytest.fail.Exception, match="pass venue_orders"):
+        reader(NOW)
+
+
+def test_an_open_copy_with_no_kraken_id_is_cancelled_whatever_the_listing_holds(tmp_path):
+    """An open copy that carries no Kraken id -- a submission nobody acknowledged, its cancel out -- is cancelled by
+    its client order id whatever the listing holds, and is never called stale."""
+    order = _unaccepted_order("O-unacked")
+    order.apply(_event(OrderPendingCancel, client_order_id="O-unacked"))
+    assert order.venue_order_id is None and order.is_open
+    client = StubClient(StubCache(open_orders=[order]))
+    venue = _VenueOrders()
+    ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue)
+
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_timer(NOW)
+
+    assert venue.calls == [NOW - timedelta(hours=1)]  # the listing was read, and holds no order
+    assert [str(cid) for cid in client.canceled] == ["O-unacked"] and ex._stale_copies == set()
+    assert [r.getMessage() for r in records if "stale open copy" in r.getMessage()] == []
+
+
+def test_a_classification_read_that_fails_refuses_no_plan_and_cancels_what_the_cache_holds_open(tmp_path):
+    """The read no row needed is the classification's alone: failing, it costs the stale-copy reading and nothing
+    else -- one WARNING, every open order cancelled as with no read, and no plan refused."""
+    client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
+    venue = _VenueOrders(raises=RuntimeError("timed out"))
+    ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue)
+
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_timer(NOW)
+
+    assert [str(cid) for cid in client.canceled] == [_TXID] and ex._stale_copies == set()
+    assert ex._reconciliation_refusal is None
+    assert [(r.levelno, r.getMessage()) for r in records if "could not be read" in r.getMessage()] == [
+        (
+            logging.WARNING,
+            "the venue's orders could not be read for the startup classification -- no ledgered row needed the read, "
+            "and every open order the Cache holds is classified without it",
+        )
+    ]
+
+
+def test_a_read_a_row_needed_that_fails_leaves_the_classification_cancelling_and_still_refuses_every_plan(tmp_path):
+    """The other failed read: a row needed it, so the refusal stands as before, and with no listing no copy is
+    called stale -- the open order with no row is cancelled."""
+    earlier = NOW - timedelta(hours=4)
+    _submitted_row(tmp_path, "O-closed", reduce_only=True, when=earlier, venue_order_id="OCLOSE-D0000-000001")
+    client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
+    venue = _VenueOrders(raises=RuntimeError("timed out"))
+    ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue)
+
+    ex.on_timer(NOW)
+
+    assert [str(cid) for cid in client.canceled] == [_TXID] and ex._stale_copies == set()
+    assert ex._reconciliation_refusal is not None
+
+
+@pytest.mark.parametrize("unanswered, kept", [(False, True), (True, False)])
+def test_a_ledgered_reducer_whose_cancel_went_unanswered_is_cancelled_where_one_nobody_cancelled_is_kept(
+    tmp_path, unanswered, kept
+):
+    """A reducer rests on its row's word that it should. A cancel this engine sent it that nobody answered --
+    the open copy's history ending on the flagged rejection -- is the engine's later word that it should not, so
+    the pass cancels it while Kraken lists it open, whatever its row's `reduce_only`."""
+    earlier = NOW - timedelta(hours=4)
+    _submitted_row(tmp_path, "O-reducer", reduce_only=True, when=earlier, venue_order_id=_TXID)
+    order = _resting_limit_order(_TXID, venue_order_id=_TXID)
+    if unanswered:
+        order.apply(_event(OrderPendingCancel, client_order_id=_TXID))
+        order.apply(_event(OrderCancelRejected, client_order_id=_TXID, reason="INFLIGHT_TIMEOUT", reconciliation=True))
+    client = StubClient(StubCache(open_orders=[order]))
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue)
+
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_timer(NOW)
+
+    assert [str(cid) for cid in client.canceled] == ([] if kept else [_TXID])
+    assert [r.getMessage() for r in records if _TXID in r.getMessage()] == [
+        f"adopted resting order {_TXID} is a ledgered reducer -- left resting and re-attached"
+        if kept
+        else f"canceling adopted resting order {_TXID} -- a cancel this engine sent it went unanswered"
+    ]
