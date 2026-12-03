@@ -16,6 +16,7 @@ from nautilus_trader.model import (
     OrderCancelDenied,
     OrderCanceled,
     OrderCancelRejected,
+    OrderModifyRejected,
     OrderPendingCancel,
     OrderRejected,
     OrderStatus,
@@ -853,3 +854,30 @@ def test_a_second_disposal_cumulates_against_the_first_ones_resolved_notional(tm
     intent = _intent_entry(tmp_path, 1)
     assert intent["outcome"] == "refused"
     assert any("exceeds the cap" in r for r in intent["reasons"])
+
+
+@pytest.mark.parametrize("kind", [OrderCancelRejected, OrderModifyRejected])
+def test_a_refusal_the_engine_minted_strands_the_intent_and_reads_no_kraken_record(tmp_path, kind):
+    """Under `RETAIN_UNRESOLVED` a cancel or modify that times out is answered by the engine's own rejection of the
+    command, flagged, the order back open. The venue refused nothing: the row reads `ambiguous` with the flag, the
+    intent's reason is the mint's, and the refused-cancel arm -- its read of Kraken's record, its line -- is not
+    reached. `test_a_cancel_rejection_parks_the_intent_ambiguous_and_halts_the_plan` is the unflagged arm."""
+    venue = _VenueOrders()
+    ex, client, clock = _resting_executor(
+        tmp_path, intents=[_intent(), _intent(symbol="ETH/EUR", notional_eur=20.0)], venue_orders=venue
+    )
+    ex.on_order_event(_accepted(client.last_order_id))
+    (exec_dir(tmp_path) / KILL_FILE).touch()
+    clock.now = NOW + timedelta(seconds=5)
+    ex.on_quote(_quote())
+    ex.on_timer(clock.now)
+    assert client.canceled
+
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_order_event(_event(kind, client_order_id=client.last_order_id, reason="EOrder:Unknown order", reconciliation=True))
+
+    row = _record(tmp_path)["submitted"][0]
+    assert (row["state"], row["events"][-1]["type"], row["events"][-1]["reconciliation"]) == ("ambiguous", kind.__name__, True)
+    assert _intent_entry(tmp_path, 0)["reasons"] == [f"{kind.__name__} was reconciled, not received -- the venue never answered"]
+    assert venue.calls == []
+    assert not [r for r in records if "REJECTED by the venue" in r.getMessage()]

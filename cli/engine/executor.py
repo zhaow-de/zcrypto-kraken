@@ -176,6 +176,11 @@ _POST_ONLY_MARKER = "POST_ONLY_REJECTED:"
 # this engine is the venue order the library already lowered, and `_reconcile_finished_rows` is what
 # reads it (spec 00100 D16).
 _RECONCILED_TERMINALS = frozenset({"OrderRejected", "OrderCanceled", "OrderExpired"})
+# What the execution engine publishes instead under `RETAIN_UNRESOLVED` when a cancel or a modify times out: the
+# rejection of its own command, flagged, the order restored to the status it had. The venue refused nothing. Read by
+# name and flag, never by the reason text, which is upstream's.
+_RECONCILED_REFUSALS = frozenset({"OrderCancelRejected", "OrderModifyRejected"})
+_UNANSWERED = _RECONCILED_TERMINALS | _RECONCILED_REFUSALS
 # What an ADOPTED order's row writes as its state, on BOTH paths that write one -- the startup
 # reconciliation and the live external stream -- taken from `execledger._ROW_STATES`' existing names
 # rather than minting one.
@@ -4450,7 +4455,10 @@ class ProbeExecutor:
         if reason is not None:
             payload["reason"] = str(reason)
 
-        if name in _RECONCILED_TERMINALS and getattr(event, "reconciliation", False):
+        if name in _UNANSWERED and getattr(event, "reconciliation", False):
+            # A flagged cancel or modify rejection (`_RECONCILED_REFUSALS`) takes this arm too, the order restored open
+            # rather than closed, and never the refused-cancel arm below, which reads Kraken's record for a refusal.
+            #
             # This terminal was MINTED by the execution engine, not sent by the venue: past its
             # in-flight retry budget it stops waiting on an unanswered order and publishes the
             # `OrderCanceled`, or the `INFLIGHT_TIMEOUT` `OrderRejected`, on its own authority. It
@@ -4774,7 +4782,7 @@ class ProbeExecutor:
         event payload -- the forensic record this path exists to keep -- to decide a state those
         events never carried anyway.
         """
-        if type(event).__name__ in _RECONCILED_TERMINALS and getattr(event, "reconciliation", False):
+        if type(event).__name__ in _UNANSWERED and getattr(event, "reconciliation", False):
             logger.warning(
                 "%s for %s was reconciled, not received -- no venue answer reached this engine; its row reads ambiguous "
                 "until the re-read pass settles it from the venue's own report",
@@ -4890,7 +4898,7 @@ class ProbeExecutor:
         if reason is not None:
             payload["reason"] = str(reason)
         boundary, row = attached
-        if name in _RECONCILED_TERMINALS and getattr(event, "reconciliation", False):
+        if name in _UNANSWERED and getattr(event, "reconciliation", False):
             payload["reconciliation"] = True  # the flag a minted terminal carries: the ledger's own evidence of the mint
             self._answered.discard(row["client_order_id"])  # a mint answers nothing: the intent waits for a report
         terminal_state = self._venue_terminal_state(event)
@@ -5187,7 +5195,7 @@ class ProbeExecutor:
         is_fill = type(event).__name__ == "OrderFilled"
         qty = self._fill_credit(event, row, float(event.last_qty)) if is_fill else 0.0
         payload = self._fill_payload(event, qty) if is_fill else {"type": type(event).__name__, "at": self._now().isoformat()}
-        if not is_fill and type(event).__name__ in _RECONCILED_TERMINALS and getattr(event, "reconciliation", False):
+        if not is_fill and type(event).__name__ in _UNANSWERED and getattr(event, "reconciliation", False):
             # The third mint site: the engine minted a terminal for an order no intent holds -- the ack
             # deadline stranded the intent first, or a reprice superseded the order -- and it lands here.
             payload["reconciliation"] = True  # the mint's own evidence on the detached path

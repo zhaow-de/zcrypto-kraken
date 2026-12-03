@@ -32,6 +32,7 @@ from nautilus_trader.model import (
     OrderCancelRejected,
     OrderExpired,
     OrderFilled,
+    OrderModifyRejected,
     OrderPendingCancel,
     OrderRejected,
     OrderSide,
@@ -362,6 +363,7 @@ _EVENT_DEFAULTS = {
     OrderPendingCancel: {"account_id": _ACCOUNT_ID, "reconciliation": False},
     OrderRejected: {"account_id": _ACCOUNT_ID, "reason": "the venue said no", "reconciliation": False},
     OrderCancelRejected: {"reason": "the venue said no", "reconciliation": False},
+    OrderModifyRejected: {"reason": "the venue said no", "reconciliation": False},
     OrderCancelDenied: {"reason": "NoExecutionClient"},
     OrderFilled: {
         "account_id": _ACCOUNT_ID,
