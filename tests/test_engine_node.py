@@ -28,6 +28,7 @@ from nautilus_trader.model import AccountType
 
 from cli.config import CacheSettings, EngineConfig
 from cli.engine import ShadowStrategy, most_recent_boundary, next_boundary, node, startup_action
+from cli.engine import executor as executor_module
 from cli.engine.cycle import run_cycle
 from cli.engine.errors import EngineError
 from cli.engine.node import _node_builder, on_alert_logic, on_start_logic
@@ -1324,7 +1325,7 @@ def test_the_builder_is_given_the_production_client_and_engine_configs(tmp_path,
         ("inflight_check_interval_ms", 2000, 3000),
         ("inflight_check_threshold_ms", 5000, 7000),
         ("inflight_check_retries", 5, 7),
-        ("submission_recovery_policy", SubmissionRecoveryPolicy.RESOLVE_LOCALLY, SubmissionRecoveryPolicy.RETAIN_UNRESOLVED),
+        ("submission_recovery_policy", SubmissionRecoveryPolicy.RETAIN_UNRESOLVED, SubmissionRecoveryPolicy.RESOLVE_LOCALLY),
         ("load_cache", True, False),
     ],
 )
@@ -2002,7 +2003,7 @@ os._exit(0)
 
 
 def test_a_node_that_cannot_finish_starting_raises_out_of_run():
-    """The load-bearing library property under `engine run`'s bare `node.run()`: a start that cannot
+    """The load-bearing library property under `engine run`'s `node.run()`: a start that cannot
     complete ends in a raise, not in a node that rests. Were it ever to return quietly instead, or
     to hang past its own budget, the engine would come up looking alive and trade nothing -- and the
     subprocess timeout below is what catches the hanging half."""
@@ -2280,3 +2281,13 @@ def test_the_node_logs_without_colours():
     config = node._logging_config()
     assert config.is_colored is False
     assert config.stdout_level == LogLevel.INFO
+
+
+def test_the_executors_in_flight_bound_outlasts_the_librarys_whole_in_flight_ladder():
+    """`_INFLIGHT_SETTLED` is how long after its last event the executor still waits on an order reading in flight;
+    it has to cover every query the library sends for one, `inflight_check_retries` of them and the first, each a
+    threshold and an interval apart, or a bare-client read could race one for the key's nonce."""
+    config = node._exec_engine_config()
+    ladder_ms = (config.inflight_check_retries + 1) * (config.inflight_check_threshold_ms + config.inflight_check_interval_ms)
+    assert ladder_ms == 42_000
+    assert executor_module._INFLIGHT_SETTLED > timedelta(milliseconds=ladder_ms)

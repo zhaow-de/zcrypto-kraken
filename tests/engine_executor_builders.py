@@ -32,7 +32,9 @@ from nautilus_trader.model import (
     OrderCancelRejected,
     OrderExpired,
     OrderFilled,
+    OrderModifyRejected,
     OrderPendingCancel,
+    OrderPendingUpdate,
     OrderRejected,
     OrderSide,
     OrderStatusReport,
@@ -156,7 +158,9 @@ def _executor(
         gate=gate if gate is not None else _gate(tmp_path),
         config=config if config is not None else _config(tmp_path),
         clock=clock if clock is not None else (lambda: NOW),
-        venue_orders=venue_orders,
+        # Kraken listing open what the Cache holds open unless a case hands in its own reader: the startup
+        # pass reads the venue's orders whenever the Cache holds an open one.
+        venue_orders=venue_orders if venue_orders is not None else _ListsOpenWhatTheCacheHolds(client),
         venue_cancel=venue_cancel,
         # An empty trade history unless a case hands one in: a withdrawal test's shortfall then trips
         # as it did before the history became the check's second source.
@@ -171,6 +175,37 @@ def _executor(
         # Every leg listed TRADING unless a case hands in its own: a case that drafts reaches no status read.
         instrument_statuses=instrument_statuses if instrument_statuses is not None else _all_trading,
     )
+
+
+class _ListsOpenWhatTheCacheHolds:
+    """The `venue_orders` reader of a start whose Cache took its open orders from Kraken's open list."""
+
+    def __init__(self, client):
+        self._client = client
+        self._asked = False
+
+    def __call__(self, since):
+        if self._asked:
+            pytest.fail("a later venue read reached the builders' default -- pass venue_orders")
+        self._asked = True
+        cache = getattr(self._client, "cache", None)
+        return [
+            _report(
+                str(order.venue_order_id),
+                order.status,
+                filled_qty=str(order.filled_qty),
+                quantity=str(order.quantity),
+            )
+            for order in getattr(cache, "_open_orders", [])
+            if getattr(order, "venue_order_id", None) is not None
+        ]
+
+
+def _after_the_start(venue, *reports):
+    """The venue's answers from here on, the startup pass's own read dropped from `calls`: at the start Kraken
+    listed open what the Cache held open, and what a case reads is a later read's answer."""
+    venue.reports[:] = list(reports)
+    venue.calls.clear()
 
 
 def _all_trading() -> dict[str, str]:
@@ -360,8 +395,10 @@ _EVENT_DEFAULTS = {
     OrderCanceled: {"reconciliation": False},
     OrderExpired: {"reconciliation": False},
     OrderPendingCancel: {"account_id": _ACCOUNT_ID, "reconciliation": False},
+    OrderPendingUpdate: {"account_id": _ACCOUNT_ID, "reconciliation": False},
     OrderRejected: {"account_id": _ACCOUNT_ID, "reason": "the venue said no", "reconciliation": False},
     OrderCancelRejected: {"reason": "the venue said no", "reconciliation": False},
+    OrderModifyRejected: {"reason": "the venue said no", "reconciliation": False},
     OrderCancelDenied: {"reason": "NoExecutionClient"},
     OrderFilled: {
         "account_id": _ACCOUNT_ID,
@@ -392,6 +429,11 @@ def _event(cls, **overrides):
     }
     kwargs["client_order_id"] = ClientOrderId(client_order_id)
     return cls(**kwargs)
+
+
+def _unix_nanos(when: datetime) -> int:
+    """`when` as an event's `ts_event`, exact to its microsecond, which `_waited_on` reads back to the same instant."""
+    return (when - datetime(1970, 1, 1, tzinfo=timezone.utc)) // timedelta(microseconds=1) * 1_000
 
 
 def _accepted(client_order_id):
@@ -442,9 +484,10 @@ def _advance_ticks(ex, *, minutes):
 
 
 def _advance_with_quotes(ex, client, clock, *, minutes, bid=30000.0, ask=30001.0):
-    """Ticks carrying a live quote on every one -- the only way to reach the time-box, since quote
-    silence would otherwise revoke the resting order first. Stops the moment a cancel goes out, so
-    each test delivers the venue's answer itself."""
+    """Ticks every 10 s carrying a live quote on each, so quote silence never revokes the resting order.
+    An order with neither an acceptance nor a fill is still cancelled `_ACK_WAIT` after its submission,
+    so a case that means to reach the time-box delivers one of them first. Stops the moment a cancel
+    goes out, so each test delivers the venue's answer itself."""
     end = clock.now + timedelta(minutes=minutes)
     while clock.now < end:
         clock.now += timedelta(seconds=10)
@@ -1094,9 +1137,11 @@ def _the_ten_at(weight: float) -> dict[str, float]:
     return {symbol: weight if symbol.endswith("/EUR") else 0.0 for symbol in INSTRUMENT_IDS}
 
 
-def _left_pending_cancel():
-    """An order the startup pass cancels and the venue has not answered: PENDING_CANCEL, in flight in the Cache's
-    terms."""
+def _left_pending_cancel(*, stamped_at: datetime | None = None):
+    """An order the startup pass cancels and the venue has not answered, in flight in the Cache's terms, its last
+    event at `stamped_at`, or with no stamp to read."""
     order = _open_order("O-left-by-the-last-process", venue_order_id="OLEFT-AAAAA-BBBBBB")
     order.is_inflight = True
+    if stamped_at is not None:
+        order.ts_last = _unix_nanos(stamped_at)
     return order

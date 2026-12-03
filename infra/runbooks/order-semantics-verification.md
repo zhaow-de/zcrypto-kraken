@@ -339,7 +339,7 @@ ssh zcrypto 'sudo ls -l /var/lib/zcrypto-engine/journal/$(date -u +%F)/'
 
 A `cycle-<HH>.json` with `completed_at` inside `[B, B+30 min]` for the first boundary after the run is the outcome that says the probes cost the engine nothing.
 
-That boundary is normally hours away when you finish, so this check is almost always deferred. Carry it in the record, never in prose: give the version's record an `## Owed checks not discharged by this pass` section naming the exact boundary (`HH:00 UTC` on the run's date) and what would satisfy it, then come back at that boundary, take the reading, and rewrite that bullet as its outcome. The arming step in [`engine-procedures.md#engine-probe-window`](engine-procedures.md#engine-probe-window) refuses to arm while any item there is open. Any other reading this section asks for that the run could not take belongs in the same section; an `unmatched` delta with no before-reading is an absolute number, not the rise this section wants.
+That boundary is normally hours away when you finish, so this check is almost always deferred. Carry it in the record, never in prose: give the version's record an `## Owed checks not discharged by this pass` section naming the exact boundary (`HH:00 UTC` on the run's date) and what would satisfy it, then come back at that boundary, take the reading, and rewrite that bullet as its outcome. Pre-probe step 3 of [`engine-procedures.md#engine-probe-window`](engine-procedures.md#engine-probe-window) says which open item there refuses to arm. Any other reading this section asks for that the run could not take belongs in the same section; an `unmatched` delta with no before-reading is an absolute number, not the rise this section wants.
 
 #### 7.3 Close the IP exception
 

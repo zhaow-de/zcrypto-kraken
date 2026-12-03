@@ -12,7 +12,17 @@ from datetime import timedelta
 
 import pytest
 from nautilus_trader.common import SocketState
-from nautilus_trader.model import ClientOrderId, OrderAccepted, OrderCanceled, OrderPendingCancel, OrderStatus, VenueOrderId
+from nautilus_trader.model import (
+    ClientOrderId,
+    OrderAccepted,
+    OrderCanceled,
+    OrderCancelRejected,
+    OrderModifyRejected,
+    OrderPendingCancel,
+    OrderPendingUpdate,
+    OrderStatus,
+    VenueOrderId,
+)
 from test_engine_executor import (
     NOW,
     RecordingMetrics,
@@ -32,6 +42,7 @@ from tests.engine_executor_builders import (
     _TXID,
     _accepted,
     _adopted_executor,
+    _after_the_start,
     _boundary,
     _canceled,
     _deliver_external_event,
@@ -55,14 +66,17 @@ from tests.engine_executor_builders import (
     _resting_executor,
     _socket,
     _submitted_row,
+    _unix_nanos,
 )
 
 
-def _minted_after_a_cut(tmp_path, *, venue_orders=None, venue_cancel=None):
+def _unanswered_after_a_cut(tmp_path, *, venue_orders=None, venue_cancel=None, terminal=False):
     """Drill F2's shape on the plan's own order: a rest-hold order accepted under `_TXID`, the quote
     feed silent through the cut so the executor sends its one cancel, the venue never answering it,
-    and the engine minting `OrderCanceled` for itself -- the Cache's order closed by the flagged
-    terminal, the row `ambiguous`, the intent `ambiguous`, the plan dropped."""
+    and the engine publishing the rejection of its own cancel, flagged -- the Cache's order ACCEPTED
+    again and out of flight, the row `ambiguous`, the intent `ambiguous`, the plan dropped. With
+    `terminal` the engine mints `OrderCanceled` instead and the Cache's order is closed: the shape a
+    flagged terminal still leaves."""
     ex, client, clock = _resting_executor(
         tmp_path,
         intents=[_intent(mode="rest-hold", offset_pct=5.0, hold_minutes=45)],
@@ -75,24 +89,30 @@ def _minted_after_a_cut(tmp_path, *, venue_orders=None, venue_cancel=None):
     clock.now = NOW + timedelta(seconds=31)
     ex.on_timer(clock.now)  # quote silence: the one cancel goes out into the cut
     assert [str(cid) for cid in client.canceled] == ["O-1"]
-    minted = _event(OrderCanceled, client_order_id="O-1", reconciliation=True)
-    order.apply(minted)
-    ex.on_order_event(minted)
+    order.apply(_event(OrderPendingCancel, client_order_id="O-1"))
+    if terminal:
+        undone = _event(OrderCanceled, client_order_id="O-1", reconciliation=True)
+    else:
+        undone = _event(OrderCancelRejected, client_order_id="O-1", reason="INFLIGHT_TIMEOUT", reconciliation=True)
+    order.apply(undone)
+    ex.on_order_event(undone)
+    assert (order.status, order.is_inflight) == (OrderStatus.CANCELED if terminal else OrderStatus.ACCEPTED, False)
     assert (_record(tmp_path)["submitted"][0]["state"], _intent_outcome(tmp_path)) == ("ambiguous", "ambiguous")
     return ex, client, clock
 
 
-def test_a_reconnect_after_a_minted_cancel_re_cancels_the_order_still_resting_and_settles_its_row(tmp_path):
-    """Drill F2's shape: the REST cancel fails in the cut, the engine mints the cancel's terminal, and
-    the order rests at Kraken with nothing else re-cancelling it on the reconnect. The sockets' return
-    arms the pass; the next tick with nothing in flight reads the venue for the row the mint closed, the
-    report says the order still rests, the cancel goes out by txid on the bare client -- the strategy
-    handle refuses an order it holds closed -- and the venue's acceptance writes the row `canceled`. The
-    intent stays `ambiguous`: it was terminal at the mint, and the row is the re-cancel's record. No
-    counter moves for the re-cancel."""
+def test_a_reconnect_after_a_cancel_nobody_answered_re_cancels_the_order_still_resting_and_settles_its_row(tmp_path):
+    """The retained shape `_unanswered_after_a_cut` builds: the one cancel sent into the cut is followed by a
+    flagged `OrderCancelRejected`, the Cache's copy reads ACCEPTED and out of flight, and the venue's report
+    says the order still rests. The sockets' return arms the pass; the next tick with nothing in flight reads
+    the venue for the row, whose copy rests on a cancel nobody answered, the cancel goes out by txid on the
+    bare client and not through the strategy handle, and its return writes the row `canceled`, the line
+    naming a cancel this engine could not get answered. The intent stays `ambiguous`: it ended at the flagged
+    rejection, and the row is the re-cancel's record. No counter moves for the re-cancel, and a later tick
+    reads nothing."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     cancel = _VenueCancel()
-    ex, client, clock = _minted_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=cancel)
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=cancel)
     metrics = RecordingMetrics()
     set_executor_hooks(metrics=metrics)
 
@@ -108,15 +128,120 @@ def test_a_reconnect_after_a_minted_cancel_re_cancels_the_order_still_resting_an
     row = _record(tmp_path)["submitted"][0]
     assert row["state"] == "canceled"
     assert row["events"][-1] == {"event": "recancelled", "at": clock.now.isoformat(), "venue_order_id": _TXID}
+    assert ex._stale_copies == set()  # the re-cancelled copy is not named stale: a later sweep may cancel it again
     assert _intent_outcome(tmp_path) == "ambiguous"
     assert metrics.orders == []
     assert [r.getMessage() for r in records if r.getMessage().startswith("re-cancelled")] == [
-        f"re-cancelled O-1 (Kraken {_TXID}) -- it rested at Kraken (ACCEPTED) after a terminal this engine minted; "
-        "its row reads canceled"
+        f"re-cancelled O-1 (Kraken {_TXID}) -- it rested at Kraken (ACCEPTED) after a cancel this engine could not get "
+        "answered; its row reads canceled"
     ]
     clock.now += timedelta(seconds=5)
     ex.on_timer(clock.now)
     assert len(venue.calls) == 1  # the arm is consumed: a later tick reads nothing
+
+
+def test_a_reconnect_after_a_minted_terminal_re_cancels_the_order_still_resting_and_names_the_mint(tmp_path):
+    """The flagged-terminal shape the pass still reads: the Cache's order closed by a minted `OrderCanceled`, the
+    report open, the cancel by txid, and the line naming the terminal."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    cancel = _VenueCancel()
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=cancel, terminal=True)
+
+    _reconnect(ex)
+    clock.now += timedelta(seconds=5)
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_timer(clock.now)
+
+    assert cancel.calls == [(_TXID, "BTC/EUR.KRAKEN")]
+    assert _record(tmp_path)["submitted"][0]["state"] == "canceled"
+    assert [r.getMessage() for r in records if r.getMessage().startswith("re-cancelled")] == [
+        f"re-cancelled O-1 (Kraken {_TXID}) -- it rested at Kraken (ACCEPTED) after a terminal this engine minted; "
+        "its row reads canceled"
+    ]
+
+
+def _order_after(*kinds, in_flight=False):
+    """A real order driven from ACCEPTED through `kinds`, each `(event class, flagged)`."""
+    order = _resting_limit_order("O-1", venue_order_id=_TXID)
+    for kind, flagged in kinds:
+        extra = {"venue_order_id": VenueOrderId(_TXID)} if kind is OrderAccepted else {}
+        order.apply(_event(kind, client_order_id="O-1", reconciliation=flagged, **extra))
+    assert order.is_inflight is in_flight
+    return order
+
+
+@pytest.mark.parametrize(
+    "kinds, in_flight, expected",
+    [
+        ([(OrderPendingCancel, False), (OrderCancelRejected, True)], False, True),  # the timeout's own rejection
+        ([(OrderPendingUpdate, False), (OrderModifyRejected, True)], False, True),  # a modify's, the same way
+        ([(OrderPendingCancel, False), (OrderAccepted, True)], False, True),  # the library's re-read acceptance
+        ([(OrderPendingCancel, False), (OrderCancelRejected, False)], False, False),  # the venue refused: an answer
+        ([(OrderPendingCancel, False), (OrderAccepted, False)], False, False),
+        ([(OrderPendingCancel, False), (OrderCancelRejected, True), (OrderPendingCancel, False)], True, False),  # out again
+        ([(OrderPendingCancel, False)], True, False),  # still waiting
+        ([(OrderPendingCancel, False), (OrderCanceled, True)], False, False),  # closed: `_minted_terminal`'s
+        ([], False, False),  # no cancel was ever sent
+    ],
+)
+def test_an_order_rests_on_an_unanswered_cancel_only_when_the_event_after_its_last_pending_is_flagged(kinds, in_flight, expected):
+    assert executor_module._cancel_unanswered(_order_after(*kinds, in_flight=in_flight)) is expected
+
+
+def test_an_order_with_no_history_to_read_is_not_resting_on_an_unanswered_cancel():
+    assert executor_module._cancel_unanswered(None) is False
+    assert executor_module._cancel_unanswered(object()) is False
+
+
+def test_an_order_reading_in_flight_is_not_resting_on_an_unanswered_cancel_whatever_its_history_says():
+    """The library's own word that a command is out outranks the history: a stand-in carrying the retained
+    history and reading in flight is left to the answer it waits for."""
+    retained = _order_after((OrderPendingCancel, False), (OrderCancelRejected, True))
+
+    class _InFlight:
+        is_open = True
+        is_inflight = True
+        events = retained.events
+
+    assert executor_module._cancel_unanswered(retained) is True
+    assert executor_module._cancel_unanswered(_InFlight()) is False
+
+
+def test_a_cancel_the_venue_refused_puts_no_row_in_the_re_read_pass(tmp_path):
+    """The negative of the retained shape: the same order, the same pending cancel, the rejection unflagged. The
+    venue answered, so a socket's return reads nothing for the row and no cancel goes out by txid."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    cancel = _VenueCancel()
+    ex, client, clock = _resting_executor(
+        tmp_path, intents=[_intent(mode="rest-hold", offset_pct=5.0, hold_minutes=45)], venue_orders=venue, venue_cancel=cancel
+    )
+    order = _resting_limit_order("O-1", venue_order_id=_TXID)
+    _hold_in_cache(client, order)
+    ex.on_order_event(_event(OrderAccepted, client_order_id="O-1", venue_order_id=VenueOrderId(_TXID)))
+    clock.now = NOW + timedelta(seconds=31)
+    ex.on_timer(clock.now)
+    order.apply(_event(OrderPendingCancel, client_order_id="O-1"))
+    refused = _event(OrderCancelRejected, client_order_id="O-1", reason="EOrder:Unknown order")
+    order.apply(refused)
+    ex.on_order_event(refused)
+    reads = len(venue.calls)
+
+    _reconnect(ex)
+    clock.now += timedelta(seconds=5)
+    ex.on_timer(clock.now)
+
+    assert len(venue.calls) == reads and cancel.calls == []
+    assert _record(tmp_path)["submitted"][0]["state"] == "accepted"
+
+
+def test_the_cache_answers_at_startup_for_an_order_whose_cancel_went_unanswered_and_is_withheld_inside_the_pass(tmp_path):
+    """`_cached_order` withholds the open copy from the re-read pass alone: at startup the copy is the
+    classification's, and withholding it there would name an order the Cache holds as one it does not."""
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=_VenueOrders(), venue_cancel=_VenueCancel())
+    row = _record(tmp_path)["submitted"][0]
+
+    assert ex._cached_order(row, _TXID) is client.cache.order(ClientOrderId("O-1"))
+    assert ex._cached_order(row, _TXID, in_pass=True) is None
 
 
 def test_a_reconnect_after_a_minted_cancel_of_an_adopted_opener_re_cancels_it_and_leaves_the_intent_the_sweep_wrote(
@@ -135,7 +260,8 @@ def test_a_reconnect_after_a_minted_cancel_of_an_adopted_opener_re_cancels_it_an
     ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue, venue_cancel=cancel)
     ex.on_timer(NOW)
     assert [str(cid) for cid in client.canceled] == [_TXID] and _intent_outcome(tmp_path, 0, earlier) == "revoked"
-    assert venue.calls == []  # the Cache answered the startup pass, so the venue was not read
+    assert venue.calls == [NOW - timedelta(hours=1)]  # the classification's read alone: the Cache answered for the row
+    venue.calls.clear()
     _deliver_external_event(ex, client, _event(OrderCanceled, client_order_id=_TXID, reconciliation=True))
     assert _record(tmp_path, earlier)["submitted"][0]["state"] == "ambiguous"
 
@@ -154,16 +280,22 @@ def test_a_venue_report_closed_at_the_reconnect_settles_the_minted_row_without_a
     the ack. The report closes the row as a startup would, and no cancel goes out."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.CANCELED))
     cancel = _VenueCancel()
-    ex, client, clock = _minted_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=cancel)
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=cancel)
 
     _reconnect(ex)
     clock.now += timedelta(seconds=5)
-    ex.on_timer(clock.now)
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_timer(clock.now)
 
     assert cancel.calls == []
     row = _record(tmp_path)["submitted"][0]
     assert row["state"] == "canceled"
-    assert [e.get("event") or e["type"] for e in row["events"]] == ["OrderAccepted", "OrderCanceled"]
+    assert [e.get("event") or e["type"] for e in row["events"]] == ["OrderAccepted", "OrderCancelRejected"]
+    # Nothing closes the Cache's copy in this process: it is named once and nothing is sent to it again.
+    assert client.cache.order(ClientOrderId("O-1")).status == OrderStatus.ACCEPTED and ex._stale_copies == {"O-1"}
+    assert [r.getMessage() for r in records if "stale open copy" in r.getMessage()] == [
+        "order O-1 is canceled at the venue -- its stale open copy stays in the Cache and no cancel is sent"
+    ]
 
 
 def test_a_venue_report_filled_at_the_reconnect_settles_the_minted_row_filled_and_counts_it_as_a_startup_would(tmp_path):
@@ -171,7 +303,7 @@ def test_a_venue_report_filled_at_the_reconnect_settles_the_minted_row_filled_an
     the startup's completion arm, `filled` written and counted once, so the board reads the fill the
     cut hid as a restart's sweep would read it. The intent stays as the mint left it."""
     venue = _VenueOrders()
-    ex, client, clock = _minted_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
     ordered = executor_module._ordered_qty(_record(tmp_path)["submitted"][0])
     venue.reports.append(_report(_TXID, OrderStatus.FILLED, filled_qty=f"{ordered:.8f}", quantity=f"{ordered:.8f}"))
     metrics = RecordingMetrics()
@@ -193,7 +325,7 @@ def test_a_venue_read_failing_after_the_reconnect_is_tried_on_three_ticks_then_l
     it again, and a startup inside the re-attach window reads the row too, under the restart rule the
     error-logs page names. Unlike the startup read, no plan is refused for it."""
     venue = _VenueOrders(raises=RuntimeError("dns"))
-    ex, client, clock = _minted_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
 
     _reconnect(ex)
     with _executor_errors(level=logging.WARNING) as records:
@@ -217,9 +349,12 @@ def test_a_venue_read_failing_after_the_reconnect_is_tried_on_three_ticks_then_l
     assert len(venue.calls) == 4
 
 
-def test_a_reconnect_reads_the_venue_for_no_row_the_engine_did_not_mint_terminal(tmp_path):
-    """The population is the rows whose Cache order a minted terminal closed and no other: a kept
-    reducer's row is open and its order rests, so the sockets' return reads nothing for it."""
+def test_a_reconnect_reads_and_cancels_nothing_for_a_kept_reducer_no_cancel_or_fill_reached(tmp_path):
+    """The pass's population is an open row whose Cache order was closed by a terminal this engine minted
+    or rests on a cancel nobody answered (`_never_answered`), and a restored row a fill or the startup pass's
+    cancel by txid reached and the pass has not yet repaired (`_restored_fills`), less a row this process
+    marked unmatched. A kept reducer's row is neither: its order rests ACCEPTED with no cancel in its history,
+    and nothing filled or cancelled it, so the sockets' return reads nothing for it and cancels nothing."""
     earlier = NOW - timedelta(hours=4)
     _submitted_row(tmp_path, "O-reducer", reduce_only=True, when=earlier, venue_order_id=_TXID)
     client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
@@ -230,7 +365,7 @@ def test_a_reconnect_reads_the_venue_for_no_row_the_engine_did_not_mint_terminal
     _reconnect(ex)
     ex.on_timer(NOW + timedelta(seconds=5))
 
-    assert venue.calls == [] and client.canceled == []
+    assert venue.calls == [NOW - timedelta(hours=1)] and client.canceled == []  # the startup's one read, and no other
 
 
 def test_each_socket_reported_down_arms_the_pass_on_its_own_return_and_the_connect_itself_arms_nothing(tmp_path):
@@ -242,7 +377,7 @@ def test_each_socket_reported_down_arms_the_pass_on_its_own_return_and_the_conne
     mint set, so the first tick measures the connect's `CONNECTED` alone. Each drop and return logs
     its endpoint, the line F2's Record and the rollout's first hour read the execution socket's off."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.CANCELED))
-    ex, client, clock = _minted_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
     with _executor_errors(level=logging.INFO) as records:
         ex.on_socket_state(_socket(SocketState.DISCONNECTED, "a-second-endpoint"))  # holds the arm the mint set
 
@@ -260,7 +395,7 @@ def test_each_socket_reported_down_arms_the_pass_on_its_own_return_and_the_conne
         assert ex._reread_tries == executor_module._REREAD_ATTEMPTS  # armed again
         clock.now += timedelta(seconds=5)
         ex.on_timer(clock.now)
-        assert len(venue.calls) == 1  # nothing left minted terminal: the arm is consumed with no order read
+        assert len(venue.calls) == 1  # the row settled at the first read: the arm is consumed with no order read
 
     assert [r.getMessage() for r in records if r.getMessage().startswith("socket ")] == [
         "socket a-second-endpoint is down -- an order whose terminal this engine mints meanwhile is re-read at the venue "
@@ -275,7 +410,7 @@ def test_each_socket_reported_down_arms_the_pass_on_its_own_return_and_the_conne
 
 def test_a_socket_down_and_back_log_at_info_and_one_held_down_past_the_grace_freezes_at_critical(tmp_path):
     venue = _VenueOrders(_report(_TXID, OrderStatus.CANCELED))
-    ex, client, clock = _minted_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
     with _executor_errors(level=logging.DEBUG) as records:
         ex.on_socket_state(_socket(SocketState.DISCONNECTED, "kraken-spot-data-streams"))
         ex.on_socket_state(_socket(SocketState.CONNECTED, "kraken-spot-data-streams"))
@@ -305,10 +440,11 @@ def test_the_pass_waits_for_a_tick_with_nothing_of_this_process_in_flight(tmp_pa
     _pending_plan_entry(tmp_path, earlier, n_intents=1)
     _submitted_row(tmp_path, "O-opener", reduce_only=False, when=earlier, venue_order_id=_TXID)
     client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
-    venue = _VenueOrders(_report(_TXID, OrderStatus.CANCELED))
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     clock = _Clock()
     ex = _executor(tmp_path, client=client, clock=clock, venue_orders=venue, venue_cancel=_VenueCancel())
     ex.on_timer(clock.now)
+    _after_the_start(venue, _report(_TXID, OrderStatus.CANCELED))
     _drop_plan(tmp_path, _plan_dict())
     clock.now += timedelta(seconds=5)
     ex.on_timer(clock.now)
@@ -333,7 +469,8 @@ def test_the_reread_pass_waits_while_a_startup_cancel_of_an_adopted_order_is_sti
     """`_active` None is not nothing in flight: the startup pass's cancels of adopted orders, and a
     trip's, leave orders PENDING_CANCEL with no intent live, and the library's in-flight check
     queries those on the same key. The pass waits for a tick on which the Cache holds no order of
-    this process in flight, and the minted terminal that ends the library's query is what frees it."""
+    this process the library may still be asking about (`_waited_on`), and the minted terminal that
+    ends the library's query is what frees it here."""
     earlier = NOW - timedelta(hours=4)
     minted, pending = _TXID, "OBBBBB-BBBBB-BBBBBB"
     _pending_plan_entry(tmp_path, earlier, n_intents=2)
@@ -341,14 +478,16 @@ def test_the_reread_pass_waits_while_a_startup_cancel_of_an_adopted_order_is_sti
     _submitted_row(tmp_path, "O-b", reduce_only=False, when=earlier, index=1, venue_order_id=pending)
     orders = [_resting_limit_order(minted, venue_order_id=minted), _resting_limit_order(pending, venue_order_id=pending)]
     client = StubClient(StubCache(open_orders=orders))
-    venue = _VenueOrders(_report(minted, OrderStatus.ACCEPTED))
+    venue = _VenueOrders(_report(minted, OrderStatus.ACCEPTED), _report(pending, OrderStatus.ACCEPTED))
     ex = _executor(
         tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue, venue_cancel=_VenueCancel()
     )
     ex.on_timer(NOW)
+    _after_the_start(venue, _report(minted, OrderStatus.ACCEPTED))
     assert [str(cid) for cid in client.canceled] == [minted, pending]
+    stamp = _unix_nanos(NOW)  # the engine's clock: the library may still be asking about the order
     for order in orders:  # the handle's own `OrderPendingCancel`, which the library applies on the cancel
-        order.apply(_event(OrderPendingCancel, client_order_id=str(order.client_order_id)))
+        order.apply(_event(OrderPendingCancel, client_order_id=str(order.client_order_id), ts_event=stamp, ts_init=stamp))
     _deliver_external_event(ex, client, _event(OrderCanceled, client_order_id=minted, reconciliation=True))
 
     _reconnect(ex)
@@ -366,7 +505,7 @@ def test_a_re_cancel_the_venue_refuses_leaves_the_row_and_names_the_hand_cancel(
     refused-cancel arm's precedent -- and the arm is consumed, since the line is the operator's."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     cancel = _VenueCancel(raises=RuntimeError("EOrder:Unknown order"))
-    ex, client, clock = _minted_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=cancel)
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=cancel)
 
     _reconnect(ex)
     clock.now += timedelta(seconds=5)
@@ -388,18 +527,18 @@ def test_a_partial_fill_applied_after_the_mint_keeps_the_row_in_the_reread_pass_
     tmp_path,
 ):
     """The order F2 exists for: a maker at the touch part-fills during the cut, and the private stream
-    delivers the fill after the reconnect. The state machine applies it to the order held
-    minted-CANCELED -- its last event is then the fill -- so the mint is read off the order's
+    delivers the fill after the reconnect. The state machine applies it to the order the timeout left
+    ACCEPTED -- its last event is then the fill -- so the unanswered cancel is read off the order's
     history, the venue is asked, and the remainder still resting is re-cancelled with the fill on
     the row."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.PARTIALLY_FILLED, filled_qty="0.0004"))
     cancel = _VenueCancel()
-    ex, client, clock = _minted_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=cancel)
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=cancel)
     order = client.cache.order(ClientOrderId("O-1"))
     fill = _fill("O-1", 0.0004, venue_order_id=VenueOrderId(_TXID))
     order.apply(fill)
     ex.on_order_event(fill)
-    assert (order.status, type(order.last_event).__name__) == (OrderStatus.CANCELED, "OrderFilled")
+    assert (order.status, type(order.last_event).__name__) == (OrderStatus.PARTIALLY_FILLED, "OrderFilled")
 
     _reconnect(ex)
     clock.now += timedelta(seconds=5)
@@ -422,10 +561,11 @@ def test_a_minted_cancel_of_an_adopted_opener_with_the_sockets_up_is_settled_fro
     _pending_plan_entry(tmp_path, earlier, n_intents=1)
     _submitted_row(tmp_path, "O-opener", reduce_only=False, when=earlier, venue_order_id=_TXID)
     client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
-    venue = _VenueOrders(_report(_TXID, OrderStatus.CANCELED))
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     cancel = _VenueCancel()
     ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue, venue_cancel=cancel)
     ex.on_timer(NOW)
+    _after_the_start(venue, _report(_TXID, OrderStatus.CANCELED))
     assert [str(cid) for cid in client.canceled] == [_TXID] and _intent_outcome(tmp_path, 0, earlier) == "revoked"
     metrics = RecordingMetrics()
     set_executor_hooks(metrics=metrics)
@@ -458,7 +598,7 @@ def test_a_socket_reported_down_holds_the_re_read_a_mint_armed_until_a_socket_is
     the pass, the `DISCONNECTED` holds it, so nothing is read inside the cut, and the socket's return
     arms it again."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.CANCELED))
-    ex, client, clock = _minted_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
     assert ex._reread_tries == executor_module._REREAD_ATTEMPTS  # the mint armed it
 
     ex.on_socket_state(_socket(SocketState.DISCONNECTED))
@@ -480,11 +620,12 @@ def test_a_mint_while_a_socket_is_held_down_arms_nothing_and_the_sockets_return_
     earlier = NOW - timedelta(hours=4)
     _submitted_row(tmp_path, "O-opener", reduce_only=False, when=earlier, venue_order_id=_TXID)
     client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
-    venue = _VenueOrders(_report(_TXID, OrderStatus.CANCELED))
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     ex = _executor(
         tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue, venue_cancel=_VenueCancel()
     )
     ex.on_timer(NOW)
+    _after_the_start(venue, _report(_TXID, OrderStatus.CANCELED))
     ex.on_socket_state(_socket(SocketState.DISCONNECTED))
 
     _deliver_external_event(ex, client, _event(OrderCanceled, client_order_id=_TXID, reconciliation=True))
@@ -506,7 +647,7 @@ def test_a_socket_drop_after_another_sockets_return_leaves_that_returns_arm_and_
     entry held down under a string no `CONNECTED` matches holds every later mint's arm off, the
     cost the spec names."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.CANCELED))
-    ex, client, clock = _minted_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
     _reconnect(ex)  # the data socket down and back: the return arms the pass
     ex.on_socket_state(_socket(SocketState.DISCONNECTED, "kraken-spot-user-streams"))
     assert (ex._reread_tries, set(ex._sockets_down)) == (executor_module._REREAD_ATTEMPTS, {"kraken-spot-user-streams"})
@@ -537,7 +678,7 @@ def test_a_fill_the_stream_replays_after_the_pass_repaired_the_row_adds_nothing_
     carries what the cap credited the row, 0.0, the figure the ledger's readers count into `held`,
     the repair's `reconciled` line already carrying the fill."""
     venue = _VenueOrders()
-    ex, client, clock = _minted_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
     ordered = executor_module._ordered_qty(_record(tmp_path)["submitted"][0])
     filled = ordered if venue_filled == "the ordered quantity" else float(venue_filled)
     venue.reports.append(_report(_TXID, venue_status, filled_qty=f"{filled:.8f}", quantity=f"{ordered:.8f}"))
@@ -628,10 +769,10 @@ def test_a_fill_beyond_the_passs_repair_that_the_cache_holds_whole_is_credited_w
     assert row["filled_qty"] == pytest.approx(0.0003)
 
 
-def test_a_mint_landing_detached_after_the_ack_deadline_stranded_the_intent_arms_the_pass_which_re_cancels_the_order(
+def test_a_mint_landing_detached_after_the_cancelling_deadline_stranded_the_intent_arms_the_pass_which_re_cancels_the_order(
     tmp_path,
 ):
-    """The third mint site: the ack deadline fires on the first tick after 30 s and the
+    """The third mint site: the `cancelling` deadline fires on the first tick after 30 s and the
     library's mint, past its own in-flight budget, can land later, so a tick between the two strands
     the intent first and the minted terminal lands detached, for an order no intent holds. It arms
     the pass as the other two sites do, and the next tick reads the venue and re-cancels the order
@@ -650,7 +791,10 @@ def test_a_mint_landing_detached_after_the_ack_deadline_stranded_the_intent_arms
     for _ in range(7):  # 35 s on, past `_ACK_WAIT`: the deadline strands the intent first
         clock.now += timedelta(seconds=5)
         ex.on_timer(clock.now)
-    assert (_intent_outcome(tmp_path), ex._active, ex._reread_tries) == ("ambiguous", None, 0)
+    assert (_intent_outcome(tmp_path), ex._active) == ("ambiguous", None)
+    clock.now += timedelta(seconds=5)
+    ex.on_timer(clock.now)  # the strand's own arm: the order reads answered so far, and the pass reads nothing for it
+    assert (ex._reread_tries, venue.calls) == (0, [])
     minted = _event(OrderCanceled, client_order_id="O-1", reconciliation=True)
     order.apply(minted)
     ex.on_order_event(minted)
@@ -674,7 +818,7 @@ def test_a_returns_arm_pending_behind_a_live_intent_is_cleared_by_the_cut_and_th
     then settles -- and the return arms the pass, which settles the row. Past the grace the watchdog
     freezes, its one CRITICAL the only line at ERROR or above, and its sweep finds nothing open: the
     real Cache lists the minted order closed. The return's pass lifts the freeze on its own tick. The
-    drops here lead the mint; the case below takes F2's order, the mint ahead of the first drop."""
+    drops here lead the mint; the case below takes F2's order, the timeout ahead of the first drop."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     cancel = _VenueCancel()
     ex, client, clock = _resting_executor(
@@ -726,7 +870,7 @@ def test_a_returns_arm_pending_behind_a_live_intent_is_cleared_by_the_cut_and_th
 def test_a_returns_arm_pending_behind_a_live_intent_that_the_other_endpoints_drop_left_standing_is_closed_by_its_first_failed_read_into_the_cut(
     tmp_path,
 ):
-    """The case above in F2's order: the mint ahead of the first `DISCONNECTED`, and the execution
+    """The case above in F2's order: the timeout ahead of the first `DISCONNECTED`, and the execution
     socket's own drop, the one that clears the arm its return set, later, its time unmeasured. The
     mint ends the intent, so nothing holds the arm back when the data socket reports down, and the
     tick reads into the cut: the first read that fails while an endpoint is held down
@@ -782,7 +926,7 @@ def test_a_row_the_read_has_no_order_for_is_marked_once_and_left_out_of_the_pass
     each socket return, about hourly on this wheel, would page the same line each time over a row
     already read. A startup inside the re-attach window reads it again, the startup's own rule."""
     venue = _VenueOrders()
-    ex, client, clock = _minted_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
     _reconnect(ex)
     clock.now += timedelta(seconds=5)
     marked_at = clock.now
@@ -811,7 +955,7 @@ def test_a_fill_after_the_re_cancel_on_a_cache_behind_the_venues_report_is_credi
     the report's figure with the `fill` line carrying the fill and `credited` 0.0: the shortfall the
     row keeps, and a reader counting the line by `credited` with it."""
     venue = _VenueOrders()
-    ex, client, clock = _minted_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
     ordered = executor_module._ordered_qty(_record(tmp_path)["submitted"][0])
     venue.reports.append(_report(_TXID, OrderStatus.PARTIALLY_FILLED, filled_qty="0.00040000", quantity=f"{ordered:.8f}"))
     _reconnect(ex)
@@ -838,7 +982,7 @@ def test_a_plan_dropped_during_a_cut_starts_behind_the_re_cancel_on_the_same_tic
     for nothing of this process in flight, would wait behind that plan's every intent."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     cancel = _VenueCancel()
-    ex, client, clock = _minted_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=cancel)
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=cancel)
     ex.on_socket_state(_socket(SocketState.DISCONNECTED))
     _drop_plan(tmp_path, _plan_dict(plan_id="p-2", created_at=clock.now))
     ex.on_socket_state(_socket(SocketState.CONNECTED))
@@ -918,3 +1062,134 @@ def test_the_external_handler_logs_and_continues_when_the_ledger_write_raises(tm
     assert records[0].exc_info is not None  # logger.exception, so the traceback is in the record
     assert metrics.external == ["matched"]
     assert not _kill_file(tmp_path).exists()
+
+
+def _rest_cancel_re_read_while_its_cancel_is_out(tmp_path, *, venue_orders=None, venue_cancel=None):
+    """A `rest-cancel` order accepted under `_TXID`, its one cancel out, and the library's flagged re-read
+    acceptance applied to the Cache's order: ACCEPTED again, out of flight, the acceptance not yet delivered."""
+    ex, client, clock = _resting_executor(
+        tmp_path, intents=[_intent(mode="rest-cancel")], venue_orders=venue_orders, venue_cancel=venue_cancel
+    )
+    order = _resting_limit_order("O-1", venue_order_id=_TXID)
+    _hold_in_cache(client, order)
+    metrics = RecordingMetrics()
+    set_executor_hooks(metrics=metrics)
+    ex.on_order_event(_event(OrderAccepted, client_order_id="O-1", venue_order_id=VenueOrderId(_TXID)))
+    assert [str(cid) for cid in client.canceled] == ["O-1"] and metrics.orders == ["accepted"]
+    order.apply(_event(OrderPendingCancel, client_order_id="O-1"))
+    re_read = _event(OrderAccepted, client_order_id="O-1", venue_order_id=VenueOrderId(_TXID), reconciliation=True)
+    order.apply(re_read)
+    return ex, client, clock, metrics, re_read
+
+
+def test_a_flagged_acceptance_while_the_cancel_is_out_is_recorded_and_moves_nothing(tmp_path):
+    ex, client, clock, metrics, re_read = _rest_cancel_re_read_while_its_cancel_is_out(tmp_path)
+    deadline = ex._active.phase_deadline
+    clock.now += timedelta(seconds=10)
+
+    ex.on_order_event(re_read)
+
+    assert [str(cid) for cid in client.canceled] == ["O-1"] and metrics.orders == ["accepted"]
+    row = _record(tmp_path)["submitted"][0]
+    assert row["state"] == "accepted"
+    assert row["events"][-1] == {
+        "type": "OrderAccepted",
+        "at": clock.now.isoformat(),
+        "reconciliation": True,
+        "venue_order_id": _TXID,
+    }
+    assert (ex._active.phase, ex._active.phase_deadline) == ("cancelling", deadline)
+
+
+def test_a_flagged_acceptance_with_no_cancel_out_takes_the_acceptance_arm(tmp_path):
+    """The negative: the same flagged event on an order nobody asked to cancel is its acceptance."""
+    ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-hold", offset_pct=5.0, hold_minutes=45)])
+    metrics = RecordingMetrics()
+    set_executor_hooks(metrics=metrics)
+
+    ex.on_order_event(_event(OrderAccepted, client_order_id="O-1", venue_order_id=VenueOrderId(_TXID), reconciliation=True))
+
+    row = _record(tmp_path)["submitted"][0]
+    assert (row["state"], metrics.orders, ex._active.venue_order_id) == ("accepted", ["accepted"], _TXID)
+    assert row["events"][-1] == {"type": "OrderAccepted", "at": clock.now.isoformat(), "venue_order_id": _TXID}
+
+
+def test_the_cancelling_deadline_after_a_flagged_acceptance_sends_the_pass_to_the_order_which_it_re_cancels(tmp_path):
+    """After the re-read acceptance the order reads ACCEPTED and out of flight, so no timeout event follows: the
+    `cancelling` deadline's strand is what arms the pass, and the pass reads the open copy as an unanswered cancel."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    cancel = _VenueCancel()
+    ex, client, clock, metrics, re_read = _rest_cancel_re_read_while_its_cancel_is_out(
+        tmp_path, venue_orders=venue, venue_cancel=cancel
+    )
+    ex.on_order_event(re_read)
+    for _ in range(7):  # 35 s, past `_ACK_WAIT`
+        clock.now += timedelta(seconds=5)
+        ex.on_timer(clock.now)
+    assert (_intent_outcome(tmp_path), ex._active, cancel.calls) == ("ambiguous", None, [])
+
+    clock.now += timedelta(seconds=5)
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_timer(clock.now)
+
+    assert cancel.calls == [(_TXID, "BTC/EUR.KRAKEN")] and [str(cid) for cid in client.canceled] == ["O-1"]
+    assert _record(tmp_path)["submitted"][0]["state"] == "canceled"
+    assert [r.getMessage() for r in records if r.getMessage().startswith("re-cancelled")] == [
+        f"re-cancelled O-1 (Kraken {_TXID}) -- it rested at Kraken (ACCEPTED) after a cancel this engine could not get "
+        "answered; its row reads canceled"
+    ]
+
+
+def _stuck_in_flight(client, *, stamped_at=None):
+    """A real order held PENDING_CANCEL in the Cache, its last event stamped `stamped_at`, or unstamped."""
+    order = _resting_limit_order("O-stuck", venue_order_id="OSTUCK-AAAAA-BBBBBB")
+    stamp = 0 if stamped_at is None else _unix_nanos(stamped_at)
+    order.apply(_event(OrderPendingCancel, client_order_id="O-stuck", ts_event=stamp, ts_init=stamp))
+    assert order.is_inflight and order.ts_last == stamp
+    _hold_in_cache(client, order)
+
+
+def test_the_pass_stops_waiting_on_an_order_the_library_has_stopped_asking_about_and_names_it_once(tmp_path):
+    """A cancel by client id nobody answered, or a submission the library retained, reads in flight for good. The
+    pass waits on it for `_INFLIGHT_SETTLED` from its last event -- the library's whole ladder and more -- and then
+    runs, the order named at WARNING once however many ticks follow."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    cancel = _VenueCancel()
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=cancel)
+    since = clock.now
+    _stuck_in_flight(client, stamped_at=since)
+    _reconnect(ex)
+
+    with _executor_errors(level=logging.WARNING) as records:
+        for _ in range(11):  # 55 s: the library may still be asking
+            clock.now += timedelta(seconds=5)
+            ex.on_timer(clock.now)
+        assert venue.calls == [] and cancel.calls == []
+        for _ in range(3):  # 60 s and on
+            clock.now += timedelta(seconds=5)
+            ex.on_timer(clock.now)
+        _reconnect(ex)  # a second arm reads the in-flight orders again, past the same order
+        clock.now += timedelta(seconds=5)
+        ex.on_timer(clock.now)
+        assert ex._reread_tries == 0
+
+    assert len(venue.calls) == 1 and cancel.calls == [(_TXID, "BTC/EUR.KRAKEN")]
+    assert [r.getMessage() for r in records if "nothing waits on it" in r.getMessage()] == [
+        f"order O-stuck has read PENDING_CANCEL and in flight since {since.isoformat()} with no answer -- nothing waits on it"
+    ]
+
+
+def test_an_in_flight_order_whose_stamp_reads_zero_holds_the_pass_however_long_it_has_stood(tmp_path):
+    """The negative: a stamp of zero ages nothing, so the order counts as in flight and the pass waits."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=_VenueCancel())
+    _stuck_in_flight(client)
+    _reconnect(ex)
+
+    with _executor_errors(level=logging.WARNING) as records:
+        for _ in range(24):  # two minutes
+            clock.now += timedelta(seconds=5)
+            ex.on_timer(clock.now)
+
+    assert venue.calls == [] and ex._reread_tries == executor_module._REREAD_ATTEMPTS
+    assert [r.getMessage() for r in records if "nothing waits on it" in r.getMessage()] == []

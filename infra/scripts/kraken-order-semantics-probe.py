@@ -1835,7 +1835,7 @@ def build_node(args, strategy: ProbeStrategy) -> LiveNode:
                 reconciliation=True,
                 filter_unclaimed_external_orders=False,
                 reconciliation_lookback_mins=RECONCILIATION_LOOKBACK_MINS,
-                submission_recovery_policy=SubmissionRecoveryPolicy.RESOLVE_LOCALLY,
+                submission_recovery_policy=SubmissionRecoveryPolicy.RETAIN_UNRESOLVED,
             )
         )
         .with_timeout_connection_secs(int(args.connect_timeout))
@@ -2509,7 +2509,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         # Returns on a clean shutdown and RAISES on a start it cannot complete -- a client that
         # never connects, a startup reconciliation that never finishes. Nothing was submitted in
-        # that case, and the raise is the report.
+        # that case, and the raise is the report. Under `RETAIN_UNRESOLVED` it raises too at a stop
+        # beside a submission the venue never answered, after the run submitted: the abnormal stop below.
         node.run()
     except BaseException as exc:  # noqa: BLE001 - the table and the leftover read are owed on every path
         refused = unresolved_positions(str(exc)) if not state.submitted else None

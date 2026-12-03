@@ -14,7 +14,7 @@ from nautilus_trader.model import OrderSide, Price, TimeInForce
 from test_engine_executor import NOW, RecordingMetrics, StubCache, StubClient, _held
 
 from cli.engine.execgate import KILL_FILE, exec_dir
-from cli.engine.executor import set_executor_hooks
+from cli.engine.executor import _TIME_BOX, set_executor_hooks
 from cli.engine.probeplan import MODES
 from tests.engine_executor_builders import (
     _accepted,
@@ -183,6 +183,7 @@ def test_the_time_box_elapsing_while_a_reprice_waits_fires_the_ioc_with_no_cance
 
 def test_the_hold_elapsing_while_a_rest_hold_reprice_waits_ends_it_expired_with_no_cancel(tmp_path):
     ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-hold", offset_pct=5.0, hold_minutes=10)])
+    ex.on_order_event(_accepted(client.last_order_id))
     _advance_with_quotes(ex, client, clock, minutes=9.75)
     ex.on_order_event(_rejected(client.last_order_id, "POST_ONLY_REJECTED: would cross", due_post_only=True))
     assert len(client.submitted) == 2
@@ -349,15 +350,13 @@ def test_a_rest_cancel_ladder_spent_by_rejections_ends_unfilled_and_never_crosse
     assert intent["outcome"] == "unfilled" and intent["reasons"] == ["reprice budget exhausted"]
 
 
-@pytest.mark.parametrize("filled_before, outcome", [(0.0, "rest_cancel_ok"), (0.2, "partial")])
-def test_the_time_box_elapsing_while_a_rest_cancel_reprice_waits_ends_it_rest_cancel_ok_or_partial_with_no_cancel(
-    tmp_path, filled_before, outcome
-):
+def test_the_time_box_elapsing_while_a_rest_cancel_reprice_waits_ends_it_partial_with_no_cancel(tmp_path):
     """A mode built never to fill takes no IOC when its box elapses inside the wait; a fill that
-    landed ahead of the acceptance makes the end `partial`, since the name alone says nothing filled."""
+    landed ahead of the acceptance makes the end `partial`, since the name alone says nothing filled.
+    The unfilled twin is not a case: a `rest-cancel` order is cancelled at its acceptance, and one with
+    neither an acceptance nor a fill is revoked `_ACK_WAIT` after its submission, so none rests to the box."""
     ex, client, clock = _resting_executor(tmp_path, bid=30.0, ask=30.05, intents=[_intent(mode="rest-cancel")])
-    if filled_before:
-        _deliver_fill(ex, client, "O-1", filled_before, px=30.0)  # ahead of the acceptance: the streams' own ordering
+    _deliver_fill(ex, client, "O-1", 0.2, px=30.0)  # ahead of the acceptance: the streams' own ordering
     _advance_with_quotes(ex, client, clock, minutes=14.75, bid=30.0, ask=30.05)
     ex.on_order_event(_canceled("O-1"))  # the venue's own cancel; ticks have arrived since: repriced at once
     assert len(client.submitted) == 2
@@ -369,7 +368,7 @@ def test_the_time_box_elapsing_while_a_rest_cancel_reprice_waits_ends_it_rest_ca
 
     assert client.canceled == [] and len(client.submitted) == 2
     intent = _intent_entry(tmp_path, 0)
-    assert (intent["outcome"], intent["filled_qty"]) == (outcome, filled_before)
+    assert (intent["outcome"], intent["filled_qty"]) == ("partial", 0.2)
 
 
 def test_a_raise_inside_a_waiting_reprice_journals_the_fills_that_already_happened(tmp_path):
@@ -654,18 +653,20 @@ def test_rest_cancel_mode_rests_five_percent_passive_and_never_executes(tmp_path
     assert _intent_outcome(tmp_path) == "rest_cancel_ok"
 
 
-def test_a_rest_cancel_drill_that_reaches_the_time_box_still_never_falls_back(tmp_path):
-    """The drill's order is never acknowledged, so the cancel-on-ack never fires and the time-box
-    is what ends it. A drill that fell back would emit the most aggressive order on this path --
-    a marketable IOC -- from an intent whose entire point is that it must not execute."""
+def test_a_part_filled_rest_cancel_order_with_no_acceptance_rests_to_its_time_box_and_never_falls_back(tmp_path):
+    """A fill ahead of any acceptance leaves neither the cancel-on-ack nor the acknowledgement deadline to end
+    the drill's order, so the time-box is what ends it. A drill that fell back would emit the most aggressive
+    order on this path -- a marketable IOC -- from an intent whose entire point is that it must not execute."""
     ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-cancel")])
+    cid = client.last_order_id
+    _deliver_fill(ex, client, cid, 0.0001, px=28500.0)  # ahead of the acceptance: the streams' own ordering
 
     _advance_with_quotes(ex, client, clock, minutes=16)
-    assert client.canceled == [client.submitted[0][0].client_order_id]
-    ex.on_order_event(_canceled(client.last_order_id))
+    assert client.canceled == [cid] and clock.now >= NOW + _TIME_BOX  # the box's cancel, not the deadline's
+    ex.on_order_event(_canceled(cid))
 
     assert len(client.submitted) == 1
-    assert _intent_outcome(tmp_path) == "rest_cancel_ok"
+    assert _intent_outcome(tmp_path) == "partial"
 
 
 def test_a_rest_hold_order_never_crosses_the_spread_when_its_hold_elapses(tmp_path):
@@ -674,6 +675,7 @@ def test_a_rest_hold_order_never_crosses_the_spread_when_its_hold_elapses(tmp_pa
     `!=` where `==` belongs at the fallback -- and it puts the most aggressive order on the path
     from the intent built least to want it."""
     ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-hold", offset_pct=5.0, hold_minutes=1)])
+    ex.on_order_event(_accepted(client.last_order_id))
     _advance_with_quotes(ex, client, clock, minutes=3)
     assert client.canceled == [client.submitted[0][0].client_order_id]
 
@@ -843,6 +845,7 @@ def test_a_resting_orders_placement_time_belongs_to_the_order_and_to_no_other_ph
     ex.on_quote(_quote())  # the tick the reprice waits for, newer than the one that priced the rejected order
     assert len(client.submitted) == 2  # the rejection repriced: nothing was ever resting
     assert ex._active.placed_at == clock.now, "the replacement order's age starts with it"
+    ex.on_order_event(_accepted(client.last_order_id))  # acknowledged: the kill file, not the deadline, revokes it
 
     replaced_at = clock.now
     clock.now = NOW + timedelta(minutes=8)

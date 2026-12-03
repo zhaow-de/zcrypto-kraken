@@ -46,6 +46,7 @@ from tests.engine_executor_builders import (
     _plan_entry,
     _plan_path,
     _record,
+    _unix_nanos,
 )
 
 # --- the plan walls -----------------------------------------------------------------------------
@@ -504,13 +505,21 @@ def test_the_mixed_inventory_check_reads_no_venue_position_for_a_plan_of_closes_
 
 def _pending_cancel_client():
     """A client whose startup cancel of its one adopted order leaves the order PENDING_CANCEL, in flight until a case
-    applies `OrderCanceled`; and that order's id."""
+    applies `OrderCanceled`, its last event at the engine's `NOW`, so the library may still be asking about it; and
+    that order's id."""
 
     class _PendingCancel(StubClient):
         def cancel_order(self, client_order_id):
             super().cancel_order(client_order_id)
+            stamp = _unix_nanos(NOW)
             self.cache.order(client_order_id).apply(
-                _event(OrderPendingCancel, client_order_id=str(client_order_id), strategy_id=StrategyId("EXTERNAL"))
+                _event(
+                    OrderPendingCancel,
+                    client_order_id=str(client_order_id),
+                    strategy_id=StrategyId("EXTERNAL"),
+                    ts_event=stamp,
+                    ts_init=stamp,
+                )
             )
 
     adopted = "OADOPT-AAAAA-BBBBBB"

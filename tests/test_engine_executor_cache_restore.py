@@ -102,7 +102,7 @@ def test_the_startup_pass_asks_the_venue_over_a_restored_orders_cache_copy_and_t
 ):
     """The Cache's copy is the previous process's view, 0.0004 filled, and the ledger agrees with it;
     the venue says 0.0006. With the cache enabled the venue is read and its figure repairs the row;
-    without it the Cache's copy answers as before and no venue read is made."""
+    without it the Cache's copy answers and the one read is the classification's."""
     earlier = NOW - timedelta(hours=4)
     _submitted_row(tmp_path, "O-restored", reduce_only=True, when=earlier, venue_order_id=_TXID)
     update_submitted_row(tmp_path / "journal", _boundary(earlier), "O-restored", add_filled_qty=0.0004)
@@ -120,7 +120,7 @@ def test_the_startup_pass_asks_the_venue_over_a_restored_orders_cache_copy_and_t
 
     row = _record(tmp_path, earlier)["submitted"][0]
     assert (row["filled_qty"], [e.get("type") or e.get("event") for e in row["events"]]) == (filled_qty, events)
-    assert venue.calls == ([_boundary(earlier) - timedelta(hours=1)] if enabled else [])
+    assert venue.calls == [(_boundary(earlier) if enabled else NOW) - timedelta(hours=1)]
     assert client.canceled == []  # a ledgered reducer, kept on both settings
 
 
@@ -266,7 +266,8 @@ def test_a_restored_row_with_no_txid_anywhere_is_marked_ambiguous_at_warning(tmp
 
     row = _record(tmp_path, earlier)["submitted"][0]
     marks = [e["what"] for e in row["events"] if e.get("type") == "ambiguous"]
-    assert (row["state"], row["filled_qty"], marks, venue.calls) == ("ambiguous", 0.0, [_NO_TXID], [])
+    # The one read is the classification's: no row carries a txid to ask the venue over.
+    assert (row["state"], row["filled_qty"], marks, venue.calls) == ("ambiguous", 0.0, [_NO_TXID], [NOW - timedelta(hours=1)])
     line = f"ledgered order O-reducer matches no venue order -- {_NO_TXID}; its row is marked ambiguous"
     assert [r.levelname for r in records if r.getMessage() == line] == ["WARNING"]
 

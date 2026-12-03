@@ -353,9 +353,9 @@ def test_a_superseded_orders_late_acceptance_records_its_venue_order_id_too(tmp_
     """The detached path writes the same record: an acceptance that lands after its order was
     replaced is still the only place that order's txid reaches the ledger."""
     ex, client, clock = _resting_executor(tmp_path, bid=30.0, ask=30.05)
-    _advance_with_quotes(ex, client, clock, minutes=16, bid=30.0, ask=30.05)
-    ex.on_order_event(_canceled("O-1"))
-    assert client.last_order_id == "O-2"  # O-1 is superseded by the fallback IOC
+    _advance_with_quotes(ex, client, clock, minutes=0.25, bid=30.0, ask=30.05)  # ticks since O-1 was priced, inside `_ACK_WAIT`
+    ex.on_order_event(_canceled("O-1"))  # the venue's own cancel, ahead of the acceptance: repriced at once
+    assert client.last_order_id == "O-2"  # O-1 is superseded by its replacement
 
     ex.on_order_event(_event(OrderAccepted, client_order_id="O-1", venue_order_id=VenueOrderId(_TXID)))
 

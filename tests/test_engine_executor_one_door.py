@@ -526,7 +526,9 @@ def test_a_restored_row_is_read_by_its_read_id_and_the_venues_report_alone_decid
     assert _kill_file(tmp_path).exists() == ((outcome == "applied" and withdrawal) or outcome == "refuted")
     assert (ex._reconciliation_refusal is not None) == (read == "fails" and pass_ not in ("re-read", "reconnect", "ledger-fails"))
     since = _boundary(NOW if txid == "none" else earlier) - timedelta(hours=1)
-    assert venue.calls == {"re-read": [since, since], "reconnect": [since, since], "ledger-fails": []}.get(pass_, [since])
+    # With the ledger unread no row asks for the read: the one made is the classification's, from the pass's own `now`.
+    unledgered = [NOW - timedelta(hours=1)]
+    assert venue.calls == {"re-read": [since, since], "reconnect": [since, since], "ledger-fails": unledgered}.get(pass_, [since])
 
     if outcome == "marked" and pass_ == "re-read":
         later = _fill("O-restored", 0.0001, venue_order_id=VenueOrderId(read_id), trade_id="T-later")
@@ -573,7 +575,10 @@ _ONE_DOOR_CALLERS = {
     ("_cached_order", "_cache_lookup"): "the minted-terminal filter over the lookup",
     ("_cache_lookup", "_cache.order"): "the lookup itself, by the row's own id",
     ("_cache_lookup", "_cache.client_order_id"): "the lookup itself, by txid through the Cache's own index",
-    ("_minted_closed", "_cache_lookup"): "whether the copy was minted closed, the re-read pass's population",
+    (
+        "_never_answered",
+        "_cache_lookup",
+    ): "whether the copy was minted closed or rests on an unanswered cancel, the re-read pass's population",
     ("_read_venue_orders", "_cached_order"): "whether a row the venue is not asked over needs the read all the same",
     (
         "_reconcile_adopted_rows",

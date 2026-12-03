@@ -483,22 +483,24 @@ def _exec_engine_config() -> LiveExecutionEngineConfig:
     imports the account's whole history as EXTERNAL orders and the positions their fills net to, and
     once set it stays set, since unsetting it imports that history again.
 
-    The three in-flight knobs together set how long the engine waits on an unanswered order before
-    it mints that order's terminal event itself -- roughly the retries times the threshold plus one
-    check interval. That terminal reaches the executor's ambiguous exit, which halts the plan, so the
-    three of them decide how often an attended probe window stops on a slow venue rather than on a
-    real one. They are stated at the values they already hold: no Kraken REST ack latency has been
-    measured, so there is nothing to derive a different number from, and what an explicit statement
-    buys is that an upstream default flip cannot move the live trade path silently.
+    The three in-flight knobs set how long the library asks the venue about an unanswered order before it gives
+    up -- at most the retries plus one, times the threshold plus one check interval, the figure `_INFLIGHT_SETTLED`
+    in the executor must outlast -- and so how often a timed-out cancel or modify of the plan's own order halts an
+    attended probe window on a slow venue; they are stated at the values they already hold, no Kraken REST ack
+    latency being measured to derive others from, so that an upstream default flip cannot move the live trade
+    path silently.
 
-    `submission_recovery_policy` is stated `RESOLVE_LOCALLY`, the one policy the mint above exists
-    under, the library defaulting to `RETAIN_UNRESOLVED`. Under retention a timed-out submission
-    stays in flight with no event, and a timed-out cancel restores the order open with a flagged
-    `OrderCancelRejected`, which `_on_order_event` reads as the venue's refusal.
+    `submission_recovery_policy` is stated `RETAIN_UNRESOLVED`, the library's default, so an upstream
+    default flip cannot move it: the library closes no order on its own word. A timed-out submission
+    stays in flight with no event, which the executor cancels by its client order id once its
+    acknowledgement wait has passed; a timed-out cancel restores the order open with a flagged
+    `OrderCancelRejected`, which the executor reads as its own unanswered command and its re-read
+    pass settles against Kraken's record. `RESOLVE_LOCALLY` mints the terminal instead, a guess the
+    executor would have to page on.
 
     The library's two venue polls stay off. Its reconciler's events reach the executor flagged
     `reconciliation=True`, and `_on_order_event` and `_venue_terminal_state` read a flagged terminal
-    as one this engine minted, stranding the intent `ambiguous`; and its own
+    or refusal as one the venue never sent, stranding the intent `ambiguous`; and its own
     `request_order_status_reports` on the execution client would race the executor's bare-client
     reads for the key's nonce (`read_venue_orders`). Their `None` reads as the library's default, so
     it holds neither off against a flip; the interface pin on the defaults does."""
@@ -510,7 +512,7 @@ def _exec_engine_config() -> LiveExecutionEngineConfig:
         inflight_check_interval_ms=2000,
         inflight_check_threshold_ms=5000,
         inflight_check_retries=5,
-        submission_recovery_policy=SubmissionRecoveryPolicy.RESOLVE_LOCALLY,
+        submission_recovery_policy=SubmissionRecoveryPolicy.RETAIN_UNRESOLVED,
         open_check_interval_secs=None,
         position_check_interval_secs=None,
     )
