@@ -1182,6 +1182,8 @@ class _ActiveIntent:
     # the kill file revoked it -- and only the first is `rest_hold_expired`. Matching on
     # `revoke_reasons`' text instead would tie the outcome to a string written for a human.
     hold_expired: bool = False
+    # Likewise a rest-cancel order the acknowledgement deadline pulled (`_poll`) was revoked, not the drill's own cancel.
+    ack_expired: bool = False
     # `quote_seq` counts the ticks stored since the intent started and `priced_seq` is its value when
     # the live order was priced, so a reprice can tell a tick that arrived after that order from the
     # one that priced it.
@@ -3191,6 +3193,7 @@ class ProbeExecutor:
                 active.client_order_id,
                 int((now - active.placed_at).total_seconds()),
             )
+            active.ack_expired = True
             self._revoke(active, ("no_venue_acknowledgement",))
             return
         # The kill file, a disarm, the restart hold latching, and the venue leaving online all reach
@@ -4803,7 +4806,7 @@ class ProbeExecutor:
             if active.falling_back:
                 self._resubmit_on_event(active, self._fallback)
                 return
-            if active.intent.mode == "rest-cancel":
+            if active.intent.mode == "rest-cancel" and not active.ack_expired:
                 self._finish_active("rest_cancel_ok" if active.filled == 0.0 else "partial", (), active.filled)
                 return
             if active.intent.mode == "rest-hold" and active.hold_expired:

@@ -929,6 +929,31 @@ def test_an_order_with_no_acknowledgement_past_the_ack_wait_is_cancelled_by_its_
     assert (following["outcome"], following["reasons"]) == ("refused", ["not run -- intent 0 was revoked mid-flight"])
 
 
+def test_a_rest_cancel_order_with_no_acknowledgement_past_the_ack_wait_ends_revoked_not_rest_cancel_ok(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-cancel")])
+    cid = client.last_order_id
+    _unacknowledged_for(ex, clock, 35)
+    ex.on_order_event(_canceled(cid))
+
+    entry = _intent_entry(tmp_path, 0)
+    assert (entry["outcome"], entry["reasons"]) == ("revoked", ["no_venue_acknowledgement"])
+    assert _record(tmp_path)["submitted"][0]["state"] == "canceled"
+    assert [str(c) for c in client.canceled] == [cid]
+
+
+def test_a_rest_cancel_order_accepted_after_its_ack_wait_cancel_is_cancelled_again_and_still_ends_revoked(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-cancel")])
+    cid = client.last_order_id
+    _unacknowledged_for(ex, clock, 35)
+    ex.on_order_event(_accepted(cid))
+    ex.on_order_event(_canceled(cid))
+
+    entry = _intent_entry(tmp_path, 0)
+    assert (entry["outcome"], entry["reasons"]) == ("revoked", ["no_venue_acknowledgement"])
+    assert _record(tmp_path)["submitted"][0]["state"] == "canceled"
+    assert [str(c) for c in client.canceled] == [cid, cid]
+
+
 def test_the_cancel_of_an_unacknowledged_order_nobody_answers_is_stranded_by_the_deadline_which_arms_the_pass(tmp_path):
     ex, client, clock = _resting_executor(tmp_path)
     _unacknowledged_for(ex, clock, 35)
