@@ -98,13 +98,14 @@ def _minted_after_a_cut(tmp_path, *, venue_orders=None, venue_cancel=None, termi
 
 
 def test_a_reconnect_after_a_minted_cancel_re_cancels_the_order_still_resting_and_settles_its_row(tmp_path):
-    """Drill F2's shape: the REST cancel fails in the cut, the engine mints the cancel's terminal, and
-    the order rests at Kraken with nothing else re-cancelling it on the reconnect. The sockets' return
-    arms the pass; the next tick with nothing in flight reads the venue for the row the mint closed, the
-    report says the order still rests, the cancel goes out by txid on the bare client -- the strategy
-    handle refuses an order it holds closed -- and the venue's acceptance writes the row `canceled`. The
-    intent stays `ambiguous`: it was terminal at the mint, and the row is the re-cancel's record. No
-    counter moves for the re-cancel."""
+    """The retained shape `_minted_after_a_cut` builds: the one cancel sent into the cut is followed by a
+    flagged `OrderCancelRejected`, the Cache's copy reads ACCEPTED and out of flight, and the venue's report
+    says the order still rests. The sockets' return arms the pass; the next tick with nothing in flight reads
+    the venue for the row, whose copy rests on a cancel nobody answered, the cancel goes out by txid on the
+    bare client and not through the strategy handle, and its return writes the row `canceled`, the line
+    naming a cancel this engine could not get answered. The intent stays `ambiguous`: it ended at the flagged
+    rejection, and the row is the re-cancel's record. No counter moves for the re-cancel, and a later tick
+    reads nothing."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     cancel = _VenueCancel()
     ex, client, clock = _minted_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=cancel)
@@ -343,8 +344,11 @@ def test_a_venue_read_failing_after_the_reconnect_is_tried_on_three_ticks_then_l
 
 
 def test_a_reconnect_reads_the_venue_for_no_row_the_engine_did_not_mint_terminal(tmp_path):
-    """The population is the rows whose Cache order a minted terminal closed and no other: a kept
-    reducer's row is open and its order rests, so the sockets' return reads nothing for it."""
+    """The pass's population is an open row whose Cache order was closed by a terminal this engine minted
+    or rests on a cancel nobody answered (`_never_answered`), and a restored row a fill or the startup pass's
+    cancel by txid reached and the pass has not yet repaired (`_restored_fills`), less a row this process
+    marked unmatched. A kept reducer's row is neither: its order rests ACCEPTED with no cancel in its history,
+    and nothing filled or cancelled it, so the sockets' return reads nothing for it and cancels nothing."""
     earlier = NOW - timedelta(hours=4)
     _submitted_row(tmp_path, "O-reducer", reduce_only=True, when=earlier, venue_order_id=_TXID)
     client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
