@@ -779,7 +779,10 @@ def test_a_mint_landing_detached_after_the_ack_deadline_stranded_the_intent_arms
     for _ in range(7):  # 35 s on, past `_ACK_WAIT`: the deadline strands the intent first
         clock.now += timedelta(seconds=5)
         ex.on_timer(clock.now)
-    assert (_intent_outcome(tmp_path), ex._active, ex._reread_tries) == ("ambiguous", None, 0)
+    assert (_intent_outcome(tmp_path), ex._active) == ("ambiguous", None)
+    clock.now += timedelta(seconds=5)
+    ex.on_timer(clock.now)  # the strand's own arm: the order reads answered so far, and the pass reads nothing for it
+    assert (ex._reread_tries, venue.calls) == (0, [])
     minted = _event(OrderCanceled, client_order_id="O-1", reconciliation=True)
     order.apply(minted)
     ex.on_order_event(minted)
@@ -1047,3 +1050,81 @@ def test_the_external_handler_logs_and_continues_when_the_ledger_write_raises(tm
     assert records[0].exc_info is not None  # logger.exception, so the traceback is in the record
     assert metrics.external == ["matched"]
     assert not _kill_file(tmp_path).exists()
+
+
+def _rest_cancel_re_read_while_its_cancel_is_out(tmp_path, *, venue_orders=None, venue_cancel=None):
+    """A `rest-cancel` order accepted under `_TXID`, its one cancel out, and the library's flagged re-read
+    acceptance applied to the Cache's order: ACCEPTED again, out of flight, the acceptance not yet delivered."""
+    ex, client, clock = _resting_executor(
+        tmp_path, intents=[_intent(mode="rest-cancel")], venue_orders=venue_orders, venue_cancel=venue_cancel
+    )
+    order = _resting_limit_order("O-1", venue_order_id=_TXID)
+    _hold_in_cache(client, order)
+    metrics = RecordingMetrics()
+    set_executor_hooks(metrics=metrics)
+    ex.on_order_event(_event(OrderAccepted, client_order_id="O-1", venue_order_id=VenueOrderId(_TXID)))
+    assert [str(cid) for cid in client.canceled] == ["O-1"] and metrics.orders == ["accepted"]
+    order.apply(_event(OrderPendingCancel, client_order_id="O-1"))
+    re_read = _event(OrderAccepted, client_order_id="O-1", venue_order_id=VenueOrderId(_TXID), reconciliation=True)
+    order.apply(re_read)
+    return ex, client, clock, metrics, re_read
+
+
+def test_a_flagged_acceptance_while_the_cancel_is_out_is_recorded_and_moves_nothing(tmp_path):
+    """The library's read of Kraken's open list, not a venue event: one more event on the row with the flag and
+    the txid, and no state write, no second `accepted` count, no second cancel from `rest-cancel`, the phase and
+    its deadline standing."""
+    ex, client, clock, metrics, re_read = _rest_cancel_re_read_while_its_cancel_is_out(tmp_path)
+    deadline = ex._active.phase_deadline
+
+    ex.on_order_event(re_read)
+
+    assert [str(cid) for cid in client.canceled] == ["O-1"] and metrics.orders == ["accepted"]
+    row = _record(tmp_path)["submitted"][0]
+    assert row["state"] == "accepted"
+    assert row["events"][-1] == {
+        "type": "OrderAccepted",
+        "at": clock.now.isoformat(),
+        "reconciliation": True,
+        "venue_order_id": _TXID,
+    }
+    assert (ex._active.phase, ex._active.phase_deadline) == ("cancelling", deadline)
+
+
+def test_a_flagged_acceptance_with_no_cancel_out_takes_the_acceptance_arm(tmp_path):
+    """The negative: the same flagged event on an order nobody asked to cancel is its acceptance, as today."""
+    ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-hold", offset_pct=5.0, hold_minutes=45)])
+    metrics = RecordingMetrics()
+    set_executor_hooks(metrics=metrics)
+
+    ex.on_order_event(_event(OrderAccepted, client_order_id="O-1", venue_order_id=VenueOrderId(_TXID), reconciliation=True))
+
+    row = _record(tmp_path)["submitted"][0]
+    assert (row["state"], metrics.orders, ex._active.venue_order_id) == ("accepted", ["accepted"], _TXID)
+    assert row["events"][-1] == {"type": "OrderAccepted", "at": clock.now.isoformat(), "venue_order_id": _TXID}
+
+
+def test_the_ack_deadline_after_a_flagged_acceptance_sends_the_pass_to_the_order_which_it_re_cancels(tmp_path):
+    """After the re-read acceptance the order reads ACCEPTED and out of flight, so no timeout event follows: the
+    `cancelling` deadline's strand is what arms the pass, and the pass reads the open copy as an unanswered cancel."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    cancel = _VenueCancel()
+    ex, client, clock, metrics, re_read = _rest_cancel_re_read_while_its_cancel_is_out(
+        tmp_path, venue_orders=venue, venue_cancel=cancel
+    )
+    ex.on_order_event(re_read)
+    for _ in range(7):  # 35 s, past `_ACK_WAIT`
+        clock.now += timedelta(seconds=5)
+        ex.on_timer(clock.now)
+    assert (_intent_outcome(tmp_path), ex._active, cancel.calls) == ("ambiguous", None, [])
+
+    clock.now += timedelta(seconds=5)
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_timer(clock.now)
+
+    assert cancel.calls == [(_TXID, "BTC/EUR.KRAKEN")] and [str(cid) for cid in client.canceled] == ["O-1"]
+    assert _record(tmp_path)["submitted"][0]["state"] == "canceled"
+    assert [r.getMessage() for r in records if r.getMessage().startswith("re-cancelled")] == [
+        f"re-cancelled O-1 (Kraken {_TXID}) -- it rested at Kraken (ACCEPTED) after a cancel this engine could not get "
+        "answered; its row reads canceled"
+    ]

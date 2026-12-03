@@ -3111,6 +3111,10 @@ class ProbeExecutor:
             # `cancelling` and `ioc` are both waiting on the venue. An answer that never comes is an
             # unknown outcome, and the intent takes the same ambiguity exit as any other.
             if active.phase_deadline is not None and now > active.phase_deadline:
+                if active.phase == "cancelling":
+                    # The order may rest with no timeout event left to arm the pass: after the library's flagged
+                    # re-acceptance it reads ACCEPTED and out of flight, and with no txid no timeout is published.
+                    self._arm_reread_after_mint()
                 self._strand_ambiguous(active, f"no venue answer within {int(_ACK_WAIT.total_seconds())}s of the {active.phase}")
             return
 
@@ -4538,6 +4542,13 @@ class ProbeExecutor:
             # The venue order id is recorded here because nothing else can find this order after a
             # restart: the adapter's order reports carry no client order id, so reconciliation names
             # the order by its Kraken txid and this engine's own id no longer resolves it.
+            if active.cancel_requested and getattr(event, "reconciliation", False):
+                # The library's re-read of Kraken's open list while this intent's cancel is out, not a venue event:
+                # evidence on the row with its txid, and no state, no count, no second cancel; the phase's deadline stands.
+                payload["reconciliation"] = True
+                payload["venue_order_id"] = str(event.venue_order_id)
+                self._update_row(active, event=payload)
+                return
             active.venue_order_id = str(event.venue_order_id)
             payload["venue_order_id"] = active.venue_order_id
             self._update_row(active, state="accepted", event=payload)

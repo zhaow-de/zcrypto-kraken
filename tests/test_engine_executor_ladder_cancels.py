@@ -615,6 +615,7 @@ def test_a_cancel_the_venue_never_answers_ends_ambiguous_and_frees_the_engine(tm
 
     assert len(client.submitted) == 1
     assert _intent_outcome(tmp_path) == "ambiguous"
+    assert ex._reread_tries == executor_module._REREAD_ATTEMPTS  # the order may rest: the strand sends the pass to Kraken
 
     _drop_plan(tmp_path, _plan_dict(plan_id="p-2", created_at=clock.now - timedelta(minutes=1)))
     clock.now += timedelta(seconds=5)
@@ -634,6 +635,7 @@ def test_an_ioc_the_venue_never_answers_ends_ambiguous_rather_than_parking_the_p
 
     assert len(client.submitted) == 2
     assert _intent_outcome(tmp_path) == "ambiguous"
+    assert ex._reread_tries == 0  # an IOC never rests: only a `cancelling` strand arms the pass
 
 
 def test_a_kill_file_landing_during_the_time_box_cancel_refuses_the_fallback_ioc(tmp_path):
