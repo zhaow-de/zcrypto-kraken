@@ -381,6 +381,16 @@ loki.process "parse" {
     action              = "drop"
     drop_counter_reason = "typer_echo_copy"
   }
+
+  // A dead-man ping that fails prints curl's own error line, its text left as it is for the runbooks that read it; the
+  // missed ping is the dead-man's page, so the line is WARNING.
+  stage.match {
+    selector = "{container=~\"zcrypto-(archive-pull|panel-materialize|verify-replay|verified-replay)\", level=\"\"} |~ \"^curl: \\\\(\\\\d+\\\\) \""
+
+    stage.static_labels {
+      values = { level = "WARNING" }
+    }
+  }
 }
 
 loki.write "mon" {
