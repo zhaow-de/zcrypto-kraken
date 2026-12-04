@@ -244,9 +244,8 @@ loki.source.journal "zcrypto_units" {
   max_age       = "48h"
 }
 
-// Parse ONCE, here at ingest -- never at query time. Two stages: our Python services' own
-// timestamped log line (the zcrypto-*.service units the keep rule above admits), and Alloy's own
-// logfmt output.
+// Parse ONCE, here at ingest -- never at query time: our Python services' timestamped line, Alloy's logfmt, then the
+// trailing stages that level each shape neither parses.
 loki.process "parse" {
   forward_to = [loki.write.mon.receiver]
 
@@ -382,8 +381,7 @@ loki.process "parse" {
     drop_counter_reason = "typer_echo_copy"
   }
 
-  // A dead-man ping that fails prints curl's own error line, its text left as it is for the runbooks that read it; the
-  // missed ping is the dead-man's page, so the line is WARNING.
+  // A dead-man ping's failed curl is WARNING: the missed ping is the dead-man's page.
   stage.match {
     selector = "{container=~\"zcrypto-(archive-pull|panel-materialize|verify-replay|verified-replay)\", level=\"\"} |~ \"^curl: \\\\(\\\\d+\\\\) \""
 
