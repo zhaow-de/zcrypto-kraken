@@ -416,7 +416,7 @@ ______________________________________________________________________
 
 ### What you are seeing
 
-A **warning** Grafana alert, `Cache · the engine's cache writes failed`. In the last 15 minutes the engine's library logged at least one line naming `nautilus_infrastructure::redis::cache`, shipped from the unit's journal as `container="engine-nautilus"`: `[ERROR] … broken pipe` or `Connection refused (os error 111)` for a write it could not deliver, or `[WARN] … Cannot update order in Redis, no existing state at …` for an event on an order whose key an outage lost.
+A **warning** Grafana alert, `Cache · the engine's cache writes failed`. In the last 15 minutes the engine's library logged at least one line naming `nautilus_infrastructure::redis::cache`, shipped from the unit's journal as `container="engine-nautilus"`: `[ERROR] … broken pipe` or `Connection refused (os error 111)` for a write it could not deliver, `[ERROR] … timed out` or `[ERROR] … timed out: timed out` for a write its connection left unanswered, or `[WARN] … Cannot update order in Redis, no existing state at …` for an event on an order whose key an outage lost.
 
 ### What it means
 
@@ -424,7 +424,7 @@ A **warning** Grafana alert, `Cache · the engine's cache writes failed`. In the
 
 ### What to do
 
-1. **Read the lines** on the Logs board, container `engine-nautilus`, or on `zcrypto`: `sudo journalctl -u zcrypto-engine --since -1h | grep 'redis::cache'`. A burst of `Connection refused` is the proxy or the set down: `zcrypto-cache-proxy-no-backend` above. One `broken pipe` and nothing after is a cut the reconnect has taken.
+1. **Read the lines** on the Logs board, container `engine-nautilus`, or on `zcrypto`: `sudo journalctl -u zcrypto-engine --since -1h | grep 'redis::cache'`. A burst of `Connection refused` is the proxy or the set down: `zcrypto-cache-proxy-no-backend` above. One `broken pipe` and nothing after is a cut the reconnect has taken. `timed out` lines are a path to the proxy that carries nothing, as [drill F2](drills-order-path.md#drill-f2)'s cut of the engine's network does; outside a drill, read the proxy as step 2 does.
 2. **Read the proxy** as `zcrypto-cache-proxy-no-backend`'s steps 1 to 4 do, if it fires beside this; a `WRONGPASS` or `NOAUTH` in the library's line is the `engine` password disagreeing between `engine.env` and the nodes' ACL: `cache-password-rotation` above.
 3. **Record the outage against the boot**: the engine's next restart is taken flat whatever the positions page reads, until a boot line after it counts the positions again.
 
