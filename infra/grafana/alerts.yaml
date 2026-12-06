@@ -5695,7 +5695,7 @@ rules:
     # 2m clears one.
     for: 2m
     annotations:
-      summary: "For 2+ minutes the engine's cache proxy has had no node to route a new session to: no node held two Sentinel votes while a route was up -- the set has no primary its quorum names, the proxy reaches fewer than two Sentinels over the mesh, its own route checks fail, or the proxy container is down. A session already open may still be writing; a new one, and so any engine start, has no route. A write the engine cannot deliver is not replayed, so once one has failed the store is behind and the engine's next restart is taken flat where a margin position is open. Runbook: infra/runbooks/cache.md#zcrypto-cache-proxy-no-backend"
+      summary: "For 2+ minutes the engine's cache proxy has had no node to route a new session to: no node held two Sentinel votes while a route was up -- the set has no primary its quorum names, the proxy reaches fewer than two Sentinels over the mesh, its own route checks fail, or the proxy container is down. A session already open may still be writing; a new one, and so any engine start, has no route. A write the engine cannot deliver is not replayed, and the engine's next restart is taken flat where a margin position is open. Runbook: infra/runbooks/cache.md#zcrypto-cache-proxy-no-backend"
       __dashboardUid__: "zcrypto-cache"
       __panelId__: "402"
       unit: "Sentinel votes on the node the proxy routes to"
