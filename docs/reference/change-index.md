@@ -480,3 +480,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #929 | 2026-12-03 | feat(engine): 00174, T0232 — the engine adopts RETAIN_UNRESOLVED | — | 00174 | T0232 |
 | #931 | 2026-12-03 | docs(reference): 00174 — drill F2 passes, the retained shapes discharged | — | 00174 | — |
 | #937 | 2026-12-05 | docs(reference): 00174's closure — its decisions, F2's records and pages | — | 00174 | — |
+| #938 | 2026-12-06 | docs(runbooks): the flat restart after a cache outage, spot carved out | — | 00092 | — |
