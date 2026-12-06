@@ -11,7 +11,7 @@ ansible_user: zcrypto-deploy
 # `command="...",restrict` forced command is the sole jail.
 nas_data_user: zcrypto-data
 
-# DSM's own /usr/bin/python3 is 3.8.15, below ansible-core 2.21's 3.9 floor; the `python314`
+# DSM's own /usr/bin/python3 is 3.8.15, below ansible-core's 3.9 floor; the `python314`
 # package provides this one.
 ansible_python_interpreter: /usr/local/bin/python3.14
 

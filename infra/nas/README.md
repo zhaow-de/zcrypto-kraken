@@ -25,7 +25,7 @@ Without `-e nas_apply_compose=true` the converge is **render-only**: files land 
 
 Host quirks — encoded as `host_vars/nas/vars.yml`, repeated here for humans:
 
-- DSM's `/usr/bin/python3` is 3.8.15, below ansible-core 2.21's 3.9 floor — the play runs the `python314` package's `/usr/local/bin/python3.14` (`ansible_python_interpreter`).
+- DSM's `/usr/bin/python3` is 3.8.15, below ansible-core's 3.9 floor — the play runs the `python314` package's `/usr/local/bin/python3.14` (`ansible_python_interpreter`).
 - DSM chroots sftp to the shared folders, so sftp/scp cannot write arbitrary paths — `ansible_ssh_transfer_method: piped` (plain ssh stdin).
 - Docker is `/usr/local/bin/docker` and **not** on sudo's PATH — a bare `sudo docker` fails command-not-found, and a script that ignored that failure once read the empty output as a false all-clear (`nas_docker`).
 
