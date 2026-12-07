@@ -125,7 +125,7 @@ def test_a_review_s_refutation_follows_each_report_after_a_blank_line(tmp_path: 
     (tmp_path / "guards.md").write_text("## Verdict\n\nno newline")
     reports = [tmp_path / name for name in ("behaviour.md", "guards.md", "missing.md")]
     args = ["--kind", "review", "--range", "a..b", "--tip", "abcdef0", "--refutation", str(tmp_path / "refutation.md")]
-    done = _ledger("append", str(tmp_path), *args, *(a for r in reports for a in ("--report", str(r))))
+    done = _ledger("append", str(tmp_path), *args, *(*("--report", str(r)) for r in reports))
     assert done.returncode == 0, done.stderr
     assert (tmp_path / "behaviour.md").read_text() == "## Verdict\n\nv\n\n" + block
     assert (tmp_path / "guards.md").read_text() == "## Verdict\n\nno newline\n\n" + block

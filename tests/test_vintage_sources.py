@@ -370,7 +370,7 @@ def _check_cm_btc_collapse(base, nxt):
     assert nxt == [r for r in base if r["time"][:10] in kept]
     dropped = [i for i, r in enumerate(base) if r["time"][:10] not in kept]
     assert dropped == list(range(dropped[0], dropped[-1] + 1))
-    for key in {k for r in base for k in r}:
+    for key in {*r for r in base}:
         carrying = [i for i, r in enumerate(base) if key in r]
         assert carrying[0] not in dropped and carrying[-1] not in dropped, key
 

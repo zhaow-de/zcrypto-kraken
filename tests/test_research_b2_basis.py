@@ -1,6 +1,8 @@
 """The B2 trial's pre-flight on the data root the run reads: the subject's inputs half reproduces spec 00128's measured
 basis and its block is the one that spec names, so a re-promotion of the rolling set or the funding set fails here by
-design."""
+design.
+
+`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 
@@ -63,7 +65,7 @@ def test_the_b2_inputs_reproduce_the_measured_basis_and_arm_a_is_the_builders_a2
     assert sum(engaged.values()) == 3_005
     defined = {a: sum(z is not None for z in inputs.binperp_funding_z30d[a]) for a in assets}
     assert defined == dict.fromkeys(assets, _RETURN_INDICES) | {"AVAX": 12_464, "SOL": 12_287}
-    assert {s for a in assets for s in inputs.scales[a]} == {0.5, 1.0}
+    assert {*inputs.scales[a] for a in assets} == {0.5, 1.0}
 
     daily_ts, daily_prices = subjects._capturing_union(reader, "ohlc-rolling", 1440, _WINDOW, _AS_OF, True)
     sleeve = build_crossfreq_system_fast(daily_prices, daily_ts, inputs.h4_prices, inputs.h4_ts).sleeve_positions["A2"]

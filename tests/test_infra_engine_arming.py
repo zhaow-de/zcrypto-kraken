@@ -56,7 +56,7 @@ TRIPLE_EQUALS_UNVERIFIED_PIN = 'dependencies = [\n    "nautilus-trader===1.231.0
 MARKER_PIN = "dependencies = [\n    \"nautilus-trader===1.230.0 ; python_version >= '3.14'\",\n]\n"
 UNSPACED_MARKER_PIN = "dependencies = [\n    \"nautilus-trader===1.230.0;python_version>='3.14'\",\n]\n"
 RECORD = ["1.230.0"]
-_UNSET = object()  # so a test can pass record=None and mean it
+_UNSET = sentinel("_UNSET")  # so a test can pass record=None and mean it
 
 
 def _pinned_nautilus_version() -> str:

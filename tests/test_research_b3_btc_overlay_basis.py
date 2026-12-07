@@ -1,4 +1,6 @@
-"""B3 trial 3's inputs half against spec 00149's measured basis."""
+"""B3 trial 3's inputs half against spec 00149's measured basis.
+
+`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 

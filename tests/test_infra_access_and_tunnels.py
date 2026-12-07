@@ -389,14 +389,13 @@ def test_the_zaccess_tunnel_ends_declare_one_mtu():
 # cycle, and bound to one it is stopped with it and not started again. It reads the dependency directives a unit
 # states; the mount a filesystem listener, a watched path or an exec-context path implies is outside its reach.
 EARLY_BOOT_UNITS = sorted(
-    p
+    *ANSIBLE.glob(pattern)
     for pattern in (
         "roles/*/templates/*.socket.j2",
         "roles/*/templates/*.path.j2",
         "roles/*/files/*.socket",
         "roles/*/files/*.path",
     )
-    for p in ANSIBLE.glob(pattern)
 )
 BEFORE_SYSINIT = {"sysinit.target", "local-fs.target", "local-fs-pre.target", "swap.target"}
 ORDERING = {"After", "WantsMountsFor"}

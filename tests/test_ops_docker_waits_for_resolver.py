@@ -141,7 +141,7 @@ def test_nothing_in_the_ops_role_restarts_docker_directly_or_through_a_handler()
         for name in [h.get("name"), *([h["listen"]] if isinstance(h.get("listen"), str) else h.get("listen") or [])]
         if name
     }
-    notified = {n for t in ops for n in ([t["notify"]] if isinstance(t.get("notify"), str) else t.get("notify") or [])}
+    notified = {*([t["notify"]] if isinstance(t.get("notify"), str) else t.get("notify") or []) for t in ops}
     assert not notified & restarting, f"{sorted(notified & restarting)} restart docker, which bounces Alloy and the poller"
 
 

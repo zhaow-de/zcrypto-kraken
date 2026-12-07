@@ -1,5 +1,7 @@
 """B3 trial 1's inputs half against spec 00147's measured basis: positions, the ranked basket, the tilted closes, the
-limits and turnover, and no return of a book."""
+limits and turnover, and no return of a book.
+
+`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 

@@ -1,5 +1,7 @@
 """B1 trial 3's reads half against spec 00132's measured basis on the run's data root: it computes no weight, so it runs
-before the spec's hash is taken."""
+before the spec's hash is taken.
+
+`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 

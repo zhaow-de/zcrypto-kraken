@@ -213,7 +213,7 @@ def test_the_uid_map_is_every_rule_that_pins_one_host_and_can_fire_with_no_host_
     owed, reasons = {}, set()
     for rule in rules:
         exprs = [q["model"]["expr"] for q in rule["data"] if (q.get("model") or {}).get("expr")]
-        matchers = [m for expr in exprs for m in re.findall(r'\bhost\s*(=~|!=|!~|=)\s*"([^"]*)"', expr)]
+        matchers = [*re.findall(r'\bhost\s*(=~|!=|!~|=)\s*"([^"]*)"', expr) for expr in exprs]
         hosts = {value for op, value in matchers if op == "="}
         # A host matcher other than `=` can reach hosts the literal does not name, and a uid names one host.
         if not exprs or len(hosts) != 1 or any(op != "=" for op, _ in matchers):
@@ -823,5 +823,5 @@ def test_each_bounded_verdict_check_agrees_with_the_rule_it_mirrors():
 def test_the_healthchecks_fixture_carries_no_key_the_read_only_fetch_never_returns():
     fixture = Path(__file__).resolve().parent / "fixtures" / "healthchecks_descriptions.json"
     definitions = {"name", "tags", "desc", "grace", "manual_resume", "timeout", "schedule", "tz"}
-    extra = sorted({key for check in json.loads(fixture.read_text()) for key in check} - definitions)
+    extra = sorted({*check for check in json.loads(fixture.read_text())} - definitions)
     assert not extra, f"the fixture grew {extra}, which the read-only fetch does not return"

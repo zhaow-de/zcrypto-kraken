@@ -41,8 +41,8 @@ def pbo(
     total = 0
     for is_blocks in combinations(range(n_splits), n_splits // 2):
         is_set = set(is_blocks)
-        is_rows = [i for b in is_blocks for i in block_rows[b]]
-        oos_rows = [i for b in range(n_splits) if b not in is_set for i in block_rows[b]]
+        is_rows = [*block_rows[b] for b in is_blocks]
+        oos_rows = [*block_rows[b] for b in range(n_splits) if b not in is_set]
         try:
             is_perf = [metric([perf_matrix[i][j] for i in is_rows]) for j in range(n_cols)]
             oos_perf = [metric([perf_matrix[i][j] for i in oos_rows]) for j in range(n_cols)]

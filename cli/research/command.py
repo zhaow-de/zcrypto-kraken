@@ -184,8 +184,8 @@ def eval_subject(
         help=f"Dataset directory name under the repo's data root: a frozen dataset, or the rolling one, {rolling.ROLLING_SET}, "
         "read with --as-of.",
     ),
-    window: tuple[str, str] = typer.Option(
-        (None, None),
+    window: Optional[tuple[str, str]] = typer.Option(
+        None,
         "--window",
         help="Restrict every series to START END (ISO-8601 timestamps, inclusive). Default: full history.",
     ),
@@ -400,7 +400,7 @@ def eval_subject(
     if absent:
         raise _abort(f"dataset {dataset!r} is missing {len(absent)} series {subject!r} requires: {', '.join(absent)}")
 
-    bounds = None if window == (None, None) else (window[0], window[1])
+    bounds = None if window is None else (window[0], window[1])
     attempt = own = None
     if records:
         invocation = {

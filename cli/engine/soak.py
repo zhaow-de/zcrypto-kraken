@@ -1307,7 +1307,7 @@ def analyze_soak(
     # and would fire the long-only wording on a book that never held a position. The correlation check uses
     # `abs(corr)`, a strongly ANTI-correlated gross/net being just as redundant, and can fire on a book WITH shorts,
     # so the wording names whichever condition actually fired.
-    all_weights = [w for bar in realized.weights for w in bar.values()]
+    all_weights = [*bar.values() for bar in realized.weights]
     long_only = bool(all_weights) and all(w >= -1e-12 for w in all_weights)
     near_redundant_corr = False
     if not long_only and len(rm["gross"]) >= 2:

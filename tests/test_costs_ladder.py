@@ -139,7 +139,7 @@ def test_a_figure_over_no_row_is_an_absent_key():
 def test_the_blend_weights_each_leg_equally():
     b = [START + i * STEP for i in range(5)]
     first = [
-        *(row for ts in b[:2] for row in (_priced(ts, "bid", 0.01, pair="ADA/EUR"), _row(ts, "ask", pair="ADA/EUR"))),
+        *(*(_priced(ts, "bid", 0.01, pair="ADA/EUR"), _row(ts, "ask", pair="ADA/EUR")) for ts in b[:2]),
         _priced(b[4], "bid", 0.004, pair="ADA/EUR"),
         _row(b[4], "ask", pair="ADA/EUR"),
     ]
@@ -181,7 +181,7 @@ def test_the_interval_is_bootstrap_ci_at_the_constants():
     blend_costs = [0.020, 0.003, 0.006, 0.001, 0.009, 0.004, 0.002, 0.012, 0.005, 0.007, 0.010, 0.008]
     stamps = [START + i * STEP for i in range(12)]
     cell_rows = [_priced(ts, "ask", cost, size=1) for ts, cost in zip(stamps, cell_costs, strict=True)]
-    leg_rows = [row for ts, cost in zip(stamps, blend_costs, strict=True) for row in (_priced(ts, "bid", cost), _row(ts, "ask"))]
+    leg_rows = [*(_priced(ts, "bid", cost), _row(ts, "ask")) for ts, cost in zip(stamps, blend_costs, strict=True)]
 
     cell = cost_table(rows_frame(cell_rows).reverse())["ask|S1"]["span"]
     blended = blend({"BTC/EUR": rows_frame(leg_rows).reverse()}, ("BTC/EUR",))["S0"]

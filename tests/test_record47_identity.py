@@ -1,3 +1,5 @@
+"""`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
+
 from __future__ import annotations
 
 import hashlib

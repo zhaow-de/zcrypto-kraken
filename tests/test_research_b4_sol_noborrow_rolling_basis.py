@@ -1,6 +1,8 @@
 """B4 trial 2's inputs half against spec 00146's measured basis: positions, the BTC shortfall, the limits and turnover, and
 no return of a book; over the return indices the rolling set shares with ohlc-full, arm A against record 58's and arm B
-against reading 6's SOL/BTC no_borrow cell."""
+against reading 6's SOL/BTC no_borrow cell.
+
+`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import pathlib
+import subprocess
 import sys
 import urllib.error
 
@@ -158,10 +159,15 @@ def test_the_venue_facing_derivation_still_holds():
                 payloads[f"vars:{group}"] = infra / "ansible" / "group_vars" / group
     walked = {name for name, d in payloads.items() if name.startswith("vars:") and d.is_dir()}
     assert {f"vars:{h}" for h in audit.NO_VENUE_EXPOSURE} | {"vars:all"} <= walked, walked
+    # An untracked bytecode cache beside a role's script names the checkout, whose path carries `kraken`.
+    listed = subprocess.run(
+        ["git", "-C", str(infra.parent), "ls-files", "-z", "--", "infra"], capture_output=True, text=True, check=True
+    )
+    tracked = [infra.parent / p for p in listed.stdout.split("\0") if p]
     speaks = {
         name
         for name, d in payloads.items()
-        if any("kraken" in f.read_text(errors="ignore").lower() for f in d.rglob("*") if f.is_file())
+        if any("kraken" in f.read_text(errors="ignore").lower() for f in tracked if f.is_relative_to(d) and f.is_file())
     }
     assert speaks == {"capture", "engine", "ops"}, (
         f"the Kraken-referencing payloads are now {sorted(speaks)}; `NO_VENUE_EXPOSURE` "

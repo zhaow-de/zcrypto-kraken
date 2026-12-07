@@ -1361,6 +1361,13 @@ def _silent_listener() -> tuple[int, threading.Event]:
     return server.getsockname()[1], stop
 
 
+_UNREACHABLE_ERRORS = {
+    "refused": "run raised RuntimeError: failed to create cache database backing: Connection refused (os error 111): "
+    "Connection refused (os error 111)",
+    "silent": "run raised RuntimeError: failed to create cache database backing: timed out: timed out",
+}
+
+
 @pytest.mark.parametrize("shape", ["refused", "silent"])
 def test_the_cache_unreachable_at_start_fails_inside_the_budget_without_touching_the_venue(tmp_path, shape):
     """No server runs in either shape, so no server version moves the budget these bounds hold."""
@@ -1373,7 +1380,7 @@ def test_the_cache_unreachable_at_start_fails_inside_the_budget_without_touching
     finally:
         if stop is not None:
             stop.set()
-    assert record["errors"] == ["run raised RuntimeError: failed to create cache database backing"], record["errors"]
+    assert record["errors"] == [_UNREACHABLE_ERRORS[shape]], record["errors"]
     assert "at_start" not in record  # no strategy started
     assert private_calls == [], private_calls
     bound = 20 if shape == "refused" else 90
@@ -1769,8 +1776,8 @@ def test_a_close_the_first_start_missed_across_two_starts(tmp_path):
         [line.split("KRAKEN: ", 1)[1] for line in _lines(record["log"], "Reconciliation complete")] for record in (first, second)
     ]
     assert completes == [
-        ["reconciled=1, external=0, open=0, fills=0, positions=1, skipped=0, filtered=0"],
-        ["reconciled=1, external=0, open=0, fills=1, positions=0, skipped=0, filtered=0"],
+        ["reconciled=1, external=0, external_open=0, fills=0, positions=1, in_sync=0, filtered=0"],
+        ["reconciled=1, external=0, external_open=0, fills=1, positions=0, in_sync=0, filtered=0"],
     ], (
         f"{_BUMP}: the first start no longer books the close it missed as one position difference, or the second no longer "
         f"takes the closing fill with no second difference; upstream's dd8afce410 may have moved, which 2.0.0rc9.dev20261101 "
@@ -1824,3 +1831,325 @@ def test_a_close_the_first_start_missed_across_two_starts(tmp_path):
         f"{_BUMP}: a line now says the closing fill went to the order alone, where the second start said nothing above INFO "
         f"-- read it, and whether the page's runbook can now name this route: {said}"
     )
+
+
+# --- orders the venue never answers, at the engine's stated recovery policy ------------------------
+
+# Past the library's whole in-flight ladder on a cancel sent at the first tick, and the pass after it.
+UNANSWERED_WINDOW = 60
+_TIMED_OUT = {"type": "OrderCancelRejected", "reconciliation": True, "reason": "INFLIGHT_TIMEOUT"}
+
+
+def _script_unanswered(venue: lb.KrakenLoopback, exec_: lb.WsPeer, wire: dict, *, new: bool, cancel: str) -> None:
+    """AddOrder rests the order at the venue under its `cl_ord_id`, `new` sending its acknowledgement frame.
+    `cancel` is what the venue does with a cancel: `silent` executes it and sends no frame, `answered` executes
+    it and sends the `canceled` frame, and `lost-once` drops the first and treats the next as `answered`."""
+
+    def on_add_order(form: dict, txid: str) -> None:
+        wire.update(txid=txid, cl_ord_id=form.get("cl_ord_id"), price=form["price"], volume=form["volume"], opened_at=time.time())
+        venue.open_orders[txid] = dict(
+            lb.open_order(PAIR, price=form["price"], volume=form["volume"], cl_ord_id=wire["cl_ord_id"], opentm=wire["opened_at"]),
+            oflags="fciq",
+        )
+
+        def frame() -> None:
+            time.sleep(0.3)
+            if exec_.subscribed.wait(30):
+                exec_.send_execution(
+                    lb.exec_new(txid, wire["cl_ord_id"], symbol=SYMBOL, qty=float(form["volume"]), price=float(form["price"]))
+                )
+
+        if new:
+            _script(exec_, frame)
+
+    venue.on_add_order = on_add_order
+    _script_unanswered_cancel(venue, exec_, wire, cancel)
+
+
+def _script_unanswered_cancel(venue: lb.KrakenLoopback, exec_: lb.WsPeer, wire: dict, cancel: str) -> None:
+    seen: list[dict] = []
+
+    def on_cancel_order(form: dict) -> None:
+        seen.append(form)
+        if cancel == "lost-once" and len(seen) == 1:
+            return
+        row = venue.open_orders.pop(wire["txid"], None)
+        if row is None:
+            return
+        venue.closed_orders[wire["txid"]] = dict(
+            lb.closed_order(
+                PAIR,
+                price=wire["price"],
+                volume=wire["volume"],
+                status="canceled",
+                cl_ord_id=wire["cl_ord_id"],
+                opentm=wire["opened_at"],
+                closetm=time.time(),
+            ),
+            oflags="fciq",
+        )
+
+        def frame() -> None:
+            time.sleep(0.3)
+            exec_.send_execution(
+                lb.exec_canceled(
+                    wire["txid"],
+                    wire["cl_ord_id"],
+                    symbol=SYMBOL,
+                    qty=float(wire["volume"]),
+                    price=float(wire["price"]),
+                    cum_qty=0.0,
+                )
+            )
+
+        if cancel != "silent":
+            _script(exec_, frame)
+
+    venue.on_cancel_order = on_cancel_order
+
+
+def _one_plan(node: _Node, plan_id: str, mode: str) -> None:
+    node._drop(plan_id, {"symbol": SYMBOL, "side": "buy", "action": "open", "mode": mode, "notional_eur": PRICE * QTY})
+
+
+def _own(record: dict, *keys: str) -> list:
+    """The strategy's own order events as their type, or as a dict of `keys` where given."""
+    return [{key: event[key] for key in ("type", *keys) if key in event} if keys else event["type"] for event in record["own"]]
+
+
+def _executor_lines(log: str, level: str) -> list[str]:
+    return [line.split(" - ", 1)[1] for line in log.splitlines() if f" {level} zcrypto.engine.executor " in line]
+
+
+def _cancel_kraken_executed_in_silence(tmp_path: Path, valkey: _Valkey) -> tuple[_Node, dict, dict]:
+    """A node whose `rest-cancel` order Kraken accepted and whose cancel Kraken executed without a frame: the
+    library times the cancel out and re-opens its copy, the pass reads the order closed at Kraken, and the
+    node stops with the row settled and the copy still open in the store."""
+    valkey.start()
+    node = _Node(tmp_path / "node", valkey.port)
+    _one_plan(node, "p-silent", "rest-cancel")
+    wire: dict = {}
+    with _venue() as (venue, data, exec_):
+        venue.balances = {"ZEUR": lb.balance("1000.00000000")}
+        _script_unanswered(venue, exec_, wire, new=True, cancel="silent")
+        record = node.run(1, venue, data, exec_, window=UNANSWERED_WINDOW)
+        wire["closed"] = dict(venue.closed_orders)
+        assert venue.open_orders == {} and len(venue.cancel_forms) == 1, venue.cancel_forms
+    assert record["errors"] == [], record["errors"]
+    assert _own(record, "reconciliation", "reason")[-2:] == [{"type": "OrderPendingCancel", "reconciliation": False}, _TIMED_OUT], (
+        record["own"]
+    )
+    [row] = node.rows()
+    [copy] = record["at_end"]["orders"]
+    assert (row["state"], copy["status"], copy["is_open"]) == ("canceled", "ACCEPTED", True), (row, copy)
+    wire["client_order_id"] = row["client_order_id"]
+    [stale] = _lines(record["log"], "its stale open copy stays in the Cache and no cancel is sent")
+    assert f"order {row['client_order_id']} is canceled at the venue" in stale, stale
+    return node, wire, record
+
+
+def test_a_cancel_kraken_never_got_times_out_strands_the_intent_and_is_re_cancelled_by_the_pass(tmp_path):
+    """The plan's own order rests and its cancel is lost. The `cancelling` deadline strands the intent and arms the pass,
+    the library's ladder re-opens the copy, on its flagged rejection or a flagged acceptance, and the pass, finding
+    the order still open at Kraken, cancels it by its Kraken id: Kraken's frame closes the copy and the row."""
+    valkey = _Valkey(tmp_path / "valkey")
+    try:
+        valkey.start()
+        node = _Node(tmp_path / "node", valkey.port)
+        _one_plan(node, "p-lost", "rest-cancel")
+        wire: dict = {}
+        with _venue() as (venue, data, exec_):
+            venue.balances = {"ZEUR": lb.balance("1000.00000000")}
+            _script_unanswered(venue, exec_, wire, new=True, cancel="lost-once")
+            record = node.run(1, venue, data, exec_, window=UNANSWERED_WINDOW)
+            cancels = list(venue.cancel_forms)
+            assert venue.open_orders == {} and list(venue.closed_orders) == [wire["txid"]]
+    finally:
+        valkey.stop()
+    assert record["errors"] == [], record["errors"]
+    # A flagged OrderAccepted is the library's re-read of the order while the cancel is out, and how many arrive is not
+    # this case's to count: they are left out here, and the two cancels below pin that none of them drew a cancel. A
+    # run that draws one has the order read ACCEPTED and out of flight from there, so the timeout's flagged rejection
+    # belongs to the runs that drew none.
+    flagged_acceptance = {"type": "OrderAccepted", "reconciliation": True}
+    own = _own(record, "reconciliation")
+    undone = [] if flagged_acceptance in own else [{"type": "OrderCancelRejected", "reconciliation": True}]
+    assert [event for event in own if event != flagged_acceptance][2:] == [
+        {"type": "OrderAccepted", "reconciliation": False},
+        {"type": "OrderPendingCancel", "reconciliation": False},
+        *undone,
+        {"type": "OrderCanceled", "reconciliation": False},
+    ], record["own"]
+    assert [form.get("txid") for form in cancels] == [wire["txid"], wire["txid"]], cancels  # the lost one, then the pass's
+    [row] = node.rows()
+    [intent] = node.intents()
+    assert (row["state"], intent["outcome"]) == ("canceled", "ambiguous"), (row, intent)
+    [line] = _lines(record["log"], "re-cancelled")
+    assert (
+        f"re-cancelled {row['client_order_id']} (Kraken {wire['txid']}) -- it rested at Kraken (ACCEPTED) after a cancel " in line
+    )
+    assert "this engine could not get answered; its row reads canceled" in line, line
+    [copy] = record["at_end"]["orders"]
+    assert (copy["status"], copy["is_open"]) == ("CANCELED", False), copy
+    assert not _lines(record["log"], "was REJECTED by the venue"), record["log"][-3000:]
+
+
+def test_a_cancel_kraken_executed_in_silence_settles_the_row_and_the_next_start_closes_the_stale_copy(tmp_path):
+    """The store a stop leaves behind an unacknowledged cancel holds the order open; a start inside the
+    reconciliation lookback reads Kraken's closed row and closes the copy, and the executor sends nothing."""
+    valkey = _Valkey(tmp_path / "valkey")
+    try:
+        node, wire, _first = _cancel_kraken_executed_in_silence(tmp_path, valkey)
+        with _venue() as (venue, data, exec_):
+            venue.balances = {"ZEUR": lb.balance("1000.00000000")}
+            venue.closed_orders.update(wire["closed"])
+            record = node.run(2, venue, data, exec_, window=PHASE2_WINDOW)
+            assert venue.cancel_forms == []
+    finally:
+        valkey.stop()
+    assert record["errors"] == [], record["errors"]
+    [copy] = record["at_start"]["orders"]
+    assert (copy["client_order_id"], copy["status"], copy["is_open"]) == (wire["client_order_id"], "CANCELED", False), copy
+    [row] = node.rows()
+    assert row["state"] == "canceled", row
+    assert _executor_lines(record["log"], "CRITICAL") == [], record["log"][-3000:]
+    assert _executor_lines(record["log"], "ERROR") == [], record["log"][-3000:]
+
+
+def test_a_stale_copy_at_a_start_past_the_lookback_is_named_and_sent_no_cancel(tmp_path):
+    """Past the lookback the library's start no longer reads Kraken's closed row, so the copy comes back open
+    and Kraken lists no such order: the startup pass names the copy and cancels nothing, where a cancel would
+    be refused `Unknown order` and page."""
+    valkey = _Valkey(tmp_path / "valkey")
+    try:
+        node, wire, _first = _cancel_kraken_executed_in_silence(tmp_path, valkey)
+        with _venue() as (venue, data, exec_):
+            venue.balances = {"ZEUR": lb.balance("1000.00000000")}
+            venue.errors["CancelOrder"] = "EOrder:Unknown order"
+            record = node.run(2, venue, data, exec_, window=PHASE2_WINDOW)
+            assert venue.private_calls.count("CancelOrder") == 0, venue.private_calls
+    finally:
+        valkey.stop()
+    assert record["errors"] == [], record["errors"]
+    [copy] = record["at_end"]["orders"]
+    assert (copy["client_order_id"], copy["status"], copy["is_open"]) == (wire["client_order_id"], "ACCEPTED", True), copy
+    [stale] = _lines(record["log"], "its stale open copy stays in the Cache and no cancel is sent")
+    assert f"restored order {wire['client_order_id']} is not listed at the venue" in stale, stale
+    [row] = node.rows()
+    assert row["state"] == "canceled", row
+    assert _executor_lines(record["log"], "CRITICAL") == [], record["log"][-3000:]
+    assert _executor_lines(record["log"], "ERROR") == [], record["log"][-3000:]
+
+
+def _unacknowledged_submission(tmp_path: Path, plan_id: str, *, refused: bool) -> tuple[_Node, dict, dict, list]:
+    """A node whose order Kraken took over REST and never acknowledged on the stream, past the executor's
+    acknowledgement wait. Returns the node, the venue's stamps, the run's record and the cancels it sent."""
+    valkey = _Valkey(tmp_path / "valkey")
+    try:
+        valkey.start()
+        node = _Node(tmp_path / "node", valkey.port)
+        _one_plan(node, plan_id, "execute")
+        wire: dict = {}
+        with _venue() as (venue, data, exec_):
+            venue.balances = {"ZEUR": lb.balance("1000.00000000")}
+            _script_unanswered(venue, exec_, wire, new=False, cancel="answered")
+            if refused:
+                venue.errors["CancelOrder"] = "EOrder:Unknown order"
+            record = node.run(1, venue, data, exec_, window=UNANSWERED_WINDOW)
+            cancels = list(venue.cancel_forms)
+            wire["cancel_calls"] = venue.private_calls.count("CancelOrder")
+            wire["open_at_the_stop"] = sorted(venue.open_orders)
+    finally:
+        valkey.stop()
+    return node, wire, record, cancels
+
+
+def test_a_submission_kraken_never_acknowledged_is_cancelled_by_its_client_id_and_ends_revoked(tmp_path):
+    node, wire, record, cancels = _unacknowledged_submission(tmp_path, "p-unacked", refused=False)
+
+    assert record["errors"] == [], record["errors"]
+    assert [form.get("cl_ord_id") for form in cancels] == [wire["cl_ord_id"]] and wire["open_at_the_stop"] == [], (cancels, wire)
+    assert _own(record) == ["OrderInitialized", "OrderSubmitted", "OrderPendingCancel", "OrderAccepted", "OrderCanceled"], record[
+        "own"
+    ]
+    [row] = node.rows()
+    [intent] = node.intents()
+    assert (row["state"], intent["outcome"], intent["reasons"]) == ("canceled", "revoked", ["no_venue_acknowledgement"]), (
+        row,
+        intent,
+    )
+    [line] = _lines(record["log"], "has no venue acknowledgement")
+    assert (
+        f"order {row['client_order_id']} has no venue acknowledgement " in line and "cancelling it by its client order id" in line
+    )
+    assert _executor_lines(record["log"], "CRITICAL") == [], record["log"][-3000:]
+    assert _executor_lines(record["log"], "ERROR") == [], record["log"][-3000:]
+
+
+def test_a_refused_cancel_of_an_unacknowledged_submission_pages_and_the_stop_raises_only_the_librarys_unresolved_ids(tmp_path):
+    """Kraken refuses the cancel by client id, so the intent ends ambiguous at CRITICAL and the library still holds
+    the submission unresolved at the stop: `node.run()` raises its one message, naming the order."""
+    node, wire, record, cancels = _unacknowledged_submission(tmp_path, "p-refused", refused=True)
+
+    [row] = node.rows()
+    [intent] = node.intents()
+    assert (wire["cancel_calls"], cancels) == (1, []), (wire, cancels)  # one cancel asked, and the venue took none
+    assert (row["state"], intent["outcome"]) == ("submitting", "ambiguous"), (row, intent)
+    assert intent["reasons"] == ["cancel rejected: EOrder:Unknown order"], intent
+    critical = _executor_lines(record["log"], "CRITICAL")
+    assert critical and f"cancel of {row['client_order_id']} was REJECTED by the venue (EOrder:Unknown order)" in critical[0], (
+        critical
+    )
+    [raised] = record["errors"]
+    unresolved = f'unresolved client order IDs ["{row["client_order_id"]}"]'
+    assert raised == f"run raised RuntimeError: Submission recovery incomplete at shutdown: {unresolved}", raised
+
+
+def test_an_adopted_orders_cancel_kraken_executed_in_silence_marks_its_row_ambiguous_at_warning_and_the_pass_settles_it(tmp_path):
+    """A cold start adopts the previous process's resting order as an EXTERNAL copy matched to its ledger row,
+    and the startup pass's cancel of it is executed without a frame: the timeout pages nobody, the row reads
+    ambiguous until the pass reads the order closed at Kraken, and the copy stays open and stale."""
+    valkey = _Valkey(tmp_path / "valkey")
+    try:
+        valkey.start()
+        node = _Node(tmp_path / "node", valkey.port)
+        _one_plan(node, "p-adopted", "execute")
+        wire: dict = {}
+        with _venue() as (venue, data, exec_):
+            venue.balances = {"ZEUR": lb.balance("1000.00000000")}
+            _script_unanswered(venue, exec_, wire, new=True, cancel="silent")
+            record = node.run(1, venue, data, exec_, window=PHASE1_WINDOW)
+            held = dict(venue.open_orders)
+        assert record["errors"] == [] and list(held) == [wire["txid"]], (record["errors"], held)
+        [row] = node.rows()
+        assert row["state"] == "accepted", row
+        valkey.kill()
+        valkey.start()
+        assert _keys(valkey.port) == []
+        with _venue() as (venue, data, exec_):
+            venue.balances = {"ZEUR": lb.balance("1000.00000000")}
+            venue.open_orders.update(held)
+            _script_unanswered_cancel(venue, exec_, wire, "silent")
+            record = node.run(2, venue, data, exec_, window=UNANSWERED_WINDOW)
+            assert venue.open_orders == {} and len(venue.cancel_forms) == 1, venue.cancel_forms
+    finally:
+        valkey.stop()
+    assert record["errors"] == [], record["errors"]
+    external = [{key: event[key] for key in ("type", "reconciliation")} for event in record["external"]]
+    assert external[-2:] == [
+        {"type": "OrderPendingCancel", "reconciliation": False},
+        {"type": "OrderCancelRejected", "reconciliation": True},
+    ], record["external"]
+    [row] = node.rows()
+    kinds = [(event["type"], event.get("reconciliation")) for event in row["events"]]
+    assert ("OrderCancelRejected", True) in kinds and row["state"] == "canceled", row
+    [copy] = record["at_end"]["orders"]
+    assert (copy["strategy_id"], copy["status"], copy["is_open"]) == ("EXTERNAL", "ACCEPTED", True), copy
+    assert _executor_lines(record["log"], "CRITICAL") == [], record["log"][-3000:]
+    assert _executor_lines(record["log"], "ERROR") == [], record["log"][-3000:]
+    reconciled = _lines(record["log"], "was reconciled, not received")
+    rejected = record["external"][-1]["client_order_id"]
+    assert reconciled and " WARNING zcrypto.engine.executor " in reconciled[0], record["log"][-3000:]
+    assert f"OrderCancelRejected for {rejected} was reconciled, not received" in reconciled[0], reconciled
+    [stale] = _lines(record["log"], "its stale open copy stays in the Cache and no cancel is sent")
+    assert f"order {wire['txid']} is canceled at the venue" in stale, stale

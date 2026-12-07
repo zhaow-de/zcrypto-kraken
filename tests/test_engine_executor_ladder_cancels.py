@@ -12,10 +12,12 @@ import logging
 from datetime import timedelta
 
 import pytest
+from nautilus_trader.common import SocketState
 from nautilus_trader.model import (
     OrderCancelDenied,
     OrderCanceled,
     OrderCancelRejected,
+    OrderModifyRejected,
     OrderPendingCancel,
     OrderRejected,
     OrderStatus,
@@ -54,6 +56,8 @@ from tests.engine_executor_builders import (
     _report,
     _resting_executor,
     _rung2_record,
+    _socket,
+    _unix_nanos,
 )
 
 # --- the ladder's fix round -----------------------------------------------------------------------
@@ -136,7 +140,7 @@ def test_a_cancel_the_client_denied_before_sending_parks_the_intent_ambiguous_at
         "plan p-1 dropped after intent 0 ended ambiguous -- 1 later intent(s) will not run",
     ]
     assert len(client.submitted) == 1
-    intent = _intent_entry(tmp_path, 0)  # read on the denial's own tick, 25 s inside the cancel's ack deadline
+    intent = _intent_entry(tmp_path, 0)  # read on the denial's own tick, 25 s inside the `cancelling` deadline
     assert (intent["outcome"], intent["reasons"]) == ("ambiguous", ["cancel denied before it was sent: NoExecutionClient"])
     row = _record(tmp_path)["submitted"][0]
     assert (row["state"], row["events"][-1]["type"]) == ("accepted", "OrderCancelDenied")
@@ -351,12 +355,16 @@ def test_a_refused_cancel_whose_read_raises_stays_ambiguous(tmp_path):
 
 
 def test_a_refused_cancel_with_no_acceptance_reads_nothing_and_stays_ambiguous(tmp_path):
+    """The acknowledgement deadline's cancel of an order Kraken never acknowledged. `EOrder:Unknown order` is what
+    Kraken says of an order it never took, and what it says of one that filled and closed before the cancel is
+    unmeasured: the unflagged refusal keeps the refused arm, CRITICAL and `ambiguous`, with no txid to read."""
     venue = _VenueOrders()
     ex, client, clock = _resting_executor(
         tmp_path, intents=[_intent(), _intent(symbol="ETH/EUR", notional_eur=20.0)], venue_orders=venue
     )
     cid = client.last_order_id
-    _advance_with_quotes(ex, client, clock, minutes=16)
+    _unacknowledged_for(ex, clock, 35)
+    assert [str(c) for c in client.canceled] == [cid]
 
     with _executor_errors(logging.CRITICAL) as records:
         _refuse(ex, cid)
@@ -381,7 +389,7 @@ def test_a_refused_cancel_of_a_replacement_not_yet_accepted_reads_nothing(tmp_pa
     ex.on_quote(_quote())
     second = client.last_order_id
     assert second != first
-    _advance_with_quotes(ex, client, clock, minutes=16)
+    _unacknowledged_for(ex, clock, 35)  # the replacement's acknowledgement deadline
     assert client.canceled == [second]
 
     _refuse(ex, second)
@@ -420,7 +428,7 @@ def test_a_refused_cancel_on_a_disarmed_engine_reads_nothing_and_stays_ambiguous
 def test_a_refused_cancel_with_an_order_in_flight_reads_nothing_and_stays_ambiguous(tmp_path):
     ex, client, clock, venue, cid = _refused_after_a_short_fill(tmp_path)
     venue.reports = [_closed_short(cid)]
-    client.cache._open_orders.append(_left_pending_cancel())
+    client.cache._open_orders.append(_left_pending_cancel(stamped_at=clock.now))  # the library may still be asking
 
     with _executor_errors(logging.CRITICAL) as records:
         _refuse(ex, cid)
@@ -614,6 +622,7 @@ def test_a_cancel_the_venue_never_answers_ends_ambiguous_and_frees_the_engine(tm
 
     assert len(client.submitted) == 1
     assert _intent_outcome(tmp_path) == "ambiguous"
+    assert ex._reread_tries == executor_module._REREAD_ATTEMPTS  # the order may rest: the strand sends the pass to Kraken
 
     _drop_plan(tmp_path, _plan_dict(plan_id="p-2", created_at=clock.now - timedelta(minutes=1)))
     clock.now += timedelta(seconds=5)
@@ -633,6 +642,7 @@ def test_an_ioc_the_venue_never_answers_ends_ambiguous_rather_than_parking_the_p
 
     assert len(client.submitted) == 2
     assert _intent_outcome(tmp_path) == "ambiguous"
+    assert ex._reread_tries == 0  # an IOC never rests: only a `cancelling` strand arms the pass
 
 
 def test_a_kill_file_landing_during_the_time_box_cancel_refuses_the_fallback_ioc(tmp_path):
@@ -853,3 +863,230 @@ def test_a_second_disposal_cumulates_against_the_first_ones_resolved_notional(tm
     intent = _intent_entry(tmp_path, 1)
     assert intent["outcome"] == "refused"
     assert any("exceeds the cap" in r for r in intent["reasons"])
+
+
+@pytest.mark.parametrize("kind", [OrderCancelRejected, OrderModifyRejected])
+def test_a_refusal_the_engine_minted_strands_the_intent_and_reads_no_kraken_record(tmp_path, kind):
+    """Under `RETAIN_UNRESOLVED` a cancel or modify that times out is answered by the engine's own flagged rejection
+    of the command, which the refused-cancel arm never reads.
+    `test_a_cancel_rejection_parks_the_intent_ambiguous_and_halts_the_plan` is the unflagged arm."""
+    venue = _VenueOrders()
+    ex, client, clock = _resting_executor(
+        tmp_path, intents=[_intent(), _intent(symbol="ETH/EUR", notional_eur=20.0)], venue_orders=venue
+    )
+    ex.on_order_event(_accepted(client.last_order_id))
+    (exec_dir(tmp_path) / KILL_FILE).touch()
+    clock.now = NOW + timedelta(seconds=5)
+    ex.on_quote(_quote())
+    ex.on_timer(clock.now)
+    assert client.canceled
+
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_order_event(_event(kind, client_order_id=client.last_order_id, reason="EOrder:Unknown order", reconciliation=True))
+
+    row = _record(tmp_path)["submitted"][0]
+    assert (row["state"], row["events"][-1]["type"], row["events"][-1]["reconciliation"]) == ("ambiguous", kind.__name__, True)
+    assert _intent_entry(tmp_path, 0)["reasons"] == [f"{kind.__name__} was reconciled, not received -- the venue never answered"]
+    assert venue.calls == []
+    assert not [r for r in records if "REJECTED by the venue" in r.getMessage()]
+
+
+# --- an order the venue never acknowledged ---------------------------------------------------------
+
+
+def _unacknowledged_for(ex, clock, seconds):
+    """Ticks every 5 s with a live quote on each, so nothing but the order's own age can revoke it."""
+    for _ in range(seconds // 5):
+        clock.now += timedelta(seconds=5)
+        ex.on_quote(_quote())
+        ex.on_timer(clock.now)
+
+
+def test_an_order_with_no_acknowledgement_past_the_ack_wait_is_cancelled_by_its_client_id_and_ends_revoked(tmp_path):
+    """Under `RETAIN_UNRESOLVED` a submission nobody answers stays SUBMITTED and in flight for good and no event
+    reaches a strategy, so the executor's own clock is the bound: past `_ACK_WAIT` the order is cancelled by its
+    client order id at WARNING, and Kraken's acknowledgement of the cancel ends the intent `revoked` and the plan with it,
+    the next intent not run for the revoke."""
+    ex, client, clock = _resting_executor(tmp_path, intents=[_intent(), _intent(symbol="ETH/EUR", notional_eur=20.0)])
+    cid = client.last_order_id
+    _unacknowledged_for(ex, clock, 30)
+    assert client.canceled == [] and ex._active.phase == "resting"  # 30 s is the bound itself: not past it
+
+    with _executor_errors(level=logging.WARNING) as records:
+        _unacknowledged_for(ex, clock, 5)
+
+    assert [str(c) for c in client.canceled] == [cid] and ex._active.phase == "cancelling"
+    assert [(r.levelno, r.getMessage()) for r in records] == [
+        (
+            logging.WARNING,
+            f"order {cid} has no venue acknowledgement 35s after its submission -- cancelling it by its client order id",
+        )
+    ]
+    ex.on_order_event(_accepted(cid))
+    ex.on_order_event(_canceled(cid))
+    entry = _intent_entry(tmp_path, 0)
+    assert (entry["outcome"], entry["reasons"]) == ("revoked", ["no_venue_acknowledgement"])
+    assert _record(tmp_path)["submitted"][0]["state"] == "canceled" and len(client.submitted) == 1
+    following = _intent_entry(tmp_path, 1)
+    assert (following["outcome"], following["reasons"]) == ("refused", ["not run -- intent 0 was revoked mid-flight"])
+
+
+def test_a_rest_cancel_order_with_no_acknowledgement_past_the_ack_wait_ends_revoked_not_rest_cancel_ok(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-cancel")])
+    cid = client.last_order_id
+    _unacknowledged_for(ex, clock, 35)
+    ex.on_order_event(_canceled(cid))
+
+    entry = _intent_entry(tmp_path, 0)
+    assert (entry["outcome"], entry["reasons"]) == ("revoked", ["no_venue_acknowledgement"])
+    assert _record(tmp_path)["submitted"][0]["state"] == "canceled"
+    assert [str(c) for c in client.canceled] == [cid]
+
+
+def test_a_rest_cancel_order_accepted_after_its_ack_wait_cancel_is_cancelled_again_and_still_ends_revoked(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-cancel")])
+    cid = client.last_order_id
+    _unacknowledged_for(ex, clock, 35)
+    ex.on_order_event(_accepted(cid))
+    ex.on_order_event(_canceled(cid))
+
+    entry = _intent_entry(tmp_path, 0)
+    assert (entry["outcome"], entry["reasons"]) == ("revoked", ["no_venue_acknowledgement"])
+    assert _record(tmp_path)["submitted"][0]["state"] == "canceled"
+    assert [str(c) for c in client.canceled] == [cid, cid]
+
+
+def test_a_rest_cancel_order_the_kill_file_pulled_before_its_acceptance_ends_revoked_not_rest_cancel_ok(tmp_path):
+    ex, client, clock = _resting_executor(
+        tmp_path, intents=[_intent(mode="rest-cancel"), _intent(symbol="ETH/EUR", notional_eur=20.0)]
+    )
+    cid = client.last_order_id
+    (exec_dir(tmp_path) / KILL_FILE).touch()
+    _unacknowledged_for(ex, clock, 5)
+    assert [str(c) for c in client.canceled] == [cid]
+    ex.on_order_event(_canceled(cid))
+
+    entry = _intent_entry(tmp_path, 0)
+    assert (entry["outcome"], entry["reasons"]) == ("revoked", ["kill_switch"])
+    assert _record(tmp_path)["submitted"][0]["state"] == "canceled" and len(client.submitted) == 1
+    following = _intent_entry(tmp_path, 1)
+    assert (following["outcome"], following["reasons"]) == ("refused", ["not run -- intent 0 was revoked mid-flight"])
+
+
+def test_a_rest_cancel_order_quote_silence_pulled_before_its_acceptance_ends_revoked_not_rest_cancel_ok(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-cancel")])
+    _unacknowledged_for(ex, clock, 10)
+    clock.now += timedelta(seconds=10)
+    # Replaced 20 s in off the tick of 10 s in, so the feed falls silent ahead of the replacement's own `_ACK_WAIT`.
+    ex.on_order_event(_rejected(client.last_order_id, "POST_ONLY_REJECTED: would cross", due_post_only=True))
+    cid = client.last_order_id
+    assert len(client.submitted) == 2
+    for _ in range(5):
+        clock.now += timedelta(seconds=5)
+        ex.on_timer(clock.now)
+    assert [str(c) for c in client.canceled] == [cid]
+    ex.on_order_event(_canceled(cid))
+
+    entry = _intent_entry(tmp_path, 0)
+    assert (entry["outcome"], entry["reasons"]) == ("revoked", ["quote_silence"])
+    assert _record(tmp_path)["submitted"][1]["state"] == "canceled"
+
+
+def test_a_rest_cancel_order_the_watchdogs_freeze_pulled_before_its_acceptance_ends_revoked_not_rest_cancel_ok(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-cancel")])
+    ex.on_socket_state(_socket(SocketState.DISCONNECTED, "kraken-spot-data-streams"))
+    _unacknowledged_for(ex, clock, 20)
+    # Replaced 20 s into the cut, so the freeze falls due ahead of the replacement's own `_ACK_WAIT`.
+    ex.on_order_event(_rejected(client.last_order_id, "POST_ONLY_REJECTED: would cross", due_post_only=True))
+    cid = client.last_order_id
+    assert len(client.submitted) == 2
+    _unacknowledged_for(ex, clock, 15)
+    assert ex._frozen and [str(c) for c in client.canceled] == [cid]
+    ex.on_order_event(_canceled(cid))
+
+    entry = _intent_entry(tmp_path, 0)
+    assert (entry["outcome"], entry["reasons"]) == ("revoked", ["socket_down"])
+    assert _record(tmp_path)["submitted"][1]["state"] == "canceled"
+
+
+def test_the_cancel_of_an_unacknowledged_order_nobody_answers_is_stranded_by_the_deadline_which_arms_the_pass(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path)
+    _unacknowledged_for(ex, clock, 35)
+    assert ex._reread_tries == 0
+
+    with _executor_errors() as records:
+        _unacknowledged_for(ex, clock, 35)
+
+    assert _intent_outcome(tmp_path) == "ambiguous" and len(client.canceled) == 1
+    assert [r.getMessage() for r in records if r.levelno == logging.CRITICAL][0].endswith(
+        "no venue answer within 30s of the cancelling -- the plan stops here"
+    )
+    assert ex._reread_tries == executor_module._REREAD_ATTEMPTS
+
+
+@pytest.mark.parametrize("answer", ["acceptance", "fill"])
+def test_an_order_the_venue_acknowledged_or_filled_is_not_revoked_by_its_age(tmp_path, answer):
+    """The negatives: an acceptance, or a fill landing ahead of one, is the venue's word that it holds the order."""
+    ex, client, clock = _resting_executor(tmp_path)
+    cid = client.last_order_id
+    if answer == "acceptance":
+        ex.on_order_event(_accepted(cid))
+    else:
+        _deliver_fill(ex, client, cid, 0.0001)
+
+    _unacknowledged_for(ex, clock, 60)
+
+    assert client.canceled == [] and ex._active.phase == "resting"
+
+
+def test_a_replacement_order_is_aged_from_its_own_submission(tmp_path):
+    """A post-only rejection's reprice replaces the order 25 s in, and the replacement's 30 s start there."""
+    ex, client, clock = _resting_executor(tmp_path)
+    _unacknowledged_for(ex, clock, 25)
+    ex.on_order_event(_rejected(client.last_order_id, "POST_ONLY_REJECTED: would cross", due_post_only=True))
+    ex.on_quote(_quote())
+    assert len(client.submitted) == 2
+
+    _unacknowledged_for(ex, clock, 30)
+    assert client.canceled == []
+    _unacknowledged_for(ex, clock, 5)
+    assert [str(c) for c in client.canceled] == [client.last_order_id]
+
+
+# --- an order the library has stopped asking about --------------------------------------------------
+
+
+def _left_in_flight_since(when):
+    """A real order the Cache reads in flight since `when`: PENDING_CANCEL, its last event stamped then."""
+    order = _resting_limit_order("O-left-by-the-last-process", venue_order_id="OLEFT-AAAAA-BBBBBB")
+    stamp = _unix_nanos(when)
+    order.apply(_event(OrderPendingCancel, client_order_id="O-left-by-the-last-process", ts_event=stamp, ts_init=stamp))
+    assert order.is_inflight and order.ts_last == stamp
+    return order
+
+
+@pytest.mark.parametrize("age, read", [(timedelta(seconds=59), False), (timedelta(seconds=60), True)])
+def test_a_refused_cancel_reads_krakens_record_past_an_order_the_library_has_stopped_asking_about(tmp_path, age, read):
+    """The in-flight gate exists so the bare client's signed read does not race the library's query; past the
+    library's whole ladder it sends none, so an order in flight for 60 s holds nothing off and is named once.
+    One second younger, it holds the read, and the refused cancel's line names it."""
+    ex, client, clock, venue, cid = _refused_after_a_short_fill(tmp_path)
+    venue.reports = [_closed_short(cid)]
+    clock.now += timedelta(microseconds=250_000)
+    client.cache._open_orders.append(_left_in_flight_since(clock.now - age))
+
+    with _executor_errors(logging.WARNING) as records:
+        _refuse(ex, cid)
+
+    assert (venue.calls != []) is read
+    held = "order O-left-by-the-last-process of this engine is in flight, so Kraken's record of the order was not read"
+    refused = [r.getMessage() for r in records if r.levelno == logging.CRITICAL and "REJECTED by the venue" in r.getMessage()]
+    assert [held in line for line in refused] == ([] if read else [True])
+    assert [r.getMessage() for r in records if "nothing waits on it" in r.getMessage()] == (
+        [
+            f"order O-left-by-the-last-process has read PENDING_CANCEL and in flight since {(clock.now - age).isoformat()} "
+            "with no answer -- nothing waits on it"
+        ]
+        if read
+        else []
+    )

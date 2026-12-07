@@ -824,7 +824,7 @@ def test_a_fresh_node_preview_skips_exactly_what_it_never_installed(path, name, 
 
 
 def _role_files(role: Path) -> list[Path]:
-    return sorted(p for d in ("tasks", "handlers") for p in (role / d).glob("*.yml"))
+    return sorted(*(role / d).glob("*.yml") for d in ("tasks", "handlers"))
 
 
 PREVIEW_GUARDED_ROLES = sorted(

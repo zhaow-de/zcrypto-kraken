@@ -138,7 +138,7 @@ def test_caddy_comes_from_the_bridgeheads_mirror_and_is_never_forced_held_or_pin
     assert repository == _MIRROR_SOURCE
     (install,) = [task["ansible.builtin.apt"] for task, _ in tasks if "ansible.builtin.apt" in task]
     assert install == {"name": "caddy", "state": "present", "update_cache": True}, "the repository task refreshes no cache"
-    assert "ansible.builtin.dpkg_selections" not in {key for task, _ in tasks for key in task}, "a hold skips caddy silently"
+    assert "ansible.builtin.dpkg_selections" not in {*task for task, _ in tasks}, "a hold skips caddy silently"
 
 
 def test_the_caddy_source_names_the_mirror_before_the_edges_first_apt_refresh():

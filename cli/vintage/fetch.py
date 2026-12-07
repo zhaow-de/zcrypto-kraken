@@ -341,7 +341,7 @@ class _Tick:
             withheld=withheld,
         )
         complete = withheld is None and failure is None
-        answer = _Answer(attempt, response, failure, bytes(received) if complete else None)
+        answer = _Answer(attempt, response, failure, received.take_bytes() if complete else None)
         if response is not None:
             answer.raw_headers = response.headers
             if source.keyed:

@@ -93,7 +93,7 @@ def _role_imports(tasks, base: Path, seen: set) -> list[tuple[str, str | None]]:
             path = base / task[imported]
             imports += _role_imports(load_tasks(path), path.parent, seen)
         else:
-            imports += [entry for key in STRUCTURE for entry in _role_imports(task.get(key), base, seen)]
+            imports += [*_role_imports(task.get(key), base, seen) for key in STRUCTURE]
     return imports
 
 
@@ -109,12 +109,12 @@ def play_handlers(role: str) -> list[dict]:
             for name in roles:
                 path = alloy_version._role_tasks(ROLES, {"name": name})
                 sources |= dict.fromkeys(_role_imports(load_tasks(path), path.parent, set()))
-            handlers += (play.get("handlers") or []) + [h for name, stem in sources for h in role_handlers(name, stem)]
+            handlers += (play.get("handlers") or []) + [*role_handlers(name, stem) for name, stem in sources]
     return handlers
 
 
 def reached_handlers(role: str) -> list[dict]:
-    notifies = {handler for task, _, _ in tagged(role) for handler in notified(task)}
+    notifies = {*notified(task) for task, _, _ in tagged(role)}
     return [handler for handler in play_handlers(role) if topics(handler) & notifies]
 
 
@@ -319,7 +319,7 @@ def _enclosing(tasks, tags: frozenset[str], base) -> list[dict]:
             path = alloy_version._role_tasks(ROLES, task[role]) if role else base / task[imported]
             found += [task, *_enclosing(load_tasks(path), own, path.parent)]
         elif any(key in task for key in STRUCTURE):
-            found += [task, *(inner for key in STRUCTURE for inner in _enclosing(task.get(key), own, base))]
+            found += [task, *(*_enclosing(task.get(key), own, base) for key in STRUCTURE)]
     return found
 
 

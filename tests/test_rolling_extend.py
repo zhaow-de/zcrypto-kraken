@@ -200,7 +200,7 @@ def _replace_refusing(monkeypatch, refuse: Callable[[Path], bool]) -> None:
 
 
 def _close_args(pairs: tuple[str, ...], from_day: date) -> list[str]:
-    args = [arg for pair in pairs for arg in ("--close-pair", pair)]
+    args = [*("--close-pair", pair) for pair in pairs]
     return [*args, "--from", str(from_day), "--owner-word", WORD, "--owner-date", str(WORD_DATE)]
 
 
@@ -522,7 +522,7 @@ def test_the_outbox_holds_exactly_the_lines_and_the_files_they_list_each_renamed
 
     days = _line_days(out)
     listed = {f"index/{day:%Y}/{day:%m}/{day:%d}.json" for day in days}
-    listed |= {relpath for day in days for relpath in _line(out, day)["files"]}
+    listed |= {*_line(out, day)["files"] for day in days}
     assert (result.days_written, days) == (2, [BASE_DAY, SEAM, D])
     assert _files_under(out) == renamed == listed
 

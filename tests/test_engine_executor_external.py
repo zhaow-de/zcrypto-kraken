@@ -19,7 +19,9 @@ from nautilus_trader.model import (
     OrderCanceled,
     OrderCancelRejected,
     OrderExpired,
+    OrderModifyRejected,
     OrderPendingCancel,
+    OrderPendingUpdate,
     OrderRejected,
     OrderStatus,
     VenueOrderId,
@@ -526,7 +528,7 @@ def test_a_cancelled_row_beside_an_order_resting_outside_the_cache_leaves_its_in
     _submitted_row(tmp_path, "O-opener", reduce_only=False, when=earlier, venue_order_id=_TXID)
     _submitted_row(tmp_path, "O-outside", reduce_only=False, when=earlier, venue_order_id="OOUTSD-AAAAA-BBBBBB")
     client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
-    venue = _VenueOrders(_report("OOUTSD-AAAAA-BBBBBB", OrderStatus.ACCEPTED))
+    venue = _VenueOrders(_report("OOUTSD-AAAAA-BBBBBB", OrderStatus.ACCEPTED), _report(_TXID, OrderStatus.ACCEPTED))
     ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue)
 
     ex.on_timer(NOW)
@@ -712,8 +714,8 @@ def test_a_cancel_the_client_denied_on_an_adopted_order_logs_the_hand_cancel_and
     assert _intent_outcome(tmp_path, 0, earlier) == "revoked"
 
 
-def test_a_mint_landing_detached_after_the_ack_deadline_stranded_the_intent_records_the_flag_on_its_row(tmp_path):
-    """The third mint site. The ack deadline fires on the first tick after 30 s, and the library's
+def test_a_mint_landing_detached_after_the_cancelling_deadline_stranded_the_intent_records_the_flag_on_its_row(tmp_path):
+    """The third mint site. The `cancelling` deadline fires on the first tick after 30 s, and the library's
     mint, past its own in-flight budget, can land later, so a tick between the two strands the intent
     first and the minted terminal then lands detached, for an order no intent holds: the row keeps
     its state, no state claim being the detached path's rule, and the event carries the flag as at
@@ -809,3 +811,65 @@ def test_every_cache_and_strategy_id_read_in_the_executor_goes_through_the_handl
     a raise latches a false kill, so no site reads through the client."""
     source = Path(executor_module.__file__).read_text()
     assert (source.count("self._client.cache"), source.count("self._client.strategy_id")) == (0, 0)
+
+
+@pytest.mark.parametrize("kind, pending", [(OrderCancelRejected, OrderPendingCancel), (OrderModifyRejected, OrderPendingUpdate)])
+def test_a_refusal_the_engine_minted_on_an_adopted_order_marks_its_row_ambiguous_and_pages_nobody(tmp_path, kind, pending):
+    """The opener's command -- the pass's cancel, or a modify -- goes unanswered: under `RETAIN_UNRESOLVED` the library
+    publishes its rejection, flagged, and restores the order ACCEPTED. The row takes `ambiguous` with the flag, the one
+    line is the mint's WARNING, and the hand-cancel CRITICAL of a refusal the venue sent is not logged.
+    `test_a_cancel_the_venue_refused_on_an_adopted_order_logs_the_hand_cancel_and_leaves_the_row_accepted` is the
+    unflagged arm."""
+    earlier = NOW - timedelta(hours=4)
+    _pending_plan_entry(tmp_path, earlier, n_intents=1)
+    _submitted_row(tmp_path, "O-opener", reduce_only=False, when=earlier, venue_order_id=_TXID)
+    client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
+    ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY))
+    ex.on_timer(NOW)
+    assert [str(cid) for cid in client.canceled] == [_TXID]
+    _deliver_external_event(ex, client, _event(pending, client_order_id=_TXID))  # the library's, on the command
+    assert client.cache.order(ClientOrderId(_TXID)).status != OrderStatus.ACCEPTED
+
+    with _executor_errors(level=logging.WARNING) as records:
+        _deliver_external_event(ex, client, _event(kind, client_order_id=_TXID, reason="EOrder:Unknown order", reconciliation=True))
+
+    assert [(r.levelno, r.getMessage()) for r in records] == [
+        (
+            logging.WARNING,
+            f"{kind.__name__} for {_TXID} was reconciled, not received -- no venue answer reached this engine; its row "
+            "reads ambiguous until the re-read pass settles it from the venue's own report",
+        )
+    ]
+    row = _record(tmp_path, earlier)["submitted"][0]
+    assert row["state"] == "ambiguous"
+    assert [e["type"] for e in row["events"]] == ["OrderAccepted", pending.__name__, kind.__name__]
+    assert row["events"][-1] == {
+        "type": kind.__name__,
+        "at": NOW.isoformat(),
+        "reason": "EOrder:Unknown order",
+        "reconciliation": True,
+    }
+    assert client.cache.order(ClientOrderId(_TXID)).status == OrderStatus.ACCEPTED
+
+
+def test_a_refusal_the_engine_minted_landing_detached_records_the_flag_and_arms_the_re_read(tmp_path):
+    """The `cancelling` deadline strands the intent first, then the engine's own flagged `OrderCancelRejected` lands on a
+    row no intent holds: its event carries the flag, and the re-read pass is armed for the order that may rest."""
+    ex, client, clock = _resting_executor(tmp_path, intents=[_intent(mode="rest-hold", offset_pct=5.0, hold_minutes=45)])
+    order = _resting_limit_order("O-1", venue_order_id=_TXID)
+    client.cache._open_orders.append(order)
+    ex.on_order_event(_event(OrderAccepted, client_order_id="O-1", venue_order_id=VenueOrderId(_TXID)))
+    clock.now = NOW + timedelta(seconds=31)
+    ex.on_timer(clock.now)
+    assert [str(cid) for cid in client.canceled] == ["O-1"]
+    for _ in range(7):
+        clock.now += timedelta(seconds=5)
+        ex.on_timer(clock.now)
+    assert (_intent_outcome(tmp_path), ex._active) == ("ambiguous", None)
+    ex._reread_tries = 0
+
+    ex.on_order_event(_event(OrderCancelRejected, client_order_id="O-1", reason="EOrder:Unknown order", reconciliation=True))
+
+    row = _record(tmp_path)["submitted"][0]
+    assert row["events"][-1] == {"type": "OrderCancelRejected", "at": clock.now.isoformat(), "reconciliation": True}
+    assert ex._reread_tries == executor_module._REREAD_ATTEMPTS

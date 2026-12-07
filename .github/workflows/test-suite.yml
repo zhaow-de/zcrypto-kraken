@@ -44,7 +44,7 @@ jobs:
           fi
       - uses: astral-sh/setup-uv@v10.4.0
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           cache-dependency-glob: uv.lock
           save-cache: ${{ steps.lock.outputs.changed == 'true' }}
       # The branch under the name the tooling reads: a pull_request checkout is detached at the

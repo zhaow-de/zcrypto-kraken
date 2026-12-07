@@ -1,3 +1,5 @@
+"""`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
+
 from pathlib import Path
 
 import pytest
@@ -332,7 +334,7 @@ def test_the_inputs_half_reads_the_sets_measured_basis():
         assert (got["days"], got["hours_absent"], got["hours_unanchored"]) == (86, 0, 0), pair
         assert (got["skipped_no_quote"], got["skipped_stale"]) == (no_quote, stale), pair
         assert posts + no_quote + stale == POSTS_PER_HOUR * (SPAN_HOURS - got["hours_unanchored"]), pair
-        assert sorted(hour for entry in entries for hour in entry["trades_absent"]) == TRADES_ABSENT[pair], pair
+        assert sorted(*entry["trades_absent"] for entry in entries) == TRADES_ABSENT[pair], pair
         assert got["trades_absent"] == len(TRADES_ABSENT[pair]), pair
         assert sum(len(entry["book_reconciled"]) for entry in entries) == overlay_book, pair
         assert sum(len(entry["trades_reconciled"]) for entry in entries) == overlay_trades, pair

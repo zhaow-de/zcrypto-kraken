@@ -1,5 +1,7 @@
 """B2 trial 2's inputs half on the frozen ohlc-full set and the funding set against spec 00137's measured basis, and arm A
-against records 45 and 50's stored figures: no bar, and no position or return of arm B."""
+against records 45 and 50's stored figures: no bar, and no position or return of arm B.
+
+`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 
@@ -151,7 +153,7 @@ def test_the_b2_full_inputs_reproduce_the_measured_basis(_reads):
         93_462,
         273_370,
     )
-    assert {s for scales in inputs.scales.values() for s in scales} == {0.5, 1.0}
+    assert {*scales for scales in inputs.scales.values()} == {0.5, 1.0}
 
     any_z = [any(z[a][k] is not None for a in z) for k in range(_RETURN_INDICES)]
     all_z = [all(z[a][k] is not None for a in z) for k in range(_RETURN_INDICES)]

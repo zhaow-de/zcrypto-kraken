@@ -56,6 +56,7 @@ LANDED_N_TRIALS: dict[str, int] = {
     "c3-asopr-reentry": 1,
     "p1-revalidation": 6,
     "p1-reprice": 7,
+    "p1-revalidation-2": 8,
 }
 
 
@@ -302,9 +303,7 @@ def _findings(
 def test_every_record_past_47_holds_to_the_subject_it_names():
     trials = _trials()
     found = [
-        finding
-        for _, kind, entry in live_entries()
-        for finding in _findings(
+        *_findings(
             entry,
             kind,
             subjects=SUBJECTS,
@@ -313,6 +312,7 @@ def test_every_record_past_47_holds_to_the_subject_it_names():
             is_ancestor=_is_ancestor,
             spec_sha256=_spec_sha256,
         )
+        for _, kind, entry in live_entries()
     ]
     assert found == []
 
@@ -995,6 +995,7 @@ def test_each_landed_subjects_n_trials_is_frozen_at_its_literal():
         "c3-asopr-reentry": 1,
         "p1-revalidation": 6,
         "p1-reprice": 7,
+        "p1-revalidation-2": 8,
     }, growth
     assert landed == {subject: {n} for subject, n in LANDED_N_TRIALS.items()}, growth
     assert all(SUBJECTS[subject].n_trials == n for subject, n in LANDED_N_TRIALS.items()), growth

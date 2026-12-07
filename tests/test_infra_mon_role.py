@@ -395,7 +395,7 @@ def test_alloy_alone_is_held_and_pinned_and_the_other_packages_followed():
     entries = [module_entry(task) for task in leaves]
     install = _shared("ansible.builtin.apt")
     followed = [task for task in leaves if "ansible.builtin.apt" in task and module_entry(task) != install]
-    names = sorted(name for task in followed for name in _apt_names(task))
+    names = sorted(*_apt_names(task) for task in followed)
     assert names == ["curl", "grafana", "loki", "prometheus"], names
     for apt in (task["ansible.builtin.apt"] for task in followed):
         assert apt.get("state", "present") == "present", apt
@@ -629,7 +629,7 @@ def test_the_journal_keep_rule_names_the_units_this_role_runs():
     (pattern,) = re.findall(r'^"\((.*)\)\\\\\.service"$', _assigned(keep, "regex"))
     timers = {p.name.removesuffix(".timer") for p in (ROLE / "files").glob("*.timer")} | _included_timers()
     assert set(pattern.split("|")) == {"grafana-server", "prometheus", "loki", "caddy", "alloy"} | timers
-    assert ('replacement  = "zcrypto-mon"', []) in [entry for line, rule in relabel if line == "rule" for entry in rule]
+    assert ('replacement  = "zcrypto-mon"', []) in [*rule for line, rule in relabel if line == "rule"]
 
 
 def test_the_alloy_config_is_validated_and_alloy_restarted_on_a_change():

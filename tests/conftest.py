@@ -277,6 +277,7 @@ RESEARCH_TESTS = (
     "test_research_subjects_contract.py",
     "test_research_p1_reprice.py",
     "test_research_p1_revalidation.py",
+    "test_research_p1_revalidation_2.py",
 )
 # The research command's own tests alone: the replays read the real liquidations blocks.
 LIQUIDATIONS_TESTS = (

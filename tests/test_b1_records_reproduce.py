@@ -1,4 +1,6 @@
-"""Records 45 and 46, B1's trials 1 and 2, re-derived by their subjects over ohlc-full at the precision their lost writer stored (docs/specs/00130 D4)."""
+"""Records 45 and 46, B1's trials 1 and 2, re-derived by their subjects over ohlc-full at the precision their lost writer stored (docs/specs/00130 D4).
+
+`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 

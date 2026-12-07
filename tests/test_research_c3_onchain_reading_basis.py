@@ -1,3 +1,5 @@
+"""`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
+
 from datetime import timedelta
 from pathlib import Path
 

@@ -1,5 +1,7 @@
 """B4 trial 1's inputs half against spec 00144's measured basis: positions, exposures, the shortfall, its carry and
-turnover, and no return of a book."""
+turnover, and no return of a book.
+
+`cli/research/subject_core.py` is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 

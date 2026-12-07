@@ -68,7 +68,7 @@ def cpcv_splits(
     group_positions = [list(range(start, stop)) for start, stop in groups]
     splits: list[dict] = []
     for test_groups in combinations(range(n_groups), n_test_groups):
-        test = sorted(p for gi in test_groups for p in group_positions[gi])
+        test = sorted(*group_positions[gi] for gi in test_groups)
         removed = set(test)
         for a, b in _contiguous_blocks(test):
             removed.update(range(max(0, a - label_horizon), a))  # purge: forward-label leak

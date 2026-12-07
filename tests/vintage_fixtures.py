@@ -130,7 +130,7 @@ def _carrying(rows: list[dict], key: str) -> list[int]:
 
 def _plain_pinned(rows: list[dict]) -> list[str]:
     """The pinned btc metrics that carry no `-status` companion, so dropping one drops nothing beside it."""
-    keys = {k for r in rows for k in r}
+    keys = {*r for r in rows}
     return [m for m in _pinned("btc") if f"{m}-status" not in keys]
 
 
@@ -190,7 +190,7 @@ def _cm_time_format(data: bytes, rng: random.Random) -> bytes:
 def _cm_collapse(data: bytes, rng: random.Random) -> bytes:
     rows = _stream_rows(data)
     ends = set()
-    for key in {k for r in rows for k in r}:
+    for key in {*r for r in rows}:
         carrying = _carrying(rows, key)
         ends |= {carrying[0], carrying[-1]}
     droppable = [i for i in range(len(rows)) if i not in ends]

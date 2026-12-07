@@ -83,6 +83,7 @@ from cli.portfolio.errors import PortfolioError
 # --- the shared plumbing --------------------------------------------------------------------------
 
 logger = get_logger("engine.command")
+_RECOVERY_INCOMPLETE = "Submission recovery incomplete at shutdown:"
 
 # `soak-check`'s null reference: the frozen unstamped set, whose span is an instrument of the null. The seed does not
 # read this name; it copies `ohlc-rolling` (`seed`).
@@ -1079,9 +1080,15 @@ def run() -> None:
     # `node.run()` returns on a clean shutdown and RAISES on a start it cannot complete -- a client that never connects, a
     # startup reconciliation that never finishes. Nothing here may catch that raise: the node has already stopped by the
     # time it escapes, `cli/__main__.py` logs it at ERROR and compose's restart policy is the recovery, and a swallowed
-    # start failure is a live-looking node that will never trade.
+    # start failure is a live-looking node that will never trade. The one raise caught is no failed start: under
+    # `RETAIN_UNRESOLVED` the library raises `_RECOVERY_INCOMPLETE` out of a stop that completed beside a submission the
+    # venue never answered, a clean stop.
     try:
         node.run()
+    except RuntimeError as exc:
+        if not str(exc).startswith(_RECOVERY_INCOMPLETE):
+            raise
+        logger.warning("the node stopped beside a submission the venue never answered -- %s", exc)
     finally:
         node.dispose()
 
