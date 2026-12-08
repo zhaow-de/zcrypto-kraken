@@ -1655,6 +1655,10 @@ _FIRST_STAGE_SHAPES = (
     _Shape(("zcrypto", "data", "rolling", "verify"), {"--root": _PATH, "--as-of": _DAY}),
     _Shape(("ops-postverify.sh",), {"--since": _SINCE}, arity=(0, 3), classes=(_QUOTED,)),
     _Shape(("id",), arity=(0, 1), classes=(_NAME,)),
+    # Package reads, what is installed and what would be. Every other `dpkg-query` action and
+    # `apt-cache` subcommand is absent: `--admindir`/`--root` repoint the read, `gencaches` writes.
+    _Shape(("dpkg-query",), {"-W": None, "--show": None, "-f": _QUOTED, "--showformat": _QUOTED}, arity=(1, 8), classes=(_NAME,)),
+    _Shape(("apt-cache", "policy"), arity=(1, 8), classes=(_NAME,)),
 )
 
 # `zcrypto engine <sub>`, one flag table per read subcommand; `cycle --replace` deletes a boundary's record
