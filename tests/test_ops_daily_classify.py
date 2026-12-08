@@ -116,7 +116,9 @@ def test_a_runbook_s_package_read_is_autonomous_on_the_node_it_names(page, host,
 @pytest.mark.parametrize(
     "cmd",
     [
-        "dpkg-query -l",
+        "dpkg-query -l caddy",
+        "dpkg-query -s caddy",
+        "dpkg-query -L caddy",
         "dpkg-query --admindir /tmp -W caddy",
         "dpkg-query --root=/tmp -W caddy",
         "apt-cache gencaches",
