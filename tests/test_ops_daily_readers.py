@@ -87,17 +87,29 @@ def test_an_alert_s_runbook_is_the_page_its_summary_cites_not_the_first_page_it_
             "annotations": {"summary": "read infra/runbooks/ops-node.md#onchain-node"},
             "alerts": [{"state": "Alerting", "labels": {"host": "ops"}}],
         },
+        {
+            "name": "Node · cites then names",
+            "uid": "zcrypto-node-cites-first",
+            "state": "firing",
+            "labels": {},
+            "annotations": {
+                "summary": "Runbook: infra/runbooks/hosts.md#zcrypto-node-cites-first, then infra/runbooks/fleet.md#reboots"
+            },
+            "alerts": [{"state": "Alerting", "labels": {"host": "ops"}}],
+        },
     )
     history = _history({"previous": "Pending", "current": "Alerting", "ruleUID": "zcrypto-ops-disk-low", "ruleTitle": "t"})
     read = ops_daily.read_alerts("tok", now=NOW, window=DAY, opener=_canned(payload, history))
     assert {a.uid: a.runbook for a in read.firing_now} == {
         "zcrypto-capture-reboot-pending": "infra/runbooks/hosts.md#zcrypto-capture-reboot-pending",
         "zcrypto-ops-uncited": None,
+        "zcrypto-node-cites-first": "infra/runbooks/hosts.md#zcrypto-node-cites-first",
     }
     assert {a.uid: a.runbook for a in read.fired_in_window} == {
         "zcrypto-capture-reboot-pending": "infra/runbooks/hosts.md#zcrypto-capture-reboot-pending",
         "zcrypto-ops-disk-low": "infra/runbooks/ops-node.md#zcrypto-ops-disk-low",
         "zcrypto-ops-uncited": None,
+        "zcrypto-node-cites-first": "infra/runbooks/hosts.md#zcrypto-node-cites-first",
     }
 
 
