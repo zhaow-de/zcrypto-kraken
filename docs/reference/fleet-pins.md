@@ -43,7 +43,7 @@ Every host's Alloy runs the fleet's version outside a wave (set: the hosts of th
 | alloy | zaccess | `1.22.0-1` | 2026-11-26 | dpkg hold; pinned at 1001 |
 | alloy | zcrypto-mon | `1.22.0-1` | 2026-11-26 | dpkg hold; pinned at 1001 |
 | alloy | zcrypto-hc | `1.22.0-1` | 2026-11-26 | dpkg hold; pinned at 1001 |
-| hc (the healthchecks clone, `ghcr.io/zhaow-de/healthchecks`, by tag) | zcrypto-hc | `v7.0.1` | 2026-12-08 14:34:53 | rollback `v6.3.1`, resident on the node; `v7.0.1` applied no migration, so it takes no restore: `infra/runbooks/hc.md` `hc-patch-pass` step 6 |
+| hc (the healthchecks clone, `ghcr.io/zhaow-de/healthchecks`, by tag) | zcrypto-hc | `v7.0.1` | 2026-12-08 14:34:52 | rollback `v6.3.1`, resident on the node; `v7.0.1` applied no migration, so it takes no restore: `infra/runbooks/hc.md` `hc-patch-pass` step 6 |
 
 ## Standing constraints
 
