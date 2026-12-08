@@ -226,8 +226,12 @@ def read_alerts(token: str, *, now: datetime, window: timedelta, opener=urllib.r
                 # per instance, so a rule outside it degrades to `on ?`, never to a wrong host.
                 alerting = [i for i in instances if str(i.get("state") or "").startswith("Alerting")] or [{}]
                 summary = (rule.get("annotations") or {}).get("summary") or ""
-                link = _RUNBOOK_LINK.search(summary)
-                rule_links[uid] = link.group(0) if link else None
+                # The `Runbook:`-cited page, not the first runbook path in the summary: a summary can
+                # name another page before its own, and the report would send the reader there.
+                cited = _RUNBOOK_CITED.search(summary)
+                first = _RUNBOOK_LINK.search(summary)
+                link = cited.group(1) if cited else first.group(0) if first else None
+                rule_links[uid] = link
                 if rule.get("state") == "firing":
                     read.firing_now.append(
                         Alert(
@@ -235,7 +239,7 @@ def read_alerts(token: str, *, now: datetime, window: timedelta, opener=urllib.r
                             title=rule.get("name", ""),
                             state="firing",
                             active_at=alerting[0].get("activeAt"),
-                            runbook=link.group(0) if link else None,
+                            runbook=link,
                             hosts=_hosts_of(uid, alerting),
                         )
                     )
