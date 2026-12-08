@@ -58,6 +58,61 @@ def test_the_rules_read_pairs_every_firing_instance_with_its_runbook_link():
     assert read.firing_now[0].active_at == "2026-08-29T10:00:00Z"
 
 
+def test_an_alert_s_runbook_is_the_page_its_summary_cites_not_the_first_page_it_mentions():
+    def summary(own):
+        return f"Stop the on-chain node first (infra/runbooks/ops-node.md#onchain-node). Runbook: {own}"
+
+    payload = _rules(
+        {
+            "name": "Node · reboot pending",
+            "uid": "zcrypto-capture-reboot-pending",
+            "state": "firing",
+            "labels": {},
+            "annotations": {"summary": summary("infra/runbooks/hosts.md#zcrypto-capture-reboot-pending")},
+            "alerts": [{"state": "Alerting", "labels": {"host": "ops"}}],
+        },
+        {
+            "name": "Ops · disk low",
+            "uid": "zcrypto-ops-disk-low",
+            "state": "inactive",
+            "labels": {},
+            "annotations": {"summary": summary("infra/runbooks/ops-node.md#zcrypto-ops-disk-low")},
+            "alerts": [],
+        },
+        {
+            "name": "Ops · cites no page",
+            "uid": "zcrypto-ops-uncited",
+            "state": "firing",
+            "labels": {},
+            "annotations": {"summary": "read infra/runbooks/ops-node.md#onchain-node"},
+            "alerts": [{"state": "Alerting", "labels": {"host": "ops"}}],
+        },
+        {
+            "name": "Node · cites then names",
+            "uid": "zcrypto-node-cites-first",
+            "state": "firing",
+            "labels": {},
+            "annotations": {
+                "summary": "Runbook: infra/runbooks/hosts.md#zcrypto-node-cites-first, then infra/runbooks/fleet.md#reboots"
+            },
+            "alerts": [{"state": "Alerting", "labels": {"host": "ops"}}],
+        },
+    )
+    history = _history({"previous": "Pending", "current": "Alerting", "ruleUID": "zcrypto-ops-disk-low", "ruleTitle": "t"})
+    read = ops_daily.read_alerts("tok", now=NOW, window=DAY, opener=_canned(payload, history))
+    assert {a.uid: a.runbook for a in read.firing_now} == {
+        "zcrypto-capture-reboot-pending": "infra/runbooks/hosts.md#zcrypto-capture-reboot-pending",
+        "zcrypto-ops-uncited": None,
+        "zcrypto-node-cites-first": "infra/runbooks/hosts.md#zcrypto-node-cites-first",
+    }
+    assert {a.uid: a.runbook for a in read.fired_in_window} == {
+        "zcrypto-capture-reboot-pending": "infra/runbooks/hosts.md#zcrypto-capture-reboot-pending",
+        "zcrypto-ops-disk-low": "infra/runbooks/ops-node.md#zcrypto-ops-disk-low",
+        "zcrypto-ops-uncited": None,
+        "zcrypto-node-cites-first": "infra/runbooks/hosts.md#zcrypto-node-cites-first",
+    }
+
+
 def test_the_rules_read_lists_every_rule_whose_health_is_not_ok():
     """A rule Grafana could not evaluate pages nothing -- `execErrState: OK` makes that deliberate --
     so the daily pass lists every rule whose `health` is set and not `ok`, with the error Grafana

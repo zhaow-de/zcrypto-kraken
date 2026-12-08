@@ -226,8 +226,9 @@ def read_alerts(token: str, *, now: datetime, window: timedelta, opener=urllib.r
                 # per instance, so a rule outside it degrades to `on ?`, never to a wrong host.
                 alerting = [i for i in instances if str(i.get("state") or "").startswith("Alerting")] or [{}]
                 summary = (rule.get("annotations") or {}).get("summary") or ""
-                link = _RUNBOOK_LINK.search(summary)
-                rule_links[uid] = link.group(0) if link else None
+                cited = _RUNBOOK_CITED.search(summary)
+                link = cited.group(1) if cited else None
+                rule_links[uid] = link
                 if rule.get("state") == "firing":
                     read.firing_now.append(
                         Alert(
@@ -235,7 +236,7 @@ def read_alerts(token: str, *, now: datetime, window: timedelta, opener=urllib.r
                             title=rule.get("name", ""),
                             state="firing",
                             active_at=alerting[0].get("activeAt"),
-                            runbook=link.group(0) if link else None,
+                            runbook=link,
                             hosts=_hosts_of(uid, alerting),
                         )
                     )
@@ -1651,6 +1652,9 @@ _FIRST_STAGE_SHAPES = (
     _Shape(("zcrypto", "data", "rolling", "verify"), {"--root": _PATH, "--as-of": _DAY}),
     _Shape(("ops-postverify.sh",), {"--since": _SINCE}, arity=(0, 3), classes=(_QUOTED,)),
     _Shape(("id",), arity=(0, 1), classes=(_NAME,)),
+    # `--admindir`/`--root` would repoint a package read and `apt-cache gencaches` writes, so none is listed.
+    _Shape(("dpkg-query",), {"-W": None, "--show": None, "-f": _QUOTED, "--showformat": _QUOTED}, arity=(1, 8), classes=(_NAME,)),
+    _Shape(("apt-cache", "policy"), arity=(1, 8), classes=(_NAME,)),
 )
 
 # `zcrypto engine <sub>`, one flag table per read subcommand; `cycle --replace` deletes a boundary's record
