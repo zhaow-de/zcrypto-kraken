@@ -1,6 +1,6 @@
 ---
 status: open
-ripe_when: 'a milestone: rung 3''s go/no-go decided, `engine-rung-3` step 9; check: `grep -c -i -E "rung 3.s go/no-go.*\(Decision:" docs/research/14.phase6-decisions.md` prints at least 1'
+ripe_when: 'a milestone: rung 3''s go/no-go decided, `engine-rung-3` step 9; check: `grep -c -E "^\[[^]]+\] Rung 3.s go/no-go" docs/research/14.phase6-decisions.md` prints at least 1'
 ---
 
 # engine-procedures.md without the one-time rungs
@@ -16,6 +16,8 @@ The owner's word of 2026-10-12: "as a post-rung-3 activity, revise engine-proced
 ## Findings so far
 
 The box's records are in `docs/reference/rung2-box/` (PR #693) and rung 3's go to `docs/reference/rung3/`; the entry values, decisions and deviations are in `docs/research/14.phase6-decisions.md`. Each directory's README defers what an entry carries to its runbook section, so that definition moves into the README before the section goes.
+
+The trigger's check was anchored on 2026-12-07 (`[00175]`) to an entry whose header opens `Rung 3's go/no-go` right after its key, the shape `engine-rung-3` step 9 writes: the unanchored form already matched `[00174]`'s header, which names the go/no-go before its tag.
 
 ## Suggested next steps
 
