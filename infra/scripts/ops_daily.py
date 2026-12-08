@@ -227,8 +227,7 @@ def read_alerts(token: str, *, now: datetime, window: timedelta, opener=urllib.r
                 alerting = [i for i in instances if str(i.get("state") or "").startswith("Alerting")] or [{}]
                 summary = (rule.get("annotations") or {}).get("summary") or ""
                 cited = _RUNBOOK_CITED.search(summary)
-                first = _RUNBOOK_LINK.search(summary)
-                link = cited.group(1) if cited else first.group(0) if first else None
+                link = cited.group(1) if cited else None
                 rule_links[uid] = link
                 if rule.get("state") == "firing":
                     read.firing_now.append(

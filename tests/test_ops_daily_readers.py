@@ -92,12 +92,12 @@ def test_an_alert_s_runbook_is_the_page_its_summary_cites_not_the_first_page_it_
     read = ops_daily.read_alerts("tok", now=NOW, window=DAY, opener=_canned(payload, history))
     assert {a.uid: a.runbook for a in read.firing_now} == {
         "zcrypto-capture-reboot-pending": "infra/runbooks/hosts.md#zcrypto-capture-reboot-pending",
-        "zcrypto-ops-uncited": "infra/runbooks/ops-node.md#onchain-node",
+        "zcrypto-ops-uncited": None,
     }
     assert {a.uid: a.runbook for a in read.fired_in_window} == {
         "zcrypto-capture-reboot-pending": "infra/runbooks/hosts.md#zcrypto-capture-reboot-pending",
         "zcrypto-ops-disk-low": "infra/runbooks/ops-node.md#zcrypto-ops-disk-low",
-        "zcrypto-ops-uncited": "infra/runbooks/ops-node.md#onchain-node",
+        "zcrypto-ops-uncited": None,
     }
 
 
