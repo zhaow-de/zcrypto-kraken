@@ -4,12 +4,12 @@ Topics worth follow-up are parked here, one file per topic; the file mechanics a
 
 ## Open
 
-- [T0221 — engine-procedures.md without the one-time rungs](T0221-engine-procedures-without-the-rungs.md) — ripe when: a milestone: rung 3's go/no-go decided, `engine-rung-3` step 9; check: `grep -c -i -E "rung 3.s go/no-go.*\(Decision:" docs/research/14.phase6-decisions.md` prints at least 1
+- [T0221 — engine-procedures.md without the one-time rungs](T0221-engine-procedures-without-the-rungs.md) — ripe when: a milestone: rung 3's go/no-go decided, `engine-rung-3` step 9; check: `grep -c -E "^\[[^]]+\] Rung 3.s go/no-go" docs/research/14.phase6-decisions.md` prints at least 1
 
 ## Partially done
 
 - [T0016 — Bucket-B/C alpha families — the un-started remainder of the §5 queue](T0016-bucket-b-c-alpha-families.md) — ripe when: C3: a date, 2027-12-13, when the days after C3's history, counted after the spent holdout's window, can carry a bar's DSR leg at even odds (spec 00166) — check: date -u +%F reads 2027-12-13 or later
-- [T0018 — Phase-6 build sequence and its cross-iteration constraints](T0018-phase6-build-sequence.md) — ripe when: a milestone: rung 3's go/no-go decided, `engine-rung-3` step 9; check: `grep -c -i -E "rung 3.s go/no-go.*\(Decision:" docs/research/14.phase6-decisions.md` prints at least 1
+- [T0018 — Phase-6 build sequence and its cross-iteration constraints](T0018-phase6-build-sequence.md) — ripe when: a milestone: rung 3's go/no-go decided, `engine-rung-3` step 9; check: `grep -c -E "^\[[^]]+\] Rung 3.s go/no-go" docs/research/14.phase6-decisions.md` prints at least 1
 - [T0085 — Final pre-go-live steps — arm64 re-enable, the OS upgrade + reboot round, the final reference-data sweep, and the credential rotation round](T0085-final-pre-golive-steps.md) — ripe when: per sub-item — final reference-data sweep: immediately before the go/no-go; credential rotation: after every other pre-live change has landed
 - [T0122 — §12's "Ongoing" register is prose-only — kill criteria, revalidation, decay tests](T0122-ongoing-register-kill-criteria.md) — ripe when: any one arm: 6b produces its first weeks of paired live-vs-simulation cycles with real fills; or a date: 2026-12-31, the day the hub's line for 2026-12-29, a month past trial 66's as-of, is due, for the next revalidation subject — check: date -u +%F reads 2026-12-31 or later
 - [T0123 — How a newly validated sleeve enters the live book](T0123-sleeve-promotion-path.md) — ripe when: a post-deploy family reaches an ADOPT verdict in `docs/reference/trial-registry.jsonl` on a book other than record 47's — the first candidate that needs the ruled path — check: a record past trial 63 with verdict `adopt` whose subject is no revalidation of record 47. The shadow-alongside capability (running the candidate's contract beside the live record; no `builder_contract`/`contract_version` symbol in `cli/` today) is built then, against a real promotion.

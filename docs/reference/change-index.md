@@ -481,3 +481,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #931 | 2026-12-03 | docs(reference): 00174 — drill F2 passes, the retained shapes discharged | — | 00174 | — |
 | #937 | 2026-12-05 | docs(reference): 00174's closure — its decisions, F2's records and pages | — | 00174 | — |
 | #938 | 2026-12-06 | docs(runbooks): the flat restart after a cache outage, spot carved out | — | 00092 | — |
+| #944 | 2026-12-08 | feat(engine): 00175 — rung 3 at NAV 2,500, a week decided on 3 placings | — | 00175 | — |

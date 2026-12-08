@@ -35,6 +35,8 @@ from cli.engine.tracking import (
     OpeningHoldings,
     cost_blend,
     extract_fills,
+    paused_boundaries,
+    placing_boundaries,
     read_ledger_export,
     realized_drift,
     reconcile_ledger,
@@ -655,6 +657,202 @@ def test_a_week_with_no_flat_cycle_is_scored_as_before():
     assert wk["floor_p95_bps"] == pytest.approx(1.0)
     assert wk["realized_mean_bps"] == pytest.approx(0.1637857142857143)
     assert wk["within_band"] is True
+
+
+# --- the boundaries that placed: each cycle plan's own orders that Kraken took --------------------
+
+
+def _plan_row(plan_id, events):
+    return _rec(events)["submitted"][0] | {"plan_id": plan_id}
+
+
+def _exec_doc(cycle_ts, rows):
+    return _rec([], cycle_ts=cycle_ts) | {"submitted": rows}
+
+
+def _placing_at(stages, *indices):
+    return {stages[i].cycle_ts: 1 for i in indices}
+
+
+_ACCEPTED = {"type": "OrderAccepted", "at": "2026-09-01T00:00:30+00:00"}
+
+
+def test_placing_boundaries_counts_the_cycle_plans_acknowledged_orders_alone():
+    # 00Z: its own plan's acceptance and fill count; a drill's, a rejection and a row with no event do not. 04Z: a local
+    # denial alone. 08Z: a repaired fill, what a restart's reconciliation journals.
+    rejected = {"type": "OrderRejected", "at": "2026-09-01T00:00:31+00:00"}
+    denied = {"type": "OrderDenied", "at": "2026-09-01T04:00:30+00:00"}
+    records = [
+        _exec_doc(
+            "2026-09-01T00:00:00+00:00",
+            [
+                _plan_row("r3-20260901-00", [_ACCEPTED]),
+                _plan_row("r3-20260901-00", [_fill()]),
+                _plan_row("drill-1", [_ACCEPTED, _fill(trade_id="T-2")]),
+                _plan_row("r3-20260901-00", [rejected]),
+                _plan_row("r3-20260901-00", []),
+            ],
+        ),
+        _exec_doc("2026-09-01T04:00:00+00:00", [_plan_row("r3-20260901-04", [denied])]),
+        _exec_doc("2026-09-01T08:00:00+00:00", [_plan_row("r3-20260901-08", [_repair()])]),
+    ]
+    assert placing_boundaries(records) == {
+        datetime(2026, 9, 1, 0, tzinfo=UTC): 2,
+        datetime(2026, 9, 1, 4, tzinfo=UTC): 0,
+        datetime(2026, 9, 1, 8, tzinfo=UTC): 1,
+    }
+
+
+def test_a_cycle_plan_row_filed_under_another_boundary_is_refused():
+    records = [_exec_doc("2026-09-01T04:00:00+00:00", [_plan_row("r3-20260901-00", [_ACCEPTED])])]
+    with pytest.raises(EngineError, match="files a row of plan 'r3-20260901-00', not its own 'r3-20260901-04'"):
+        placing_boundaries(records)
+
+
+def test_a_week_with_exactly_the_floors_placing_boundaries_decides():
+    # Thursday 00Z's cycle plan placed nothing, and the next Monday is the next week's.
+    stages = _full_week("2026-08-31")
+    fills, books = _on_target(stages)
+    placing = _placing_at(stages, 0, 6, 12) | {stages[18].cycle_ts: 0, datetime(2026, 9, 7, tzinfo=UTC): 1}
+    out = weekly_tracking(stages, fills, _MINIMUMS, 1000.0, rung_by_week=_RUNGS, books=books, placing=placing, min_placing=3)
+    (wk,) = out["weeks"]
+    assert (wk["placing_boundaries"], wk["placing_floor"], wk["within_band"]) == (3, 3, True)
+    assert out["min_placing_boundaries"] == 3
+    assert out["complete_gate_eligible_weeks"] == 1 and out["verdict"] == "insufficient-data"
+
+
+def test_a_week_one_placing_boundary_short_is_measured_not_decided():
+    # Two of its own boundaries placed, Monday 00Z with two rows. Each would make a third: Monday's rows counted apart,
+    # Thursday 00Z's count of 0 counted, or the next Monday's placing counted in this week.
+    stages = _full_week("2026-08-31")
+    fills, books = _on_target(stages)
+    placing = {stages[0].cycle_ts: 2, stages[6].cycle_ts: 1, stages[18].cycle_ts: 0, datetime(2026, 9, 7, tzinfo=UTC): 1}
+    out = weekly_tracking(stages, fills, _MINIMUMS, 1000.0, rung_by_week=_RUNGS, books=books, placing=placing, min_placing=3)
+    (wk,) = out["weeks"]
+    assert (wk["placing_boundaries"], wk["placing_floor"], wk["within_band"]) == (2, 3, None)
+    assert wk["realized_mean_bps"] == pytest.approx(0.0, abs=1e-6)
+    assert out["complete_gate_eligible_weeks"] == 0
+
+
+def test_a_placing_floor_with_no_execution_records_is_refused():
+    stages = _full_week("2026-08-31")
+    fills, books = _on_target(stages)
+    with pytest.raises(EngineError, match="no placing count was handed"):
+        weekly_tracking(stages, fills, _MINIMUMS, 1000.0, rung_by_week=_RUNGS, books=books, min_placing=3)
+
+
+def test_paused_boundaries_reads_the_engine_disarmed_its_kill_latched_or_its_day_held():
+    # Each record's level and reasons as the engine journals them: 08Z the arm file off beside a restart hold, 00Z the kill
+    # latched, 04Z the config unarmed, 16Z the day hold; a restart hold alone and a free boundary are no pause.
+    def gated(cycle_ts, level, *reasons):
+        return _exec_doc(cycle_ts, []) | {"level": level, "reasons": list(reasons)}
+
+    records = [
+        gated("2026-09-01T08:00:00+00:00", "none", "arm_file_absent", "restart_hold"),
+        gated("2026-09-01T00:00:00+00:00", "none", "kill_switch"),
+        gated("2026-09-01T04:00:00+00:00", "none", "config_not_armed"),
+        gated("2026-09-01T12:00:00+00:00", "reduce_only", "restart_hold"),
+        gated("2026-09-01T16:00:00+00:00", "reduce_only", "daily_loss_hold"),
+        gated("2026-09-01T20:00:00+00:00", "full"),
+    ]
+    assert paused_boundaries(records, {}) == [datetime(2026, 9, 1, h, tzinfo=UTC) for h in (0, 4, 8, 16)]
+
+
+def test_paused_boundaries_reads_a_boundarys_own_draft_never_a_starts_restamp():
+    # 00Z drafted inside a pause under a standing restart hold, stamped seconds after its cycle completed: paused. 08Z drafted
+    # armed and re-stamped at 10:29:04Z by a start inside a pause that spanned no boundary: not paused. 12Z's day hold, stamped
+    # by a sell submitted late in its window with no restart hold: paused. 16Z, a restart hold's stamp with no completion read:
+    # read as it stands.
+    def stamped(cycle_ts, evaluated_at, level, *reasons):
+        return _exec_doc(cycle_ts, []) | {"evaluated_at": evaluated_at, "level": level, "reasons": list(reasons)}
+
+    records = [
+        stamped("2026-09-01T00:00:00+00:00", "2026-09-01T00:01:45+00:00", "none", "arm_file_absent", "restart_hold"),
+        stamped("2026-09-01T08:00:00+00:00", "2026-09-01T10:29:04+00:00", "none", "arm_file_absent", "restart_hold"),
+        stamped("2026-09-01T12:00:00+00:00", "2026-09-01T13:40:00+00:00", "reduce_only", "daily_loss_hold"),
+        stamped("2026-09-01T16:00:00+00:00", "2026-09-01T18:29:00+00:00", "none", "kill_switch", "restart_hold"),
+    ]
+    completed = {datetime(2026, 9, 1, h, tzinfo=UTC): datetime(2026, 9, 1, h, 1, 43, tzinfo=UTC) for h in (0, 8, 12)}
+    assert paused_boundaries(records, completed) == [datetime(2026, 9, 1, h, tzinfo=UTC) for h in (0, 12, 16)]
+
+
+def test_paused_boundaries_reads_a_restart_hold_stamp_to_five_minutes_past_completion_and_drops_one_after():
+    records = [
+        _exec_doc(ts, []) | {"evaluated_at": at, "level": "none", "reasons": ["arm_file_absent", "restart_hold"]}
+        for ts, at in (
+            ("2026-09-01T00:00:00+00:00", "2026-09-01T00:06:42+00:00"),
+            ("2026-09-01T04:00:00+00:00", "2026-09-01T04:06:44+00:00"),
+        )
+    ]
+    completed = {datetime(2026, 9, 1, h, tzinfo=UTC): datetime(2026, 9, 1, h, 1, 43, tzinfo=UTC) for h in (0, 4)}
+    assert paused_boundaries(records, completed) == [datetime(2026, 9, 1, 0, tzinfo=UTC)]
+
+
+def test_a_week_with_a_paused_boundary_is_measured_not_decided_where_a_floor_applies():
+    # Three of its own boundaries placed and the book on target, but Thursday 00Z journals a pause, and the next Monday's is
+    # the next week's. Without a floor the week decides on its drift alone.
+    stages = _full_week("2026-08-31")
+    fills, books = _on_target(stages)
+    placing = _placing_at(stages, 0, 6, 12)
+    paused = [stages[18].cycle_ts, datetime(2026, 9, 7, tzinfo=UTC)]
+    floored = weekly_tracking(
+        stages, fills, _MINIMUMS, 1000.0, rung_by_week=_RUNGS, books=books, placing=placing, min_placing=3, paused=paused
+    )
+    (wk,) = floored["weeks"]
+    assert (wk["placing_boundaries"], wk["within_band"], wk["paused_at"]) == (3, None, [stages[18].cycle_ts.isoformat()])
+    unfloored = weekly_tracking(stages, fills, _MINIMUMS, 1000.0, rung_by_week=_RUNGS, books=books, placing=placing, paused=paused)
+    (wk,) = unfloored["weeks"]
+    assert (wk["within_band"], wk["paused_at"]) == (True, [])
+
+
+def test_a_week_short_of_the_placing_floor_says_so_in_its_row():
+    stages = _full_week("2026-08-31")
+    fills, books = _on_target(stages)
+    placing = _placing_at(stages, 0, 6)
+    out = weekly_tracking(stages, fills, _MINIMUMS, 1000.0, rung_by_week=_RUNGS, books=books, placing=placing, min_placing=3)
+    (wk,) = out["weeks"]
+    assert _tracking_note(wk) == "2 of the 3 placing boundaries a decided week needs -- measured, not decided"
+    assert _tracking_row(wk).split()[:4] == ["2026-W36", "42", "0", "2"]
+
+
+def test_a_short_week_above_its_floor_p95_says_so_in_its_row():
+    # Two placing boundaries, and a book that never followed its target: its mean above its floor p95.
+    stages = _full_week("2026-08-31")
+    fills, _ = _on_target(stages)
+    placing = _placing_at(stages, 0, 6)
+    out = weekly_tracking(
+        stages, fills, _MINIMUMS, 1000.0, rung_by_week=_RUNGS, books=_after(stages, 0.0), placing=placing, min_placing=3
+    )
+    (wk,) = out["weeks"]
+    assert wk["within_band"] is None and wk["realized_mean_bps"] > wk["floor_p95_bps"]
+    assert _tracking_note(wk) == (
+        "2 of the 3 placing boundaries a decided week needs -- measured, not decided; "
+        "its mean above its floor p95 brings a checkpoint for the owner's word"
+    )
+
+
+def test_a_week_holding_a_paused_boundary_says_so_in_its_row():
+    # Short of the floor and off target, so the floor's note and the checkpoint would name it, but Thursday 00Z journals a
+    # pause: the row names the pause alone.
+    stages = _full_week("2026-08-31")
+    fills, _ = _on_target(stages)
+    out = weekly_tracking(
+        stages,
+        fills,
+        _MINIMUMS,
+        1000.0,
+        rung_by_week=_RUNGS,
+        books=_after(stages, 0.0),
+        placing=_placing_at(stages, 0, 6),
+        min_placing=3,
+        paused=[stages[18].cycle_ts],
+    )
+    (wk,) = out["weeks"]
+    assert wk["within_band"] is None and wk["realized_mean_bps"] > wk["floor_p95_bps"]
+    assert _tracking_note(wk) == (
+        "paused at 1 of its boundaries, the engine disarmed, its kill latched or its day hold set, the first "
+        "2026-09-03T00:00:00+00:00 -- measured, not decided"
+    )
 
 
 def _cf(liquidity="MAKER", qty=1.0, px=100.0, fee=0.1, base="BTC"):
@@ -1773,3 +1971,85 @@ def test_a_journaled_nav_that_is_not_positive_is_refused():
     for bad in (0.0, -1.0, float("nan")):
         with pytest.raises(EngineError, match="NAV"):
             realized_drift([_stage_at(ts, nav=bad)], 2000.0, books=_flat_after(ts))
+
+
+# --- the placing floor and the compared NAV, from the command ----------------------------------------
+
+
+def test_tracking_report_counts_the_cycle_plans_placing_boundaries_at_a_floor_of_3_by_default(tmp_path):
+    # Four synthetic cycles, Friday 16Z to Saturday 04Z: 16Z's execution record holds its own plan's acknowledged order and
+    # a drill's fill, 20Z's its own plan's rejected order, Saturday 00Z's the arm file off, Saturday 04Z's a start's re-stamp
+    # inside its gap. One boundary placed, one paused, and a bare run's floor is 3.
+    start = _SERIES_BIRTH - timedelta(hours=4)
+    sliced = _synth_slice(tmp_path / "placing", (2, 2, 2, 2), start=start)
+    drill_fill = _fill(at=(start + timedelta(minutes=1)).isoformat())
+    rejected = {"type": "OrderRejected", "at": _SERIES_BIRTH.isoformat()}
+    paused = _SERIES_BIRTH + timedelta(hours=4)
+    restamped = paused + timedelta(hours=4)
+    rows = {
+        start: [_plan_row("r3-20260710-16", [_ACCEPTED]), _plan_row("drill-1", [drill_fill])],
+        _SERIES_BIRTH: [_plan_row("r3-20260710-20", [rejected])],
+        paused: [],
+        restamped: [],
+    }
+    gates = {
+        paused: {"level": "none", "reasons": ["arm_file_absent"]},
+        restamped: {
+            "level": "none",
+            "reasons": ["arm_file_absent", "restart_hold"],
+            "evaluated_at": (restamped + timedelta(hours=2, minutes=29)).isoformat(),
+        },
+    }
+    for at, submitted in rows.items():
+        (sliced.journal / f"{at:%Y-%m-%d}" / f"exec-{at:%H}.json").write_text(
+            json.dumps(_exec_doc(at.isoformat(), submitted) | gates.get(at, {}))
+        )
+
+    run = _invoke(sliced, _tracking_argv(sliced, "--json"))
+    assert run.exit_code == 0, run.stdout
+    tracking = json.loads(run.stdout)["tracking"]
+    assert tracking["min_placing_boundaries"] == 3
+    assert [(week["placing_boundaries"], week["paused_at"]) for week in tracking["weeks"]] == [(1, [paused.isoformat()])]
+
+    floored = _invoke(sliced, _tracking_argv(sliced))
+    assert floored.exit_code == 0, floored.stdout
+    header = next(line for line in floored.stdout.splitlines() if line.startswith("week "))
+    verdict = next(line for line in floored.stdout.splitlines() if line.startswith("Verdict:"))
+    assert "placing" in header.split() and "holds at least 3 placing boundaries, and has no boundary under a pause." in verdict
+
+    unfloored = _invoke(sliced, _tracking_argv(sliced, "--min-placing-boundaries", "0"))
+    assert unfloored.exit_code == 0, unfloored.stdout
+    assert "No placing floor was applied (--min-placing-boundaries 0)" in unfloored.stdout
+
+
+def test_tracking_report_refuses_a_nav_the_windows_cycle_records_do_not_journal(tmp_path):
+    # Two synthetic cycles journaling NAV 2,500: a read at 1,000 quotes the floor too wide, so it is refused, naming the NAV.
+    sliced = _synth_slice(tmp_path / "nav", (2, 2))
+    for path in sorted(sliced.journal.rglob("cycle-*.json")):
+        path.write_text(json.dumps(json.loads(path.read_text()) | {"nav": 2500.0}))
+
+    refused = _invoke(sliced, _tracking_argv(sliced, "--simulated-fills"))
+    assert refused.exit_code != 0
+    assert "the window's cycle records journal NAV 2500 and this read compares at 1000 -- pass --nav 2500" in refused.stdout
+
+    read = _invoke(sliced, _tracking_argv(sliced, "--simulated-fills", "--json", nav="2500"))
+    assert read.exit_code == 0, read.stdout
+    assert json.loads(read.stdout)["nav"] == 2500.0
+
+    simulated = _invoke(sliced, _tracking_argv(sliced, "--simulated-fills", nav="2500"))
+    assert simulated.exit_code == 0, simulated.stdout
+    verdict = next(line for line in simulated.stdout.splitlines() if line.startswith("Verdict:"))
+    assert "placing boundaries" not in verdict and "No placing floor" not in simulated.stdout
+
+
+def test_tracking_report_reads_a_window_across_two_journaled_navs_as_before(tmp_path):
+    # A window across a NAV change, 1,000 then 2,500, is read at the compared NAV as before, not refused; compared at
+    # 2,500, a refusal reading only the first journaled NAV would fire here.
+    sliced = _synth_slice(tmp_path / "two-navs", (2, 2))
+    first, last = sorted(sliced.journal.rglob("cycle-*.json"))
+    first.write_text(json.dumps(json.loads(first.read_text()) | {"nav": 1000.0}))
+    last.write_text(json.dumps(json.loads(last.read_text()) | {"nav": 2500.0}))
+
+    read = _invoke(sliced, _tracking_argv(sliced, "--simulated-fills", "--json", nav="2500"))
+    assert read.exit_code == 0, read.stdout
+    assert json.loads(read.stdout)["nav"] == 2500.0
