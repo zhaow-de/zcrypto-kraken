@@ -1810,8 +1810,8 @@ def _render_tracking(payload: dict) -> str:
         "",
         "Per ISO week (bps of NAV): the floor's p95 against the realized mean, both over that week's cycles with an active "
         "sleeve; flat counts the cycles at which no sleeve held a position, left out of both; placing counts the boundaries "
-        "at which the cycle's own plan put an order on Kraken's book, a drill's or a probe's not counted, and reads - where "
-        "no execution record was read.",
+        "at which the cycle's own plan put an order on Kraken's book, a drill's or a probe's not counted, and reads - on a "
+        "run that does not count them.",
         "",
         header,
         "-" * len(header),
