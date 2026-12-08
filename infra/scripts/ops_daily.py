@@ -1669,6 +1669,7 @@ _ZCRYPTO_READ_FLAGS: dict[str, dict[str, str | None]] = {
         "--gate-from": _ISOWEEK,
         "--simulated-fills": None,
         "--opening-holdings": _PATH,
+        "--min-placing-boundaries": _INT,
         "--json": None,
     },
     "soak-check": {
