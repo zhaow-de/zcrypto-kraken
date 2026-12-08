@@ -6,7 +6,7 @@ Everything here is one Linode VPS, `zcrypto-hc` (the workstation's ssh alias `hc
 
 The service holds every dead-man check of the fleet, the project's three keys and its Slack integration in its database, and pages the main channel through that integration. The node holds no key to another host. Its configuration is the `hc` role, and its state is the database, backed up nightly. Its own rules, the `zcrypto-hc` group, are evaluated on the observability node and page the main channel; the service's death is paged by `zcrypto-hcio-watchdog` on the observability node, in the main channel (`observability.md#zcrypto-hcio-watchdog`), and both nodes dark by `observability.md#both-nodes-dark`.
 
-`README.md` beside this file states what belongs in a runbook at all; an alert or a guard names a section by file and anchor, and a procedure is found by its file and heading.
+`README.md` beside this file states what belongs in a runbook at all.
 
 ______________________________________________________________________
 
