@@ -16,8 +16,8 @@ Reading rules:
 | --- | --- | --- | --- | --- |
 | capture | zcrypto | `d34de5d5804b` — revision `14eaa7ef` | 2026-12-02 10:27:50 | `1931596fd60b` |
 | capture | zcrypto-red | `d34de5d5804b` — revision `14eaa7ef` | 2026-12-01 22:40:22 | `1931596fd60b` |
-| engine | zcrypto | `0d90468db4c8` — revision `cdf0a51e` | 2026-12-03 14:25:13 | `d34de5d5804b` |
-| cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2026-12-02 10:28:43 | first pin |
+| engine | zcrypto | `0d90468db4c8` — revision `cdf0a51e` | 2026-12-08 17:42:38 | `d34de5d5804b` |
+| cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2026-12-08 17:42:38 | first pin |
 | alloy | zcrypto | `9acc2529bc1e` — v1.22.0 | 2026-11-26 20:09:38 | `89a5a3201683` — v1.21.2 |
 | alloy | zcrypto-red | `9acc2529bc1e` — v1.22.0 | 2026-11-26 20:02:00 | `89a5a3201683` — v1.21.2 |
 | alloy | zcrypto-ops | `9acc2529bc1e` — v1.22.0 | 2026-11-26 17:18:49 | `89a5a3201683` — v1.21.2 |
