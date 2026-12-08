@@ -1739,8 +1739,7 @@ def _tracking_note(week: dict) -> str:
     """Why a week carries no verdict, spelled out. The branches are exhaustive because `gate_eligible`
     is exactly `complete and rung == 3 and not straddles` and each one below eliminates a conjunct, so
     what reaches the straddle branch can only be straddling -- and an operator should not have to
-    infer that from three flags. A week past every other branch that still carries none holds a boundary under a pause,
-    named first, or is short of the placing floor."""
+    infer that from three flags."""
     if not week["complete"]:
         return "partial week"
     if week["rung"] is None:
@@ -2017,8 +2016,7 @@ def tracking_report(
         floors, fetched_at = load_minimums(minimums_path)
     except (OSError, KeyError, TypeError, ValueError, EngineError) as exc:
         raise _abort(f"could not read the venue order minimums from {minimums_path}: {exc}") from exc
-    # `shadow_nav_eur`, never DEFAULT_NAVS[0]: on the engine host it is the size component C trips at. The workstation's
-    # config carries its default whatever the host runs, so the refusal below holds a read to its records' NAV.
+    # `shadow_nav_eur`, never DEFAULT_NAVS[0]: on the engine host it is the size component C trips at.
     nav_value = nav if nav is not None else config.shadow_nav_eur
     gate_week = _parse_gate_from(gate_from)
 

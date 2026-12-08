@@ -759,10 +759,10 @@ def test_paused_boundaries_reads_the_engine_disarmed_its_kill_latched_or_its_day
 
 
 def test_paused_boundaries_reads_a_boundarys_own_draft_never_a_starts_restamp():
-    # 00Z drafted inside a pause under a standing restart hold, stamped seconds after its cycle completed: paused. 08Z is
-    # W49's 12-02 shape, drafted armed and re-stamped at 10:29:04Z by a start inside a pause that spanned no boundary: not
-    # paused. 12Z's day hold, stamped by a sell submitted late in its window with no restart hold: paused. 16Z, a restart
-    # hold's stamp with no completion read: read as it stands.
+    # 00Z drafted inside a pause under a standing restart hold, stamped seconds after its cycle completed: paused. 08Z drafted
+    # armed and re-stamped at 10:29:04Z by a start inside a pause that spanned no boundary: not paused. 12Z's day hold, stamped
+    # by a sell submitted late in its window with no restart hold: paused. 16Z, a restart hold's stamp with no completion read:
+    # read as it stands.
     def stamped(cycle_ts, evaluated_at, level, *reasons):
         return _exec_doc(cycle_ts, []) | {"evaluated_at": evaluated_at, "level": level, "reasons": list(reasons)}
 

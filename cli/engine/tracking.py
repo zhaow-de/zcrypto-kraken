@@ -226,8 +226,8 @@ def cycle_plan_id(boundary: datetime) -> str:
 
 
 def placing_boundaries(records: list[dict]) -> dict[datetime, int]:
-    """Per execution record's boundary, the rows of that boundary's own cycle plan that Kraken took; a drill's, a probe's or
-    another plan's rows are not counted, and a cycle plan's row filed under another boundary is refused."""
+    """Per execution record's boundary, how many rows of that boundary's own cycle plan Kraken took; a cycle plan's row filed
+    under another boundary is refused."""
     out: dict[datetime, int] = {}
     for rec in records:
         boundary = datetime.fromisoformat(rec["cycle_ts"]).astimezone(UTC)
@@ -249,8 +249,7 @@ def placing_boundaries(records: list[dict]) -> dict[datetime, int]:
     return out
 
 
-# The reasons the engine journals for a boundary under a pause: an arming key absent, the kill latched, or the day hold the
-# executor folds into the gate's verdict.
+# `daily_loss_hold` is the executor's day hold, folded into the gate's verdict; the other three are the gate's own.
 _PAUSE_REASONS = frozenset({"kill_switch", "config_not_armed", "arm_file_absent", "daily_loss_hold"})
 # A record keeps only its last verdict, and every start writes the restart hold and re-stamps a boundary inside its window
 # whose draft named no plan (`executor`'s `_rearm_cycle_draft`). A start is taken in the gap, which opens five minutes past
@@ -260,10 +259,9 @@ _OWN_DRAFT = timedelta(minutes=5)
 
 
 def paused_boundaries(records: list[dict], completed: dict[datetime, datetime]) -> list[datetime]:
-    """The boundaries whose execution record journals the engine disarmed, its kill latched or its day hold set, oldest
-    first. A verdict carrying `restart_hold` stamped more than `_OWN_DRAFT` past its cycle's completion (`completed`) is not
-    read, a start's re-stamp or a later stamp under a standing restart hold; a boundary `completed` lacks is read as its
-    record stands."""
+    """The boundaries whose execution record journals a `_PAUSE_REASONS` reason, oldest first; a verdict carrying
+    `restart_hold` stamped more than `_OWN_DRAFT` past its cycle's completion (`completed`) is not read, and a boundary
+    `completed` lacks is read as its record stands."""
     paused = []
     for rec in records:
         boundary = datetime.fromisoformat(rec["cycle_ts"]).astimezone(UTC)
