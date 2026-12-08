@@ -776,6 +776,18 @@ def test_paused_boundaries_reads_a_boundarys_own_draft_never_a_starts_restamp():
     assert paused_boundaries(records, completed) == [datetime(2026, 9, 1, h, tzinfo=UTC) for h in (0, 12, 16)]
 
 
+def test_paused_boundaries_reads_a_restart_hold_stamp_to_five_minutes_past_completion_and_drops_one_after():
+    records = [
+        _exec_doc(ts, []) | {"evaluated_at": at, "level": "none", "reasons": ["arm_file_absent", "restart_hold"]}
+        for ts, at in (
+            ("2026-09-01T00:00:00+00:00", "2026-09-01T00:06:42+00:00"),
+            ("2026-09-01T04:00:00+00:00", "2026-09-01T04:06:44+00:00"),
+        )
+    ]
+    completed = {datetime(2026, 9, 1, h, tzinfo=UTC): datetime(2026, 9, 1, h, 1, 43, tzinfo=UTC) for h in (0, 4)}
+    assert paused_boundaries(records, completed) == [datetime(2026, 9, 1, 0, tzinfo=UTC)]
+
+
 def test_a_week_with_a_paused_boundary_is_measured_not_decided_where_a_floor_applies():
     # Three of its own boundaries placed and the book on target, but Thursday 00Z journals a pause, and the next Monday's is
     # the next week's. Without a floor the week decides on its drift alone.
