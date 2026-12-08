@@ -5,6 +5,7 @@ Topics worth follow-up are parked here, one file per topic; the file mechanics a
 ## Open
 
 - [T0221 — engine-procedures.md without the one-time rungs](T0221-engine-procedures-without-the-rungs.md) — ripe when: a milestone: rung 3's go/no-go decided, `engine-rung-3` step 9; check: `grep -c -E "^\[[^]]+\] Rung 3.s go/no-go" docs/research/14.phase6-decisions.md` prints at least 1
+- [T0233 — An instrument stored without its currency aborts the engine start](T0233-an-instrument-stored-without-its-currency-aborts-the-engine-start.md) — ripe when: a date: 2026-12-08, ripe on registration; check: `date -u +%F` reads 2026-12-08 or later
 
 ## Partially done
 
