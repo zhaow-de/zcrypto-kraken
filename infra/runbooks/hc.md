@@ -379,7 +379,7 @@ The node installs Debian's security patches by itself and does not reboot itself
 ### What to do
 
 1. **Reboot in the slot**, on the node: `sudo systemctl reboot`.
-2. **Confirm it came back**, from the workstation: `ssh hc uptime -s`, then `ssh hc systemctl is-active zcrypto-hc caddy alloy` reads `active` three times, and `ssh hc "sudo docker inspect zcrypto-hc --format '{{.State.Health.Status}}'"` reads `healthy`.
+2. **Confirm it came back**, from the workstation: `ssh hc uptime -s`, then `ssh hc systemctl is-active zcrypto-hc caddy alloy` reads `active` three times, and `ssh hc "sudo docker inspect zcrypto-hc --format '{{.State.Health.Status}} {{.State.StartedAt}}'"` reads `healthy` and the container's start, which the `hc` row of `docs/reference/fleet-pins.md` takes as its `since` on a branch.
 3. **Confirm by value:** `uv run python infra/scripts/grafana-query.py 'node_reboot_required{host="zcrypto-hc"}'` reads 0 within twenty minutes, and the self-check's next line, `ssh hc 'sudo journalctl -u zcrypto-hc-selfcheck --no-pager -o cat | grep -E "^selfcheck:" | tail -1'`, reads `-> pinged`.
 
 ### Retire when
