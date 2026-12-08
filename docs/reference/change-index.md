@@ -482,3 +482,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #937 | 2026-12-05 | docs(reference): 00174's closure — its decisions, F2's records and pages | — | 00174 | — |
 | #938 | 2026-12-06 | docs(runbooks): the flat restart after a cache outage, spot carved out | — | 00092 | — |
 | #944 | 2026-12-08 | feat(engine): 00175 — rung 3 at NAV 2,500, a week decided on 3 placings | — | 00175 | — |
+| #952 | 2026-12-08 | docs(reference): 00175's switch records — converge, clear, restore read | — | 00175 | — |
