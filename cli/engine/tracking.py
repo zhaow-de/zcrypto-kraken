@@ -214,6 +214,66 @@ def extract_fills(records: list[dict]) -> tuple[list[Fill], list[str]]:
     return out, notes
 
 
+# The events that show Kraken took an order: its acceptance, flagged or not, and the two that move its quantity.
+_ON_THE_BOOK_TYPES = frozenset({"OrderAccepted"})
+_ON_THE_BOOK_EVENTS = frozenset({"fill", "reconciled"})
+
+
+def cycle_plan_id(boundary: datetime) -> str:
+    """The id the loop mints for the cycle plan it drafts at `boundary` (`executor`'s `r3-<YYYYMMDD>-<HH>`)."""
+    at = boundary.astimezone(UTC)
+    return f"r3-{at:%Y%m%d}-{at:%H}"
+
+
+def placing_boundaries(records: list[dict]) -> dict[datetime, int]:
+    """Per execution record's boundary, the rows of that boundary's own cycle plan that Kraken took; a drill's, a probe's or
+    another plan's rows are not counted, and a cycle plan's row filed under another boundary is refused."""
+    out: dict[datetime, int] = {}
+    for rec in records:
+        boundary = datetime.fromisoformat(rec["cycle_ts"]).astimezone(UTC)
+        own = cycle_plan_id(boundary)
+        placed = 0
+        for row in rec.get("submitted", []):
+            plan_id = row.get("plan_id")
+            if plan_id != own:
+                if isinstance(plan_id, str) and plan_id.startswith("r3-"):
+                    raise EngineError(
+                        f"the execution record of {boundary.isoformat()} files a row of plan {plan_id!r}, not its own "
+                        f"{own!r} -- refusing to count the boundaries that placed"
+                    )
+                continue
+            events = row.get("events", [])
+            if any(ev.get("type") in _ON_THE_BOOK_TYPES or ev.get("event") in _ON_THE_BOOK_EVENTS for ev in events):
+                placed += 1
+        out[boundary] = placed
+    return out
+
+
+# The reasons the engine journals for a boundary under a pause: an arming key absent, the kill latched, or the day hold the
+# executor folds into the gate's verdict.
+_PAUSE_REASONS = frozenset({"kill_switch", "config_not_armed", "arm_file_absent", "daily_loss_hold"})
+# A record keeps only its last verdict, and every start writes the restart hold and re-stamps a boundary inside its window
+# whose draft named no plan (`executor`'s `_rearm_cycle_draft`). A start is taken in the gap, which opens five minutes past
+# the cycle's completion (`infra/ansible/site.yml`'s engine window); the boundary's own draft stamps seconds after it. A
+# later stamp under a standing restart hold, a plan's pickup or a sell's submission, is dropped with a start's re-stamp.
+_OWN_DRAFT = timedelta(minutes=5)
+
+
+def paused_boundaries(records: list[dict], completed: dict[datetime, datetime]) -> list[datetime]:
+    """The boundaries whose execution record journals the engine disarmed, its kill latched or its day hold set, oldest
+    first. A verdict carrying `restart_hold` stamped more than `_OWN_DRAFT` past its cycle's completion (`completed`) is not
+    read, a start's re-stamp or a later stamp under a standing restart hold; a boundary `completed` lacks is read as its
+    record stands."""
+    paused = []
+    for rec in records:
+        boundary = datetime.fromisoformat(rec["cycle_ts"]).astimezone(UTC)
+        evaluated = datetime.fromisoformat(rec["evaluated_at"])
+        restamped = "restart_hold" in rec["reasons"] and evaluated > completed.get(boundary, evaluated) + _OWN_DRAFT
+        if _PAUSE_REASONS.intersection(rec["reasons"]) and not restamped:
+            paused.append(boundary)
+    return sorted(paused)
+
+
 def _iso_key(dt: datetime) -> tuple[int, int]:
     iso = dt.isocalendar()
     return (iso.year, iso.week)
@@ -281,9 +341,19 @@ def weekly_tracking(
     rung_by_week: dict[str, int] | None = None,
     opening: OpeningHoldings | None = None,
     books: dict[datetime, dict[str, float] | None],
+    placing: dict[datetime, int] | None = None,
+    min_placing: int = 0,
+    paused: list[datetime] | None = None,
 ) -> dict:
     """That week's floor p95 against its realized MEAN drift (`realized_drift`) over its cycles with an active sleeve, from
-    `opening`'s birth when given."""
+    `opening`'s birth when given; a week decides only where at least `min_placing` of its boundaries placed (`placing`) and,
+    with a floor, none of them is `paused`."""
+    if min_placing > 0 and placing is None:
+        raise EngineError(
+            f"a decided week needs {min_placing} boundaries at which the cycle's own plan put an order on Kraken's book, "
+            "and no execution record was read to count them"
+        )
+    placed_at = [boundary for boundary, n in (placing or {}).items() if n > 0]
     rung_by_week = rung_by_week or {}
     ordered = sorted(stages, key=lambda s: s.cycle_ts)
     if opening is not None:
@@ -329,6 +399,10 @@ def weekly_tracking(
         realized_mean = sum(scored[t] for t in active) / len(active) if started and active and not unscored else None
         # p95, not a median: the edge was pinned by the T0116 amendment (spec 00091), not chosen here.
         floor_p95 = _p95(floor_cycles.get(key, []))
+        placing_count = None if placing is None else sum(1 for boundary in placed_at if _iso_key(boundary) == key)
+        placed_enough = min_placing == 0 or (placing_count is not None and placing_count >= min_placing)
+        held_back = [boundary for boundary in paused or [] if _iso_key(boundary) == key] if min_placing else []
+        decides = gate_eligible and placed_enough and not held_back and realized_mean is not None
         weeks.append(
             {
                 "iso_week": label,
@@ -339,15 +413,23 @@ def weekly_tracking(
                 "gate_eligible": gate_eligible,
                 "floor_p95_bps": floor_p95,
                 "realized_mean_bps": realized_mean,
-                "within_band": (realized_mean <= floor_p95) if (gate_eligible and realized_mean is not None) else None,
+                "within_band": (realized_mean <= floor_p95) if decides else None,
                 "unscored_from": unscored[0].isoformat() if unscored else None,
+                "placing_boundaries": placing_count,
+                "placing_floor": min_placing,
+                "paused_at": [boundary.isoformat() for boundary in held_back],
             }
         )
     decided = [w for w in weeks if w["within_band"] is not None]
     verdict = (
         "insufficient-data" if len(decided) < _GATE_MIN_WEEKS else "pass" if all(w["within_band"] for w in decided) else "fail"
     )
-    return {"weeks": weeks, "complete_gate_eligible_weeks": len(decided), "verdict": verdict}
+    return {
+        "weeks": weeks,
+        "complete_gate_eligible_weeks": len(decided),
+        "verdict": verdict,
+        "min_placing_boundaries": min_placing,
+    }
 
 
 def cost_blend(fills: list[Fill]) -> dict:
