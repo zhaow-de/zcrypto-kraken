@@ -737,7 +737,7 @@ def test_a_week_one_placing_boundary_short_is_measured_not_decided():
 def test_a_placing_floor_with_no_execution_records_is_refused():
     stages = _full_week("2026-08-31")
     fills, books = _on_target(stages)
-    with pytest.raises(EngineError, match="no execution record was read to count them"):
+    with pytest.raises(EngineError, match="no placing count was handed"):
         weekly_tracking(stages, fills, _MINIMUMS, 1000.0, rung_by_week=_RUNGS, books=books, min_placing=3)
 
 

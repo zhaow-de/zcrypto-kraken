@@ -349,7 +349,7 @@ def weekly_tracking(
     if min_placing > 0 and placing is None:
         raise EngineError(
             f"a decided week needs {min_placing} boundaries at which the cycle's own plan put an order on Kraken's book, "
-            "and no execution record was read to count them"
+            "and no placing count was handed"
         )
     placed_at = [boundary for boundary, n in (placing or {}).items() if n > 0]
     rung_by_week = rung_by_week or {}
