@@ -19,10 +19,10 @@ firewall_extra_udp_ports: [51821]
 cache_link_address: 10.98.0.1
 cache_link_private_key: "{{ cache_wg_zcrypto_private_key }}"
 
-# Rung 3's arming (spec 00092 D6, the plan's R1), sized at NAV 2,500 from the switch (spec 00175 D1): a committed line,
+# Rung 3's arming (spec 00092 D6, the plan's R1), sized at NAV 2,500 (spec 00175 D1): a committed line,
 # since a converge without it renders the role default.
 # The band is `zcrypto engine accum-replay --floor-shorts`'s p95 at NAV 2,500 over the rung-2 box's 168 cycles, on sweep 6's
-# floors (spec 00175 D2). The plan cap stays EUR 1,000, 40 % of the NAV (spec 00175 D7).
+# floors (spec 00175 D2). The plan cap is EUR 1,000, 40 % of the NAV (spec 00175 D7).
 engine_shadow_nav_eur: 2500.0
 engine_exec_armed: true
 engine_accumulation_enabled: true
