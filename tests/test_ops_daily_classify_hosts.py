@@ -450,6 +450,7 @@ _ENGINE_READS = [
     # repeat can carry a value the first one's class refused.
     "zcrypto engine accum-replay --nav 10000.5 --nav 20000 --json",
     "zcrypto engine tracking-report --gate-from 2026-W37 --simulated-fills --json",
+    "zcrypto engine tracking-report --gate-from 2026-W51 --nav 2500 --min-placing-boundaries 3 --json",
     "zcrypto engine soak-check --journal-dir /mnt/zhao-crypto/engine-journal --store-dir /tmp/soak/store"
     " --canonical-dir /srv/ohlc-full --fee-per-side 0.006 --band 0.9 --floor 30 --null both --path fast",
     "sudo docker exec zcrypto-engine zcrypto engine soak-check",

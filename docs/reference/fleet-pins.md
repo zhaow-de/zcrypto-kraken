@@ -1,6 +1,6 @@
 # Fleet pins
 
-The current pin and rollback operand of every service — a state file: a row is re-trued in the change that converges it — the digest from that converge's line in `deploy-log.jsonl`, `since` from `.State.StartedAt` unless the row's procedure names another — and the converge's evidence goes in the commit message, so `git log --follow` on this file is the deploy chronicle.
+The current pin and rollback operand of every service — a state file: a row is re-trued in the change that converges it — the digest from that converge's line in `deploy-log.jsonl`, `since` from `.State.StartedAt` unless the row's procedure names another — and the converge's evidence goes in the commit message, so `git log --follow` on this file is the deploy chronicle. `since` is the start of the last change the repo made (a converge or a procedure's restart); an unattended restart is read from the container, not the row.
 
 Every image pin but the NAS's and Alloy's is a converge-time extra-var, so its row is the only record.
 
@@ -16,8 +16,8 @@ Reading rules:
 | --- | --- | --- | --- | --- |
 | capture | zcrypto | `d34de5d5804b` — revision `14eaa7ef` | 2026-12-02 10:27:50 | `1931596fd60b` |
 | capture | zcrypto-red | `d34de5d5804b` — revision `14eaa7ef` | 2026-12-01 22:40:22 | `1931596fd60b` |
-| engine | zcrypto | `0d90468db4c8` — revision `cdf0a51e` | 2026-12-03 14:25:13 | `d34de5d5804b` |
-| cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2026-12-02 10:28:43 | first pin |
+| engine | zcrypto | `0d90468db4c8` — revision `cdf0a51e` | 2026-12-08 17:42:38 | `d34de5d5804b` |
+| cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2026-12-08 17:42:38 | first pin |
 | alloy | zcrypto | `9acc2529bc1e` — v1.22.0 | 2026-11-26 20:09:38 | `89a5a3201683` — v1.21.2 |
 | alloy | zcrypto-red | `9acc2529bc1e` — v1.22.0 | 2026-11-26 20:02:00 | `89a5a3201683` — v1.21.2 |
 | alloy | zcrypto-ops | `9acc2529bc1e` — v1.22.0 | 2026-11-26 17:18:49 | `89a5a3201683` — v1.21.2 |
@@ -43,7 +43,7 @@ Every host's Alloy runs the fleet's version outside a wave (set: the hosts of th
 | alloy | zaccess | `1.22.0-1` | 2026-11-26 | dpkg hold; pinned at 1001 |
 | alloy | zcrypto-mon | `1.22.0-1` | 2026-11-26 | dpkg hold; pinned at 1001 |
 | alloy | zcrypto-hc | `1.22.0-1` | 2026-11-26 | dpkg hold; pinned at 1001 |
-| hc (the healthchecks clone, `ghcr.io/zhaow-de/healthchecks`, by tag) | zcrypto-hc | `v6.3.1` | 2026-11-08 10:29:13 | rollback `v6.2.0`, pulled from the registry first, the node rebuilt 2026-11-08 holding `v6.3.1` alone: `infra/runbooks/hc.md` `hc-patch-pass` step 6 |
+| hc (the healthchecks clone, `ghcr.io/zhaow-de/healthchecks`, by tag) | zcrypto-hc | `v7.0.1` | 2026-12-08 14:34:52 | rollback `v6.3.1`, resident on the node; `v7.0.1` applied no migration, so it takes no restore: `infra/runbooks/hc.md` `hc-patch-pass` step 6 |
 
 ## Standing constraints
 

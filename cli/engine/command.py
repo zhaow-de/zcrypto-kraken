@@ -67,6 +67,8 @@ from cli.engine.tracking import (
     cost_blend,
     extract_fills,
     parse_opening_holdings,
+    paused_boundaries,
+    placing_boundaries,
     read_ledger_export,
     read_opening_holdings,
     reconcile_ledger,
@@ -1752,13 +1754,27 @@ def _tracking_note(week: dict) -> str:
         return f"no journaled book after {week['unscored_from']}"
     if week["realized_mean_bps"] is None:
         return "no realized data yet"
+    if week.get("paused_at"):
+        paused = week["paused_at"]
+        return (
+            f"paused at {len(paused)} of its boundaries, the engine disarmed, its kill latched or its day hold set, the first "
+            f"{paused[0]} -- measured, not decided"
+        )
+    placed = week.get("placing_boundaries") or 0
+    floor_n = week.get("placing_floor") or 0
+    if placed < floor_n:
+        short = f"{placed} of the {floor_n} placing boundaries a decided week needs -- measured, not decided"
+        if week["realized_mean_bps"] > week["floor_p95_bps"]:
+            return f"{short}; its mean above its floor p95 brings a checkpoint for the owner's word"
+        return short
     return ""
 
 
 def _tracking_row(week: dict) -> str:
     within = "-" if week["within_band"] is None else ("yes" if week["within_band"] else "NO")
+    placing = "-" if week.get("placing_boundaries") is None else str(week["placing_boundaries"])
     return (
-        f"{week['iso_week']:<10} {week['cycles']:>7} {week['flat']:>5} {_tracking_cell(week['floor_p95_bps'])} "
+        f"{week['iso_week']:<10} {week['cycles']:>7} {week['flat']:>5} {placing:>7} {_tracking_cell(week['floor_p95_bps'])} "
         f"{_tracking_cell(week['realized_mean_bps'])} {within:>7}  {_tracking_note(week)}"
     )
 
@@ -1789,22 +1805,30 @@ def _render_tracking(payload: dict) -> str:
             "comparison below is in one key space -- but a week spanning the change mixes two recording regimes.",
         ]
 
-    header = f"{'week':<10} {'cycles':>7} {'flat':>5} {'floor_p95':>11} {'real_mean':>11} {'within':>7}  note"
+    header = f"{'week':<10} {'cycles':>7} {'flat':>5} {'placing':>7} {'floor_p95':>11} {'real_mean':>11} {'within':>7}  note"
     lines += [
         "",
         "Per ISO week (bps of NAV): the floor's p95 against the realized mean, both over that week's cycles with an active "
-        "sleeve; flat counts the cycles at which no sleeve held a position, left out of both.",
+        "sleeve; flat counts the cycles at which no sleeve held a position, left out of both; placing counts the boundaries "
+        "at which the cycle's own plan put an order on Kraken's book, a drill's or a probe's not counted, and reads - on a "
+        "run that does not count them.",
         "",
         header,
         "-" * len(header),
     ]
     lines += [_tracking_row(week) for week in tracking["weeks"]]
+    floor_n = tracking["min_placing_boundaries"]
+    decided_tail = (
+        f", has a journaled book after every such cycle, holds at least {floor_n} placing boundaries, and has no boundary under a pause."
+        if floor_n
+        else ", and has a journaled book after every such cycle."
+    )
     lines += [
         "-" * len(header),
         f"Verdict: {tracking['verdict']} at {payload['nav']:,.0f} EUR -- "
         f"{tracking['complete_gate_eligible_weeks']} decided week(s); a verdict needs at least 3, and a week is "
         "decided only when it is complete, sits on or after the gate boundary, does not straddle the first fill, holds a "
-        "cycle with an active sleeve, and has a journaled book after every such cycle.",
+        f"cycle with an active sleeve{decided_tail}",
     ]
     if payload["gate_from"] is None:
         lines.append(
@@ -1814,6 +1838,11 @@ def _render_tracking(payload: dict) -> str:
         )
     else:
         lines.append(f"Gate boundary: weeks from {payload['gate_from']} onward count; earlier weeks are measured only.")
+    if not payload["simulated"] and not floor_n:
+        lines.append(
+            "No placing floor was applied (--min-placing-boundaries 0): a week decides on its drift whether or not its own "
+            "cycle plan put an order on Kraken's book, and whether or not the engine was paused at a boundary of it."
+        )
     lines += [
         "",
         f"Across the whole window, {payload['n_cycles']} cycles: floor median {_tracking_cell(floor['median_drift_bps']).strip()} bps, "
@@ -1926,8 +1955,8 @@ def tracking_report(
         "--nav",
         help="Portfolio size in EUR to compare at. Single-valued, unlike accum-replay's sweep: this command issues "
         "one verdict, and the sibling's list starts at a size whose floor is far wider than the ratified basis, "
-        "so a bare run there could only ever read too kindly. Defaults to the configured shadow portfolio size, "
-        "which is also the size the engine itself trips at.",
+        "so a bare run there could only ever read too kindly. Defaults to the configured shadow portfolio size; a window "
+        "whose cycle records journal one other NAV is refused, naming it.",
     ),
     gate_from: Optional[str] = typer.Option(
         None,
@@ -1963,6 +1992,16 @@ def tracking_report(
         help="The series' opening holdings record: the report reads the series from the birth it is stamped for, and the "
         "cycles and fills before the birth belong to an earlier series and are left out.",
     ),
+    min_placing_boundaries: int = typer.Option(
+        3,
+        "--min-placing-boundaries",
+        min=0,
+        help="A week decides only where at least this many of its boundaries placed an order of the cycle's own plan on "
+        "Kraken's book, an order the venue acknowledged or filled, a drill's, a probe's or another plan's orders not "
+        "counted, and none of its boundaries journals the engine disarmed, its kill latched or its day hold set, a "
+        "start's later re-stamp not read. Read from the execution records. 0 decides a week on its drift alone; "
+        "--simulated-fills reads no plan and applies none.",
+    ),
 ) -> None:
     """Compare each ISO week's realized drift against the venue-minimum floor, and reprice the cost."""
     config = _load_engine_config()
@@ -1977,8 +2016,7 @@ def tracking_report(
         floors, fetched_at = load_minimums(minimums_path)
     except (OSError, KeyError, TypeError, ValueError, EngineError) as exc:
         raise _abort(f"could not read the venue order minimums from {minimums_path}: {exc}") from exc
-    # `shadow_nav_eur`, never DEFAULT_NAVS[0]: component C trips at the configured size, so taking any
-    # other default here would band the human at one NAV while the engine trips at another.
+    # `shadow_nav_eur`, never DEFAULT_NAVS[0]: on the engine host it is the size component C trips at.
     nav_value = nav if nav is not None else config.shadow_nav_eur
     gate_week = _parse_gate_from(gate_from)
 
@@ -1991,18 +2029,33 @@ def tracking_report(
         except EngineError as exc:
             failures.append({"cycle_ts": record.cycle_ts.isoformat(), "error": str(exc)})
 
+    # A read at a NAV the series' records do not journal quotes the floor at the wrong size, and a wider one passes execution
+    # it should fail.
+    journaled_navs = sorted({stage.nav for stage in stages if stage.nav is not None})
+    if len(journaled_navs) == 1 and journaled_navs[0] != nav_value:
+        raise _abort(
+            f"the window's cycle records journal NAV {journaled_navs[0]:g} and this read compares at {nav_value:g} -- "
+            f"pass --nav {journaled_navs[0]:g}"
+        )
+
     notes: list[str] = []
     # Both halves inside one catch: a refusal from either -- a fill `extract_fills` will not attribute, a book
     # `realized_drift` finds a leg missing from -- must surface as a clean one-line exit.
     try:
         floor = accumulation_payload(stages, floors, [nav_value])["by_nav"][nav_value]
+        placing = None
+        paused = None
         if simulated_fills:
             fills, books = _simulated_fills(stages, floor["cycles"], floors)
         else:
-            exec_docs = _window_exec_records(journal_root, since, until, birth)
-            fills, notes = extract_fills(
-                [doc for doc in exec_docs if birth is None or datetime.fromisoformat(doc["cycle_ts"]) >= birth]
-            )
+            exec_docs = [
+                doc
+                for doc in _window_exec_records(journal_root, since, until, birth)
+                if birth is None or datetime.fromisoformat(doc["cycle_ts"]) >= birth
+            ]
+            fills, notes = extract_fills(exec_docs)
+            placing = placing_boundaries(exec_docs)
+            paused = paused_boundaries(exec_docs, {record.cycle_ts: record.completed_at for record in records})
             try:
                 books = venue_books(journal_root, [record.cycle_ts + timedelta(hours=4) for record in records])
             except EngineJournalError as exc:
@@ -2011,7 +2064,16 @@ def tracking_report(
                     "end the window before that cycle with --until"
                 ) from exc
         tracking = weekly_tracking(
-            stages, fills, floors, nav_value, rung_by_week=_rung_by_week(stages, gate_week), opening=opening, books=books
+            stages,
+            fills,
+            floors,
+            nav_value,
+            rung_by_week=_rung_by_week(stages, gate_week),
+            opening=opening,
+            books=books,
+            placing=placing,
+            min_placing=0 if simulated_fills else min_placing_boundaries,
+            paused=paused,
         )
     except EngineError as exc:
         raise _abort(str(exc)) from exc
