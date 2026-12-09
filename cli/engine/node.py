@@ -619,6 +619,30 @@ def _cache_config() -> CacheConfig:
     )
 
 
+def _redis_cache_config(config: EngineConfig) -> RedisCacheConfig:
+    """The cache backing's connection and its retry budget. The password is read on `_credentials`' terms, and its
+    absence REFUSES."""
+    password = _cache_password()
+    if password is None:
+        raise EngineError(
+            f"the cache is enabled but its password is missing: {_CACHE_PASSWORD_VAR} must be set and non-empty; "
+            "refusing to build the node"
+        )
+    # The backing is created at `run()`, before any venue client connects; ten retries is spec 00120
+    # D5's start-order budget, long enough for the proxy to mark its backends and short enough to fail
+    # inside the inter-cycle gap.
+    return RedisCacheConfig(
+        host=config.cache.host,
+        port=config.cache.port,
+        username=config.cache.username,
+        password=password,
+        ssl=False,
+        connection_timeout=5,
+        response_timeout=5,
+        number_of_retries=10,
+    )
+
+
 def _node_builder(config: EngineConfig) -> LiveNodeBuilder:
     """`exec_enabled` alone decides whether this engine may reach the venue's private side: off, the
     credentials are never read; on with either variable absent, this REFUSES rather than substituting a
@@ -632,27 +656,8 @@ def _node_builder(config: EngineConfig) -> LiveNodeBuilder:
         .add_data_client(name=KRAKEN, factory=KrakenDataClientFactory(), config=_data_client_config())
     )
     if config.cache.enabled:
-        password = _cache_password()
-        if password is None:
-            raise EngineError(
-                f"the cache is enabled but its password is missing: {_CACHE_PASSWORD_VAR} must be set and non-empty; "
-                "refusing to build the node"
-            )
-        # The backing is created at `run()`, before any venue client connects; ten retries is spec 00120
-        # D5's start-order budget, long enough for the proxy to mark its backends and short enough to fail
-        # inside the inter-cycle gap.
-        builder = builder.with_cache_config(_cache_config()).with_cache_database_factory(
-            RedisCacheConfig(
-                host=config.cache.host,
-                port=config.cache.port,
-                username=config.cache.username,
-                password=password,
-                ssl=False,
-                connection_timeout=5,
-                response_timeout=5,
-                number_of_retries=10,
-            )
-        )
+        database = _redis_cache_config(config)
+        builder = builder.with_cache_config(_cache_config()).with_cache_database_factory(database)
     if config.exec_enabled:
         credentials = _credentials()
         if credentials is None:
