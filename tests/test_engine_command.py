@@ -1041,6 +1041,21 @@ def test_run_re_arms_faulthandler_immediately_after_the_node_is_built(tmp_path, 
     assert calls == ["build", "disable", ("enable", {"file": 2})]
 
 
+def test_run_registers_the_stored_records_orphan_currencies_before_the_node_is_built(tmp_path, monkeypatch):
+    """The node's load runs inside `node.run()` and decodes every stored record through the currency registry, so the
+    scan that registers a code the store lost the key for runs before the build, with the config the build is given."""
+    _run_env(monkeypatch, tmp_path)
+    calls: list[object] = []
+    monkeypatch.setattr("cli.engine.orphans.register_orphan_currencies", lambda config: calls.append(("scan", config)))
+    monkeypatch.setattr("cli.engine.node.build_shadow_node", lambda config: (calls.append(("build", config)), _fake_node())[1])
+
+    result = runner.invoke(app, ["engine", "run"])
+
+    assert result.exit_code == 0, _output(result)
+    [(first, scanned), (second, built)] = calls
+    assert (first, second, scanned is built) == ("scan", "build", True)
+
+
 def test_the_faulthandler_re_arm_targets_fd_2_because_the_default_would_disarm_it(tmp_path):
     """Why `engine run` passes `file=2` rather than taking the default `sys.stderr`.
 

@@ -1070,7 +1070,11 @@ def run() -> None:
 
     # Lazy: cli.engine.node imports nautilus-trader (~1 s); `zcrypto --help` must never pay it.
     from cli.engine.node import build_shadow_node
+    from cli.engine.orphans import register_orphan_currencies
 
+    # Ahead of the build and outside it: `node.run()`'s load fails the whole start on one stored record naming a
+    # currency the registry lacks.
+    register_orphan_currencies(config)
     node = build_shadow_node(config)
     # The only thing arming faulthandler (nothing else sets PYTHONFAULTHANDLER): without it a native abort (a Rust panic, the pyo3
     # unsendable assertion) kills the engine with exit 134 and NOTHING on stderr. `disable()` first: `enable()` installs the
