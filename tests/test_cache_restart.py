@@ -26,9 +26,12 @@ from pathlib import Path
 
 import pytest
 
+from cli.config import CacheSettings, EngineConfig
 from cli.engine.execgate import ARM_FILE, exec_dir
 from cli.engine.execledger import exec_record_path, read_exec_record, validate_exec_record
 from cli.engine.executor import _GATE_REFRESH
+from cli.engine.node import _CACHE_PASSWORD_VAR, _redis_cache_config
+from cli.engine.orphans import CURRENCIES, INSTRUMENT_CURRENCY_FIELDS
 from cli.engine.probeplan import PLAN_FILENAME
 from tests import kraken_loopback as lb
 
@@ -36,6 +39,7 @@ REPO = Path(__file__).resolve().parents[1]
 CHILD = Path(__file__).parent / "cache_restart_child.py"
 ACL_TEMPLATE = REPO / "infra/ansible/roles/cache/templates/users.acl.j2"
 BASKET_FIXTURE = Path(__file__).parent / "fixtures" / "kraken_assetpairs_basket.json"
+TWO_KEYS_FIXTURE = Path(__file__).parent / "fixtures" / "kraken_assetpairs_two_keys.json"
 INSTALL = "sudo apt-get install -y valkey-server"
 
 PAIR, SYMBOL, INSTRUMENT = "SOLEUR", "SOL/EUR", "SOL/EUR.KRAKEN"
@@ -227,6 +231,8 @@ class _Node:
         window: int,
         valkey_port=None,
         quote: tuple[str, str, str] = SOL_QUOTE,
+        orphan_scan: bool = True,
+        timeout: float = CHILD_TIMEOUT,
     ) -> dict:
         out = self.root / f"phase{phase}.json"
         args = {
@@ -248,6 +254,7 @@ class _Node:
             "window_secs": window,
             "out": str(out),
             "max_plan_notional_eur": self.max_plan_notional_eur,
+            "orphan_scan": orphan_scan,
         }
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1", "HOME": str(self.root)}
         answered: list[tuple[float, str]] = []
@@ -263,7 +270,7 @@ class _Node:
         argv = [sys.executable, str(CHILD), json.dumps(args)]
         started = time.monotonic()
         try:
-            result = subprocess.run(argv, capture_output=True, text=True, timeout=CHILD_TIMEOUT, cwd=REPO, env=env)
+            result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, cwd=REPO, env=env)
         finally:
             venue.answer = answer
         scripted = [thread for peer, thread in _SCRIPTED if peer is exec_]
@@ -1368,20 +1375,37 @@ _UNREACHABLE_ERRORS = {
 }
 
 
+_UNSCANNED = {"refused": "ConnectionRefusedError", "silent": "TimeoutError"}
+
+
+def _scan_budget(monkeypatch) -> float:
+    """The longest the start's orphan scan waits on a cache that never answers, ahead of the node's own budget: each
+    attempt's connect and first reply under the backing's two timeouts, and the waits between attempts."""
+    monkeypatch.setenv(_CACHE_PASSWORD_VAR, ENGINE_PASSWORD)
+    db = _redis_cache_config(EngineConfig(cache=CacheSettings(enabled=True, username=ENGINE_USER)))
+    waits = sum(min(db.factor * db.exponent_base**n / 1000, db.max_delay) for n in range(db.number_of_retries))
+    return (db.number_of_retries + 1) * (db.connection_timeout + db.response_timeout) + waits
+
+
 @pytest.mark.parametrize("shape", ["refused", "silent"])
-def test_the_cache_unreachable_at_start_fails_inside_the_budget_without_touching_the_venue(tmp_path, shape):
+def test_the_cache_unreachable_at_start_fails_inside_the_budget_without_touching_the_venue(tmp_path, monkeypatch, shape):
     """No server runs in either shape, so no server version moves the budget these bounds hold."""
+    # The child's timeout carries the scan's budget, spent before the node's own.
+    timeout = CHILD_TIMEOUT + _scan_budget(monkeypatch)
     port, stop = (1, None) if shape == "refused" else _silent_listener()
     node = _Node(tmp_path / "node", port)
     try:
         with lb.serve_with_sockets(_basket_pairs()) as (venue, data, exec_):
-            record = node.run(1, venue, data, exec_, window=PHASE1_WINDOW, valkey_port=port)
+            record = node.run(1, venue, data, exec_, window=PHASE1_WINDOW, valkey_port=port, timeout=timeout)
             private_calls = list(venue.private_calls)
     finally:
         if stop is not None:
             stop.set()
     assert record["errors"] == [_UNREACHABLE_ERRORS[shape]], record["errors"]
     assert "at_start" not in record  # no strategy started
+    # The scan's own budget runs out first, and the start goes on to the node's.
+    unscanned = f"orphan currency scan: the cache was not read in 11 attempt(s), the last {_UNSCANNED[shape]}"
+    assert (record["registered"], len(_lines(record["log"], unscanned))) == ([], 1), record["log"][-3000:]
     assert private_calls == [], private_calls
     bound = 20 if shape == "refused" else 90
     assert record["run_secs"] < bound, (shape, record["run_secs"])
@@ -2153,3 +2177,152 @@ def test_an_adopted_orders_cancel_kraken_executed_in_silence_marks_its_row_ambig
     assert f"OrderCancelRejected for {rejected} was reconciled, not received" in reconciled[0], reconciled
     [stale] = _lines(record["log"], "its stale open copy stays in the Cache and no cancel is sent")
     assert f"order {wire['txid']} is canceled at the venue" in stale, stale
+
+
+# A pair whose base the wheel does not register at import, a tokenized asset's, and a coin only the account holds.
+_QQQZ = {"pair": "QQQZEUR", "symbol": "QQQZ/EUR", "instrument": "QQQZ/EUR.KRAKEN"}
+_AAOIX = "AAOIxUSD"
+_ACCOUNT = "trader-SHADOW-001:accounts:KRAKEN-001"
+# A currency field's code, or a Money string's.
+_CODES = re.compile(r'"\w*currency":"([^"]+)"|"-?[0-9.]+ ([A-Za-z]+)"')
+
+
+def _orphan_listing() -> tuple[dict, dict]:
+    basket = _basket_pairs()
+    pairs = basket | {_QQQZ["pair"]: basket["ADAEUR"] | {"base": "QQQZ", "altname": "QQQZEUR", "wsname": _QQQZ["symbol"]}}
+    tokenized = {_AAOIX: json.loads(TWO_KEYS_FIXTURE.read_text())["tokenized"][_AAOIX]}
+    return pairs, tokenized
+
+
+def _orphan_start(node: _Node, n: int, *, scan: bool = True, window: int = PHASE1_WINDOW, positions: dict | None = None) -> dict:
+    pairs, tokenized = _orphan_listing()
+    with _venue(pairs) as (venue, data, exec_):
+        venue.tokenized_asset_pairs = tokenized
+        venue.balances = {"ZEUR": lb.balance("1000.00000000"), "QQQY": lb.balance("5.00000000")}
+        venue.positions.update(positions or {})
+        return node.run(n, venue, data, exec_, window=window, orphan_scan=scan)
+
+
+def _get(port: int, key: str) -> str | None:
+    return _resp(port, ADMIN_USER, ADMIN_PASSWORD, "GET", key)
+
+
+def _lost_load(key: str, code: str) -> str:
+    return (
+        "run raised RuntimeError: Failed to load persistent cache: failed to load Redis cache data: failed to restore "
+        f"Redis cache key '{key}': Failed to convert value to target type: Unknown currency: {code}"
+    )
+
+
+def test_a_store_that_lost_the_currency_keys_of_a_pair_a_tokenized_asset_and_the_account_loads_and_the_start_writes_them(tmp_path):
+    lost = {
+        "AAOIx": "trader-SHADOW-001:instruments:AAOIx/USD.KRAKEN",
+        "QQQY": _ACCOUNT,
+        "QQQZ": f"trader-SHADOW-001:instruments:{_QQQZ['instrument']}",
+    }
+    valkey = _Valkey(tmp_path / "valkey")
+    try:
+        valkey.start()
+        node = _Node(tmp_path / "node", valkey.port)
+        first = _orphan_start(node, 1)
+        written = {code: _get(valkey.port, f"{CURRENCIES}{code}") for code in lost}
+        variants = {next(iter(json.loads(_get(valkey.port, key)))) for key in _keys(valkey.port) if ":instruments:" in key}
+        deleted = [_resp(valkey.port, ADMIN_USER, ADMIN_PASSWORD, "DEL", f"{CURRENCIES}{code}") for code in lost]
+        unscanned = _orphan_start(node, 2, scan=False)
+        scanned = _orphan_start(node, 3)
+        rewritten = {code: _get(valkey.port, f"{CURRENCIES}{code}") for code in lost}
+        healed = _orphan_start(node, 4)
+    finally:
+        valkey.stop()
+
+    assert (first["errors"], deleted) == ([], [1, 1, 1]), first["errors"]
+    assert {code: json.loads(record) for code, record in written.items()} == {
+        code: {"code": code, "precision": 8, "iso4217": 0, "name": code, "currency_type": "CRYPTO"} for code in lost
+    }, f"{_BUMP}: the adapter no longer stores a code it does not know as the mint the scan registers: {written}"
+    assert variants == set(INSTRUMENT_CURRENCY_FIELDS), (
+        f"{_BUMP}: a listing of both AssetPairs classes no longer stores exactly the instrument variants the scan reads: "
+        f"{sorted(variants)}"
+    )
+    assert unscanned["errors"] in [[_lost_load(key, code)] for code, key in lost.items()], unscanned["errors"]
+    assert scanned["errors"] == [], f"{_BUMP}: a start that registers the lost codes no longer loads the store"
+    assert (scanned["registered"], rewritten) == (sorted(lost), written), (
+        f"{_BUMP}: the start no longer registers exactly the lost codes, or its connect no longer writes each key back "
+        f"as the adapter first wrote it: {scanned['registered']}, {rewritten}"
+    )
+    registrations = [line.split(" - ", 1)[1] for line in _lines(scanned["log"], " WARNING ") if "orphan currency " in line]
+    assert registrations == [
+        f"orphan currency {code} registered at precision 8: the store holds no key for it and 1 stored record(s) name it, {key}"
+        for code, key in sorted(lost.items())
+    ]
+    assert (healed["errors"], healed["registered"]) == ([], [])
+
+
+def test_an_account_whose_currency_key_was_lost_fails_the_whole_load_on_the_account_without_the_scan(tmp_path):
+    valkey = _Valkey(tmp_path / "valkey")
+    try:
+        valkey.start()
+        node = _Node(tmp_path / "node", valkey.port)
+        first = _orphan_start(node, 1)
+        shape = [_resp(valkey.port, ADMIN_USER, ADMIN_PASSWORD, word, _ACCOUNT) for word in ("TYPE", "LLEN")]
+        rows = _resp(valkey.port, ADMIN_USER, ADMIN_PASSWORD, "LRANGE", _ACCOUNT, "0", "-1")
+        deleted = _resp(valkey.port, ADMIN_USER, ADMIN_PASSWORD, "DEL", f"{CURRENCIES}QQQY")
+        unscanned = _orphan_start(node, 2, scan=False)
+    finally:
+        valkey.stop()
+
+    assert (first["errors"], deleted) == ([], 1), first["errors"]
+    named = [
+        (row["base_currency"], sorted(b["currency"] for b in row["balances"]), row["margins"]) for row in map(json.loads, rows)
+    ]
+    assert (shape, named) == (["list", 1], [(None, ["EUR", "QQQY"], [])]), (
+        f"{_BUMP}: the stored account is no longer one list row naming its codes in the fields the scan reads: {shape}, {named}"
+    )
+    assert unscanned["errors"] == [_lost_load(_ACCOUNT, "QQQY")], (
+        f"{_BUMP}: an account row naming a code the store lost no longer fails the whole load on the account key: "
+        f"{unscanned['errors']}"
+    )
+
+
+def test_a_position_open_on_the_instrument_whose_currency_key_was_lost_is_restored_by_the_scanned_start(tmp_path):
+    row = dict(lb.margin_position(_QQQZ["pair"], volume="0.50000000", time=time.time()), ordertxid=HAND_TXID, cost="75.00000")
+    held = [(f"{_QQQZ['instrument']}-EXTERNAL", "EXTERNAL", "0.5")]
+    valkey = _Valkey(tmp_path / "valkey")
+    try:
+        valkey.start()
+        node = _Node(tmp_path / "node", valkey.port)
+        first = _orphan_start(node, 1, window=PHASE2_WINDOW, positions={"THANDP-AAAAA-BBBBBB": row})
+        # The order and position records name no currency their instrument does not. The position's replay reads the
+        # instrument record beside the instrument's own load, so the start without the scan fails on whichever of the
+        # two reads fails first; `naming` also admits the order's key, which cannot fail: an order decodes without its
+        # instrument.
+        named: dict[str, set[str]] = {}
+        naming = [f"trader-SHADOW-001:instruments:{_QQQZ['instrument']}"]
+        for key in _keys(valkey.port):
+            collection = key.split(":")[1]
+            if collection in ("orders", "positions"):
+                rows = "".join(_resp(valkey.port, ADMIN_USER, ADMIN_PASSWORD, "LRANGE", key, "0", "-1"))
+                named.setdefault(collection, set()).update(code for pair in _CODES.findall(rows) for code in pair if code)
+                naming += [key] if "QQQZ" in rows else []
+        deleted = _resp(valkey.port, ADMIN_USER, ADMIN_PASSWORD, "DEL", f"{CURRENCIES}QQQZ")
+        unscanned = _orphan_start(node, 2, scan=False, window=PHASE2_WINDOW, positions={"THANDP-AAAAA-BBBBBB": row})
+        scanned = _orphan_start(node, 3, window=PHASE2_WINDOW, positions={"THANDP-AAAAA-BBBBBB": row})
+        rewritten = _get(valkey.port, f"{CURRENCIES}QQQZ")
+    finally:
+        valkey.stop()
+
+    def open_held(record: dict) -> list[tuple]:
+        return [(p["id"], p["strategy_id"], p["signed_qty"]) for p in record["at_start"]["positions"] if p["is_open"]]
+
+    assert (first["errors"], open_held(first), deleted) == ([], held, 1), first["errors"]
+    codes = set().union(*named.values())
+    assert (sorted(named), bool(codes), codes <= {"QQQZ", "EUR"}) == (["orders", "positions"], True, True), named
+    assert unscanned["errors"] in [[_lost_load(key, "QQQZ")] for key in naming], unscanned["errors"]
+    assert scanned["errors"] == [], (
+        f"{_BUMP}: a start over a position open on the instrument whose currency key was lost no longer loads once the "
+        "code is registered"
+    )
+    assert (scanned["registered"], open_held(scanned), rewritten is not None) == (["QQQZ"], held, True)
+    assert _restore_lines(scanned["log"]) == [
+        "0 order(s), 1 position(s) restored",
+        f"position {_QQQZ['instrument']} 0.5 @ 150 (EXTERNAL)",
+    ]
