@@ -5,7 +5,7 @@ Topics worth follow-up are parked here, one file per topic; the file mechanics a
 ## Open
 
 - [T0221 — engine-procedures.md without the one-time rungs](T0221-engine-procedures-without-the-rungs.md) — ripe when: a milestone: rung 3's go/no-go decided, `engine-rung-3` step 9; check: `grep -c -E "^\[[^]]+\] Rung 3.s go/no-go" docs/research/14.phase6-decisions.md` prints at least 1
-- [T0233 — An instrument stored without its currency aborts the engine start](T0233-an-instrument-stored-without-its-currency-aborts-the-engine-start.md) — ripe when: a date: 2026-12-08, ripe on registration; check: `date -u +%F` reads 2026-12-08 or later
+- [T0234 — Remove the orphan currency scan once the library writes currencies with the instrument](T0234-remove-the-orphan-currency-scan-once-the-library-writes-currencies-with-the-instrument.md) — ripe when: an evaluation statement: the pinned nautilus wheel's Redis cache backing writes a record's currencies inside the record's own write, read at each `zcrypto-bump-nautilus` bump; check: at the upstream commit the bump's `docs/reference/adapter-verification/<version>.md` names, `crates/infrastructure/src/redis/cache.rs` writes a `CurrencyPair`'s, a `TokenizedAsset`'s and an account's currencies in that record's write, as its `write_token_instrument` already does for a DeFi token's
 
 ## Partially done
 
@@ -240,3 +240,4 @@ Topics worth follow-up are parked here, one file per topic; the file mechanics a
 - [T0230 — The margin floor reads a free-margin figure refreshed only at connect](archive/T0230-the-margin-floor-reads-a-free-margin-figure-refreshed-only-at-connect.md)
 - [T0231 — The CI full suite stall near its end](archive/T0231-the-ci-full-suite-stall-near-its-end.md)
 - [T0232 — Retain unresolved submission recovery](archive/T0232-retain-unresolved-submission-recovery.md)
+- [T0233 — An instrument stored without its currency aborts the engine start](archive/T0233-an-instrument-stored-without-its-currency-aborts-the-engine-start.md)

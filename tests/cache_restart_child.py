@@ -39,6 +39,7 @@ from cli.config import CacheSettings, EngineConfig  # noqa: E402
 from cli.engine import execgate as execgate_module  # noqa: E402
 from cli.engine import executor as executor_module  # noqa: E402
 from cli.engine import node as node_module  # noqa: E402
+from cli.engine import orphans as orphans_module  # noqa: E402
 from cli.engine.venue import VenueStatus  # noqa: E402
 from cli.engine.venuestate import venue_state_from_cache  # noqa: E402
 from cli.logging import configure  # noqa: E402
@@ -352,6 +353,8 @@ def main() -> None:
     )
     node_module.ShadowStrategy = ShadowStrategy
     executor_module.set_executor_hooks(metrics=METRICS)
+    # Ahead of the build; `orphan_scan` false is the start without the scan, the case's control.
+    RECORD["registered"] = orphans_module.register_orphan_currencies(config) if CONFIG["orphan_scan"] else None
     started = time.monotonic()
     node = node_module.build_shadow_node(config)
     HANDLE[0] = node.handle()
