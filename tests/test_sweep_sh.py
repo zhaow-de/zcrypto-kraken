@@ -45,6 +45,25 @@ def test_the_sweep_sees_the_tracked_tree_and_local_and_not_the_ignored_rest(tmp_
     assert done.returncode == 0
 
 
+def test_of_the_ledger_directory_the_sweep_opens_the_memo_the_table_and_the_inboxes_alone(tmp_path):
+    repo = _repo(tmp_path)
+    ledger = repo / ".local"
+    for swept in ("coordination.md", "agent-lessons/a-session.jsonl", "agent-lessons/harvested/2026-01-01/a-session.jsonl"):
+        (ledger / swept).parent.mkdir(parents=True, exist_ok=True)
+        (ledger / swept).write_text("NEEDLE where a sweep looks\n")
+    for closed in ("memo.local.md", "an-account-export.csv", "reads-archive/a-branch/report.md", "memo.md.aside"):
+        (ledger / closed).parent.mkdir(parents=True, exist_ok=True)
+        (ledger / closed).write_text("NEEDLE where no sweep opens\n")
+    done = _sweep(repo, "-l", "-e", "NEEDLE")
+    assert sorted(done.stdout.split()) == [
+        ".local/agent-lessons/a-session.jsonl",
+        ".local/agent-lessons/harvested/2026-01-01/a-session.jsonl",
+        ".local/coordination.md",
+        ".local/memo.md",
+        "cli/thing.py",
+    ], done.stdout + done.stderr
+
+
 def test_a_pattern_nothing_holds_exits_1_over_a_control_that_hit(tmp_path):
     done = _sweep(_repo(tmp_path), "-l", "--control", "NEEDLE", "-e", "no-such-string-anywhere")
     assert done.returncode == 1 and done.stdout == "", done.stdout + done.stderr
@@ -538,7 +557,8 @@ def test_a_dangling_symlink_is_named_not_dropped(tmp_path):
 def test_a_non_regular_entry_under_the_ledger_is_named(tmp_path):
     """The git half names these shapes; the ledger half must not filter them out before the loop sees them."""
     repo = _repo(tmp_path)
-    (repo / ".local" / "dangling").symlink_to("/nonexistent/never-here.md")
+    (repo / ".local" / "agent-lessons").mkdir()
+    (repo / ".local" / "agent-lessons" / "dangling").symlink_to("/nonexistent/never-here.md")
     done = _sweep(repo, "-l", "-e", "NEEDLE")
     assert "dangling" in done.stderr and "not swept" in done.stderr, done.stdout + done.stderr
 
@@ -546,7 +566,8 @@ def test_a_non_regular_entry_under_the_ledger_is_named(tmp_path):
 def test_a_fifo_under_the_ledger_is_named(tmp_path):
     """`[ -e ]` rather than `[ -d ]` is what reaches a fifo or socket: neither is a directory nor a link."""
     repo = _repo(tmp_path)
-    os.mkfifo(repo / ".local" / "pipe")
+    (repo / ".local" / "agent-lessons").mkdir()
+    os.mkfifo(repo / ".local" / "agent-lessons" / "pipe")
     done = _sweep(repo, "-l", "-e", "NEEDLE")
     assert "pipe" in done.stderr and "not swept" in done.stderr, done.stdout + done.stderr
 
