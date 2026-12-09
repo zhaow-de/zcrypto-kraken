@@ -4,7 +4,7 @@
 **Architecture:** Task 1 is the scan, `cli/engine/orphans.py`, beside `cli/engine/node.py`'s backing configuration moved into one function both read. Task 2 is its call in `engine run`, Task 3 the harness's call and its loopback cases, Task 4 the host-side read. Tasks 5 to 7 are prose: the runbook corrections, the topic's close and the decisions log.
 **Tech Stack:** Python 3.15, nautilus-trader `2.0.0rc11.dev20261201`, pytest, `tests/kraken_loopback.py` with a real `valkey-server`, `infra/scripts/mutate-probe.sh`.
 **Spec:** `docs/specs/00176-orphan-currency-load-design.md`
-**Tier** — `uv run python infra/scripts/tier.py --paths <the 16 paths the tasks name>`, `T0233`'s file at both its paths:
+**Tier** — `uv run python infra/scripts/tier.py --paths <the 16 paths the tasks name>`, `T0233`'s file at both its paths, run on a detached scratch tree at `19f6ecafd` with Tasks 1 to 7 applied, since on the tree before Task 1 the paths the tasks create do not exist and `tests/test_cache_restart.py` imports `cli.config` only from Task 3:
 ```
 tier: full
 full cli/engine/node.py — under cli/engine/, read as a non-prose change
@@ -13,7 +13,7 @@ full tests/test_engine_orphans.py — a test importing cli.config, read as a non
 full cli/engine/command.py — under cli/engine/, read as a non-prose change
 full tests/test_engine_command.py — a test importing cli.config, read as a non-prose change
 full tests/cache_restart_child.py — a test helper importing cli.config, read as a non-prose change
-full tests/test_cache_restart.py — a test importing cli.engine.execgate, read as a non-prose change
+full tests/test_cache_restart.py — a test importing cli.config, read as a non-prose change
 full tests/test_cache_prefix_clear.py — a test importing cli.config, read as a non-prose change
 ```
 ## Global Constraints
@@ -27,14 +27,15 @@ full tests/test_cache_prefix_clear.py — a test importing cli.config, read as a
 - **A message** says what changed, then names the test command on one line, exactly as it was run, in a code span, followed in the same paragraph by the result line it printed, pasted: `` `<the command>` — <its result line> ``. The test command runs over the staged tree.
 - A comment or docstring stays where a reader would act differently without it, and is correct; the ones this plan adds are in its fences, and a task adds no other.
 - **Probes** (the tier is `full`): each arm a task lists runs as its own call on that task's committed tree, the script refusing a dirty one, exactly as the fence gives it. An arm's `--control` is a mutation its test must fail under, which proves the probe bites; its `--mutation` is the fault the guard exists to catch; the `-k` names the test that must kill it. After each arm, its own call, `cat >> .tmp/implementer/probes-task-<N>.txt <<'EOF'` appends three lines, pasted: the arm's id, its command as the fence gives it, and `printed: ` with the script's last line. An arm whose last line is not `mutate-probe: KILLED (control proven, tree restored byte-identically)` stops the task, and no verdict is committed. The verdicts ride an empty commit, `git -C <the worktree> commit --allow-empty -F .tmp/implementer/task<N>-probes-msg.txt`, its own call.
-- **Slow cases.** A per-commit test command runs under `-m "not slow"`. Task 3's two loopback cases are slow rows of `tests/slow-cases.txt`, beside the unreachable case's `silent` shape already there; no probe runs through one, and Task 3's message records `probe skipped: slow case` for them. Its arm runs through the unreachable case's `refused` shape, which is not slow. CI runs `tests/test_cache_restart.py` in its own step, `uv run pytest tests/test_cache_restart.py -n 4 -m "not retired" --durations=30` (`.github/workflows/test-suite.yml:67`), the rest of the suite running with `--ignore=tests/test_cache_restart.py` (`:69`). Task 3 runs that file whole once, with `ZCRYPTO_RERUN_SLOW=1` so the local slow ledger deselects nothing: from Task 3 on every harness start passes through the scan.
-- **The owner's choices.** Three choices of the spec are the owner's (D6, D7, D10), each written here with its recommendation taken, and Task 7 writes each answer. A different ruling amends each carrier of that choice, listed here and nowhere else, before Task 7 commits. **D6** (the registration's level) — in Task 1's `cli/engine/orphans.py` the `logger.warning` call that follows `registered.append(code)`, and in `tests/test_engine_orphans.py` the `logging.WARNING` read of its first case; in Task 3 the `" WARNING "` filter of the first loopback case; in Task 5 the sentence of `#zcrypto-engine-cache-write-failed`'s *What it means* that names the level, step 4's first sentence, and the rung-2 bullet that calls the line a reading. **D7** (the read-only surface) — Task 4 whole; the last sentence of `cli/engine/orphans.py`'s module docstring; in Task 5 step 4's clause naming the owner's `orphans` read; in Task 6 the `## Resolution`'s sentence naming the mode. **D10** (the topic's disposition) — Task 6 whole; a `partial` ruling replaces its move and resolution with a `## Done so far` and the remaining items, by `topic-ops`.
+- **Slow cases.** A per-commit test command runs under `-m "not slow"`. Task 3's three loopback cases are slow rows of `tests/slow-cases.txt`, beside the unreachable case's `silent` shape already there; no probe runs through one, and Task 3's message records `probe skipped: slow case` for them. Its arm runs through the unreachable case's `refused` shape, which is not slow. CI runs `tests/test_cache_restart.py` in its own step, `uv run pytest tests/test_cache_restart.py -n 4 -m "not retired" --durations=30` (`.github/workflows/test-suite.yml:67`), the rest of the suite running with `--ignore=tests/test_cache_restart.py` (`:69`). Task 3 runs that file whole once, with `ZCRYPTO_RERUN_SLOW=1` so the local slow ledger deselects nothing: from Task 3 on every harness start passes through the scan.
+- **The owner's choices.** Two choices of the spec are the owner's (D6, D7), each written here with its recommendation taken. Task 7 writes D6's answer; D7's reaches the branch through the coordinator (spec A1), a tooling choice the decisions log does not carry (spec D11). A different ruling amends each carrier of that choice, listed here and nowhere else, before Task 7 commits. **D6** (the registration's level) — in Task 1's `cli/engine/orphans.py` the `logger.warning` call that follows `registered.append(code)`, and in `tests/test_engine_orphans.py` the `logging.WARNING` read of its first case; in Task 3 the `" WARNING "` filter of the first loopback case; in Task 5 the sentence of `#zcrypto-engine-cache-write-failed`'s *What it means* that names the level, step 4's sentence naming the `registered` WARNING, and the rung-2 bullet that calls the line a reading; Task 7's second entry. **D7** (the read-only surface) — Task 4 whole; the last sentence of `cli/engine/orphans.py`'s module docstring; in Task 5 step 4's clause naming the owner's `orphans` read; in Task 6 the `## Resolution`'s sentence naming the mode.
+- **A skill that pins a model is read, not loaded.** `grep -n '^model:' .claude/skills/*/SKILL.md` prints one line, `.claude/skills/zcrypto-refine-rules/SKILL.md:4:model: fable`: Task 5 reads that file with the Read tool and never through the Skill tool, since the owner's ruling of 2026-12-08T21:02:19.773Z keeps every session of this branch on Opus (spec, *The owner's word*). `topic-ops` (Task 6) and `iteration-closeout` (Task 7) pin none and are loaded.
 ## Rulings where the spec is silent
 - **The scan's test reads the library's own registry**, not a double: `tests/test_engine_stub_fidelity.py` classifies every double of an engine test module, and the registry is constructible offline. Each code a case registers is one no other test names (`ZQO…`), since a registration outlives the case in its process; each case first asserts its codes unknown.
 - **The arm for the dropped registration runs through Task 1's fast case**, which asserts the registry resolves each code afterwards; the topic's proof names the loopback case, which is slow, and *Probes* sends no arm through a slow case. The loopback cases carry their own control start: the child's `orphan_scan` off.
 - **The host script restates D2's table**, as `cli/engine/orphans.py`'s set, because the engine host runs it with no `cli` importable; Task 4's parity test reads one store with both readers.
 - **The host mode is invoked as the clear's modes are**, `ssh zcrypto sudo python3 - orphans < infra/scripts/cache-prefix-clear.py`: `host-run.sh` carries a block to a shell with stdin closed, and its judge refuses the script (spec, *The measured basis*).
-- **A runbook task's test command names two more files**, `tests/test_internal_terms_not_operator_visible.py` and `tests/test_guidance_guard.py`, the guards over the operator-read surfaces; Task 5 loads `zcrypto-refine-rules` first, since both pages are top-level runbook pages.
+- **A runbook task's test command names two more files**, `tests/test_internal_terms_not_operator_visible.py` and `tests/test_guidance_guard.py`, the guards over the operator-read surfaces; Task 5 reads `zcrypto-refine-rules`' `SKILL.md` first, by the Read tool (*Global Constraints*), since both pages are top-level runbook pages.
 - **`docs/research/14.phase6-decisions.md` and the topic files are read by walkers alone**, and `infra/scripts/prove-inert.py` refuses a Markdown file, so Tasks 6 and 7 name their test command and paste its line, and do not call the diff prose-only. The decisions-log entries go at the file's end, after `[00175]`'s.
 - **No task writes `README.md`'s `## Usage`**: no CLI option changes. The `docs/reference/change-index.md` row is `open-pr`'s Step 4, the coordinator's.
 ## File structure
@@ -46,23 +47,23 @@ full tests/test_cache_prefix_clear.py — a test importing cli.config, read as a
 - Task 6 moves `docs/open-topics/T0233-an-instrument-stored-without-its-currency-aborts-the-engine-start.md` to `docs/open-topics/archive/` and renders `docs/open-topics/README.md`.
 - Task 7 modifies `docs/research/14.phase6-decisions.md`.
 ## Review Focus
-1. The scan writes nothing: `cli/engine/orphans.py` sends `AUTH`, `SCAN`, `MGET` and `LRANGE` and no other command, and the host mode sends `SCAN`, `MGET` and `LRANGE` past the clear's own `primary()` read; `test_orphans_names_each_code_with_no_key_and_each_record_it_cannot_read_and_writes_nothing` compares the keyspace before and after.
+1. The scan writes nothing, by enumeration (spec D7): every case of `tests/test_engine_orphans.py` and every `orphans` case of `tests/test_cache_prefix_clear.py` runs its reader as `engine` under the fleet's ACL line less `@write` (`_read_only`), so a write either reader sent is refused with `NOPERM` and lands in an arm the case asserts absent; arms `1-write` and `4-write` add a `SET` and are killed. `cli/engine/orphans.py` sends `AUTH`, `SCAN`, `MGET` and `LRANGE`, and the host mode `SCAN`, `MGET` and `LRANGE` past the clear's own `primary()` read.
 2. A code with a key is never registered, and a code the wheel knows is never registered: the two filters of D5, each with an arm.
 3. The scan's connection is the backing's: `_redis_cache_config` is called by `_node_builder` and by `register_orphan_currencies` and built nowhere else, and `tests/test_engine_node.py`'s pins of the backing's arguments pass unchanged.
-4. Every exception the scan can meet lands in one of D4's three arms, a missing password raises before the `try`, and a `BaseException` that is not an `Exception` leaves; each has a case and an arm.
+4. Every exception the scan can meet lands in one of D4's three arms: a refused, timed-out or cut connection and the replies `LOADING`, `MASTERDOWN` and `BUSY` are retried and no other reply is (arm (a), else (c)); an account key's error reply, a value that does not decode and a currency field that is not a string are one record each (arm (b)); a code the registry refuses is named and every other code registered (D5); a missing password raises before the `try`, and a `BaseException` that is not an `Exception` leaves. Each has a case and an arm.
 5. `register_orphan_currencies` has two callers, `cli/engine/command.py`'s `run()` and `tests/cache_restart_child.py`'s `main()`, each on the line before the build: `git grep -n 'register_orphan_currencies' -- cli tests` with the six pathspecs.
-6. The first loopback case enumerates the variants a listing of both AssetPairs classes stores against `INSTRUMENT_CURRENCY_FIELDS` (D2), and the second reads every stored order and position row against its instrument's codes (D3).
+6. The first loopback case enumerates the variants a listing of both AssetPairs classes stores against `INSTRUMENT_CURRENCY_FIELDS` (D2) and reads each key the adapter wrote as the scan's mint (D5); the account case reads the account's `TYPE`, `LLEN` and row and the start without the scan failing on the account's own key (D3's premise); the position case reads every stored order and position row against its instrument's codes (D3).
 7. Task 5 adds no list item to a top-level runbook page that says `every`, `never`, `always`, `only`, `any` or `cannot` without its count; `tests/test_guidance_guard.py` is in its test command.
-8. Each owner's choice has its carriers listed once, under *Global Constraints*; Task 7 writes the three answers.
+8. Each owner's choice, D6 and D7, has its carriers listed once, under *Global Constraints*; Task 7 writes D6's answer beside the design's entry, which is the spec's.
 ### Task 1: The scan (spec D2 to D6)
 **Files:** `cli/engine/node.py`, `cli/engine/orphans.py` (new), `tests/test_engine_orphans.py` (new).
-`_node_builder`'s `RedisCacheConfig` moves into `_redis_cache_config(config)`, the password check with it, and `_node_builder` calls it where it built the object. `cli/engine/orphans.py` reads the store over that object, retries on its budget, and registers what D5 admits; `register_orphan_currencies` is what Tasks 2 and 3 call. The test file runs a real `valkey-server` as `tests/test_cache_restart.py`'s `_Valkey` starts it, with the fleet's `engine` ACL line.
+`_node_builder`'s `RedisCacheConfig` moves into `_redis_cache_config(config)`, the password check with it, and `_node_builder` calls it where it built the object. `cli/engine/orphans.py` reads the store over that object, retries on its budget, and registers what D5 admits; `register_orphan_currencies` is what Tasks 2 and 3 call. The scan retries a refused, timed-out or cut connection and the three transient replies `LOADING`, `MASTERDOWN` and `BUSY`, and no other reply; an account key the cache answers with any other reply, a value that does not decode and a currency field that is not a string are each one record named (arm (b)), and a code the registry refuses is named while every other code is registered (spec D4, D5). The test file runs a real `valkey-server` as `tests/test_cache_restart.py`'s `_Valkey` starts it, with the fleet's `engine` ACL line less every write, so a write the scan sent is refused, not stored (spec D7).
 - [ ] **Step 1: `tests/test_engine_orphans.py`.**
 Create `tests/test_engine_orphans.py`:
 ```python
 """`cli/engine/orphans.py` against a real `valkey-server` this file starts, the `engine` user carrying the fleet's ACL
-line, and the library's own currency registry: each code a case registers is one no other test names, since a
-registration outlives the case in its process."""
+line less every write, and the library's own currency registry: each code a case registers is one no other test names,
+since a registration outlives the case in its process."""
 
 from __future__ import annotations
 
@@ -76,7 +77,16 @@ from nautilus_trader.model import Currency
 from cli.config import CacheSettings, EngineConfig
 from cli.engine import node, orphans
 from cli.engine.errors import EngineError
-from tests.test_cache_restart import ADMIN_PASSWORD, ADMIN_USER, ENGINE_PASSWORD, ENGINE_USER, _free_port, _resp, _Valkey
+from tests.test_cache_restart import (
+    ADMIN_PASSWORD,
+    ADMIN_USER,
+    ENGINE_PASSWORD,
+    ENGINE_USER,
+    _engine_acl_rules,
+    _free_port,
+    _resp,
+    _Valkey,
+)
 
 P = orphans.PREFIX
 
@@ -109,9 +119,25 @@ def _unknown(*codes: str) -> None:
             Currency.from_str(code, strict=True)
 
 
+def _read_only(root) -> _Valkey:
+    """A server whose `engine` user carries the fleet's line less every write: a write the reader sent is refused, not
+    stored, and the refusal lands in an arm each case asserts -- the closed world of "the scan writes nothing"."""
+    server = _Valkey(root)
+    line = f"user {ENGINE_USER} on >{ENGINE_PASSWORD} {_engine_acl_rules()}\n"
+    acl = server.acl.read_text()
+    assert acl.count(line) == 1, acl
+    server.acl.write_text(acl.replace(line, f"{line[:-1]} -@write\n"))
+    return server
+
+
+def _undecodable(port: int, key: str) -> None:
+    """A value that is not UTF-8, which `_resp` cannot send: a script stores the byte 0xff."""
+    _resp(port, ADMIN_USER, ADMIN_PASSWORD, "EVAL", "return redis.call('SET', KEYS[1], string.char(255))", "1", key)
+
+
 @pytest.fixture
 def valkey(tmp_path):
-    server = _Valkey(tmp_path / "valkey")
+    server = _read_only(tmp_path / "valkey")
     server.start()
     try:
         yield server
@@ -177,18 +203,44 @@ def test_a_record_the_scan_cannot_read_is_named_at_error_and_every_other_record_
         {
             f"{P}instruments:ZQOR/EUR.KRAKEN": _instrument("CurrencyPair", "ZQOR", "EUR"),
             f"{P}instruments:ZQOP/USD.KRAKEN": _instrument("CryptoPerpetual", "ZQOP", "USD"),
+            f"{P}instruments:ZQON/EUR.KRAKEN": json.dumps({"CurrencyPair": {"base_currency": None, "quote_currency": "EUR"}}),
+            # An account key holding a string: its LRANGE draws an error reply.
+            f"{P}accounts:KRAKEN-002": "{}",
         },
         {f"{P}accounts:KRAKEN-001": ["{}"]},
     )
+    _undecodable(valkey.port, f"{P}instruments:ZQOU/EUR.KRAKEN")
     with caplog.at_level(logging.INFO, logger="zcrypto.engine.orphans"):
         registered = orphans.register_orphan_currencies(_config(monkeypatch, valkey.port))
 
     assert registered == ["ZQOR"]
     _unknown("ZQOP")
     assert _lines(caplog, logging.ERROR) == [
-        "orphan currency scan: 2 stored record(s) not read, their codes not registered -- a start their load fails names "
-        f"the key: {P}accounts:KRAKEN-001 (KeyError: 'balances'), {P}instruments:ZQOP/USD.KRAKEN (ValueError: no row for "
-        "the variant CryptoPerpetual)"
+        "orphan currency scan: 5 stored record(s) not read, their codes not registered -- a start their load fails names "
+        f"the key: {P}accounts:KRAKEN-001 (KeyError: 'balances'), {P}accounts:KRAKEN-002 (the cache answered WRONGTYPE), "
+        f"{P}instruments:ZQON/EUR.KRAKEN (ValueError: a currency field that is not a string: ['EUR', None]), "
+        f"{P}instruments:ZQOP/USD.KRAKEN (ValueError: no row for the variant CryptoPerpetual), "
+        f"{P}instruments:ZQOU/EUR.KRAKEN (UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0: invalid "
+        "start byte)"
+    ]
+
+
+def test_a_code_the_registry_refuses_is_named_at_error_and_every_other_code_is_registered(valkey, monkeypatch, caplog):
+    _unknown("ZQOG")
+    _plant(
+        valkey.port,
+        {
+            f"{P}instruments:/EUR.KRAKEN": _instrument("CurrencyPair", "", "EUR"),
+            f"{P}instruments:ZQOG/EUR.KRAKEN": _instrument("CurrencyPair", "ZQOG", "EUR"),
+        },
+    )
+    with caplog.at_level(logging.INFO, logger="zcrypto.engine.orphans"):
+        registered = orphans.register_orphan_currencies(_config(monkeypatch, valkey.port))
+
+    assert (registered, repr(Currency.from_str("ZQOG", strict=True))) == (["ZQOG"], _mint("ZQOG"))
+    assert _lines(caplog, logging.ERROR) == [
+        "orphan currency '' not registered, ValueError: invalid string for 'code', was empty -- a start whose load fails "
+        f"on it names the key: {P}instruments:/EUR.KRAKEN"
     ]
 
 
@@ -207,6 +259,36 @@ def test_a_cache_that_never_answers_is_retried_on_the_backings_own_budget_and_th
     assert line.endswith(" -- the start goes on unscanned")
     assert backoff <= elapsed < backoff + 5, (backoff, elapsed)
     assert _lines(caplog, logging.ERROR) == []
+
+
+@pytest.mark.parametrize(("reply", "code"), [("LOADING", "ZQOL"), ("MASTERDOWN", "ZQOD"), ("BUSY", "ZQOB")])
+def test_a_transient_reply_is_retried_as_a_refused_connection_is(valkey, monkeypatch, caplog, reply, code):
+    _unknown(code)
+    _plant(valkey.port, {f"{P}instruments:{code}/EUR.KRAKEN": _instrument("CurrencyPair", code, "EUR")})
+    calls: list = []
+    scan = orphans._scan
+
+    def once(store):
+        calls.append(store)
+        if len(calls) == 1:
+            raise orphans._ErrorReply(reply)
+        return scan(store)
+
+    monkeypatch.setattr(orphans, "_scan", once)
+    with caplog.at_level(logging.INFO, logger="zcrypto.engine.orphans"):
+        registered = orphans.register_orphan_currencies(_config(monkeypatch, valkey.port))
+
+    assert (registered, len(calls), _lines(caplog, logging.ERROR)) == ([code], 2, [])
+    assert repr(Currency.from_str(code, strict=True)) == _mint(code)
+
+
+def test_any_other_reply_is_not_retried_and_the_start_goes_on_unscanned_at_error(valkey, monkeypatch, caplog):
+    config = _config(monkeypatch, valkey.port)
+    monkeypatch.setenv(node._CACHE_PASSWORD_VAR, "not-the-engines-password")
+    with caplog.at_level(logging.INFO, logger="zcrypto.engine.orphans"):
+        assert orphans.register_orphan_currencies(config) == []
+    assert _lines(caplog, logging.WARNING) == []
+    assert _lines(caplog, logging.ERROR) == ["orphan currency scan failed, _ErrorReply: WRONGPASS -- the start goes on unscanned"]
 
 
 def test_a_defect_in_the_scan_is_logged_at_error_and_the_start_goes_on_unscanned(valkey, monkeypatch, caplog):
@@ -366,10 +448,13 @@ PRECISION = 8
 _MGET_BATCH = 500
 # How many keys a line names before it only counts the rest.
 _SHOWN = 5
+# The error replies of a node still loading its data, cut from its primary or running a script: the cache not yet
+# readable, retried as a refused connection is. Any other reply is the store's own answer, and is not retried.
+_TRANSIENT = ("LOADING", "MASTERDOWN", "BUSY")
 
 
 class _ErrorReply(Exception):
-    """The server's error answer to one command."""
+    """The server's error answer to one command, its first word."""
 
 
 class _Unanswered(Exception):
@@ -417,7 +502,7 @@ def _decode(reader):
         return int(body)
     if kind == b"$":
         n = int(body)
-        return None if n < 0 else reader.read(n + 2)[:-2].decode()
+        return None if n < 0 else reader.read(n + 2)[:-2]
     if kind == b"*":
         n = int(body)
         return None if n < 0 else [_decode(reader) for _ in range(n)]
@@ -445,7 +530,8 @@ class _Store:
         cursor, keys = "0", []
         while True:
             cursor, batch = self("SCAN", cursor, "MATCH", pattern, "COUNT", "1000")
-            keys += batch
+            cursor = cursor.decode()
+            keys += [key.decode() for key in batch]
             if cursor == "0":
                 return keys
 
@@ -461,9 +547,12 @@ def _scan(store: _Store) -> _Scan:
     accounts = sorted(key for key in keys if key.startswith(ACCOUNTS))
     scan = _Scan(instruments=len(instruments), accounts=len(accounts))
 
-    def take(key: str, read, record: str) -> None:
+    def take(key: str, read, value: bytes) -> None:
+        # Each value is decoded and read here, so one the scan cannot read is one record named, not the scan stopped.
         try:
-            codes = read(record)
+            codes = read(value.decode())
+            if not all(isinstance(code, str) for code in codes):
+                raise ValueError(f"a currency field that is not a string: {sorted(codes, key=repr)}")
         except Exception as exc:
             scan.unread.append(f"{key} ({type(exc).__name__}: {exc})")
             return
@@ -472,18 +561,26 @@ def _scan(store: _Store) -> _Scan:
 
     for start in range(0, len(instruments), _MGET_BATCH):
         batch = instruments[start : start + _MGET_BATCH]
-        for key, record in zip(batch, store("MGET", *batch), strict=True):
-            if record is not None:
-                take(key, instrument_codes, record)
+        for key, value in zip(batch, store("MGET", *batch), strict=True):
+            if value is not None:
+                take(key, instrument_codes, value)
     for key in accounts:
-        for row in store("LRANGE", key, "0", "-1"):
+        try:
+            rows = store("LRANGE", key, "0", "-1")
+        except _ErrorReply as exc:
+            if str(exc) in _TRANSIENT:
+                raise
+            scan.unread.append(f"{key} (the cache answered {exc})")
+            continue
+        for row in rows:
             take(key, account_codes, row)
     return scan
 
 
 def _read_store(database) -> _Scan:
     """The backing's own budget: one attempt and `number_of_retries` more, `factor` ms times `exponent_base` to the
-    retry's power apart, bounded by `max_delay` s."""
+    retry's power apart, bounded by `max_delay` s. A refused, timed-out or cut connection and a transient reply are
+    retried; any other reply is raised."""
     last: Exception | None = None
     for attempt in range(database.number_of_retries + 1):
         if attempt:
@@ -492,7 +589,11 @@ def _read_store(database) -> _Scan:
         try:
             store = _Store(database)
             return _scan(store)
-        except (OSError, _ErrorReply) as exc:
+        except OSError as exc:
+            last = exc
+        except _ErrorReply as exc:
+            if str(exc) not in _TRANSIENT:
+                raise
             last = exc
         finally:
             if store is not None:
@@ -534,9 +635,20 @@ def register_orphan_currencies(config: EngineConfig) -> list[str]:
                 _named(scan.unread),
             )
         for code in sorted(scan.orphans):
-            if _known(code):
+            # One code the registry refuses is named, and every other code is still registered.
+            try:
+                if _known(code):
+                    continue
+                Currency.register(Currency(code, PRECISION, 0, code, CurrencyType.CRYPTO))
+            except Exception as exc:
+                logger.error(
+                    "orphan currency %r not registered, %s: %s -- a start whose load fails on it names the key: %s",
+                    code,
+                    type(exc).__name__,
+                    exc,
+                    _named(scan.orphans[code]),
+                )
                 continue
-            Currency.register(Currency(code, PRECISION, 0, code, CurrencyType.CRYPTO))
             registered.append(code)
             logger.warning(
                 "orphan currency %s registered at precision %d: the store holds no key for it and %d stored record(s) name it, %s",
@@ -558,7 +670,7 @@ def register_orphan_currencies(config: EngineConfig) -> list[str]:
         logger.error("orphan currency scan failed, %s: %s -- the start goes on unscanned", type(exc).__name__, exc)
     return registered
 ```
-- [ ] **Step 5: Green.** Step 2's command again, its own call. Expected: `7 passed`.
+- [ ] **Step 5: Green.** Step 2's command again, its own call. Expected: `12 passed`.
 - [ ] **Step 6: Stage, then the gate.** Its own call:
 ```bash
 git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/orphan-currency add cli/engine/node.py cli/engine/orphans.py tests/test_engine_orphans.py
@@ -569,19 +681,26 @@ Then `uv run pre-commit run -a` until clean, and this `add` again where it rewro
 T="$(infra/scripts/consumers.sh --tests cli/engine/node.py cli/engine/orphans.py tests/test_engine_orphans.py 2>.tmp/implementer/consumers1.err | grep -v '^#' | grep -v '^$' | grep -v test_grafana_push_sh | sort -u | tr '\n' ' ' | sed 's/ *$//')"; [ -n "$T" ] || exit 1; echo "$T" > .tmp/implementer/task1-tests.txt; uv run pytest $T -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 8
 ```
 Expected: a result line with `passed` and no `failed` or `error`.
-- [ ] **Step 8: Commit.** The message, written to `.tmp/implementer/task1-msg.txt`: a subject `feat(engine): a scan registers the currencies stored records name and the store lost`; a body saying that `cli/engine/orphans.py` reads the store's instrument and account records over the backing's own configuration, now `_redis_cache_config` in `cli/engine/node.py`, registers each code with no key the wheel does not know as the adapter mints it, at WARNING, and fails open, and that its proof by `infra/scripts/mutate-probe.sh` is the next commit; then the Step 7 command with its file list from `.tmp/implementer/task1-tests.txt`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
+- [ ] **Step 8: Commit.** The message, written to `.tmp/implementer/task1-msg.txt`: a subject `feat(engine): a scan registers the currencies stored records name and the store lost`; a body saying that `cli/engine/orphans.py` reads the store's instrument and account records over the backing's own configuration, now `_redis_cache_config` in `cli/engine/node.py`, registers each code with no key the wheel does not know as the adapter mints it, at WARNING, each registration guarded so a code the registry refuses is named at ERROR, retries a refused connection and a transient reply and no other, names a record it cannot read, an account key answered with an error reply included, and fails open, that its cases run under the engine's ACL line less every write, and that its proof by `infra/scripts/mutate-probe.sh` is the next commit; then the Step 7 command with its file list from `.tmp/implementer/task1-tests.txt`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
 - [ ] **Step 9: The arms, on the committed tree** (*Probes*). First, its own call, the lines each control and each mutation changes:
 ```bash
 n() { sed "$2" "$1" | diff "$1" - | grep -c '^<'; }
 n cli/engine/orphans.py 's/^PRECISION = 8$/PRECISION = 2/'
-n cli/engine/orphans.py 's/^            Currency.register(Currency(code, PRECISION, 0, code, CurrencyType.CRYPTO))$/            pass/'
+n cli/engine/orphans.py 's/^                Currency.register(Currency(code, PRECISION, 0, code, CurrencyType.CRYPTO))$/                pass/'
 n cli/engine/orphans.py 's/^        for code in codes - held:$/        for code in codes:/'
-n cli/engine/orphans.py 's/^            if _known(code):$/            if False:/'
+n cli/engine/orphans.py 's/^                if _known(code):$/                if False:/'
+n cli/engine/orphans.py 's/^                take(key, instrument_codes, value)$/                take(key, instrument_codes, value) or store("SET", key, value.decode())/'
 n cli/engine/orphans.py 's/^_SHOWN = 5$/_SHOWN = 1/'
 n cli/engine/orphans.py 's/^        except Exception as exc:$/        except KeyError as exc:/'
+n cli/engine/orphans.py 's/^            if str(exc) in _TRANSIENT:$/            if True:/'
+n cli/engine/orphans.py 's/^                take(key, instrument_codes, value)$/                take(key, instrument_codes, value.decode().encode())/'
+n cli/engine/orphans.py 's/^            if not all(isinstance(code, str) for code in codes):$/            if False:/'
+n cli/engine/orphans.py 's/^            except Exception as exc:$/            except KeyError as exc:/'
 n cli/engine/orphans.py 's/the cache was not read in %s/the cache went unread in %s/'
 n cli/engine/orphans.py 's/^    for attempt in range(database.number_of_retries + 1):$/    for attempt in range(1):/'
+n cli/engine/orphans.py 's/^_TRANSIENT = ("LOADING", "MASTERDOWN", "BUSY")$/_TRANSIENT = ()/'
 n cli/engine/orphans.py 's/orphan currency scan failed, %s/orphan currency scan broke, %s/'
+n cli/engine/orphans.py 's/^            if str(exc) not in _TRANSIENT:$/            if False:/'
 n cli/engine/orphans.py 's/^    except Exception as exc:$/    except _Unanswered as exc:/'
 n cli/engine/orphans.py 's/^    if not config.cache.enabled:$/    if True:/'
 n cli/engine/orphans.py 's/^    except Exception as exc:$/    except BaseException as exc:/'
@@ -589,10 +708,10 @@ n cli/engine/orphans.py 's/^        return \[\]$/        return [None]/'
 n cli/engine/orphans.py 's/^    if not config.cache.enabled:$/    if False:/'
 n cli/engine/orphans.py '/^    database = _redis_cache_config(config)$/d; s/^        scan = _read_store(database)$/        scan = _read_store(_redis_cache_config(config))/'
 ```
-Expected: `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `2`, one line each, in that order. Then `: > .tmp/implementer/probes-task-1.txt`, its own call, and the 9 arm(s), each its own call:
+Expected: `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, `2`, one line each, in that order. Then `: > .tmp/implementer/probes-task-1.txt`, its own call, and the 16 arm(s), each its own call:
 Arm `1-register`:
 ```bash
-infra/scripts/mutate-probe.sh --file cli/engine/orphans.py --control 's/^PRECISION = 8$/PRECISION = 2/' --mutation 's/^            Currency.register(Currency(code, PRECISION, 0, code, CurrencyType.CRYPTO))$/            pass/' -- uv run pytest tests/test_engine_orphans.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_code_a_stored_record_names_with_no_key_and_no_registry_entry_is_registered_at_the_adapters_mint'
+infra/scripts/mutate-probe.sh --file cli/engine/orphans.py --control 's/^PRECISION = 8$/PRECISION = 2/' --mutation 's/^                Currency.register(Currency(code, PRECISION, 0, code, CurrencyType.CRYPTO))$/                pass/' -- uv run pytest tests/test_engine_orphans.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_code_a_stored_record_names_with_no_key_and_no_registry_entry_is_registered_at_the_adapters_mint'
 ```
 Arm `1-held`:
 ```bash
@@ -600,15 +719,43 @@ infra/scripts/mutate-probe.sh --file cli/engine/orphans.py --control 's/^PRECISI
 ```
 Arm `1-strict`:
 ```bash
-infra/scripts/mutate-probe.sh --file cli/engine/orphans.py --control 's/^PRECISION = 8$/PRECISION = 2/' --mutation 's/^            if _known(code):$/            if False:/' -- uv run pytest tests/test_engine_orphans.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_code_a_stored_record_names_with_no_key_and_no_registry_entry_is_registered_at_the_adapters_mint'
+infra/scripts/mutate-probe.sh --file cli/engine/orphans.py --control 's/^PRECISION = 8$/PRECISION = 2/' --mutation 's/^                if _known(code):$/                if False:/' -- uv run pytest tests/test_engine_orphans.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_code_a_stored_record_names_with_no_key_and_no_registry_entry_is_registered_at_the_adapters_mint'
+```
+Arm `1-write`:
+```bash
+infra/scripts/mutate-probe.sh --file cli/engine/orphans.py --control 's/^PRECISION = 8$/PRECISION = 2/' --mutation 's/^                take(key, instrument_codes, value)$/                take(key, instrument_codes, value) or store("SET", key, value.decode())/' -- uv run pytest tests/test_engine_orphans.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_code_a_stored_record_names_with_no_key_and_no_registry_entry_is_registered_at_the_adapters_mint'
 ```
 Arm `1-unread`:
 ```bash
 infra/scripts/mutate-probe.sh --file cli/engine/orphans.py --control 's/^_SHOWN = 5$/_SHOWN = 1/' --mutation 's/^        except Exception as exc:$/        except KeyError as exc:/' -- uv run pytest tests/test_engine_orphans.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_record_the_scan_cannot_read_is_named_at_error_and_every_other_record_is_read'
 ```
+Arm `1-lrange`:
+```bash
+infra/scripts/mutate-probe.sh --file cli/engine/orphans.py --control 's/^_SHOWN = 5$/_SHOWN = 1/' --mutation 's/^            if str(exc) in _TRANSIENT:$/            if True:/' -- uv run pytest tests/test_engine_orphans.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_record_the_scan_cannot_read_is_named_at_error_and_every_other_record_is_read'
+```
+Arm `1-decode`:
+```bash
+infra/scripts/mutate-probe.sh --file cli/engine/orphans.py --control 's/^_SHOWN = 5$/_SHOWN = 1/' --mutation 's/^                take(key, instrument_codes, value)$/                take(key, instrument_codes, value.decode().encode())/' -- uv run pytest tests/test_engine_orphans.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_record_the_scan_cannot_read_is_named_at_error_and_every_other_record_is_read'
+```
+Arm `1-str`:
+```bash
+infra/scripts/mutate-probe.sh --file cli/engine/orphans.py --control 's/^_SHOWN = 5$/_SHOWN = 1/' --mutation 's/^            if not all(isinstance(code, str) for code in codes):$/            if False:/' -- uv run pytest tests/test_engine_orphans.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_record_the_scan_cannot_read_is_named_at_error_and_every_other_record_is_read'
+```
+Arm `1-code`:
+```bash
+infra/scripts/mutate-probe.sh --file cli/engine/orphans.py --control 's/^PRECISION = 8$/PRECISION = 2/' --mutation 's/^            except Exception as exc:$/            except KeyError as exc:/' -- uv run pytest tests/test_engine_orphans.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_code_the_registry_refuses_is_named_at_error_and_every_other_code_is_registered'
+```
 Arm `1-budget`:
 ```bash
 infra/scripts/mutate-probe.sh --file cli/engine/orphans.py --control 's/the cache was not read in %s/the cache went unread in %s/' --mutation 's/^    for attempt in range(database.number_of_retries + 1):$/    for attempt in range(1):/' -- uv run pytest tests/test_engine_orphans.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_cache_that_never_answers_is_retried_on_the_backings_own_budget_and_the_start_goes_on_unscanned'
+```
+Arm `1-transient`:
+```bash
+infra/scripts/mutate-probe.sh --file cli/engine/orphans.py --control 's/^PRECISION = 8$/PRECISION = 2/' --mutation 's/^_TRANSIENT = ("LOADING", "MASTERDOWN", "BUSY")$/_TRANSIENT = ()/' -- uv run pytest tests/test_engine_orphans.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_transient_reply_is_retried_as_a_refused_connection_is'
+```
+Arm `1-reply`:
+```bash
+infra/scripts/mutate-probe.sh --file cli/engine/orphans.py --control 's/orphan currency scan failed, %s/orphan currency scan broke, %s/' --mutation 's/^            if str(exc) not in _TRANSIENT:$/            if False:/' -- uv run pytest tests/test_engine_orphans.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_any_other_reply_is_not_retried_and_the_start_goes_on_unscanned_at_error'
 ```
 Arm `1-fail-open`:
 ```bash
@@ -627,7 +774,7 @@ Arm `1-password`:
 infra/scripts/mutate-probe.sh --file cli/engine/orphans.py --control 's/^    if not config.cache.enabled:$/    if True:/' --mutation '/^    database = _redis_cache_config(config)$/d; s/^        scan = _read_store(database)$/        scan = _read_store(_redis_cache_config(config))/' -- uv run pytest tests/test_engine_orphans.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_missing_cache_password_refuses_as_the_build_does_before_any_connection'
 ```
 Expected of each: `mutate-probe: KILLED (control proven, tree restored byte-identically)`.
-- [ ] **Step 10: Commit the verdicts**, by *Probes*: the message, written to `.tmp/implementer/task1-probes-msg.txt`, a subject `test(engine): Task 1's 9 arm(s) proven by infra/scripts/mutate-probe.sh`, a body of `.tmp/implementer/probes-task-1.txt` whole, then the two trailers the session gives; then, its own call:
+- [ ] **Step 10: Commit the verdicts**, by *Probes*: the message, written to `.tmp/implementer/task1-probes-msg.txt`, a subject `test(engine): Task 1's 16 arm(s) proven by infra/scripts/mutate-probe.sh`, a body of `.tmp/implementer/probes-task-1.txt` whole, then the two trailers the session gives; then, its own call:
 ```bash
 git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/orphan-currency commit --allow-empty -F .tmp/implementer/task1-probes-msg.txt
 ```
@@ -710,18 +857,28 @@ Expected of each: `mutate-probe: KILLED (control proven, tree restored byte-iden
 ```bash
 git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/orphan-currency commit --allow-empty -F .tmp/implementer/task2-probes-msg.txt
 ```
-### Task 3: The restart harness's start calls the scan, and two loopback cases read the heal (spec D1 to D3, the topic's proof)
+### Task 3: The restart harness's start calls the scan, and three loopback cases read the heal and its premise (spec D1 to D4, the topic's proof)
 **Files:** `tests/cache_restart_child.py`, `tests/test_cache_restart.py`, `tests/slow-cases.txt`.
-The child calls the function `engine run` calls, before its own build, and records what it returned; `_Node.run` takes `orphan_scan`. The first case's listing is the basket, a pair `QQQZ/EUR` and the tokenized `AAOIxUSD` of `tests/fixtures/kraken_assetpairs_two_keys.json`, with Kraken's balance `QQQY`; the second holds an `EXTERNAL` margin position of 0.5 on `QQQZ/EUR`. Each loses the keys after its first start, starts once without the scan and once with it. The unreachable case reads the scan's own budget running out before the node's.
-- [ ] **Step 1: `tests/test_cache_restart.py`** — 7 replacements, in this order.
+The child calls the function `engine run` calls, before its own build, and records what it returned; `_Node.run` takes `orphan_scan` and the child's `timeout`. The listing of each loopback case is the basket, a pair `QQQZ/EUR` and the tokenized `AAOIxUSD` of `tests/fixtures/kraken_assetpairs_two_keys.json`, with Kraken's balance `QQQY`. The first case loses three keys after its first start, starts once without the scan and once with it, and reads each key the adapter wrote as its mint; the account case loses `QQQY`'s alone and reads the account's `TYPE`, `LLEN` and row and the start without the scan failing on the account key (spec D3's premise); the position case holds an `EXTERNAL` margin position of 0.5 on `QQQZ/EUR`. The unreachable case reads the scan's own budget running out before the node's, its child given `CHILD_TIMEOUT` and the scan's budget.
+- [ ] **Step 1: `tests/test_cache_restart.py`** — 8 replacements, in this order.
 Replace in `tests/test_cache_restart.py`:
 ```python
+import pytest
+
+from cli.engine.execgate import ARM_FILE, exec_dir
+from cli.engine.execledger import exec_record_path, read_exec_record, validate_exec_record
 from cli.engine.executor import _GATE_REFRESH
 from cli.engine.probeplan import PLAN_FILENAME
 ```
 with:
 ```python
+import pytest
+
+from cli.config import CacheSettings, EngineConfig
+from cli.engine.execgate import ARM_FILE, exec_dir
+from cli.engine.execledger import exec_record_path, read_exec_record, validate_exec_record
 from cli.engine.executor import _GATE_REFRESH
+from cli.engine.node import _CACHE_PASSWORD_VAR, _redis_cache_config
 from cli.engine.orphans import CURRENCIES, INSTRUMENT_CURRENCY_FIELDS
 from cli.engine.probeplan import PLAN_FILENAME
 ```
@@ -745,6 +902,7 @@ with:
 ```python
         quote: tuple[str, str, str] = SOL_QUOTE,
         orphan_scan: bool = True,
+        timeout: float = CHILD_TIMEOUT,
     ) -> dict:
 ```
 Replace in `tests/test_cache_restart.py`:
@@ -760,8 +918,23 @@ with:
 ```
 Replace in `tests/test_cache_restart.py`:
 ```python
+            result = subprocess.run(argv, capture_output=True, text=True, timeout=CHILD_TIMEOUT, cwd=REPO, env=env)
+```
+with:
+```python
+            result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, cwd=REPO, env=env)
+```
+Replace in `tests/test_cache_restart.py`:
+```python
 
 @pytest.mark.parametrize("shape", ["refused", "silent"])
+def test_the_cache_unreachable_at_start_fails_inside_the_budget_without_touching_the_venue(tmp_path, shape):
+    """No server runs in either shape, so no server version moves the budget these bounds hold."""
+    port, stop = (1, None) if shape == "refused" else _silent_listener()
+    node = _Node(tmp_path / "node", port)
+    try:
+        with lb.serve_with_sockets(_basket_pairs()) as (venue, data, exec_):
+            record = node.run(1, venue, data, exec_, window=PHASE1_WINDOW, valkey_port=port)
 ```
 with:
 ```python
@@ -769,7 +942,25 @@ with:
 _UNSCANNED = {"refused": "ConnectionRefusedError", "silent": "TimeoutError"}
 
 
+def _scan_budget(monkeypatch) -> float:
+    """The longest the start's orphan scan waits on a cache that never answers, ahead of the node's own budget: each
+    attempt's connect and first reply under the backing's two timeouts, and the waits between attempts."""
+    monkeypatch.setenv(_CACHE_PASSWORD_VAR, ENGINE_PASSWORD)
+    db = _redis_cache_config(EngineConfig(cache=CacheSettings(enabled=True, username=ENGINE_USER)))
+    waits = sum(min(db.factor * db.exponent_base**n / 1000, db.max_delay) for n in range(db.number_of_retries))
+    return (db.number_of_retries + 1) * (db.connection_timeout + db.response_timeout) + waits
+
+
 @pytest.mark.parametrize("shape", ["refused", "silent"])
+def test_the_cache_unreachable_at_start_fails_inside_the_budget_without_touching_the_venue(tmp_path, monkeypatch, shape):
+    """No server runs in either shape, so no server version moves the budget these bounds hold."""
+    # The child's timeout carries the scan's budget, spent before the node's own.
+    timeout = CHILD_TIMEOUT + _scan_budget(monkeypatch)
+    port, stop = (1, None) if shape == "refused" else _silent_listener()
+    node = _Node(tmp_path / "node", port)
+    try:
+        with lb.serve_with_sockets(_basket_pairs()) as (venue, data, exec_):
+            record = node.run(1, venue, data, exec_, window=PHASE1_WINDOW, valkey_port=port, timeout=timeout)
 ```
 Replace in `tests/test_cache_restart.py`:
 ```python
@@ -850,6 +1041,9 @@ def test_a_store_that_lost_the_currency_keys_of_a_pair_a_tokenized_asset_and_the
         valkey.stop()
 
     assert (first["errors"], deleted) == ([], [1, 1, 1]), first["errors"]
+    assert {code: json.loads(record) for code, record in written.items()} == {
+        code: {"code": code, "precision": 8, "iso4217": 0, "name": code, "currency_type": "CRYPTO"} for code in lost
+    }, f"{_BUMP}: the adapter no longer stores a code it does not know as the mint the scan registers: {written}"
     assert variants == set(INSTRUMENT_CURRENCY_FIELDS), (
         f"{_BUMP}: a listing of both AssetPairs classes no longer stores exactly the instrument variants the scan reads: "
         f"{sorted(variants)}"
@@ -866,6 +1060,32 @@ def test_a_store_that_lost_the_currency_keys_of_a_pair_a_tokenized_asset_and_the
         for code, key in sorted(lost.items())
     ]
     assert (healed["errors"], healed["registered"]) == ([], [])
+
+
+def test_an_account_whose_currency_key_was_lost_fails_the_whole_load_on_the_account_without_the_scan(tmp_path):
+    valkey = _Valkey(tmp_path / "valkey")
+    try:
+        valkey.start()
+        node = _Node(tmp_path / "node", valkey.port)
+        first = _orphan_start(node, 1)
+        shape = [_resp(valkey.port, ADMIN_USER, ADMIN_PASSWORD, word, _ACCOUNT) for word in ("TYPE", "LLEN")]
+        rows = _resp(valkey.port, ADMIN_USER, ADMIN_PASSWORD, "LRANGE", _ACCOUNT, "0", "-1")
+        deleted = _resp(valkey.port, ADMIN_USER, ADMIN_PASSWORD, "DEL", f"{CURRENCIES}QQQY")
+        unscanned = _orphan_start(node, 2, scan=False)
+    finally:
+        valkey.stop()
+
+    assert (first["errors"], deleted) == ([], 1), first["errors"]
+    named = [
+        (row["base_currency"], sorted(b["currency"] for b in row["balances"]), row["margins"]) for row in map(json.loads, rows)
+    ]
+    assert (shape, named) == (["list", 1], [(None, ["EUR", "QQQY"], [])]), (
+        f"{_BUMP}: the stored account is no longer one list row naming its codes in the fields the scan reads: {shape}, {named}"
+    )
+    assert unscanned["errors"] == [_lost_load(_ACCOUNT, "QQQY")], (
+        f"{_BUMP}: an account row naming a code the store lost no longer fails the whole load on the account key: "
+        f"{unscanned['errors']}"
+    )
 
 
 def test_a_position_open_on_the_instrument_whose_currency_key_was_lost_is_restored_by_the_scanned_start(tmp_path):
@@ -896,10 +1116,7 @@ def test_a_position_open_on_the_instrument_whose_currency_key_was_lost_is_restor
     assert (first["errors"], open_held(first), deleted) == ([], held, 1), first["errors"]
     codes = set().union(*named.values())
     assert (sorted(named), bool(codes), codes <= {"QQQZ", "EUR"}) == (["orders", "positions"], True, True), named
-    [error] = unscanned["errors"]
-    assert error.startswith("run raised RuntimeError: Failed to load persistent cache: ") and error.endswith(
-        ": Unknown currency: QQQZ"
-    ), error
+    assert unscanned["errors"] == [_lost_load(f"trader-SHADOW-001:instruments:{_QQQZ['instrument']}", "QQQZ")], unscanned["errors"]
     assert scanned["errors"] == [], (
         f"{_BUMP}: a start over a position open on the instrument whose currency key was lost no longer loads once the "
         "code is registered"
@@ -910,7 +1127,7 @@ def test_a_position_open_on_the_instrument_whose_currency_key_was_lost_is_restor
         f"position {_QQQZ['instrument']} 0.5 @ 150 (EXTERNAL)",
     ]
 ```
-- [ ] **Step 2: `tests/slow-cases.txt`** — 2 replacements, in this order.
+- [ ] **Step 2: `tests/slow-cases.txt`** — 3 replacements, in this order.
 Replace in `tests/slow-cases.txt`:
 ```text
 tests/test_cache_restart.py::test_a_part_fill_racing_the_startup_passs_cancel_by_txid_is_dropped_by_the_library_and_the_re_read_pass_books_it
@@ -933,11 +1150,22 @@ tests/test_cache_restart.py::test_a_start_holds_the_venues_floor_over_the_stored
 tests/test_cache_restart.py::test_a_store_that_lost_the_currency_keys_of_a_pair_a_tokenized_asset_and_the_account_loads_and_the_start_writes_them
 tests/test_cache_restart.py::test_a_submission_kraken_never_acknowledged_is_cancelled_by_its_client_id_and_ends_revoked
 ```
+Replace in `tests/slow-cases.txt`:
+```text
+tests/test_cache_restart.py::test_a_trade_frame_on_a_restored_opener_racing_the_passs_cancel_is_booked_twice_and_the_row_settles_at_the_venues_figure[without-order_qty]
+tests/test_cache_restart.py::test_an_adopted_orders_cancel_kraken_executed_in_silence_marks_its_row_ambiguous_at_warning_and_the_pass_settles_it
+```
+with:
+```text
+tests/test_cache_restart.py::test_a_trade_frame_on_a_restored_opener_racing_the_passs_cancel_is_booked_twice_and_the_row_settles_at_the_venues_figure[without-order_qty]
+tests/test_cache_restart.py::test_an_account_whose_currency_key_was_lost_fails_the_whole_load_on_the_account_without_the_scan
+tests/test_cache_restart.py::test_an_adopted_orders_cancel_kraken_executed_in_silence_marks_its_row_ambiguous_at_warning_and_the_pass_settles_it
+```
 - [ ] **Step 3: Red.** Its own call, under a minute:
 ```bash
 uv run pytest tests/test_cache_restart.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 3 -k "lost_the_currency_keys or whose_currency_key_was_lost or (cache_unreachable and refused)"
 ```
-Expected: `3 failed`. The two new cases fail on their scanned start, whose error is still the library's, `… Unknown currency: <code>` — the start without the scan, which is the case's own control, passes its assertion first — and the unreachable `refused` shape fails on `KeyError: 'registered'`.
+Expected: `3 failed, 1 passed`. The pair-and-account case and the position case fail on their scanned start, whose error is still the library's, `… Unknown currency: <code>` — the start without the scan, which is the case's own control, passes its assertion first — and the unreachable `refused` shape fails on `KeyError: 'registered'`. The account case passes: it reads the library without the scan, the premise the scan's account read stands on (spec D3), and reads the same before the child's call and after it.
 - [ ] **Step 4: `tests/cache_restart_child.py`** — 2 replacements, in this order.
 Replace in `tests/cache_restart_child.py`:
 ```python
@@ -962,12 +1190,12 @@ with:
     RECORD["registered"] = orphans_module.register_orphan_currencies(config) if CONFIG["orphan_scan"] else None
     started = time.monotonic()
 ```
-- [ ] **Step 5: Green.** Step 3's command again, its own call. Expected: `3 passed`.
+- [ ] **Step 5: Green.** Step 3's command again, its own call. Expected: `4 passed`.
 - [ ] **Step 6: The harness whole.** Its own call, about six and a half minutes; a run that would pass the call's limit is split by `-k` into parts, each its own call:
 ```bash
 ZCRYPTO_RERUN_SLOW=1 uv run pytest tests/test_cache_restart.py -n 4 -m "not retired" --durations=30 -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 ```
-Expected: a result line with `passed` and no `failed` or `error`; the `silent` shape's duration, under the child's 150 s timeout, goes into the message.
+Expected: a result line with `passed` and no `failed` or `error`; the `silent` shape's duration goes into the message, the child's timeout for that case being `CHILD_TIMEOUT` and the scan's budget, `_scan_budget`.
 - [ ] **Step 7: Stage, then the gate.** Its own call:
 ```bash
 git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/orphan-currency add tests/cache_restart_child.py tests/test_cache_restart.py tests/slow-cases.txt
@@ -978,7 +1206,7 @@ Then `uv run pre-commit run -a` until clean, and this `add` again where it rewro
 T="$(infra/scripts/consumers.sh --tests tests/cache_restart_child.py tests/test_cache_restart.py tests/slow-cases.txt 2>.tmp/implementer/consumers3.err | grep -v '^#' | grep -v '^$' | grep -v test_grafana_push_sh | sort -u | tr '\n' ' ' | sed 's/ *$//')"; [ -n "$T" ] || exit 1; echo "$T" > .tmp/implementer/task3-tests.txt; uv run pytest $T -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 8
 ```
 Expected: a result line with `passed` and no `failed` or `error`.
-- [ ] **Step 9: Commit.** The message, written to `.tmp/implementer/task3-msg.txt`: a subject `test(engine): the restart harness's start registers lost currency keys, a position open included`; a body saying that the child calls `register_orphan_currencies` before its build as `engine run` does, `orphan_scan` off being a case's control start, that the two loopback cases lose the currency keys of a pair, a tokenized asset and the account, and of a pair with an `EXTERNAL` position open, and read the library's failure without the scan and the load, the restore and each key written back with it, that the unreachable case reads the scan's WARNING, `probe skipped: slow case` for the two new cases, and that the arm through the `refused` shape is the next commit; then the Step 6 command and its result line with the `silent` shape's duration, and the Step 8 command with its file list from `.tmp/implementer/task3-tests.txt`, each in a code span with its result line; then the two trailers the session gives. Commit, its own call.
+- [ ] **Step 9: Commit.** The message, written to `.tmp/implementer/task3-msg.txt`: a subject `test(engine): the restart harness's start registers lost currency keys, a position open included`; a body saying that the child calls `register_orphan_currencies` before its build as `engine run` does, `orphan_scan` off being a case's control start, that the three loopback cases lose the currency keys of a pair, a tokenized asset and the account, of the account alone, and of a pair with an `EXTERNAL` position open, and read the library's failure without the scan, on the account's own key where it alone lost its key, and the load, the restore and each key written back as the adapter's mint with it, that the unreachable case reads the scan's WARNING under a child timeout carrying the scan's budget, `probe skipped: slow case` for the three new cases, and that the arm through the `refused` shape is the next commit; then the Step 6 command and its result line with the `silent` shape's duration, and the Step 8 command with its file list from `.tmp/implementer/task3-tests.txt`, each in a code span with its result line; then the two trailers the session gives. Commit, its own call.
 - [ ] **Step 10: The arms, on the committed tree** (*Probes*). First, its own call, the lines each control and each mutation changes:
 ```bash
 n() { sed "$2" "$1" | diff "$1" - | grep -c '^<'; }
@@ -997,7 +1225,7 @@ git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/orphan-currency com
 ```
 ### Task 4: The read-only `orphans` mode of the clear's script (spec D7, *owner's*)
 **Files:** `infra/scripts/cache-prefix-clear.py`, `tests/test_cache_prefix_clear.py`.
-The mode reads through the proxy's namespace as the clear's modes do, with the clear's own `Cache` client, and prints the footprints: every code with no key, known to the wheel or not.
+The mode reads through the proxy's namespace as the clear's modes do, with the clear's own `Cache` client, and prints the footprints: every code with no key, known to the wheel or not. It reads each record as the engine's scan does (spec D4): a value decoded inside the read of its key, a currency field that is not a string, and an account key the cache answers with an error reply are each one record named. Its cases run under the engine's ACL line less every write, so a write the mode sent is refused, not stored (spec D7).
 - [ ] **Step 1: `tests/test_cache_prefix_clear.py`** — one replacement.
 Replace in `tests/test_cache_prefix_clear.py`:
 ```python
@@ -1010,9 +1238,10 @@ with:
 
 def _orphan_store(port: int) -> None:
     """The record shapes `tests/test_engine_orphans.py` plants, read by both readers: two lost codes on instruments of
-    the two variants the listing stores, one an account row names, one with its key, a variant neither reads, and an
-    account row that is no record."""
-    from tests.test_engine_orphans import _account, _instrument
+    the two variants the listing stores, one an account row names, one with its key, a variant neither reads, a value
+    that is not UTF-8, a currency field that is not a string, an account row that is no record and an account key that
+    is no list."""
+    from tests.test_engine_orphans import _account, _instrument, _undecodable
 
     strings = {
         "trader-SHADOW-001:instruments:QQQZ/EUR.KRAKEN": _instrument("CurrencyPair", "QQQZ", "EUR"),
@@ -1021,9 +1250,12 @@ def _orphan_store(port: int) -> None:
         "trader-SHADOW-001:currencies:QQQK": "{}",
         "trader-SHADOW-001:currencies:EUR": "{}",
         "trader-SHADOW-001:instruments:XBTUSD.KRAKEN": _instrument("CryptoPerpetual", "QQQP", "USD"),
+        "trader-SHADOW-001:instruments:QQQN/EUR.KRAKEN": '{"CurrencyPair": {"base_currency": null, "quote_currency": "EUR"}}',
+        "trader-SHADOW-001:accounts:KRAKEN-003": "{}",
     }
     for key, value in strings.items():
         _resp(port, ADMIN_USER, ADMIN_PASSWORD, "SET", key, value)
+    _undecodable(port, "trader-SHADOW-001:instruments:QQQU/EUR.KRAKEN")
     _resp(
         port, ADMIN_USER, ADMIN_PASSWORD, "RPUSH", "trader-SHADOW-001:accounts:KRAKEN-001", _account("EUR"), _account("QQQY", "EUR")
     )
@@ -1031,7 +1263,9 @@ def _orphan_store(port: int) -> None:
 
 
 def test_orphans_names_each_code_with_no_key_and_each_record_it_cannot_read_and_writes_nothing(tmp_path, capsys):
-    server = _Valkey(tmp_path / "valkey")
+    from tests.test_engine_orphans import _read_only
+
+    server = _read_only(tmp_path / "valkey")
     server.start()
     try:
         _orphan_store(server.port)
@@ -1043,19 +1277,26 @@ def test_orphans_names_each_code_with_no_key_and_each_record_it_cannot_read_and_
 
     assert rc == 1 and after == before, out
     assert out.splitlines()[1:] == [
-        "instruments 4, accounts 2, currency keys 2",
+        "instruments 6, accounts 3, currency keys 2",
         "orphan AAOIx: trader-SHADOW-001:instruments:AAOIx/USD.KRAKEN",
         "orphan QQQY: trader-SHADOW-001:accounts:KRAKEN-001",
         "orphan QQQZ: trader-SHADOW-001:instruments:QQQZ/EUR.KRAKEN",
         "orphan USD: trader-SHADOW-001:instruments:AAOIx/USD.KRAKEN",
         "not read: trader-SHADOW-001:accounts:KRAKEN-002 (KeyError: 'balances')",
+        "not read: trader-SHADOW-001:accounts:KRAKEN-003 (the cache answered WRONGTYPE)",
+        "not read: trader-SHADOW-001:instruments:QQQN/EUR.KRAKEN (ValueError: a currency field that is not a string: "
+        "['EUR', None])",
+        "not read: trader-SHADOW-001:instruments:QQQU/EUR.KRAKEN (UnicodeDecodeError: 'utf-8' codec can't decode byte "
+        "0xff in position 0: invalid start byte)",
         "not read: trader-SHADOW-001:instruments:XBTUSD.KRAKEN (ValueError: no row for the variant CryptoPerpetual)",
-        "orphans 4, not read 2",
+        "orphans 4, not read 5",
     ]
 
 
 def test_orphans_reads_a_store_with_no_orphan_as_a_pass(tmp_path, capsys):
-    server = _Valkey(tmp_path / "valkey")
+    from tests.test_engine_orphans import _read_only
+
+    server = _read_only(tmp_path / "valkey")
     server.start()
     try:
         _resp(
@@ -1080,8 +1321,9 @@ def test_orphans_and_the_engines_scan_read_one_store_alike(tmp_path, monkeypatch
     lookup, holds the same codes against the same keys and leaves the same records unread."""
     from cli.config import CacheSettings, EngineConfig
     from cli.engine import node, orphans
+    from tests.test_engine_orphans import _read_only
 
-    server = _Valkey(tmp_path / "valkey")
+    server = _read_only(tmp_path / "valkey")
     server.start()
     try:
         _orphan_store(server.port)
@@ -1224,9 +1466,11 @@ def orphans(host: Host) -> int:
     found: dict[str, set[str]] = {}
     unread: list[str] = []
 
-    def take(key: str, read, record) -> None:
+    def take(key: str, read, record: bytes) -> None:
         try:
-            codes = read(_text(record))
+            codes = read(record.decode())
+            if not all(isinstance(code, str) for code in codes):
+                raise ValueError(f"a currency field that is not a string: {sorted(codes, key=repr)}")
         except Exception as exc:
             unread.append(f"{key} ({type(exc).__name__}: {exc})")
             return
@@ -1239,7 +1483,12 @@ def orphans(host: Host) -> int:
             if record is not None:
                 take(key, instrument_codes, record)
     for key in accounts:
-        for row in cache("LRANGE", key, 0, -1):
+        try:
+            rows = cache("LRANGE", key, 0, -1)
+        except ErrorReply as exc:
+            unread.append(f"{key} (the cache answered {exc.word()})")
+            continue
+        for row in rows:
             take(key, account_codes, row)
     print(f"instruments {len(instruments)}, accounts {len(accounts)}, currency keys {len(held)}")
     for code in sorted(found):
@@ -1275,7 +1524,7 @@ Then `uv run pre-commit run -a` until clean, and this `add` again where it rewro
 T="$(infra/scripts/consumers.sh --tests infra/scripts/cache-prefix-clear.py tests/test_cache_prefix_clear.py 2>.tmp/implementer/consumers4.err | grep -v '^#' | grep -v '^$' | grep -v test_grafana_push_sh | sort -u | tr '\n' ' ' | sed 's/ *$//')"; [ -n "$T" ] || exit 1; echo "$T" > .tmp/implementer/task4-tests.txt; uv run pytest $T -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 8
 ```
 Expected: a result line with `passed` and no `failed` or `error`.
-- [ ] **Step 7: Commit.** The message, written to `.tmp/implementer/task4-msg.txt`: a subject `feat(infra): cache-prefix-clear.py orphans reads the store's orphan currencies, writing nothing`; a body saying that the mode names each code a stored instrument or account record names with no currency key, and each record it cannot read, exits 1 on either, and that one planted store read by the mode and by the engine's scan reads alike, and that its proof by `infra/scripts/mutate-probe.sh` is the next commit; then the Step 6 command with its file list from `.tmp/implementer/task4-tests.txt`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
+- [ ] **Step 7: Commit.** The message, written to `.tmp/implementer/task4-msg.txt`: a subject `feat(infra): cache-prefix-clear.py orphans reads the store's orphan currencies, writing nothing`; a body saying that the mode names each code a stored instrument or account record names with no currency key, and each record it cannot read, a value that is not UTF-8, a field that is not a string and an account key that is no list included, exits 1 on either, that its cases run under the engine's ACL line less every write, and that one planted store read by the mode and by the engine's scan reads alike, and that its proof by `infra/scripts/mutate-probe.sh` is the next commit; then the Step 6 command with its file list from `.tmp/implementer/task4-tests.txt`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
 - [ ] **Step 8: The arms, on the committed tree** (*Probes*). First, its own call, the lines each control and each mutation changes:
 ```bash
 n() { sed "$2" "$1" | diff "$1" - | grep -c '^<'; }
@@ -1283,8 +1532,12 @@ n infra/scripts/cache-prefix-clear.py 's/^            unread.append(f"{key} ({ty
 n infra/scripts/cache-prefix-clear.py 's/^        for code in codes - held:$/        for code in codes:/'
 n infra/scripts/cache-prefix-clear.py 's/^    return 0 if not found and not unread else 1$/    return 0/'
 n infra/scripts/cache-prefix-clear.py '/^INSTRUMENT_CURRENCY_FIELDS = {$/,/^}$/{/"TokenizedAsset"/d}'
+n infra/scripts/cache-prefix-clear.py 's/^                take(key, instrument_codes, record)$/                take(key, instrument_codes, record) or cache("SET", key, record)/'
+n infra/scripts/cache-prefix-clear.py 's/^            unread.append(f"{key} (the cache answered {exc.word()})")$/            raise/'
+n infra/scripts/cache-prefix-clear.py 's/^                take(key, instrument_codes, record)$/                take(key, instrument_codes, record.decode().encode())/'
+n infra/scripts/cache-prefix-clear.py 's/^            if not all(isinstance(code, str) for code in codes):$/            if False:/'
 ```
-Expected: `1`, `1`, `1`, `1`, one line each, in that order. Then `: > .tmp/implementer/probes-task-4.txt`, its own call, and the 3 arm(s), each its own call:
+Expected: `1`, `1`, `1`, `1`, `1`, `1`, `1`, `1`, one line each, in that order. Then `: > .tmp/implementer/probes-task-4.txt`, its own call, and the 7 arm(s), each its own call:
 Arm `4-held`:
 ```bash
 infra/scripts/mutate-probe.sh --file infra/scripts/cache-prefix-clear.py --control 's/^            unread.append(f"{key} ({type(exc).__name__}: {exc})")$/            unread.append(key)/' --mutation 's/^        for code in codes - held:$/        for code in codes:/' -- uv run pytest tests/test_cache_prefix_clear.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_orphans_names_each_code_with_no_key_and_each_record_it_cannot_read_and_writes_nothing'
@@ -1297,15 +1550,31 @@ Arm `4-parity`:
 ```bash
 infra/scripts/mutate-probe.sh --file infra/scripts/cache-prefix-clear.py --control 's/^            unread.append(f"{key} ({type(exc).__name__}: {exc})")$/            unread.append(key)/' --mutation '/^INSTRUMENT_CURRENCY_FIELDS = {$/,/^}$/{/"TokenizedAsset"/d}' -- uv run pytest tests/test_cache_prefix_clear.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_orphans_and_the_engines_scan_read_one_store_alike'
 ```
+Arm `4-write`:
+```bash
+infra/scripts/mutate-probe.sh --file infra/scripts/cache-prefix-clear.py --control 's/^            unread.append(f"{key} ({type(exc).__name__}: {exc})")$/            unread.append(key)/' --mutation 's/^                take(key, instrument_codes, record)$/                take(key, instrument_codes, record) or cache("SET", key, record)/' -- uv run pytest tests/test_cache_prefix_clear.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_orphans_names_each_code_with_no_key_and_each_record_it_cannot_read_and_writes_nothing'
+```
+Arm `4-lrange`:
+```bash
+infra/scripts/mutate-probe.sh --file infra/scripts/cache-prefix-clear.py --control 's/^            unread.append(f"{key} ({type(exc).__name__}: {exc})")$/            unread.append(key)/' --mutation 's/^            unread.append(f"{key} (the cache answered {exc.word()})")$/            raise/' -- uv run pytest tests/test_cache_prefix_clear.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_orphans_names_each_code_with_no_key_and_each_record_it_cannot_read_and_writes_nothing'
+```
+Arm `4-decode`:
+```bash
+infra/scripts/mutate-probe.sh --file infra/scripts/cache-prefix-clear.py --control 's/^            unread.append(f"{key} ({type(exc).__name__}: {exc})")$/            unread.append(key)/' --mutation 's/^                take(key, instrument_codes, record)$/                take(key, instrument_codes, record.decode().encode())/' -- uv run pytest tests/test_cache_prefix_clear.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_orphans_names_each_code_with_no_key_and_each_record_it_cannot_read_and_writes_nothing'
+```
+Arm `4-str`:
+```bash
+infra/scripts/mutate-probe.sh --file infra/scripts/cache-prefix-clear.py --control 's/^            unread.append(f"{key} ({type(exc).__name__}: {exc})")$/            unread.append(key)/' --mutation 's/^            if not all(isinstance(code, str) for code in codes):$/            if False:/' -- uv run pytest tests/test_cache_prefix_clear.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_orphans_names_each_code_with_no_key_and_each_record_it_cannot_read_and_writes_nothing'
+```
 Expected of each: `mutate-probe: KILLED (control proven, tree restored byte-identically)`.
-- [ ] **Step 9: Commit the verdicts**, by *Probes*: the message, written to `.tmp/implementer/task4-probes-msg.txt`, a subject `test(infra): Task 4's 3 arm(s) proven by infra/scripts/mutate-probe.sh`, a body of `.tmp/implementer/probes-task-4.txt` whole, then the two trailers the session gives; then, its own call:
+- [ ] **Step 9: Commit the verdicts**, by *Probes*: the message, written to `.tmp/implementer/task4-probes-msg.txt`, a subject `test(infra): Task 4's 7 arm(s) proven by infra/scripts/mutate-probe.sh`, a body of `.tmp/implementer/probes-task-4.txt` whole, then the two trailers the session gives; then, its own call:
 ```bash
 git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/orphan-currency commit --allow-empty -F .tmp/implementer/task4-probes-msg.txt
 ```
 ### Task 5: The runbooks say what the store now does (spec D9, the topic's (g))
 **Files:** `infra/runbooks/cache.md`, `infra/runbooks/engine-procedures.md`.
 No guard changes and no probe is owed.
-- [ ] **Step 1: Load `zcrypto-refine-rules`**, and read what it asks of an edit to a top-level runbook page.
+- [ ] **Step 1: Read `.claude/skills/zcrypto-refine-rules/SKILL.md` with the Read tool**, its *Before you write guidance* and its universal test, for what it asks of an edit to a top-level runbook page; never through the Skill tool, whose load would switch the session to the `fable` its front matter pins, against the owner's ruling of 2026-12-08T21:02:19.773Z (*Global Constraints*). `tests/test_guidance_guard.py` in Step 5's command is the mechanical check.
 - [ ] **Step 2: `infra/runbooks/cache.md`** — 4 replacements, in this order.
 Replace in `infra/runbooks/cache.md`:
 ```text
@@ -1340,7 +1609,7 @@ Replace in `infra/runbooks/cache.md`:
 with:
 ```text
 
-**The store is behind, and it stays behind.** After a cache outage — a proxy without a backend, a session cut by a failover or by the proxy losing every Sentinel's vote for the routed node, a dead link — the library reconnects lazily on the next write, which fails and is dropped, and the write after it opens a fresh connection; nothing written during the outage is replayed. An order whose creating write was lost never gets its key and logs the WARN on every later event; a lost position key is a silent no-op. The library writes a new instrument and its currencies as separate writes, so a lost write can leave a stored instrument naming a currency the store holds no key for — an orphan — and the library's own load fails the whole start on it, `Failed to load persistent cache: … Unknown currency: <code>`, the unit restarting into it whether a position is open or not. The engine's start reads the store before the load and registers each such code, logging `orphan currency <code> registered at precision 8` at WARNING with the keys that name it, and the start's listing read writes the key back. So the store is behind by everything written while the link was down and by the dropped write, and the engine's next restart is taken flat where a margin position is open: [the restart rule](engine-procedures.md#engine-restart-margin-position)'s test refuses a restart with a margin position open once this, `zcrypto-cache-proxy-no-backend` or `zcrypto-cache-proxy-no-engine-session` has fired since the engine's last boot; over rung 3's held spot book, which that test does not read, [rung 3's restart step](engine-procedures.md#rung-3-after-a-restart)'s boot read is the check. Detection comes from writes alone: nothing is logged at the cut itself, and an engine that writes nothing logs nothing about an outage, which the no-session rule covers from the proxy's side. The engine itself keeps trading.
+**The store is behind, and it stays behind.** After a cache outage — a proxy without a backend, a session cut by a failover or by the proxy losing every Sentinel's vote for the routed node, a dead link — the library reconnects lazily on the next write, which fails and is dropped, and the write after it opens a fresh connection; nothing written during the outage is replayed. An order whose creating write was lost never gets its key and logs the WARN on every later event; a lost position key is a silent no-op. The library writes a new instrument and its currencies as separate writes, so a lost write can leave a stored instrument naming a currency the store holds no key for — an orphan — and the library's own load fails the whole start on it, `Failed to load persistent cache: … Unknown currency: <code>`, the unit restarting into it whether a position is open or not. An engine image with the start's orphan scan, whose boot logs an `orphan currency scan` line, reads the store before the load and registers each such code, logging `orphan currency <code> registered at precision 8` at WARNING with the keys that name it, and the start's listing read writes the key back; on an image without the scan, whose boot logs no such line, an orphan stops each start until the store is cleared. So the store is behind by everything written while the link was down and by the dropped write, and the engine's next restart is taken flat where a margin position is open: [the restart rule](engine-procedures.md#engine-restart-margin-position)'s test refuses a restart with a margin position open once this, `zcrypto-cache-proxy-no-backend` or `zcrypto-cache-proxy-no-engine-session` has fired since the engine's last boot; over rung 3's held spot book, which that test does not read, [rung 3's restart step](engine-procedures.md#rung-3-after-a-restart)'s boot read is the check. Detection comes from writes alone: nothing is logged at the cut itself, and an engine that writes nothing logs nothing about an outage, which the no-session rule covers from the proxy's side. The engine itself keeps trading.
 
 ```
 Replace in `infra/runbooks/cache.md`:
@@ -1351,10 +1620,10 @@ Replace in `infra/runbooks/cache.md`:
 with:
 ```text
 3. **Record the outage against the boot**: the engine's next restart is taken flat where a margin position is open, whatever the positions page reads, until a boot line after it counts the positions again.
-4. **Read the start's scan at the next boot**: an `orphan currency <code> registered` WARNING names a code this outage, or an earlier one, lost, and that start loaded. An `orphan currency scan` line at ERROR names a stored record the scan could not read, or a defect in the scan, and a `Failed to load persistent cache` line is a start that did not load: take either line to the owner, who reads the store with `ssh zcrypto sudo python3 - orphans < infra/scripts/cache-prefix-clear.py`, which writes nothing and prints `orphan <code>: <keys>` per code and `not read: <key> (<error>)` per record, and exits 0 on `orphans 0, not read 0`.
+4. **Read the start's orphan scan at the next boot**: an image with the scan logs an `orphan currency scan` line at each start with the cache enabled, and a boot with none runs an image without it, where an orphan stops the start with `Failed to load persistent cache: … Unknown currency: <code>`. With the scan, an `orphan currency <code> registered` WARNING names a code this outage, or an earlier one, lost, and that start loaded. An `orphan currency` line at ERROR names a stored record the scan could not read, a code it could not register, or a defect in the scan, and a `Failed to load persistent cache` line is a start that did not load: take either line to the owner, who reads the store with `ssh zcrypto sudo python3 - orphans < infra/scripts/cache-prefix-clear.py`, which writes nothing and prints `orphan <code>: <keys>` per code and `not read: <key> (<error>)` per record, and exits 0 on `orphans 0, not read 0`. A start that does not load is cleared by [the prefix-wide form](engine-procedures.md#engine-clear-stored-account-prefix-wide) on a flat book; with a position open the engine stays down until the owner rules.
 
 ```
-- [ ] **Step 3: `infra/runbooks/engine-procedures.md`** — 3 replacements, in this order.
+- [ ] **Step 3: `infra/runbooks/engine-procedures.md`** — 5 replacements, in this order.
 Replace in `infra/runbooks/engine-procedures.md`:
 ```text
 
@@ -1400,6 +1669,22 @@ with:
    sudo docker logs --since 30m zcrypto-engine 2>&1 | grep -E 'cache restore|Received [0-9]|Reconciliation complete|the venue holds|Unresolved positions|Failed to get mass status|could not be read|fill on restored order|by its txid|instrument not in cache|order event ignored|Failed to load account|Failed to load persistent cache|orphan currency|Error on cache insert|bounded fill|ledgered reducer|CRITICAL'
    ```
 ````
+Replace in `infra/runbooks/engine-procedures.md`:
+```text
+   sudo docker logs --since 30m zcrypto-engine 2>&1 | grep -E 'Loaded cache in|Integrity check passed|Skipping currency|Reconciliation complete|Stored currency|Failed to load account|nautilus_infrastructure::redis::queries|Error on cache insert|bounded fill'
+```
+with:
+```text
+   sudo docker logs --since 30m zcrypto-engine 2>&1 | grep -E 'Loaded cache in|Integrity check passed|Skipping currency|Reconciliation complete|Stored currency|Failed to load account|Failed to load persistent cache|orphan currency|nautilus_infrastructure::redis::queries|Error on cache insert|bounded fill'
+```
+Replace in `infra/runbooks/engine-procedures.md`:
+```text
+6. **The second start**, the next restart by whichever procedure takes it: step 5's read again, with no `[ERROR]` line from `nautilus_infrastructure::redis::queries`, no `Failed to load account`, no `Error on cache insert`, no `bounded fill` line, the EUR WARN allowed again, and, with no fill since the clear, step 5's inventory still printing `absent`. A start reading otherwise goes to the owner. Once it passes, each list the run's inventories wrote is removed, `ssh zcrypto sudo rm /var/lib/zcrypto-engine/cache-prefix-clear-<stamp>.keys` for each.
+```
+with:
+```text
+6. **The second start**, the next restart by whichever procedure takes it: step 5's read again, with no `[ERROR]` line from `nautilus_infrastructure::redis::queries`, no `Failed to load account`, no `Failed to load persistent cache`, no `orphan currency` line other than the scan's count, `orphan currency scan: … read, 0 code(s) registered in …`, no `Error on cache insert`, no `bounded fill` line, the EUR WARN allowed again, and, with no fill since the clear, step 5's inventory still printing `absent`. A start reading otherwise goes to the owner. Once it passes, each list the run's inventories wrote is removed, `ssh zcrypto sudo rm /var/lib/zcrypto-engine/cache-prefix-clear-<stamp>.keys` for each.
+```
 - [ ] **Step 4: Stage, then the gate.** Its own call:
 ```bash
 git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/orphan-currency add infra/runbooks/cache.md infra/runbooks/engine-procedures.md
@@ -1410,10 +1695,10 @@ Then `uv run pre-commit run -a` until clean, and this `add` again where it rewro
 T="$({ infra/scripts/consumers.sh --tests infra/runbooks/cache.md infra/runbooks/engine-procedures.md 2>.tmp/implementer/consumers5.err; printf '%s\n' tests/test_internal_terms_not_operator_visible.py tests/test_guidance_guard.py; } | grep -v '^#' | grep -v '^$' | grep -v test_grafana_push_sh | sort -u | tr '\n' ' ' | sed 's/ *$//')"; [ -n "$T" ] || exit 1; echo "$T" > .tmp/implementer/task5-tests.txt; uv run pytest $T -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 8
 ```
 Expected: a result line with `passed` and no `failed` or `error`.
-- [ ] **Step 6: Commit.** The message, written to `.tmp/implementer/task5-msg.txt`: a subject `docs(runbooks): a lost write's orphan currency, the start's scan and the boot reads that name them`; a body saying that `cache.md` says the engine writes on a listing change and what an orphan does and how the next boot reads it, and that `engine-procedures.md`'s three boot reads grep the failed load and the registration and rung 2's `XDG` line is retired; then the Step 5 command with its file list from `.tmp/implementer/task5-tests.txt`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
-### Task 6: `T0233` resolved and archived (spec D10, *owner's*)
+- [ ] **Step 6: Commit.** The message, written to `.tmp/implementer/task5-msg.txt`: a subject `docs(runbooks): a lost write's orphan currency, the start's scan and the boot reads that name them`; a body saying that `cache.md` says the engine writes on a listing change and what an orphan does and how the next boot reads it, each passage qualified by the running image through the scan's own boot line, step 4 ending on the remedy, and that `engine-procedures.md`'s four boot reads grep the failed load and the registration, the prefix-wide form's second start lists both among the lines it must not show, and rung 2's `XDG` line is retired; then the Step 5 command with its file list from `.tmp/implementer/task5-tests.txt`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
+### Task 6: `T0233` resolved and archived (spec D10)
 **Files:** `docs/open-topics/T0233-an-instrument-stored-without-its-currency-aborts-the-engine-start.md` moved to `docs/open-topics/archive/T0233-an-instrument-stored-without-its-currency-aborts-the-engine-start.md`, `docs/open-topics/README.md`.
-Its (c1), amendments, log line, proof and (g) are this branch's Tasks 1 to 5; the rollout is the fleet's and (d) the owner's (spec D10). Its `## Resolution` names what disposed of it and what the spec's readings corrected in its findings, which stay as they were read on 2026-12-08.
+Its (c1), amendments, log line, proof and (g) are this branch's Tasks 1 to 5; the rollout is the fleet's concern, and (d) and (e) leave the file for the coordinator's ledger, so the archived file carries no live item (spec D10, `topic-ops`' *Closing a topic*). Its `## Resolution` names what disposed of it and what the spec's readings corrected in its findings, which stay as they were read on 2026-12-08.
 - [ ] **Step 1: Load `topic-ops`**, and read its *Closing a topic* and *Index sync*.
 - [ ] **Step 2: The move.** Its own call:
 ```bash
@@ -1460,11 +1745,11 @@ with:
 
 ## Resolution
 
-Resolved by spec `docs/specs/00176-orphan-currency-load-design.md` and plan `docs/plans/00176-orphan-currency-load.md`, the commits of `feat/00176-orphan-currency` after `e37e07c7b`: `engine run` and the restart harness's child call `cli/engine/orphans.py`'s `register_orphan_currencies` before the node is built, which reads the store's instrument and account records and registers each code a record names that has no currency key and the wheel does not know, as the adapter mints it, logging each at WARNING; it opens the backing's own configuration, retries on its budget and fails open (spec D1 to D6). Two loopback cases in `tests/test_cache_restart.py` lose the currency keys of a pair, a tokenized asset and the account, and of a pair with a position open on it: the start without the scan fails with the library's `Unknown currency: <code>`, and the start with it loads, restores the position and writes each key back as the adapter first wrote it. `infra/scripts/cache-prefix-clear.py orphans` reads the production store, writing nothing (spec D7), and `infra/runbooks/cache.md` and `infra/runbooks/engine-procedures.md` carry (g). The image's rollout is the fleet's; until the engine runs it, (e) stands as the coordinator's. (d), the upstream issue, is the owner's to file, carried in the pull request's follow-ups.
+Resolved by spec `docs/specs/00176-orphan-currency-load-design.md` and plan `docs/plans/00176-orphan-currency-load.md`, the commits of `feat/00176-orphan-currency` after `e37e07c7b`: `engine run` and the restart harness's child call `cli/engine/orphans.py`'s `register_orphan_currencies` before the node is built, which reads the store's instrument and account records and registers each code a record names that has no currency key and the wheel does not know, as the adapter mints it, logging each at WARNING; it opens the backing's own configuration, retries on its budget and fails open (spec D1 to D6). Three loopback cases in `tests/test_cache_restart.py` lose the currency keys of a pair, a tokenized asset and the account, of the account alone, and of a pair with a position open on it: the start without the scan fails with the library's `Unknown currency: <code>`, on the account's own key where the account alone lost its key, and the start with it loads, restores the position and writes each key back as the adapter first wrote it. `infra/scripts/cache-prefix-clear.py orphans` reads the production store, writing nothing (spec D7), and `infra/runbooks/cache.md` and `infra/runbooks/engine-procedures.md` carry (g). The image's rollout is the fleet's concern; (d), the upstream issue, and (e), the read before a planned restart until the engine runs the image, leave this topic with its close, carried by the coordinator's ledger.
 
 What the spec's readings of 2026-12-08 on the installed wheel corrected in the findings above:
 
-- R3's accounts are covered, not out of scope: an account row naming a code the store lost fails the whole load, `failed to restore Redis cache key 'trader-SHADOW-001:accounts:KRAKEN-001'`, and the scan reads every row of the list.
+- R3's accounts are covered, not out of scope: an account row naming a code the store lost fails the whole load, `failed to restore Redis cache key 'trader-SHADOW-001:accounts:KRAKEN-001'`, which a case asserts, and the scan reads every row of the list.
 - A stored order or position names no currency its instrument does not, so neither is read; a case asserts it.
 - The proof's "with a position open the fix is read from the code only" no longer holds: a case restores an `EXTERNAL` position over a scanned start.
 - `#rung-2-after-a-restart` item 3's `Unknown currency: XDG` line is retired: this wheel carries DOGE as `DOGE` across restarts, and an account that cannot decode stops the start.
@@ -1484,12 +1769,12 @@ Then `uv run pre-commit run -a` until clean, and this `add` again where it rewro
 T="$(infra/scripts/consumers.sh --tests docs/open-topics/README.md docs/open-topics/archive/T0233-an-instrument-stored-without-its-currency-aborts-the-engine-start.md 2>.tmp/implementer/consumers6.err | grep -v '^#' | grep -v '^$' | grep -v test_grafana_push_sh | sort -u | tr '\n' ' ' | sed 's/ *$//')"; [ -n "$T" ] || exit 1; echo "$T" > .tmp/implementer/task6-tests.txt; uv run pytest $T -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 8
 ```
 Expected: a result line with `passed` and no `failed` or `error`.
-- [ ] **Step 7: Commit.** The message, written to `.tmp/implementer/task6-msg.txt`: a subject `docs(open-topics): T0233 resolved — a start registers a stored record's lost currency, archived`; a body saying that the topic closes with this branch, the image's rollout being the fleet's and (d) a follow-up of the pull request; then the Step 6 command with its file list from `.tmp/implementer/task6-tests.txt`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
+- [ ] **Step 7: Commit.** The message, written to `.tmp/implementer/task6-msg.txt`: a subject `docs(open-topics): T0233 resolved — a start registers a stored record's lost currency, archived`; a body saying that the topic closes with this branch, the image's rollout being the fleet's concern and (d) and (e) carried by the coordinator's ledger, so the archived file carries no live item; then the Step 6 command with its file list from `.tmp/implementer/task6-tests.txt`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
 ### Task 7: The `[00176]` entries in the decisions log (spec D11)
 **Files:** `docs/research/14.phase6-decisions.md`.
-Four entries: the carry ruling of 2026-12-08 with the owner's answer, and one for each of the three choices the spec marks *owner's* — the registration's level (D6), the read-only surface (D7) and the topic's disposition (D10).
+Two entries: the fix's design, taken by the spec (D1, D4, D5, D8) over the options `T0233` weighed, and the registration's level (D6), the owner's, since it changes what pages. The carry, the read-only surface (D7) and the topic's disposition (D10) are process and tooling choices, which `iteration-closeout` does not log (spec D11).
 - [ ] **Step 1: Load `iteration-closeout`**, whose form the entries below follow.
-- [ ] **Step 2: The answers.** The coordinator supplies, by message: the options of 2026-12-08T17:26:02.486Z as they were put, one line each in the `[00175]` form, for `{{OPTIONS-CARRY}}`; and for each of D6, D7 and D10 the owner's stamp and verbatim answer for its `{{STAMP-…}}` and `{{ANSWER-…}}`. `{{LOGGED}}` is the day `date -u +%F` prints when the entry is written. A slot whose value has not been supplied stops the task there, reported to the coordinator: no entry is committed with a slot in it, and none is filled from the recommendation. An answer that takes another option moves `**Taken** (owner, …), verbatim "…"` to that option's line and the entry's `(Decision: N)` with it, and each carrier of the choice is the coordinator's to amend first, as Global Constraints lists them.
+- [ ] **Step 2: The answer.** The coordinator supplies, by message, D6's owner's stamp and verbatim answer for `{{STAMP-D6}}` and `{{ANSWER-D6}}`. `{{LOGGED}}` is the day `date -u +%F` prints when the entry is written. A slot whose value has not been supplied stops the task there, reported to the coordinator: no entry is committed with a slot in it, and none is filled from the recommendation. An answer that takes the other option moves `**Taken** (owner, …), verbatim "…"` to that option's line and the entry's `(Decision: N)` with it, and each carrier of D6 is the coordinator's to amend first, as Global Constraints lists them.
 - [ ] **Step 3: The entries** — one replacement. The slots are filled from Step 2 as the replacement is applied.
 Replace in `docs/research/14.phase6-decisions.md`:
 ```text
@@ -1501,17 +1786,11 @@ with:
   2. **"Change the text first"** — "Tell me what to change; the amendment is redrafted and put to you again."
   Logged 2026-12-08 on feat/00175-rung3-nav-2500.
 
-[00176] How is the durable fix for an engine start that a stored record's lost currency stops carried? (Decision: "Topic now, spec soon (Recommended)")
-  Asked, verbatim: "Today's crash cause, traced and reproduced offline: when the engine's cache connection drops (12-07 20:55:59Z 'broken pipe'), the library discards that write and never retries it; a new listing's currency key was lost while its instrument key landed, and rc11 then refuses to start. Any restart after such a cut can crash the engine, including tomorrow's kernel reboots. Recommended fix: before each start the engine registers any currency a stored record names but the store lacks (read-only, works with positions open, heals the store). Its design is still open, so it needs a spec. How do we carry it?" Answered, verbatim: "Topic now, spec soon (Recommended)", the exchange stamped 2026-12-08T17:26:02.486Z in the asks record spec 00176 quotes. The options as put follow, pasted from the session by the coordinator.
-  {{OPTIONS-CARRY}}
-  `T0233` carried it, registered by #951 (`09b5dc509`); spec 00176 is the spec it called for.
-  Logged {{LOGGED}} on feat/00176-orphan-currency.
-
-[00176] Which surface reads the production store for orphan currencies, the read the scan's removal condition names? (Decision: 1)
-  Asked: the engine's start scan logs only the codes the wheel does not know, and only at a start; the read is needed before the image ships and while an engine crash-loops (spec 00176 D7).
-  1. **The `orphans` mode of `infra/scripts/cache-prefix-clear.py`**, the owner's `ssh zcrypto sudo python3 - orphans < infra/scripts/cache-prefix-clear.py`, from the merge on, the engine running or not. **Taken** (owner, {{STAMP-D7}}), verbatim "{{ANSWER-D7}}".
-  2. **A `zcrypto engine orphans` subcommand in the image** — usable only after the rollout and with the container up.
-  3. **None** — the engine's INFO line at each start, `0 code(s) registered`, is the zero read.
+[00176] How does an engine start meet a stored record whose currency key the store lost? (Decision: 1)
+  Decided by spec 00176 over the options `T0233` weighed, its (c1) the recommended fix.
+  1. **A scan before the build that registers each orphan code and fails open** — the start reads the store's instrument and account records and registers each code a record names that has no currency key and the wheel does not know, as the adapter mints it, writing nothing; the load then decodes the record, a position open included, and the listing writes the key back. It costs a store read at every start and a second reader of the record shapes, which a parity test holds to the host's read. **Taken** (spec `00176` D1, D4, D5): the one option that loads the store with a position open, writes nothing and costs no failed start, and a scan that cannot run lets the start go on as it would without it.
+  2. **Record and re-raise** — a start that fails on `Unknown currency: <code>` records the code in the state directory and re-raises, and every start registers the recorded codes first: every record type covered without a store read, at a failed start, a restart and a page per lost code, keyed on the library's error text, with a state file that outlives a store clear (spec `00176` D8).
+  3. **A start guard that deletes or refuses orphan keys** — an irreversible write at every start, and deleting an instrument a stored position names fails the start the other way (`T0233`'s findings, `redis/queries.rs:1769-1775`).
   Logged {{LOGGED}} on feat/00176-orphan-currency.
 
 [00176] At what level is a registered orphan currency logged? (Decision: 1)
@@ -1519,16 +1798,10 @@ with:
   1. **WARNING**, paging nobody. **Taken** (owner, {{STAMP-D6}}), verbatim "{{ANSWER-D6}}".
   2. **ERROR**, paging through `zcrypto-engine-error-logs` at every start that registers a code.
   Logged {{LOGGED}} on feat/00176-orphan-currency.
-
-[00176] Is `T0233` resolved and archived in the pull request that delivers its fix? (Decision: 1)
-  Asked: the fix, its proof and the runbook corrections land in the pull request; the image's rollout is the fleet's, and the upstream issue, the topic's (d), is the owner's to file (spec 00176 D10).
-  1. **Resolved and archived**, (d) carried in the pull request's follow-ups, (e) the coordinator's until the rollout. **Taken** (owner, {{STAMP-D10}}), verbatim "{{ANSWER-D10}}".
-  2. **`partial`**, (d) and the rollout's first scanned start its remaining items, its trigger the image's rollout.
-  Logged {{LOGGED}} on feat/00176-orphan-currency.
 ```
 - [ ] **Step 4: No slot is left.** Its own call:
 ```bash
-grep -c -E '\{\{(LOGGED|OPTIONS|STAMP|ANSWER)' docs/research/14.phase6-decisions.md
+grep -c -E '\{\{(LOGGED|STAMP|ANSWER)' docs/research/14.phase6-decisions.md
 ```
 Expected: `0`.
 - [ ] **Step 5: Stage, then the gate.** Its own call:
@@ -1541,4 +1814,4 @@ Then `uv run pre-commit run -a` until clean, and this `add` again where it rewro
 T="$(infra/scripts/consumers.sh --tests docs/research/14.phase6-decisions.md 2>.tmp/implementer/consumers7.err | grep -v '^#' | grep -v '^$' | grep -v test_grafana_push_sh | sort -u | tr '\n' ' ' | sed 's/ *$//')"; [ -n "$T" ] || exit 1; echo "$T" > .tmp/implementer/task7-tests.txt; uv run pytest $T -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 8
 ```
 Expected: a result line with `passed` and no `failed` or `error`.
-- [ ] **Step 7: Commit.** The message, written to `.tmp/implementer/task7-msg.txt`: a subject `docs(research): the [00176] entries — the carry ruling and the owner's three choices on the orphan scan`; a body naming the four entries and whose words each carries; then the Step 6 command with its file list from `.tmp/implementer/task7-tests.txt`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
+- [ ] **Step 7: Commit.** The message, written to `.tmp/implementer/task7-msg.txt`: a subject `docs(research): the [00176] entries — the orphan scan's design and the owner's choice of its level`; a body naming the two entries and whose words each carries, the design the spec's and the level the owner's; then the Step 6 command with its file list from `.tmp/implementer/task7-tests.txt`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
