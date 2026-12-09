@@ -99,7 +99,7 @@ def _decode(reader):
 
 
 class _Store:
-    """One authenticated connection, each connect and each reply bounded as the backing bounds its own."""
+    """One authenticated connection; the backing's response timeout bounds each receive, not a whole reply."""
 
     def __init__(self, database):
         self._sock = socket.create_connection((database.host, database.port), timeout=database.connection_timeout)

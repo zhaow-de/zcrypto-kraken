@@ -44,8 +44,8 @@ PREFIX = "trader-SHADOW-001:"
 CURRENCIES = f"{PREFIX}currencies:"
 INSTRUMENTS = f"{PREFIX}instruments:"
 ACCOUNTS = f"{PREFIX}accounts:"
-# `cli/engine/orphans.py`'s set, restated for a host that runs no `cli`: `tests/test_cache_prefix_clear.py` holds the
-# two readers to one answer over one store.
+# `cli/engine/orphans.py`'s table, restated with its two readers and `take` below for a host that runs no `cli`:
+# `tests/test_cache_prefix_clear.py` holds the two readers to one answer over one store.
 INSTRUMENT_CURRENCY_FIELDS = {
     "CurrencyPair": ("base_currency", "quote_currency"),
     "TokenizedAsset": ("base_currency", "quote_currency"),

@@ -2179,7 +2179,7 @@ def test_an_adopted_orders_cancel_kraken_executed_in_silence_marks_its_row_ambig
     assert f"order {wire['txid']} is canceled at the venue" in stale, stale
 
 
-# A pair whose base the wheel does not register at import, a tokenized asset's, and a coin only the account holds.
+# A pair whose base the wheel does not register at import, a tokenized asset's pair, and the account record's key.
 _QQQZ = {"pair": "QQQZEUR", "symbol": "QQQZ/EUR", "instrument": "QQQZ/EUR.KRAKEN"}
 _AAOIX = "AAOIxUSD"
 _ACCOUNT = "trader-SHADOW-001:accounts:KRAKEN-001"
