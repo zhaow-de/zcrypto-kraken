@@ -87,11 +87,11 @@ A milestone, an evaluation statement, or an activity no repo path records is not
 
 ## 5c. Hand over the memo's due items
 
-The report's `## Memo` section is the read: one `DUE` row per live queue item of the main checkout's `.local/memo.md` whose `Due:` field, or `DependsOn: the date <day>`, names a day that has come — the day, the item's subject, what is due and the memo's line. Hand each row to `zcrypto-marco`, whose file the memo is, and name it in the pass's closing summary to the owner; an `UNDATED` row is a field no day could be read from, handed the same way to be repaired. A row reprints each pass until marco re-dates the field or deletes it with its step.
+The report's `## Memo` section prints a `DUE` row per dated field of a live queue item whose day has come, and an `UNDATED` row per field no day could be read from. Hand each to `zcrypto-marco`, whose file the memo is — an `UNDATED` row to be repaired — and name the `DUE` rows to the owner in the reply that ends the pass.
 
 The memo's text stays out of the journal entry and the Slack post, which are read where the memo is not: the entry's `follow-ups` line names a due item by its topic's serial where it heads one, and as `memo item due <day>` where it heads none.
 
-The section's last row is its control — the dated fields read and the next day one comes due: `none due` over `0 dated field(s) read` is a memo carrying no dated field, not a quiet day. `not read` is exit 2, the memo named among the sources that could not be read.
+The section's last row is its control: `none due` over `0 dated field(s) read` is a memo carrying no dated field, not a quiet day.
 
 ## 6. Rewrite any dead-man description the report faults
 
