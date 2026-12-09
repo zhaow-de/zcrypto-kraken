@@ -11,6 +11,7 @@ QUEUE = "## WORK-ITEMS QUEUE"
 DONE = "✅"
 _ITEM = re.compile(r"^- (?P<text>.*)")
 _FIELD = re.compile(r"(?:Who|Why|Size|Due|DependsOn):")
+_FENCES = ("```", "~~~")
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
 _DUE = re.compile(r"\bDue:\s*(?P<rest>.*)")
 _DEPENDS = re.compile(r"\bDependsOn:.*?\bthe date (?P<day>\d{4}-\d{2}-\d{2})\b")
@@ -63,23 +64,25 @@ def read_memo(memo: Path) -> MemoRead:
     except (OSError, UnicodeDecodeError) as exc:
         read.unreadable = f"the memo could not be read: {exc}"
         return read
-    in_queue = saw_queue = fenced = done = False
+    in_queue = saw_queue = done = False
+    fence = 0
     heading = subject = ""
     for number, line in enumerate(lines, 1):
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
+        opener = line.lstrip()
+        if opener[:3] in _FENCES and opener[:3] not in opener[3:]:
+            fence = 0 if fence else number
             continue
-        if line.startswith("#") and not fenced:
+        if fence:
+            continue
+        if line.startswith("#"):
             if line.startswith("## "):
                 in_queue = line.strip() == QUEUE
                 saw_queue = saw_queue or in_queue
             heading = subject = _subject(line.lstrip("#").strip())
             done = False
-            continue
         if not in_queue:
             continue
         if item := _ITEM.match(line):
-            # A field at column 0 is its heading's, a work package's: `Due:` under the package line, in no item.
             package_field = _FIELD.match(item["text"])
             done = False if package_field else item["text"].startswith(DONE)
             subject = heading if package_field else _subject(item["text"])
@@ -94,6 +97,8 @@ def read_memo(memo: Path) -> MemoRead:
             day = _day(depends["day"])
             what = "its `DependsOn:` date" if day else f"`DependsOn: the date {depends['day']}`"
             read.fields.append(DatedField(subject, day, what, number))
-    if not saw_queue:
+    if fence:
+        read.unreadable = f"the memo {memo} opens a fenced block at line {fence} and never closes it"
+    elif not saw_queue:
         read.unreadable = f"the memo {memo} has no `{QUEUE}` section"
     return read

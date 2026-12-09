@@ -57,8 +57,19 @@ _MEMO = f"""\
 - ⬜ **an item with a fenced block**
   ```
 # not a heading
+- ✅ **not an item**
+  - Due: 2026-08-04 — an example, not a field
   ```
   - Due: 2026-09-30 — below the fence
+  ~~~
+# nor this
+  ~~~
+  - DependsOn: the date 2026-09-29
+
+#### another package — Due: 2026-08-26 — on its heading line
+
+- ⬜ **an item whose line opens with a span**
+  ```span``` Due: 2026-09-28 — beside it
 
 ## ABANDONED ITEMS
 
@@ -87,7 +98,10 @@ def test_the_read_takes_the_live_queue_items_dated_fields_and_nothing_else(tmp_p
         ("a package", date(2026, 8, 25), "the package's own step", 33),
         ("an item of the package", date(2026, 9, 20), "its step", 35),
         ("a package", date(2026, 8, 27), "its `DependsOn:` date", 38),
-        ("an item with a fenced block", date(2026, 9, 30), "below the fence", 43),
+        ("an item with a fenced block", date(2026, 9, 30), "below the fence", 45),
+        ("an item with a fenced block", date(2026, 9, 29), "its `DependsOn:` date", 49),
+        ("another package — Due: 2026-08-26 — on its heading line", date(2026, 8, 26), "on its heading line", 51),
+        ("an item whose line opens with a span", date(2026, 9, 28), "beside it", 54),
     ]
 
 
@@ -97,6 +111,7 @@ def test_due_is_a_day_that_has_come_oldest_first(tmp_path):
         (date(2026, 8, 2), 28),
         (date(2026, 8, 20), 16),
         (date(2026, 8, 25), 33),
+        (date(2026, 8, 26), 51),
         (date(2026, 8, 27), 38),
         (date(2026, 8, 28), 14),
         (date(2026, 8, 29), 13),
@@ -111,9 +126,13 @@ def test_due_is_a_day_that_has_come_oldest_first(tmp_path):
     [
         (None, "could not be read"),
         ("## NEW IDEAS\n\n- **an item** — Due: 2026-08-01\n", "has no `## WORK-ITEMS QUEUE` section"),
+        (
+            "## WORK-ITEMS QUEUE\n\n- **an item**\n  ```\n  - Due: 2026-08-01\n",
+            "opens a fenced block at line 4 and never closes it",
+        ),
     ],
 )
-def test_a_memo_that_is_absent_or_has_no_queue_is_unreadable(tmp_path, text, names):
+def test_a_memo_the_reader_cannot_take_whole_is_unreadable(tmp_path, text, names):
     path = tmp_path / "memo.md" if text is None else _memo(tmp_path, text)
     read = memo_due.read_memo(path)
     assert read.fields == [] and names in read.unreadable, read
