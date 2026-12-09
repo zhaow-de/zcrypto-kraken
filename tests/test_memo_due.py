@@ -1,5 +1,3 @@
-"""`infra/scripts/memo_due.py`: the dated fields of the memo's live queue items, read for the daily pass."""
-
 from __future__ import annotations
 
 import importlib.util

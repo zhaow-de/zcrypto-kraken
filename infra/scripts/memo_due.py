@@ -1,7 +1,4 @@
-"""The memo's dated fields, for the daily pass: each live queue item of `.local/memo.md` carrying a `Due:` field, or a
-`DependsOn:` in the form `the date <YYYY-MM-DD>`. The two fields are the memo protocol's
-(`.claude/skills/zcrypto-grooming/references/memo-protocol.md`, "Item shape and sequencing"); a day written in an
-item's prose in another form is not read."""
+"""The memo's dated fields for the daily pass, in the shape the memo protocol's "Item shape and sequencing" fixes (`.claude/skills/zcrypto-grooming/references/memo-protocol.md`)."""
 
 from __future__ import annotations
 
@@ -38,7 +35,7 @@ class MemoRead:
 
     @property
     def undated(self) -> list[DatedField]:
-        """A `Due:` no day could be read from: reported, since a mistyped day would otherwise never come due."""
+        """A field no day could be read from: reported, since a mistyped day would otherwise never come due."""
         return [f for f in self.fields if f.day is None]
 
     def next_day(self, today: date) -> date | None:

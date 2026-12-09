@@ -335,7 +335,6 @@ def main_checkout(root: Path) -> Path:
 
 
 DEPLOY_LOG = main_checkout(REPO_ROOT) / "docs/reference/deploy-log.jsonl"
-# `.local/` is per-checkout and the memo lives in the main one.
 MEMO = main_checkout(REPO_ROOT) / ".local/memo.md"
 REGISTER = REPO_ROOT / "docs/reference/kraken-snapshot-register.md"
 # A row of the register's `## Re-confirmation log` table: first cell `#<n> (...)`, second cell the
@@ -1279,7 +1278,6 @@ class Report:
 
     @property
     def memo_rows(self) -> list[str]:
-        """The memo's text reaches the report alone, never the journal paragraph: the entry is a tracked file."""
         if self.memo.unreadable:
             return ["- not read"]
         today = self.now.date()
@@ -1290,7 +1288,6 @@ class Report:
         ]
         rows += [f"- UNDATED {f.subject} — no day read from: {f.what} (memo line {f.line})" for f in self.memo.undated]
         upcoming = self.memo.next_day(today)
-        # The control: `none due` beside 0 fields read is a memo that carries no dated field, not a quiet day.
         read = f"{len(self.memo.fields)} dated field(s) read" + (f", the next {upcoming.isoformat()}" if upcoming else "")
         return [*(rows or ["- none due"]), f"- {read}"]
 
