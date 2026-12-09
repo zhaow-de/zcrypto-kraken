@@ -45,6 +45,21 @@ _MEMO = f"""\
 
   - Due: 2026-08-02 — under a heading, in no item
 
+#### a package
+
+- Who: me — Size: M
+- Due: 2026-08-25 — the package's own step
+- ⬜ **an item of the package**
+  - Due: 2026-09-20 — its step
+- ✅ **a done item of the package**
+  - Due: 2026-08-03 — nobody owes this either
+- DependsOn: the date 2026-08-27
+- ⬜ **an item with a fenced block**
+  ```
+# not a heading
+  ```
+  - Due: 2026-09-30 — below the fence
+
 ## ABANDONED ITEMS
 
 - **dropped** — Due: 2026-08-03
@@ -68,12 +83,24 @@ def test_the_read_takes_the_live_queue_items_dated_fields_and_nothing_else(tmp_p
         ("a plain bullet with no bold subject", None, "next Monday — a day nobody typed", 21),
         ("a plain bullet with no bold subject", None, "`DependsOn: the date 2026-13-40`", 22),
         (_LONG[:89] + "…", date(2026, 10, 1), "", 24),
+        ("the next milestone", date(2026, 8, 2), "under a heading, in no item", 28),
+        ("a package", date(2026, 8, 25), "the package's own step", 33),
+        ("an item of the package", date(2026, 9, 20), "its step", 35),
+        ("a package", date(2026, 8, 27), "its `DependsOn:` date", 38),
+        ("an item with a fenced block", date(2026, 9, 30), "below the fence", 43),
     ]
 
 
 def test_due_is_a_day_that_has_come_oldest_first(tmp_path):
     read = memo_due.read_memo(_memo(tmp_path))
-    assert [(f.day, f.line) for f in read.due(TODAY)] == [(date(2026, 8, 20), 16), (date(2026, 8, 28), 14), (date(2026, 8, 29), 13)]
+    assert [(f.day, f.line) for f in read.due(TODAY)] == [
+        (date(2026, 8, 2), 28),
+        (date(2026, 8, 20), 16),
+        (date(2026, 8, 25), 33),
+        (date(2026, 8, 27), 38),
+        (date(2026, 8, 28), 14),
+        (date(2026, 8, 29), 13),
+    ]
     assert [f.line for f in read.undated] == [21, 22]
     assert read.next_day(TODAY) == date(2026, 9, 5)
     assert read.next_day(date(2026, 10, 1)) is None

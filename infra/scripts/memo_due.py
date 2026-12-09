@@ -10,6 +10,7 @@ from pathlib import Path
 QUEUE = "## WORK-ITEMS QUEUE"
 DONE = "✅"
 _ITEM = re.compile(r"^- (?P<text>.*)")
+_FIELD = re.compile(r"(?:Who|Why|Size|Due|DependsOn):")
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
 _DUE = re.compile(r"\bDue:\s*(?P<rest>.*)")
 _DEPENDS = re.compile(r"\bDependsOn:.*?\bthe date (?P<day>\d{4}-\d{2}-\d{2})\b")
@@ -62,20 +63,27 @@ def read_memo(memo: Path) -> MemoRead:
     except (OSError, UnicodeDecodeError) as exc:
         read.unreadable = f"the memo could not be read: {exc}"
         return read
-    in_queue = saw_queue = False
-    subject: str | None = None
+    in_queue = saw_queue = fenced = done = False
+    heading = subject = ""
     for number, line in enumerate(lines, 1):
-        if line.startswith("#"):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            continue
+        if line.startswith("#") and not fenced:
             if line.startswith("## "):
                 in_queue = line.strip() == QUEUE
                 saw_queue = saw_queue or in_queue
-            subject = None
+            heading = subject = _subject(line.lstrip("#").strip())
+            done = False
             continue
         if not in_queue:
             continue
         if item := _ITEM.match(line):
-            subject = None if item["text"].startswith(DONE) else _subject(item["text"])
-        if subject is None:
+            # A field at column 0 is its heading's, a work package's: `Due:` under the package line, in no item.
+            package_field = _FIELD.match(item["text"])
+            done = False if package_field else item["text"].startswith(DONE)
+            subject = heading if package_field else _subject(item["text"])
+        if done:
             continue
         if due := _DUE.search(line):
             dated = _DAY.match(due["rest"])
