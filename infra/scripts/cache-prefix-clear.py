@@ -6,11 +6,15 @@ Run from the workstation, each mode its own call, in this order:
     ssh zcrypto sudo python3 - inventory < infra/scripts/cache-prefix-clear.py
     ssh zcrypto sudo python3 - clear <list-file> < infra/scripts/cache-prefix-clear.py
     ssh zcrypto sudo python3 - verify <dbsize-before> <deleted> < infra/scripts/cache-prefix-clear.py
+and, on its own, read-only and the engine running or not:
+    ssh zcrypto sudo python3 - orphans < infra/scripts/cache-prefix-clear.py
 
   inventory  writes the keys under `trader-SHADOW-001:` one per line to a new file under /var/lib/zcrypto-engine.
   clear      refused while `zcrypto-engine` runs, its state read with `--format '{{.State.Running}}'` and no
              other field; then one DEL per listed key, never a scan piped into DEL.
   verify     no key left under the prefix, and DBSIZE the inventory's less the deleted count.
+  orphans    each currency code a stored instrument or account record names that has no currency key, with the keys
+             naming it, and each record it cannot read; writes nothing.
 
 The process enters the cache proxy container's network namespace, where the proxy listens on loopback, so
 every command reaches the node the Sentinels name as the primary, the one the engine loads from. It
@@ -19,11 +23,13 @@ authenticates as `engine`, the one user the cache admits writes from, with the p
 nor the file is printed, and a refused AUTH prints the server's first error word alone. Standard library
 only, and no syntax newer than the host's python3.
 
-Exit: 0 done, 1 refused or a check that did not pass, 2 failed (the exception's type is printed, nothing else).
+Exit: 0 done, 1 refused or a check that did not pass -- an orphan or a record not read among them -- 2 failed (the
+exception's type is printed, nothing else).
 """
 
 from __future__ import annotations
 
+import json
 import os
 import socket
 import subprocess
@@ -35,6 +41,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 PREFIX = "trader-SHADOW-001:"
+CURRENCIES = f"{PREFIX}currencies:"
+INSTRUMENTS = f"{PREFIX}instruments:"
+ACCOUNTS = f"{PREFIX}accounts:"
+# `cli/engine/orphans.py`'s set, restated for a host that runs no `cli`: `tests/test_cache_prefix_clear.py` holds the
+# two readers to one answer over one store.
+INSTRUMENT_CURRENCY_FIELDS = {
+    "CurrencyPair": ("base_currency", "quote_currency"),
+    "TokenizedAsset": ("base_currency", "quote_currency"),
+}
 POSITIONS_OPEN = f"{PREFIX}index:positions_open"
 PASSWORD_LINE = "ZCRYPTO_CACHE_PASSWORD="
 USER = "engine"
@@ -42,7 +57,7 @@ ENGINE_CONTAINER = "zcrypto-engine"
 PROXY_CONTAINER = "zcrypto-cache-proxy"
 # How many keys outside the prefix, or left under it, are named before the rest are only counted.
 SHOWN = 20
-USAGE = "usage: inventory | clear <list-file> | verify <dbsize-before> <deleted>"
+USAGE = "usage: inventory | clear <list-file> | verify <dbsize-before> <deleted> | orphans"
 
 
 @dataclass(frozen=True)
@@ -279,6 +294,65 @@ def verify(host: Host, dbsize_before: int, deleted: int) -> int:
     return 0 if passed else 1
 
 
+def instrument_codes(record: str) -> set[str]:
+    [(variant, body)] = json.loads(record).items()
+    fields = INSTRUMENT_CURRENCY_FIELDS.get(variant)
+    if fields is None:
+        raise ValueError(f"no row for the variant {variant}")
+    return {body[name] for name in fields}
+
+
+def account_codes(row: str) -> set[str]:
+    state = json.loads(row)
+    codes = {balance["currency"] for balance in state["balances"]} | {margin["currency"] for margin in state["margins"]}
+    if state["base_currency"] is not None:
+        codes.add(state["base_currency"])
+    return codes
+
+
+def orphans(host: Host) -> int:
+    cache = Cache(host)
+    cache.primary()
+    keys = cache.keys()
+    held = {k[len(CURRENCIES) :] for k in keys if k.startswith(CURRENCIES)}
+    instruments = sorted(k for k in keys if k.startswith(INSTRUMENTS))
+    accounts = sorted(k for k in keys if k.startswith(ACCOUNTS))
+    found: dict[str, set[str]] = {}
+    unread: list[str] = []
+
+    def take(key: str, read, record: bytes) -> None:
+        try:
+            codes = read(record.decode())
+            if not all(isinstance(code, str) for code in codes):
+                raise ValueError(f"a currency field that is not a string: {sorted(codes, key=repr)}")
+        except Exception as exc:
+            unread.append(f"{key} ({type(exc).__name__}: {exc})")
+            return
+        for code in codes - held:
+            found.setdefault(code, set()).add(key)
+
+    for start in range(0, len(instruments), 500):
+        batch = instruments[start : start + 500]
+        for key, record in zip(batch, cache("MGET", *batch)):
+            if record is not None:
+                take(key, instrument_codes, record)
+    for key in accounts:
+        try:
+            rows = cache("LRANGE", key, 0, -1)
+        except ErrorReply as exc:
+            unread.append(f"{key} (the cache answered {exc.word()})")
+            continue
+        for row in rows:
+            take(key, account_codes, row)
+    print(f"instruments {len(instruments)}, accounts {len(accounts)}, currency keys {len(held)}")
+    for code in sorted(found):
+        print(f"orphan {code}: {', '.join(sorted(found[code]))}")
+    for line in sorted(unread):
+        print(f"not read: {line}")
+    print(f"orphans {len(found)}, not read {len(unread)}")
+    return 0 if not found and not unread else 1
+
+
 def main(argv: list[str], host: Host = Host()) -> int:
     mode, args = (argv[0] if argv else ""), argv[1:]
     try:
@@ -288,6 +362,8 @@ def main(argv: list[str], host: Host = Host()) -> int:
             return clear(host, args[0])
         if mode == "verify" and len(args) == 2 and all(a.isdigit() for a in args):
             return verify(host, int(args[0]), int(args[1]))
+        if mode == "orphans" and not args:
+            return orphans(host)
         raise Refused(USAGE)
     except Refused as exc:
         print(f"REFUSED: {exc}")

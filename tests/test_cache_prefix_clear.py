@@ -264,3 +264,123 @@ def test_a_run_without_a_running_proxy_container_is_refused_before_it_reads_the_
 
     assert (rc, out.splitlines()) == (1, ["REFUSED: no running zcrypto-cache-proxy container"])
     assert log.read_text().splitlines() == ["inspect|--format|{{.State.Pid}}|zcrypto-cache-proxy|"]
+
+
+def _orphan_store(port: int) -> None:
+    """A store for both readers: codes with no key on instruments of the two variants the listing stores, the
+    tokenized asset's quote among them, and in each of an account's three fields on its older row, its newest naming
+    EUR alone; a code with its key; a variant neither reads; a value that is not UTF-8; a currency field that is not a
+    string; an account row that is no record; and an account key that is no list."""
+    from tests.test_engine_orphans import _account, _instrument, _undecodable
+
+    strings = {
+        "trader-SHADOW-001:instruments:QQQZ/EUR.KRAKEN": _instrument("CurrencyPair", "QQQZ", "EUR"),
+        "trader-SHADOW-001:instruments:AAOIx/USD.KRAKEN": _instrument("TokenizedAsset", "AAOIx", "USD"),
+        "trader-SHADOW-001:instruments:QQQK/EUR.KRAKEN": _instrument("CurrencyPair", "QQQK", "EUR"),
+        "trader-SHADOW-001:currencies:QQQK": "{}",
+        "trader-SHADOW-001:currencies:EUR": "{}",
+        "trader-SHADOW-001:instruments:XBTUSD.KRAKEN": _instrument("CryptoPerpetual", "QQQP", "USD"),
+        "trader-SHADOW-001:instruments:QQQN/EUR.KRAKEN": '{"CurrencyPair": {"base_currency": null, "quote_currency": "EUR"}}',
+        "trader-SHADOW-001:accounts:KRAKEN-003": "{}",
+    }
+    for key, value in strings.items():
+        _resp(port, ADMIN_USER, ADMIN_PASSWORD, "SET", key, value)
+    _undecodable(port, "trader-SHADOW-001:instruments:QQQU/EUR.KRAKEN")
+    _resp(
+        port,
+        ADMIN_USER,
+        ADMIN_PASSWORD,
+        "RPUSH",
+        "trader-SHADOW-001:accounts:KRAKEN-001",
+        _account("QQQY", "EUR", margins=("QQQM",), base="QQQB"),
+        _account("EUR"),
+    )
+    _resp(port, ADMIN_USER, ADMIN_PASSWORD, "RPUSH", "trader-SHADOW-001:accounts:KRAKEN-002", "{}")
+
+
+def test_orphans_names_each_code_with_no_key_and_each_record_it_cannot_read_and_writes_nothing(tmp_path, capsys):
+    from tests.test_engine_orphans import _read_only
+
+    server = _read_only(tmp_path / "valkey")
+    server.start()
+    try:
+        _orphan_store(server.port)
+        before = _keys(server.port)
+        rc, out = _run(capsys, _host(tmp_path, server), "orphans")
+        after = _keys(server.port)
+    finally:
+        server.stop()
+
+    assert rc == 1 and after == before, out
+    assert out.splitlines()[1:] == [
+        "instruments 6, accounts 3, currency keys 2",
+        "orphan AAOIx: trader-SHADOW-001:instruments:AAOIx/USD.KRAKEN",
+        "orphan QQQB: trader-SHADOW-001:accounts:KRAKEN-001",
+        "orphan QQQM: trader-SHADOW-001:accounts:KRAKEN-001",
+        "orphan QQQY: trader-SHADOW-001:accounts:KRAKEN-001",
+        "orphan QQQZ: trader-SHADOW-001:instruments:QQQZ/EUR.KRAKEN",
+        "orphan USD: trader-SHADOW-001:instruments:AAOIx/USD.KRAKEN",
+        "not read: trader-SHADOW-001:accounts:KRAKEN-002 (KeyError: 'balances')",
+        "not read: trader-SHADOW-001:accounts:KRAKEN-003 (the cache answered WRONGTYPE)",
+        "not read: trader-SHADOW-001:instruments:QQQN/EUR.KRAKEN (ValueError: a currency field that is not a string: "
+        "['EUR', None])",
+        "not read: trader-SHADOW-001:instruments:QQQU/EUR.KRAKEN (UnicodeDecodeError: 'utf-8' codec can't decode byte "
+        "0xff in position 0: invalid start byte)",
+        "not read: trader-SHADOW-001:instruments:XBTUSD.KRAKEN (ValueError: no row for the variant CryptoPerpetual)",
+        "orphans 6, not read 5",
+    ]
+
+
+def test_orphans_reads_a_store_with_no_orphan_as_a_pass(tmp_path, capsys):
+    from tests.test_engine_orphans import _read_only
+
+    server = _read_only(tmp_path / "valkey")
+    server.start()
+    try:
+        _resp(
+            server.port,
+            ADMIN_USER,
+            ADMIN_PASSWORD,
+            "SET",
+            "trader-SHADOW-001:instruments:BTC/EUR.KRAKEN",
+            '{"CurrencyPair": {"base_currency": "BTC", "quote_currency": "EUR"}}',
+        )
+        for code in ("BTC", "EUR"):
+            _resp(server.port, ADMIN_USER, ADMIN_PASSWORD, "SET", f"trader-SHADOW-001:currencies:{code}", "{}")
+        rc, out = _run(capsys, _host(tmp_path, server), "orphans")
+    finally:
+        server.stop()
+
+    assert (rc, out.splitlines()[-1]) == (0, "orphans 0, not read 0"), out
+
+
+def test_orphans_and_the_engines_scan_read_one_store_alike(tmp_path, monkeypatch, capsys):
+    """The host's reader has no registry: it names every code with no key, and the engine's scan, before its strict
+    lookup, holds the same codes against the same keys and leaves the same records unread."""
+    from cli.config import CacheSettings, EngineConfig
+    from cli.engine import node, orphans
+    from tests.test_engine_orphans import _read_only
+
+    server = _read_only(tmp_path / "valkey")
+    server.start()
+    try:
+        _orphan_store(server.port)
+        _, out = _run(capsys, _host(tmp_path, server), "orphans")
+        monkeypatch.setenv(node._CACHE_PASSWORD_VAR, ENGINE_PASSWORD)
+        config = EngineConfig(cache=CacheSettings(enabled=True, host="127.0.0.1", port=server.port, username="engine"))
+        store = orphans._Store(node._redis_cache_config(config))
+        try:
+            scan = orphans._scan(store)
+        finally:
+            store.close()
+    finally:
+        server.stop()
+
+    host_orphans = {
+        line.split(": ", 1)[0].removeprefix("orphan "): line.split(": ", 1)[1]
+        for line in out.splitlines()
+        if line.startswith("orphan ")
+    }
+    host_unread = sorted(line.removeprefix("not read: ") for line in out.splitlines() if line.startswith("not read: "))
+    assert host_orphans == {code: ", ".join(sorted(keys)) for code, keys in scan.orphans.items()}
+    assert host_unread == sorted(scan.unread)
