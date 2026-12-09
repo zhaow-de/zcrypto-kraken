@@ -2291,10 +2291,9 @@ def test_a_position_open_on_the_instrument_whose_currency_key_was_lost_is_restor
         valkey.start()
         node = _Node(tmp_path / "node", valkey.port)
         first = _orphan_start(node, 1, window=PHASE2_WINDOW, positions={"THANDP-AAAAA-BBBBBB": row})
-        # The order and position records name no currency their instrument does not. The position's replay reads the
-        # instrument record beside the instrument's own load, so the start without the scan fails on whichever of the
-        # two reads fails first; `naming` also admits the order's key, which cannot fail: an order decodes without its
-        # instrument.
+        # The position's replay reads the instrument record beside the instrument's own load, so the start without the
+        # scan fails on whichever of the two reads fails first; `naming` also admits the order's key, which cannot fail:
+        # an order decodes without its instrument.
         named: dict[str, set[str]] = {}
         naming = [f"trader-SHADOW-001:instruments:{_QQQZ['instrument']}"]
         for key in _keys(valkey.port):

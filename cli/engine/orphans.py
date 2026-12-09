@@ -4,12 +4,7 @@ before the node is built (spec 00176).
 The library writes an instrument's or an account's currencies without waiting on the write, and the record itself
 after them, so a write lost to a cut of the cache link can leave a record whose currency key was never stored; on
 `2.0.0rc11.dev20261201` one such record fails the whole load at `node.run()`, at every start after it. A code registered
-here as the Kraken adapter mints one it does not know lets the load decode the record, and the start's own write of a
-record naming the code stores the key again: the listing's re-publish for a pair Kraken still lists, the account's for a
-coin Kraken still reports. A code no such write names, a pair Kraken no longer lists, is registered at every start until
-the store is cleared: the scan comes out only once the library writes a record's currencies, an instrument's and an
-account's, in the record's own write and `infra/scripts/cache-prefix-clear.py orphans` reads none in the production
-store.
+here as the Kraken adapter mints one it does not know lets the load decode the record. Its removal is T0234.
 """
 
 from __future__ import annotations
@@ -174,8 +169,7 @@ def _scan(store: _Store) -> _Scan:
 
 def _read_store(database) -> _Scan:
     """The backing's own budget: one attempt and `number_of_retries` more, `factor` ms times `exponent_base` to the
-    retry's power apart, bounded by `max_delay` s. A refused, timed-out or cut connection and a transient reply are
-    retried; any other reply is raised."""
+    retry's power apart, bounded by `max_delay` s."""
     last: Exception | None = None
     for attempt in range(database.number_of_retries + 1):
         if attempt:
@@ -229,7 +223,6 @@ def register_orphan_currencies(config: EngineConfig) -> list[str]:
                 _named(scan.unread),
             )
         for code in sorted(scan.orphans):
-            # One code the registry refuses is named, and every other code is still registered.
             try:
                 if _known(code):
                     continue

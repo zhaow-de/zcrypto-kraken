@@ -6,7 +6,7 @@ Run from the workstation, each mode its own call, in this order:
     ssh zcrypto sudo python3 - inventory < infra/scripts/cache-prefix-clear.py
     ssh zcrypto sudo python3 - clear <list-file> < infra/scripts/cache-prefix-clear.py
     ssh zcrypto sudo python3 - verify <dbsize-before> <deleted> < infra/scripts/cache-prefix-clear.py
-and, on its own, read-only and the engine running or not:
+and, on its own, the engine running or not:
     ssh zcrypto sudo python3 - orphans < infra/scripts/cache-prefix-clear.py
 
   inventory  writes the keys under `trader-SHADOW-001:` one per line to a new file under /var/lib/zcrypto-engine.

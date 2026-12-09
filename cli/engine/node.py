@@ -620,8 +620,7 @@ def _cache_config() -> CacheConfig:
 
 
 def _redis_cache_config(config: EngineConfig) -> RedisCacheConfig:
-    """The cache backing's connection and its retry budget. The password is read on `_credentials`' terms, and its
-    absence REFUSES."""
+    """The cache backing's connection and its retry budget."""
     password = _cache_password()
     if password is None:
         raise EngineError(

@@ -1042,8 +1042,6 @@ def test_run_re_arms_faulthandler_immediately_after_the_node_is_built(tmp_path, 
 
 
 def test_run_registers_the_stored_records_orphan_currencies_before_the_node_is_built(tmp_path, monkeypatch):
-    """The node's load runs inside `node.run()` and decodes every stored record through the currency registry, so the
-    scan that registers a code the store lost the key for runs before the build, with the config the build is given."""
     _run_env(monkeypatch, tmp_path)
     calls: list[object] = []
     monkeypatch.setattr("cli.engine.orphans.register_orphan_currencies", lambda config: calls.append(("scan", config)))

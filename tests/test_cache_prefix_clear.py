@@ -267,10 +267,6 @@ def test_a_run_without_a_running_proxy_container_is_refused_before_it_reads_the_
 
 
 def _orphan_store(port: int) -> None:
-    """A store for both readers: codes with no key on instruments of the two variants the listing stores, the
-    tokenized asset's quote among them, and in each of an account's three fields on its older row, its newest naming
-    EUR alone; a code with its key; a variant neither reads; a value that is not UTF-8; a currency field that is not a
-    string; an account row that is no record; and an account key that is no list."""
     from tests.test_engine_orphans import _account, _instrument, _undecodable
 
     strings = {
