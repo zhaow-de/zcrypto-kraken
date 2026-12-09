@@ -87,7 +87,7 @@ A milestone, an evaluation statement, or an activity no repo path records is not
 
 ## 5c. Hand over the memo's due items
 
-The report's `## Memo` section prints a `DUE` row per dated field of a live queue item whose day has come, and an `UNDATED` row per field no day could be read from. Hand each to `zcrypto-marco`, whose file the memo is — an `UNDATED` row to be repaired — and name the `DUE` rows to the owner in the reply that ends the pass.
+The report's `## Memo` section prints a `DUE` row per dated field of the live queue whose day has come, and an `UNDATED` row per field no day could be read from. Hand each to `zcrypto-marco`, whose file the memo is — an `UNDATED` row to be repaired — and name the `DUE` rows to the owner in the reply that ends the pass.
 
 The memo's text stays out of the journal entry and the Slack post, which are read where the memo is not: the entry's `follow-ups` line names a due item by its topic's serial where it heads one, and as `memo item due <day>` where it heads none.
 
