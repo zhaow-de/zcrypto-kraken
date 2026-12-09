@@ -70,10 +70,19 @@ _MEMO = f"""\
 
 - ⬜ **an item whose line opens with a span**
   ```span``` Due: 2026-09-28 — beside it
+  ````
+  ```
+- ✅ **inside a longer fence**
+  ~~~
+  ```
+  ````
+  - Due: 2026-09-27 — below the longer fence
 
 ## ABANDONED ITEMS
 
 - **dropped** — Due: 2026-08-03
+  ```
+  a fence the queue does not hold, never closed
 """
 
 
@@ -83,7 +92,7 @@ def _memo(tmp_path, text=_MEMO):
     return path
 
 
-def test_the_read_takes_the_live_queue_items_dated_fields_and_nothing_else(tmp_path):
+def test_the_read_takes_the_live_queues_dated_fields_and_nothing_else(tmp_path):
     read = memo_due.read_memo(_memo(tmp_path))
     assert read.unreadable is None
     assert [(f.subject, f.day, f.what, f.line) for f in read.fields] == [
@@ -102,6 +111,7 @@ def test_the_read_takes_the_live_queue_items_dated_fields_and_nothing_else(tmp_p
         ("an item with a fenced block", date(2026, 9, 29), "its `DependsOn:` date", 49),
         ("another package — Due: 2026-08-26 — on its heading line", date(2026, 8, 26), "on its heading line", 51),
         ("an item whose line opens with a span", date(2026, 9, 28), "beside it", 54),
+        ("an item whose line opens with a span", date(2026, 9, 27), "below the longer fence", 61),
     ]
 
 
@@ -130,6 +140,7 @@ def test_due_is_a_day_that_has_come_oldest_first(tmp_path):
             "## WORK-ITEMS QUEUE\n\n- **an item**\n  ```\n  - Due: 2026-08-01\n",
             "opens a fenced block at line 4 and never closes it",
         ),
+        ("~~~\n## WORK-ITEMS QUEUE\n\n- **an item** — Due: 2026-08-01\n", "opens a fenced block at line 1 and never closes it"),
     ],
 )
 def test_a_memo_the_reader_cannot_take_whole_is_unreadable(tmp_path, text, names):
