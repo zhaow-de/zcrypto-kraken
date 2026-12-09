@@ -46,6 +46,7 @@ def _load_sibling(name: str):
 
 
 grafana_auth = _load_sibling("grafana_auth")
+memo_due = _load_sibling("memo_due")
 GRAFANA_URL = grafana_auth.GRAFANA_URL
 
 PROM_DS_UID = "grafanacloud-prom"
@@ -334,6 +335,8 @@ def main_checkout(root: Path) -> Path:
 
 
 DEPLOY_LOG = main_checkout(REPO_ROOT) / "docs/reference/deploy-log.jsonl"
+# `.local/` is per-checkout and the memo lives in the main one.
+MEMO = main_checkout(REPO_ROOT) / ".local/memo.md"
 REGISTER = REPO_ROOT / "docs/reference/kraken-snapshot-register.md"
 # A row of the register's `## Re-confirmation log` table: first cell `#<n> (...)`, second cell the
 # ISO stamp. `last_sweep_date`'s heading gate is defensive rather than a claim about the register:
@@ -1200,6 +1203,7 @@ class Report:
     verdict: list[Check]
     deploys: list[dict]
     reminders: RemindersRead
+    memo: memo_due.MemoRead = field(default_factory=memo_due.MemoRead)
 
     @property
     def unreadable(self) -> list[str]:
@@ -1209,7 +1213,17 @@ class Report:
         reach this list only by the `unreadable:` prefix it writes, which is the only value carrying
         one; without the sweep a Grafana the pass could not reach reads as a FLEET finding.
         """
-        named = [n for n in (self.alerts.unreadable, self.logs.unreadable, self.deadmen.unreadable, self.reminders.unreadable) if n]
+        named = [
+            n
+            for n in (
+                self.alerts.unreadable,
+                self.logs.unreadable,
+                self.deadmen.unreadable,
+                self.reminders.unreadable,
+                self.memo.unreadable,
+            )
+            if n
+        ]
         return named + [
             f"{c.name} could not be read: {c.value.removeprefix('unreadable: ')}"
             for c in self.verdict
@@ -1263,6 +1277,23 @@ class Report:
             f"by hour {hours}"
         )
 
+    @property
+    def memo_rows(self) -> list[str]:
+        """The memo's text reaches the report alone, never the journal paragraph: the entry is a tracked file."""
+        if self.memo.unreadable:
+            return ["- not read"]
+        today = self.now.date()
+        rows = [
+            f"- DUE {f.day.isoformat()} ({'today' if f.day == today else f'OVERDUE by {(today - f.day).days} days'}) "
+            f"{f.subject} — {f.what} (memo line {f.line})"
+            for f in self.memo.due(today)
+        ]
+        rows += [f"- UNDATED {f.subject} — no day read from: {f.what} (memo line {f.line})" for f in self.memo.undated]
+        upcoming = self.memo.next_day(today)
+        # The control: `none due` beside 0 fields read is a memo that carries no dated field, not a quiet day.
+        read = f"{len(self.memo.fields)} dated field(s) read" + (f", the next {upcoming.isoformat()}" if upcoming else "")
+        return [*(rows or ["- none due"]), f"- {read}"]
+
     def markdown(self) -> str:
         hours = int(self.window.total_seconds() // 3600)
         out = [f"# Daily pass — {self.now:%Y-%m-%d %H:%MZ} (window {hours} h)", ""]
@@ -1301,6 +1332,7 @@ class Report:
             [f"- {'OWED' if r.owed else 'ok'} {r.name}: {r.status} — {r.runbook}" for r in self.reminders.reminders]
             or ["- none read"]
         )
+        out += ["", "## Memo", *self.memo_rows]
         out += ["", "## Deploys in window"] + (
             [f"- {d.get('ts')} {d.get('playbook')} --limit {d.get('limit')}" for d in self.deploys] or ["- none"]
         )
@@ -1346,7 +1378,7 @@ class Report:
         )
 
 
-def build_report(*, alerts, logs, deadmen, verdict, deploys, reminders, now, window=timedelta(hours=24)) -> Report:
+def build_report(*, alerts, logs, deadmen, verdict, deploys, reminders, now, window=timedelta(hours=24), memo=None) -> Report:
     return Report(
         now=now,
         window=window,
@@ -1356,6 +1388,7 @@ def build_report(*, alerts, logs, deadmen, verdict, deploys, reminders, now, win
         verdict=verdict,
         deploys=deploys,
         reminders=reminders,
+        memo=memo or memo_due.MemoRead(),
     )
 
 
@@ -1413,6 +1446,7 @@ def main(argv: list[str]) -> int:
         verdict=verdict,
         deploys=read_deploys(window, now=now),
         reminders=read_reminders(now=now),
+        memo=memo_due.read_memo(MEMO),
         now=now,
         window=window,
     )

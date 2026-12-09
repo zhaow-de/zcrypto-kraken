@@ -61,9 +61,10 @@ def test_the_deploy_log_is_the_main_checkouts_where_a_worktree_runs_the_pass(tmp
     git("worktree", "add", "-q", "--detach", str(worktree))
     scripts = worktree / "infra/scripts"
     scripts.mkdir(parents=True)
-    for name in ("ops_daily.py", "grafana_auth.py"):
+    for name in ("ops_daily.py", "grafana_auth.py", "memo_due.py"):
         (scripts / name).write_bytes((ops_daily.REPO_ROOT / "infra/scripts" / name).read_bytes())
     monkeypatch.setitem(sys.modules, "grafana_auth", sys.modules["grafana_auth"])
+    monkeypatch.setitem(sys.modules, "memo_due", sys.modules["memo_due"])
     spec = importlib.util.spec_from_file_location("ops_daily_in_a_worktree", scripts / "ops_daily.py")
     in_worktree = importlib.util.module_from_spec(spec)
     monkeypatch.setitem(sys.modules, "ops_daily_in_a_worktree", in_worktree)
@@ -73,6 +74,7 @@ def test_the_deploy_log_is_the_main_checkouts_where_a_worktree_runs_the_pass(tmp
     assert ops_daily.main_checkout(main) == main.resolve()
     assert ops_daily.main_checkout(plain) == plain
     assert in_worktree.DEPLOY_LOG == main.resolve() / "docs/reference/deploy-log.jsonl"
+    assert in_worktree.MEMO == main.resolve() / ".local/memo.md"
 
     separate, store = tmp_path / "separate", main / "store"
     store.mkdir()
@@ -691,6 +693,54 @@ def test_an_owed_reminder_reports_and_never_blocks():
     para = r.journal_paragraph()
     assert "reminders OWED refdata sweep: OVERDUE by 6 days" in para, para
     assert "OWED kraken bookkeeping" not in para, para  # the marker discriminates; it is not decoration
+
+
+def _memo_read(*fields):
+    return ops_daily.memo_due.MemoRead(fields=[ops_daily.memo_due.DatedField(*f) for f in fields])
+
+
+def test_a_due_memo_field_reports_and_never_blocks():
+    memo = _memo_read(
+        ("the weekly read", date(2026, 8, 29), "the week's report", 13),
+        ("a topic's item", date(2026, 8, 20), "the read that slipped", 16),
+        ("a topic's item", date(2026, 9, 5), "the one after", 17),
+        ("a plain bullet", None, "next Monday", 21),
+    )
+    r = _report(memo=memo)
+    assert r.exit_code == 0, r.exit_code
+    section = r.markdown().split("## Memo\n")[1].split("\n\n")[0].splitlines()
+    assert section == [
+        "- DUE 2026-08-20 (OVERDUE by 9 days) a topic's item — the read that slipped (memo line 16)",
+        "- DUE 2026-08-29 (today) the weekly read — the week's report (memo line 13)",
+        "- UNDATED a plain bullet — no day read from: next Monday (memo line 21)",
+        "- 4 dated field(s) read, the next 2026-09-05",
+    ], section
+    assert "weekly read" not in r.journal_paragraph() and "memo" not in r.journal_paragraph()
+
+
+def test_a_memo_with_no_field_due_says_what_it_read():
+    assert _report().markdown().split("## Memo\n")[1].split("\n\n")[0].splitlines() == ["- none due", "- 0 dated field(s) read"]
+    later = _report(memo=_memo_read(("an item", date(2026, 9, 5), "later", 3)))
+    assert later.markdown().split("## Memo\n")[1].split("\n\n")[0].splitlines() == [
+        "- none due",
+        "- 1 dated field(s) read, the next 2026-09-05",
+    ]
+
+
+def test_an_unreadable_memo_exits_2_like_every_other_source():
+    r = _report(memo=ops_daily.memo_due.MemoRead(unreadable="the memo could not be read: [Errno 2] No such file"))
+    assert r.exit_code == 2 and "- the memo could not be read: [Errno 2]" in r.markdown() and "## Memo\n- not read" in r.markdown()
+
+
+def test_the_pass_reads_the_memo_the_module_names(monkeypatch, capsys, memo_off_the_main_checkout):
+    assert ops_daily.main_checkout(ops_daily.REPO_ROOT) / ".local/memo.md" != memo_off_the_main_checkout
+    memo_off_the_main_checkout.write_text("## WORK-ITEMS QUEUE\n\n- ⬜ **a dated item**\n  - Due: 2020-01-01 — long owed\n")
+    _a_quiet_pass(monkeypatch)
+    assert ops_daily.main(["report"]) == 0
+    assert "(OVERDUE by " in (out := capsys.readouterr().out) and "a dated item — long owed (memo line 4)" in out, out
+    memo_off_the_main_checkout.unlink()
+    assert ops_daily.main(["report"]) == 2
+    assert "the memo could not be read" in capsys.readouterr().out
 
 
 def test_an_unreadable_reminder_source_exits_2_like_every_other_source():

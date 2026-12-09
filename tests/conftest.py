@@ -215,6 +215,17 @@ def statements_off_the_mount(request, monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def memo_off_the_main_checkout(request, monkeypatch, tmp_path):
+    """A queue with no dated field, so a case driving `main(["report"])` keeps its exit code where no memo exists."""
+    if request.path.name not in OPS_DAILY_TESTS:
+        return None
+    memo = tmp_path / "memo.md"
+    memo.write_text("## WORK-ITEMS QUEUE\n\n- ⬜ **an item that waits on no day**\n")
+    monkeypatch.setattr(request.module.ops_daily, "MEMO", memo)
+    return memo
+
+
+@pytest.fixture(autouse=True)
 def live_soak_run(request, monkeypatch):
     """Every test of `OPS_DAILY_TESTS` gets a refusing `soak_run`: a test that drives `main(["report"])` and forgets to
     stub it then fails loudly here instead of starting a real `soak-check` against the production journal mount from
