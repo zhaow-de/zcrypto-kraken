@@ -85,6 +85,14 @@ The entry's reason a topic waits is its `ripe_when:` text quoted from the index.
 
 A milestone, an evaluation statement, or an activity no repo path records is not this pass's to decide: name it unevaluated rather than guessing. A fired trigger goes into the journal entry's `follow-ups` line by serial (`follow-ups none` stays the all-clear form) and is handed to `zcrypto-marco`; the topic itself is edited by whoever takes the work, through `topic-ops`.
 
+## 5c. Hand over the memo's due items
+
+The report's `## Memo` section is the read: one `DUE` row per live queue item of the main checkout's `.local/memo.md` whose `Due:` field, or `DependsOn: the date <day>`, names a day that has come — the day, the item's subject, what is due and the memo's line. Hand each row to `zcrypto-marco`, whose file the memo is, and name it in the pass's closing summary to the owner; an `UNDATED` row is a field no day could be read from, handed the same way to be repaired. A row reprints each pass until marco re-dates the field or deletes it with its step.
+
+The memo's text stays out of the journal entry and the Slack post, which are read where the memo is not: the entry's `follow-ups` line names a due item by its topic's serial where it heads one, and as `memo item due <day>` where it heads none.
+
+The section's last row is its control — the dated fields read and the next day one comes due: `none due` over `0 dated field(s) read` is a memo carrying no dated field, not a quiet day. `not read` is exit 2, the memo named among the sources that could not be read.
+
 ## 6. Rewrite any dead-man description the report faults
 
 The report's `## Dead-men` section prints one `- description:` line per **defect**, each naming its check: a description with no `Runbook: infra/runbooks/<file>#<anchor>` link, one whose link resolves to no anchor in the file it names, or one carrying repo-internal vocabulary — on a surface read from a phone with nothing open. **One check can produce several lines** — a missing link plus two internal tokens is three — and the journal paragraph's `description finding(s)` clause counts those lines, not the checks. Let that number stand as printed; the entry's own prose is where the distinct checks are named.
