@@ -15,12 +15,12 @@ Reading rules:
 
 | service | host | digest (sha256, first 12) | since (UTC) | rollback operand (resident on the host at the re-pin) |
 | --- | --- | --- | --- | --- |
-| capture | zcrypto | `d34de5d5804b` — revision `14eaa7ef` | 2026-12-02 10:27:50 | `1931596fd60b` |
-| capture | zcrypto-red | `d34de5d5804b` — revision `14eaa7ef` | 2026-12-01 22:40:22 | `1931596fd60b` |
-| engine | zcrypto | `a9829c1df087` — revision `2c5014e8` | 2026-12-09 22:04:29 | `0d90468db4c8` |
-| cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2026-12-09 22:04:29 | first pin |
-| alloy | zcrypto | `9acc2529bc1e` — v1.22.0 | 2026-11-26 20:09:38 | `89a5a3201683` — v1.21.2 |
-| alloy | zcrypto-red | `9acc2529bc1e` — v1.22.0 | 2026-11-26 20:02:00 | `89a5a3201683` — v1.21.2 |
+| capture | zcrypto | `d34de5d5804b` — revision `14eaa7ef` | 2026-12-10 22:15:32 | `1931596fd60b` |
+| capture | zcrypto-red | `d34de5d5804b` — revision `14eaa7ef` | 2026-12-10 21:05:25 | `1931596fd60b` |
+| engine | zcrypto | `a9829c1df087` — revision `2c5014e8` | 2026-12-10 22:15:36 | `0d90468db4c8` |
+| cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2026-12-10 22:15:36 | first pin |
+| alloy | zcrypto | `9acc2529bc1e` — v1.22.0 | 2026-12-10 22:15:30 | `89a5a3201683` — v1.21.2 |
+| alloy | zcrypto-red | `9acc2529bc1e` — v1.22.0 | 2026-12-10 17:07:14 | `89a5a3201683` — v1.21.2 |
 | alloy | zcrypto-ops | `9acc2529bc1e` — v1.22.0 | 2026-11-26 17:18:49 | `89a5a3201683` — v1.21.2 |
 | alloy | nas | `9acc2529bc1e` — v1.22.0, upstream `grafana/alloy`, no `-compat` variant | 2026-12-01 22:54:07 | `89a5a3201683` — v1.21.2 |
 | valkey + sentinel | zcrypto-valkey1 | `418652cfb58e` — Valkey 9.1.2, upstream `valkey/valkey` | 2026-09-26 21:20:54 | first pin |
@@ -44,7 +44,7 @@ Every host's Alloy runs the fleet's version outside a wave (set: the hosts of th
 | alloy | zaccess | `1.22.0-1` | 2026-11-26 | dpkg hold; pinned at 1001 |
 | alloy | zcrypto-mon | `1.22.0-1` | 2026-11-26 | dpkg hold; pinned at 1001 |
 | alloy | zcrypto-hc | `1.22.0-1` | 2026-11-26 | dpkg hold; pinned at 1001 |
-| hc (the healthchecks clone, `ghcr.io/zhaow-de/healthchecks`, by tag) | zcrypto-hc | `v7.0.1` | 2026-12-08 14:34:52 | rollback `v6.3.1`, resident on the node; `v7.0.1` applied no migration, so it takes no restore: `infra/runbooks/hc.md` `hc-patch-pass` step 6 |
+| hc (the healthchecks clone, `ghcr.io/zhaow-de/healthchecks`, by tag) | zcrypto-hc | `v7.0.1` | 2026-12-10 17:10:09 | rollback `v6.3.1`, resident on the node; `v7.0.1` applied no migration, so it takes no restore: `infra/runbooks/hc.md` `hc-patch-pass` step 6 |
 
 ## Standing constraints
 
