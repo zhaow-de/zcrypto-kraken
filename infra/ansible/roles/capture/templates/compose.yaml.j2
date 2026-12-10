@@ -11,6 +11,7 @@ services:
     container_name: zcrypto-capture
     restart: unless-stopped
     user: "{{ capture_uid }}:{{ capture_gid }}"
+    stop_grace_period: 30s
     environment:
       CAPTURE_DATA_DIR: "{{ capture_data_dir }}"
       CAPTURE_DEPTH: "{{ capture_depth }}"

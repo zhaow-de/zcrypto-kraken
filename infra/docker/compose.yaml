@@ -8,6 +8,7 @@ services:
     container_name: zcrypto-capture
     restart: unless-stopped
     user: "${CAPTURE_UID:-10001}:${CAPTURE_GID:-10001}"
+    stop_grace_period: 30s
     environment:
       CAPTURE_DATA_DIR: /var/lib/zcrypto-capture
       CAPTURE_DEPTH: "${CAPTURE_DEPTH:-100}"
