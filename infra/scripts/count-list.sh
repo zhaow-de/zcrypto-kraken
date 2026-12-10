@@ -176,18 +176,17 @@ commits_snapshot = json.loads(pathlib.Path(os.environ["COUNT_LIST_COMMITS_SNAPSH
 
 
 def git(*args):
-    try:
-        return subprocess.run(
-            ["git", *args], capture_output=True, text=True, timeout=GH_TIMEOUT, cwd=os.environ.get("COUNT_LIST_CLONE") or root
-        )
-    except subprocess.TimeoutExpired:
-        return None
+    return subprocess.run(
+        ["git", *args], capture_output=True, text=True, timeout=GH_TIMEOUT, cwd=os.environ.get("COUNT_LIST_CLONE") or root
+    )
 
 
-def changed_lines(a, b):
-    """The lines `b` adds to or removes from `a`, each file's header among them; None where git could not say."""
+def changed_lines(a, b, number):
+    """The lines `b` adds to or removes from `a`, each file's header among them."""
     done = git("diff", "--no-ext-diff", "--no-color", "-U0", a, b)
-    return None if done is None or done.returncode != 0 else [line for line in done.stdout.splitlines() if line[:1] in ("+", "-")]
+    if done.returncode != 0:
+        refuse(f"PR #{number}'s merge of the base could not be read in the clone -- whether it carries content of its own cannot be decided", done)
+    return [line for line in done.stdout.splitlines() if line[:1] in ("+", "-")]
 
 
 def merges_the_base(commit, number):
@@ -195,7 +194,7 @@ def merges_the_base(commit, number):
     branch '` subject, and over the base the lines the branch changed before it, file for file -- a merge whose
     resolution or addition changed another line is a fix commit. The commit list carries no parents, so they come
     from the commit itself; offline with no COUNT_LIST_HEADS_SNAPSHOT the answer is False. The diffs are read in
-    the clone, COUNT_LIST_CLONE naming another one for a test."""
+    the clone, the commit fetched where it is absent, COUNT_LIST_CLONE naming another clone for a test."""
     if not (commit.get("messageHeadline") or "").startswith("Merge branch '"):
         return False
     oid = commit.get("oid")
@@ -203,17 +202,10 @@ def merges_the_base(commit, number):
     parents = [p.get("sha") for p in (fetched or {}).get("parents") or []]
     if len(parents) != 2:
         return False
-    held = git("cat-file", "-e", f"{oid}^{{commit}}")
-    if held is None or held.returncode != 0:
+    if git("cat-file", "-e", f"{oid}^{{commit}}").returncode != 0:
         git("fetch", "-q", "origin", oid)
-        held = git("cat-file", "-e", f"{oid}^{{commit}}")
-    if held is None or held.returncode != 0:
-        refuse(f"PR #{number}'s merge {oid} is not in the clone -- whether it carries content of its own cannot be decided", held)
-    fork = git("merge-base", *parents)
-    if fork is None or fork.returncode != 0:
-        return False
-    before, after = changed_lines(fork.stdout.strip(), parents[0]), changed_lines(parents[1], oid)
-    return before is not None and before == after
+    fork = git("merge-base", *parents).stdout.strip()
+    return changed_lines(fork, parents[0], number) == changed_lines(parents[1], oid, number)
 
 
 def with_commits(pr):
