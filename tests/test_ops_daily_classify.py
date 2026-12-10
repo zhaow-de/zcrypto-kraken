@@ -53,14 +53,22 @@ def test_a_read_only_step_is_autonomous_even_naming_a_protected_object(text):
     assert ops_daily.classify_action(text, host="zcrypto", resolve=_identity) is ops_daily.Tier.AUTONOMOUS
 
 
+def _cache_window_reads() -> list[str]:
+    """`infra/runbooks/cache.md#cache-window-read`'s journal reads, a window in place of each placeholder."""
+    section = (_RUNBOOKS / "cache.md").read_text().split('<a name="cache-window-read"></a>')[1].split("<a name=")[0]
+    return [c.replace("<YYYY-MM-DD HH:MM>", "2026-12-05 15:00") for c in re.findall(r"`(sudo journalctl [^`\n]+)`", section)]
+
+
+def test_the_cache_window_section_yields_its_journal_reads():
+    reads = _cache_window_reads()
+    assert len(reads) >= 3 and not [c for c in reads if c.count("<")], reads
+
+
 @pytest.mark.parametrize(
     "command",
     [
-        # infra/runbooks/cache.md#cache-window-read steps 1 and 2, a window substituted
-        """sudo journalctl CONTAINER_NAME=zcrypto-sentinel --utc --since "2026-12-05 15:00 UTC" --until "2026-12-05 15:30 UTC" --no-pager | grep -E '\\+sdown|\\+odown|switch-master|tilt'""",
-        """sudo journalctl _TRANSPORT=kernel --utc --since "2026-12-05 15:00 UTC" --no-pager | grep 'Long readout interval'""",
-        "sudo journalctl _TRANSPORT=kernel --utc --since '2026-12-05 15:00:30 UTC' --no-pager",
-        "sudo journalctl --list-boots --utc --no-pager | tail -3",
+        *_cache_window_reads(),
+        "sudo journalctl _TRANSPORT=kernel --utc --since '2026-12-05 15:00:30 UTC' --until '2026-12-05 15:30 UTC' --no-pager",
     ],
 )
 def test_the_cache_window_reads_are_autonomous_on_a_cache_node(command):
@@ -71,9 +79,9 @@ def test_the_cache_window_reads_are_autonomous_on_a_cache_node(command):
     "command",
     [
         # journalctl aborts on a zone after a relative span
-        'sudo docker logs zcrypto-engine --since "2026-12-05 15:00 UTC"',
         'sudo journalctl --utc --since "-1h UTC" --no-pager',
         'sudo journalctl --utc --since "2026-12-05 15:00 CET" --no-pager',
+        'sudo docker logs zcrypto-engine --since "2026-12-05 15:00 UTC"',
         "sudo journalctl --list-boots --vacuum-time=1s",
     ],
 )
