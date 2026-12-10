@@ -95,7 +95,7 @@ _MEMO = f"""\
   - Due: 2026-09-14 — below six marks
 - ⬜ **the first bold** and **a second**
   - Due: 2026-09-15 –\t- , every mark around it
-  - Overdue: 2026-08-06 — a word that ends in the field's name
+  - PastDue: 2026-08-06 — a word that ends in the field's name
   - Due: 2026-08-281 — a day with a digit too many
   - Due: 2026-09-17 — a hash # in the text
   ~~ two tildes open no fence
