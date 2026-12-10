@@ -11,7 +11,7 @@ QUEUE = "## WORK-ITEMS QUEUE"
 DONE = "✅"
 _ITEM = re.compile(r"^- (?P<text>.*)")
 _FIELD = re.compile(r"(?:Who|Why|Size|Due|DependsOn):")
-_HEADING = re.compile(r"(?P<marks>#+)(?:\s+(?P<text>.*))?$")
+_HEADING = re.compile(r"(?P<marks>#{1,6})(?:\s+(?P<text>.*))?$")
 _FENCE = re.compile(r"\s*(?:(?:[-*+]|\d+[.)])\s+|>\s*)*(?P<run>`{3,}|~{3,})(?P<rest>.*)")
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
 _DUE = re.compile(r"\bDue:\s*(?P<rest>.*?)(?=\bDue:|$)")

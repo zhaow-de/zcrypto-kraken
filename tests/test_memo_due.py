@@ -74,6 +74,10 @@ _MEMO = f"""\
 
 #### another package — Due: 2026-08-26 — on its heading line
 
+- ✅ **a done item above seven marks**
+####### seven marks open no heading
+  - Due: 2026-08-04 — nobody owes this
+
 # A LEVEL-ONE SECTION
 
 - **not the queue's** — Due: 2026-08-05
