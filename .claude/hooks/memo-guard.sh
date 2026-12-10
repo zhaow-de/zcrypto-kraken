@@ -9,11 +9,15 @@
 # Wired in .claude/settings.json: pre-write on Edit|Write (blocks), post-read on Read (stamps),
 # post-write on Edit|Write (invalidates + instructs the read-back). Shell writes bypass Edit/Write,
 # which is why the grooming/auto-exec skills require memo edits to go through those tools.
+# The line cap is the owner's (2026-12-09): pre-write refuses an Edit that leaves a line over it which the file
+# did not already hold; post-read names every such line, since a shell write reaches the file past pre-write.
 set -euo pipefail
 mode="${1:?mode required: pre-write|post-read|post-write}"
+CAP=1200
+input="$(cat)"
 # The fields are read one per line, so a newline in `tool_name` or `file_path` desynchronises them; not fixed, as
 # the harness sets `tool_name` and a path with a newline is not the memo -- NUL-separating them moves the byte.
-{ read -r tool; read -r path; read -r placeholder; } < <(python3 -c 'import json,re,sys; d=json.load(sys.stdin); t=d.get("tool_input",{}); print(d.get("tool_name","")); print(t.get("file_path","")); m=next((x.group(0) for x in re.finditer(r"(?i)[0-9x?]{2}:[0-9x?]{2}(?![0-9a-f])", str(t.get("new_string") or t.get("content") or "")) if re.search(r"(?i)[x?]", x.group(0))), ""); print(m)')
+{ read -r tool; read -r path; read -r placeholder; } < <(python3 -c 'import json,re,sys; d=json.load(sys.stdin); t=d.get("tool_input",{}); print(d.get("tool_name","")); print(t.get("file_path","")); m=next((x.group(0) for x in re.finditer(r"(?i)[0-9x?]{2}:[0-9x?]{2}(?![0-9a-f])", str(t.get("new_string") or t.get("content") or "")) if re.search(r"(?i)[x?]", x.group(0))), ""); print(m)' <<<"$input")
 # Every file, not the memo alone, before the memo's own checks -- a test module's or a hook's own cases spell the
 # placeholders; a hex literal is no stamp.
 if [[ "$mode" == pre-write && -n "${placeholder:-}" && "$path" != */tests/*.py && "$path" != */.claude/hooks/* ]]; then
@@ -29,6 +33,8 @@ current_hash() { sha256sum "$path" 2>/dev/null | cut -d' ' -f1 || true; }
 case "$mode" in
   post-read)
     current_hash > "$stamp" || true
+    long="$(python3 -c 'import sys; cap = int(sys.argv[2]); print(", ".join(str(i) for i, l in enumerate(open(sys.argv[1], encoding="utf-8").read().splitlines(), 1) if len(l) > cap))' "$path" "$CAP" 2>/dev/null || true)"
+    [[ -z "$long" ]] || printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"memo-guard: .local/memo.md line(s) %s run past %d characters. Split each into sub-bullets, one fact or one open step each, in the next edit of its item."}}\n' "$long" "$CAP"
     ;;
   pre-write)
     cur="$(current_hash)"
@@ -41,6 +47,17 @@ case "$mode" in
     fi
     if [[ ! -f "$stamp" || "$(cat "$stamp")" != "$cur" ]]; then
       echo "memo-guard: BLOCKED. .local/memo.md must be Read immediately before this write — it is hand-edited outside sessions, and every write invalidates the previous read. Read the file, then retry the edit." >&2
+      exit 2
+    fi
+    long="$(python3 -c 'import json, sys
+t = json.load(sys.stdin).get("tool_input", {}); cap = int(sys.argv[2])
+before = open(sys.argv[1], encoding="utf-8").read()
+old, new = t.get("old_string") or "", t.get("new_string") or ""
+after = before.replace(old, new) if t.get("replace_all") else before.replace(old, new, 1)
+held = {l for l in before.splitlines() if len(l) > cap}
+print(next((i for i, l in enumerate(after.splitlines(), 1) if len(l) > cap and l not in held), ""))' "$path" "$CAP" <<<"$input" 2>/dev/null || true)"
+    if [[ -n "$long" ]]; then
+      echo "memo-guard: BLOCKED. This edit leaves line $long of .local/memo.md over $CAP characters — break the state into sub-bullets, one fact or one open step each." >&2
       exit 2
     fi
     ;;
