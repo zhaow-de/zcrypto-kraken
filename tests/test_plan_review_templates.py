@@ -44,6 +44,10 @@ def test_the_skill_renders_the_four_templates_the_cases_below_read():
     assert rendered(_skill()) == ["fixer.md", "floor-passes.md", "lenses.md", "pin.md"]
 
 
+def test_the_sections_named_are_the_ones_the_skill_renders():
+    assert set(re.findall(r"§([a-z]+)", _skill())) == set(_SECTIONED["floor-passes.md"])
+
+
 @pytest.mark.parametrize("name", rendered(_skill()))
 def test_every_rendered_template_carries_the_common_block(name):
     text = (SKILL / "references" / name).read_text(encoding="utf-8")
