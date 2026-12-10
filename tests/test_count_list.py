@@ -818,6 +818,42 @@ def test_a_dependabot_bump_is_exempt_and_one_carrying_a_fix_commit_is_not(tmp_pa
     assert done.returncode == 0 and done.stdout.strip().endswith("\t1"), done.stdout + done.stderr
 
 
+_BOT_COMMIT = {"oid": "b" * 40, "messageHeadline": "build(deps): bump polars", "authors": [{"login": "dependabot[bot]"}]}
+_BASE_MERGE = "Merge branch 'develop' into dependabot/uv/develop/polars-1.44.2"
+
+
+def _bump_with_one_more_commit(number: int, oid: str, headline: str) -> tuple[dict, dict[str, object]]:
+    """A dependabot row whose branch carries the bot's commit and one by a person, and `gh`'s answer for its commits."""
+    row = _live_row(number, "dependabot/uv/develop/polars-1.44.2", ["uv.lock"], "Bumps polars.\n")
+    mine = {"oid": oid, "messageHeadline": headline, "authors": [{"login": "a-maintainer"}]}
+    return row, {f"commits-{number}": {"commits": [_BOT_COMMIT, mine]}}
+
+
+@pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
+def test_a_merge_of_the_base_into_a_dependabot_branch_is_no_fix_commit(tmp_path):
+    """GitHub's "Update branch" -- two parents under a `Merge branch '` subject -- leaves the bump exempt; one
+    parent under that subject, or two under another, is a fix commit and the row is counted."""
+    shapes = {30: ("1" * 40, _BASE_MERGE, 2), 31: ("2" * 40, _BASE_MERGE, 1), 32: ("3" * 40, "fix(config): the lint fix", 2)}
+    rows, answers = [_OLD_ROW], {}
+    for number, (oid, headline, parents) in shapes.items():
+        row, commits = _bump_with_one_more_commit(number, oid, headline)
+        rows.append(row)
+        answers |= commits | {f"commit-{oid}": {"sha": oid, "parents": [{"sha": "0" * 40}] * parents}}
+    done = _live_count(tmp_path, rows, {n: [{"filename": "uv.lock", "status": "modified"}] for n in shapes}, answers=answers)
+    assert done.returncode == 0 and done.stdout == "merged-prs-without-a-floor-read-30d\t2\n", done.stdout + done.stderr
+
+
+@pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
+def test_a_failed_fetch_of_a_dependabot_branch_s_merge_commit_is_an_error_naming_the_pr(tmp_path):
+    oid = "4" * 40
+    row, answers = _bump_with_one_more_commit(33, oid, _BASE_MERGE)
+    done = _live_count(tmp_path, [row, _OLD_ROW], {}, answers=answers)
+    assert done.returncode == 2 and done.stdout == "merged-prs-without-a-floor-read-30d\tERROR\n", done.stdout + done.stderr
+    assert (
+        f"PR #33's commit {oid} could not be fetched -- whether it is a merge of the base cannot be decided: exit 1: HTTP 502"
+    ) in done.stderr
+
+
 @pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
 def test_drills_on_the_primary_reads_the_subject_the_host_clause_names(tmp_path):
     log = tmp_path / "drill-log.md"

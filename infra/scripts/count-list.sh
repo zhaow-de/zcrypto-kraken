@@ -131,7 +131,7 @@ def refuse(what, done):
     raise SystemExit(2)
 
 
-def commit_of(sha, number, on_github=False):
+def commit_of(sha, number, on_github=False, undecided="whether the read covers the head"):
     """The commit object the change-index-row exception reads -- a head that is the row commit over the tip the
     body names -- and the full sha of the read the clone arm fetches by, asked for only by a row that fails on
     nothing else. COUNT_LIST_HEADS_SNAPSHOT names a recorded `{oid: commit}` map, keyed by full oid and matched by
@@ -144,7 +144,7 @@ def commit_of(sha, number, on_github=False):
         return None
     done = gh("api", f"repos/{gate.REPO}/commits/{sha}")
     if done is None or (on_github and done.returncode != 0):
-        refuse(f"PR #{number}'s commit {sha} could not be fetched -- whether the read covers the head cannot be decided", done)
+        refuse(f"PR #{number}'s commit {sha} could not be fetched -- {undecided} cannot be decided", done)
     return json.loads(done.stdout) if done.returncode == 0 and done.stdout.strip() else None
 
 
@@ -178,16 +178,26 @@ commits_snapshot = json.loads(pathlib.Path(os.environ["COUNT_LIST_COMMITS_SNAPSH
     "COUNT_LIST_COMMITS_SNAPSHOT") else None
 
 
+def merges_the_base(commit, number):
+    """GitHub's "Update branch": two parents under a `Merge branch '` subject. The commit list carries no parents,
+    so they come from the commit itself; offline with no COUNT_LIST_HEADS_SNAPSHOT the answer is False."""
+    if not (commit.get("messageHeadline") or "").startswith("Merge branch '"):
+        return False
+    fetched = commit_of(commit.get("oid"), number, on_github=True, undecided="whether it is a merge of the base")
+    return len((fetched or {}).get("parents") or []) == 2
+
+
 def with_commits(pr):
     """`commits` for a dependabot branch only, fetched per PR because the bulk list cannot carry it: 400 rows
     times their authors exceeds GraphQL's 500,000-node ceiling and the whole fetch errors. Every other branch
     keeps `commits` absent, which the gate's arm never asks for. COUNT_LIST_COMMITS_SNAPSHOT names a recorded
-    `{number: [commit]}` map so the arm can be driven without the network."""
+    `{number: [commit]}` map so the arm can be driven without the network. A merge of the base is left out of
+    the list: it is no fix commit, and the gate's arm, which sees authors alone, would read it as one."""
     if not (pr.get("headRefName") or "").startswith("dependabot/"):
         return pr
     number = str(pr.get("number"))
     if commits_snapshot is not None:
-        return {**pr, "commits": commits_snapshot.get(number, [])}
+        return {**pr, "commits": [c for c in commits_snapshot.get(number, []) if not merges_the_base(c, number)]}
     if offline:
         return pr
     done = gh("pr", "view", number, "--json", "commits")
@@ -197,7 +207,8 @@ def with_commits(pr):
             "cannot be decided",
             done,
         )
-    return {**pr, "commits": (json.loads(done.stdout) or {}).get("commits") or []}
+    commits = (json.loads(done.stdout) or {}).get("commits") or []
+    return {**pr, "commits": [c for c in commits if not merges_the_base(c, number)]}
 
 
 kept_snapshot = json.loads(pathlib.Path(os.environ["COUNT_LIST_KEPT_SNAPSHOT"]).read_text()) if os.environ.get(
