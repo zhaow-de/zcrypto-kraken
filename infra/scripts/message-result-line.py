@@ -65,8 +65,8 @@ def _in_the_probe(before: str) -> bool:
 
 
 def _launcher(text: str) -> re.Match[str] | None:
-    found = COMMAND.search(text)
-    return None if found and _in_the_probe(text[: found.end()]) else found  # the match opens with its separator
+    # A match opens with its separator, so the text up to its end is read.
+    return next((found for found in COMMAND.finditer(text) if not _in_the_probe(text[: found.end()])), None)
 
 
 def read(raw: str) -> tuple[list[Claim], list[tuple[int, str]]]:
