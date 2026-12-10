@@ -57,7 +57,7 @@ _MEMO = f"""\
 - ⬜ **an item whose line opens with a span**
   ```span``` Due: 2026-09-28 — beside it
 - ⬜ **two on a line** — Due: 2026-09-25 — the first; Due: 2026-09-24 — the second
-- ⬜ **days that slipped**
+- ⬜ **days in a dependency**
   - DependsOn: the date 2026-8-28
   - DependsOn: date 2026/08/28 (its `ripe_when`)
   - DependsOn: 2026-09-23
@@ -97,24 +97,17 @@ def test_the_read_takes_the_live_queues_dated_fields_and_nothing_else(tmp_path):
     assert read.unreadable is None
     assert [(f.subject, f.day, f.what, f.line) for f in read.fields] == [
         ("the weekly read", date(2026, 8, 29), "the week's report", 13),
-        ("T0001 — a topic's item", date(2026, 8, 28), "its `DependsOn:` date", 14),
         ("T0001 — a topic's item", date(2026, 8, 20), "the read that slipped", 16),
         ("T0001 — a topic's item", date(2026, 9, 5), "the one after", 17),
         ("a plain bullet with no bold subject", None, "next Monday — a day nobody typed", 21),
-        ("a plain bullet with no bold subject", None, "`DependsOn:` day `2026-13-40`", 22),
         (_LONG[:89] + "…", date(2026, 10, 1), "", 24),
         ("the next milestone", date(2026, 8, 2), "under a heading, in no item", 28),
         ("a package", date(2026, 8, 25), "the package's own step", 33),
         ("an item of the package", date(2026, 9, 20), "its step", 35),
-        ("a package", date(2026, 8, 27), "its `DependsOn:` date", 38),
         ("an item whose line opens with a span", date(2026, 9, 28), "beside it", 40),
         ("two on a line", date(2026, 9, 25), "the first", 41),
         ("two on a line", date(2026, 9, 24), "the second", 41),
-        ("days that slipped", None, "`DependsOn:` day `2026-8-28`", 43),
-        ("days that slipped", None, "`DependsOn:` day `2026/08/28`", 44),
-        ("days that slipped", date(2026, 9, 23), "its `DependsOn:` date", 45),
-        ("days that slipped", None, "`DependsOn:` day `28/08/2026`", 48),
-        ("days that slipped", date(2026, 9, 27), "below a line that opens with a hash", 50),
+        ("days in a dependency", date(2026, 9, 27), "below a line that opens with a hash", 50),
         ("a deeper heading", date(2026, 9, 26), "under a heading that follows a done item", 55),
         ("another package — Due: 2026-08-26 — on its heading line", date(2026, 8, 26), "on its heading line", 57),
     ]
@@ -127,11 +120,9 @@ def test_due_is_a_day_that_has_come_oldest_first(tmp_path):
         (date(2026, 8, 20), 16),
         (date(2026, 8, 25), 33),
         (date(2026, 8, 26), 57),
-        (date(2026, 8, 27), 38),
-        (date(2026, 8, 28), 14),
         (date(2026, 8, 29), 13),
     ]
-    assert [f.line for f in read.undated] == [21, 22, 43, 44, 48]
+    assert [f.line for f in read.undated] == [21]
     assert read.next_day(TODAY) == date(2026, 9, 5)
     assert read.next_day(date(2026, 10, 1)) is None
 
@@ -146,9 +137,12 @@ def test_due_is_a_day_that_has_come_oldest_first(tmp_path):
             "holds a fenced block in its queue, at line 4",
         ),
         ("## WORK-ITEMS QUEUE\n\n- **an item**\n\n~~~\n", "holds a fenced block in its queue, at line 5"),
-        (
-            "## WORK-ITEMS QUEUE\n\n- **an item**\n  - ```\n    Due: 2026-08-01\n    ```\n",
-            "holds a fenced block in its queue, at line 4",
+        *(
+            (
+                f"## WORK-ITEMS QUEUE\n\n- **an item**\n  {mark} {run}\n    Due: 2026-08-01\n    {run}\n",
+                "holds a fenced block in its queue, at line 4",
+            )
+            for mark, run in [("-", "```"), ("*", "```"), ("+", "~~~"), ("1.", "~~~"), ("2)", "```"), (">", "```")]
         ),
     ],
 )

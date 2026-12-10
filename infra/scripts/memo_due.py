@@ -11,11 +11,10 @@ QUEUE = "## WORK-ITEMS QUEUE"
 DONE = "✅"
 _ITEM = re.compile(r"^- (?P<text>.*)")
 _FIELD = re.compile(r"(?:Who|Why|Size|Due|DependsOn):")
-_HEADING = re.compile(r"(?P<marks>#{1,6})(?:\s+(?P<text>.*))?$")
+_HEADING = re.compile(r"(?P<marks>#+)(?:\s+(?P<text>.*))?$")
 _FENCE = re.compile(r"\s*(?:(?:[-*+]|\d+[.)])\s+|>\s*)*(?P<run>`{3,}|~{3,})(?P<rest>.*)")
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
 _DUE = re.compile(r"\bDue:\s*(?P<rest>.*?)(?=\bDue:|$)")
-_DEPENDS = re.compile(r"\bDependsOn:(?:.*?\bthe date\s+|\s*(?:date\s+)?)(?P<day>\d+[-/][^\s,;)]*)")
 _DAY = re.compile(r"(?P<day>\d{4}-\d{2}-\d{2})\b(?P<what>.*)")
 _SUBJECT_CUT = 90
 
@@ -91,10 +90,6 @@ def read_memo(memo: Path) -> MemoRead:
             day = _day(dated["day"]) if dated else None
             what = dated["what"] if dated and day else due["rest"]
             read.fields.append(DatedField(subject, day, what.strip(" \t—–-:;,."), number))
-        if depends := _DEPENDS.search(line):
-            token = depends["day"].rstrip(".")
-            day = _day(token)
-            read.fields.append(DatedField(subject, day, "its `DependsOn:` date" if day else f"`DependsOn:` day `{token}`", number))
     if fenced:
         read.fields.clear()
         read.unreadable = f"the memo {memo} holds a fenced block in its queue, at line {fenced}: the reader takes none there"
