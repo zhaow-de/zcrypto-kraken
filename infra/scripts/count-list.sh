@@ -175,21 +175,44 @@ commits_snapshot = json.loads(pathlib.Path(os.environ["COUNT_LIST_COMMITS_SNAPSH
     "COUNT_LIST_COMMITS_SNAPSHOT") else None
 
 
+def git(*args):
+    try:
+        return subprocess.run(
+            ["git", *args], capture_output=True, text=True, timeout=GH_TIMEOUT, cwd=os.environ.get("COUNT_LIST_CLONE") or root
+        )
+    except subprocess.TimeoutExpired:
+        return None
+
+
 def merges_the_base(commit, number):
-    """GitHub's "Update branch": two parents under a `Merge branch '` subject. The commit list carries no parents,
-    so they come from the commit itself; offline with no COUNT_LIST_HEADS_SNAPSHOT the answer is False."""
+    """GitHub's "Update branch": two parents under a `Merge branch '` subject, and the tree `git merge-tree` writes
+    for them with no conflict -- a merge a person resolved or added to carries content, and is a fix commit. The
+    commit list carries no parents, so they come from the commit itself; offline with no COUNT_LIST_HEADS_SNAPSHOT
+    the answer is False. The trees are read in the clone, COUNT_LIST_CLONE naming another one for a test."""
     if not (commit.get("messageHeadline") or "").startswith("Merge branch '"):
         return False
-    fetched = commit_of(commit.get("oid"), number, on_github=True, undecided="whether it is a merge of the base")
-    return len((fetched or {}).get("parents") or []) == 2
+    oid = commit.get("oid")
+    fetched = commit_of(oid, number, on_github=True, undecided="whether it is a merge of the base")
+    parents = [p.get("sha") for p in (fetched or {}).get("parents") or []]
+    if len(parents) != 2:
+        return False
+    held = git("cat-file", "-e", f"{oid}^{{commit}}")
+    if held is None or held.returncode != 0:
+        git("fetch", "-q", "origin", oid)
+        held = git("cat-file", "-e", f"{oid}^{{commit}}")
+    if held is None or held.returncode != 0:
+        refuse(f"PR #{number}'s merge {oid} is not in the clone -- whether it carries content of its own cannot be decided", held)
+    merged, tree = git("merge-tree", "--write-tree", *parents), git("rev-parse", f"{oid}^{{tree}}")
+    return all(d is not None and d.returncode == 0 for d in (merged, tree)) and merged.stdout.strip() == tree.stdout.strip()
 
 
 def with_commits(pr):
     """`commits` for a dependabot branch only, fetched per PR because the bulk list cannot carry it: 400 rows
     times their authors exceeds GraphQL's 500,000-node ceiling and the whole fetch errors. Every other branch
     keeps `commits` absent, which the gate's arm never asks for. COUNT_LIST_COMMITS_SNAPSHOT names a recorded
-    `{number: [commit]}` map so the arm can be driven without the network. A merge of the base is left out of
-    the list: it is no fix commit, and the gate's arm, which sees authors alone, would read it as one."""
+    `{number: [commit]}` map so the arm can be driven without the network. A merge of the base that
+    `merges_the_base` admits is left out of the list: it is no fix commit, and the gate's arm, which sees authors
+    alone, would read it as one."""
     if not (pr.get("headRefName") or "").startswith("dependabot/"):
         return pr
     number = str(pr.get("number"))

@@ -861,16 +861,75 @@ def _bump_with_one_more_commit(number: int, oid: str, headline: str) -> tuple[di
     return row, {f"commits-{number}": {"commits": [_BOT_COMMIT, mine]}}
 
 
+def _merges_of_the_base(tmp_path: pathlib.Path) -> tuple[pathlib.Path, dict[str, dict]]:
+    """A clone holding three merges of `develop` into a bump's branch under GitHub's subject, each as the commits
+    endpoint answers for it: `clean` is git's own, `resolved` a conflict a person settled, `added` a clean merge a
+    person put a line into."""
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "init", "-q", "-b", "develop", str(clone)], check=True)
+    for key, value in (("user.email", "test@example.invalid"), ("user.name", "test"), ("commit.gpgsign", "false")):
+        _git(clone, "config", key, value)
+    (clone / "uv.lock").write_text("polars 1\n")
+    (clone / "notes").write_text("a\n")
+    _git(clone, "add", ".")
+    _git(clone, "commit", "-qm", "base")
+    base = _git(clone, "rev-parse", "HEAD").strip()
+    (clone / "notes").write_text("b\n")
+    _git(clone, "commit", "-qam", "develop moves")
+    merges = {}
+    for name in ("clean", "resolved", "added"):
+        _git(clone, "checkout", "-q", "-b", name, base)
+        (clone / "uv.lock").write_text("polars 2\n")
+        if name == "resolved":
+            (clone / "notes").write_text("c\n")
+        _git(clone, "commit", "-qam", "build(deps): bump polars")
+        subprocess.run(
+            ["git", "-C", str(clone), "merge", "-q", "--no-ff", "--no-commit", "develop"], capture_output=True, check=False
+        )
+        if name == "resolved":
+            (clone / "notes").write_text("b and c\n")
+        if name == "added":
+            (clone / "uv.lock").write_text("polars 2\nmine\n")
+        _git(clone, "add", ".")
+        _git(clone, "commit", "-qm", _BASE_MERGE)
+        oid, *parents = _git(clone, "rev-parse", "HEAD", "HEAD^1", "HEAD^2").split()
+        merges[name] = {"sha": oid, "parents": [{"sha": parent} for parent in parents]}
+    return clone, merges
+
+
 @pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
 def test_a_merge_of_the_base_into_a_dependabot_branch_is_no_fix_commit(tmp_path):
-    shapes = {30: ("1" * 40, _BASE_MERGE, 2), 31: ("2" * 40, _BASE_MERGE, 1), 32: ("3" * 40, "fix(config): the lint fix", 2)}
+    clone, merges = _merges_of_the_base(tmp_path)
+    one_parent, other_subject = (
+        {"sha": "2" * 40, "parents": [{"sha": "0" * 40}]},
+        {"sha": "3" * 40, "parents": [{"sha": "0" * 40}] * 2},
+    )
+    shapes = {
+        30: (merges["clean"], _BASE_MERGE),
+        31: (one_parent, _BASE_MERGE),
+        32: (other_subject, "fix(config): the lint fix"),
+        34: (merges["resolved"], _BASE_MERGE),
+        35: (merges["added"], _BASE_MERGE),
+    }
     rows, answers = [_OLD_ROW], {}
-    for number, (oid, headline, parents) in shapes.items():
-        row, commits = _bump_with_one_more_commit(number, oid, headline)
+    for number, (commit, headline) in shapes.items():
+        row, commits = _bump_with_one_more_commit(number, commit["sha"], headline)
         rows.append(row)
-        answers |= commits | {f"commit-{oid}": {"sha": oid, "parents": [{"sha": "0" * 40}] * parents}}
-    done = _live_count(tmp_path, rows, {n: [{"filename": "uv.lock", "status": "modified"}] for n in shapes}, answers=answers)
-    assert done.returncode == 0 and done.stdout == "merged-prs-without-a-floor-read-30d\t2\n", done.stdout + done.stderr
+        answers |= commits | {f"commit-{commit['sha']}": commit}
+    listed = {n: [{"filename": "uv.lock", "status": "modified"}] for n in shapes}
+    done = _live_count(tmp_path, rows, listed, answers=answers, COUNT_LIST_CLONE=str(clone))
+    assert done.returncode == 0 and done.stdout == "merged-prs-without-a-floor-read-30d\t4\n", done.stdout + done.stderr
+
+
+@pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
+def test_a_base_merge_the_clone_does_not_hold_is_an_error_naming_the_pr(tmp_path):
+    clone, _ = _merges_of_the_base(tmp_path)
+    oid = "5" * 40
+    row, answers = _bump_with_one_more_commit(36, oid, _BASE_MERGE)
+    answers |= {f"commit-{oid}": {"sha": oid, "parents": [{"sha": "0" * 40}] * 2}}
+    done = _live_count(tmp_path, [row, _OLD_ROW], {}, answers=answers, COUNT_LIST_CLONE=str(clone))
+    assert done.returncode == 2 and done.stdout == "merged-prs-without-a-floor-read-30d\tERROR\n", done.stdout + done.stderr
+    assert f"PR #36's merge {oid} is not in the clone -- whether it carries content of its own cannot be decided" in done.stderr
 
 
 @pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
