@@ -1,6 +1,6 @@
 ---
 name: zcrypto-plan-review
-description: The review-and-fix loop over a committed spec+plan pair, before `superpowers:subagent-driven-development` Task 1. `/zcrypto-plan-review <spec> <plan> [T<NNNN>]`; no arguments, the pair the branch introduces.
+description: The review-and-fix loop over a committed spec+plan pair, before `superpowers:subagent-driven-development` Task 1.
 ---
 
 # zcrypto-plan-review

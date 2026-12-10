@@ -1,6 +1,6 @@
 ---
 name: topic-ops
-description: Use when creating a T<NNNN> topic, flipping its status to partial or resolved, or archiving it — the serials, the file shape, the rendered index and the archive move.
+description: Use when creating a T<NNNN> topic, flipping its status to partial or resolved, or archiving it.
 disable-model-invocation: false
 ---
 
