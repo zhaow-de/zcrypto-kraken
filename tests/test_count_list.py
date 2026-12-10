@@ -443,7 +443,7 @@ def _live_count(
     **env: str,
 ) -> subprocess.CompletedProcess:
     bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
+    bin_dir.mkdir(parents=True)
     (bin_dir / "prs.json").write_text(json.dumps(rows))
     for number, listed in entries.items():
         (bin_dir / f"files-{number}.json").write_text(json.dumps(listed))
@@ -452,7 +452,7 @@ def _live_count(
     for key in hang:
         (bin_dir / f"hang-{key}").touch()
     (bin_dir / "gh").write_text(_FAKE_GH)
-    fetched = f'[ "$1" = fetch ] && {{ echo "$*" >> "{bin_dir}/fetched"; exit 0; }}'
+    fetched = f'[ "$1" = fetch ] && {{ echo "$*" >> "{bin_dir}/fetched"; [ -e "{bin_dir}/hang-git-fetch-$4" ] && exec sleep 10; exit 0; }}'
     (bin_dir / "git").write_text(f'#!/usr/bin/env bash\n{fetched}\nexec "{shutil.which("git")}" "$@"\n')
     for name in ("gh", "git"):
         (bin_dir / name).chmod(0o755)
@@ -882,6 +882,7 @@ def _merges_of_the_base(tmp_path: pathlib.Path) -> tuple[pathlib.Path, dict[str,
         "resolved": ("uv.lock", "polars 2\nansible 1\n", "polars 3\nansible 2\n"),
         "added": ("other.lock", "numpy 2\nscipy 1\n", "numpy 2\nscipy 1\nmine\n"),
         "cut": ("other.lock", "numpy 2\nscipy 1\n", "numpy 2\n"),
+        "empty": ("other.lock", "numpy 2\nscipy 1\n", None),
     }
     merges = {}
     for name, (path, bump, by_hand) in shapes.items():
@@ -892,6 +893,8 @@ def _merges_of_the_base(tmp_path: pathlib.Path) -> tuple[pathlib.Path, dict[str,
         assert subprocess.run(merge, capture_output=True, check=False).returncode == (path == "uv.lock")
         if by_hand:
             (clone / path).write_text(by_hand)
+        if name == "empty":
+            (clone / "a-new-file").touch()
         _git(clone, "add", ".")
         _git(clone, "commit", "-qm", _BASE_MERGE)
         oid, *parents = _git(clone, "rev-parse", "HEAD", "HEAD^1", "HEAD^2").split()
@@ -914,6 +917,7 @@ def test_a_merge_of_the_base_into_a_dependabot_branch_is_no_fix_commit(tmp_path)
         34: (merges["resolved"], _BASE_MERGE),
         35: (merges["added"], _BASE_MERGE),
         37: (merges["cut"], _BASE_MERGE),
+        38: (merges["empty"], _BASE_MERGE),
     }
     rows, answers = [_OLD_ROW], {}
     for number, (commit, headline) in shapes.items():
@@ -922,7 +926,7 @@ def test_a_merge_of_the_base_into_a_dependabot_branch_is_no_fix_commit(tmp_path)
         answers |= commits | {f"commit-{commit['sha']}": commit}
     listed = {n: [{"filename": "uv.lock", "status": "modified"}] for n in shapes}
     done = _live_count(tmp_path, rows, listed, answers=answers, COUNT_LIST_CLONE=str(clone))
-    assert done.returncode == 0 and done.stdout == "merged-prs-without-a-floor-read-30d\t5\n", done.stdout + done.stderr
+    assert done.returncode == 0 and done.stdout == "merged-prs-without-a-floor-read-30d\t6\n", done.stdout + done.stderr
     fetched = (tmp_path / "bin" / "fetched").read_text() if (tmp_path / "bin" / "fetched").exists() else ""
     assert not [name for name, merge in merges.items() if merge["sha"] in fetched], fetched
 
@@ -940,6 +944,19 @@ def test_a_base_merge_the_clone_does_not_hold_is_an_error_naming_the_pr(tmp_path
         in done.stderr
     )
     assert oid in (tmp_path / "bin" / "fetched").read_text()
+    done = _live_count(
+        tmp_path / "hung",
+        [row, _OLD_ROW],
+        {},
+        hang=(f"git-fetch-{oid}",),
+        answers=answers,
+        COUNT_LIST_CLONE=str(clone),
+        COUNT_LIST_GH_TIMEOUT="0.5",
+    )
+    assert done.returncode == 2 and done.stdout == "merged-prs-without-a-floor-read-30d\tERROR\n", done.stdout + done.stderr
+    assert (
+        "PR #36's merge of the base: `git fetch` did not finish in the clone" in done.stderr and "no answer in 0.5s" in done.stderr
+    )
 
 
 @pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")

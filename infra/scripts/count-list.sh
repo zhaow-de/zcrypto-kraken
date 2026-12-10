@@ -175,18 +175,21 @@ commits_snapshot = json.loads(pathlib.Path(os.environ["COUNT_LIST_COMMITS_SNAPSH
     "COUNT_LIST_COMMITS_SNAPSHOT") else None
 
 
-def git(*args):
-    return subprocess.run(
-        ["git", *args], capture_output=True, text=True, timeout=GH_TIMEOUT, cwd=os.environ.get("COUNT_LIST_CLONE") or root
-    )
+def git(number, *args):
+    try:
+        return subprocess.run(
+            ["git", *args], capture_output=True, text=True, timeout=GH_TIMEOUT, cwd=os.environ.get("COUNT_LIST_CLONE") or root
+        )
+    except subprocess.TimeoutExpired:
+        refuse(f"PR #{number}'s merge of the base: `git {args[0]}` did not finish in the clone -- whether it carries content of its own cannot be decided", None)
 
 
 def changed_lines(a, b, number):
-    """The lines `b` adds to or removes from `a`, each file's header among them."""
-    done = git("diff", "--no-ext-diff", "--no-color", "-U0", a, b)
+    """The diff from `a` to `b` less its `index` and hunk-header lines, which move with the base."""
+    done = git(number, "diff", "--no-ext-diff", "--no-color", "-U0", a, b)
     if done.returncode != 0:
         refuse(f"PR #{number}'s merge of the base could not be read in the clone -- whether it carries content of its own cannot be decided", done)
-    return [line for line in done.stdout.splitlines() if line[:1] in ("+", "-")]
+    return [line for line in done.stdout.splitlines() if not line.startswith(("index ", "@@ "))]
 
 
 def merges_the_base(commit, number):
@@ -198,9 +201,9 @@ def merges_the_base(commit, number):
     parents = [p.get("sha") for p in (fetched or {}).get("parents") or []]
     if len(parents) != 2:
         return False
-    if git("cat-file", "-e", f"{oid}^{{commit}}").returncode != 0:
-        git("fetch", "-q", "origin", oid)
-    fork = git("merge-base", *parents).stdout.strip()
+    if git(number, "cat-file", "-e", f"{oid}^{{commit}}").returncode != 0:
+        git(number, "fetch", "-q", "origin", oid)
+    fork = git(number, "merge-base", *parents).stdout.strip()
     return changed_lines(fork, parents[0], number) == changed_lines(parents[1], oid, number)
 
 
