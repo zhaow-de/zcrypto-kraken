@@ -22,7 +22,7 @@ _MEMO = f"""\
 
 - an idea — Due: 2026-08-01 — outside the queue
 
-## WORK-ITEMS QUEUE
+{memo_due.QUEUE}
 
 ### a milestone
 
