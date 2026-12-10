@@ -49,11 +49,11 @@ It does not prove what the venue did with the order across the stop. That is G's
   ```
   `up` reads 1 and the silence gauge reads under 120 s, the threshold `zcrypto-capture-all-streams-silent` itself carries. Anything else and the reboot is postponed: both hosts dark at once is L2 that nothing recovers.
 - **The secondary-first ordering in `docs/reference/fleet.md` § Reboots does not apply and must not be followed here.** That ordering is for a fleet-wide reboot round, where a bricked kernel must land on the expendable host first. This drill reboots the primary alone and the secondary is deliberately left running; rebooting it too would remove the healer.
-- Everything else in that § Reboots bullet list holds in full: ≥ 1 h from any 4h bar boundary, off the hour, in the primary's measured book-traffic trough, and right after a completed engine cycle (no count command: a reboot leaves no row in the tree; the deploy log records converges).
+- Everything else in that § Reboots bullet list but the package upgrade holds in full: ≥ 1 h from any 4h bar boundary, off the hour, in the primary's measured book-traffic trough, and right after a completed engine cycle (no count command: a reboot leaves no row in the tree; the deploy log records converges).
 
 ### Induce
 
-The attended reboot of the primary, exactly as `docs/reference/fleet.md` § Reboots writes it. Nothing heavier, and no substitute instrument.
+The attended reboot of the primary as `docs/reference/fleet.md` § Reboots writes it, less its package upgrade. Nothing heavier, and no substitute instrument.
 
 ### Must fire
 
