@@ -70,7 +70,7 @@ def read_memo(memo: Path) -> MemoRead:
     for number, line in enumerate(lines, 1):
         mark = _FENCE.match(line)
         if fence:
-            # CommonMark's close: the opener's character, at least its length, nothing after.
+            # CommonMark's closing fence.
             if mark and mark["run"][0] == fence[0][0] and len(mark["run"]) >= len(fence[0]) and not mark["info"].strip():
                 fence = None
             continue
