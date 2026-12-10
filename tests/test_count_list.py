@@ -761,6 +761,40 @@ def test_the_read_count_holds_a_file_under_tests_to_45_kb_and_any_other_python_f
     assert _over_one_read(repo, at) == "3"
 
 
+def _nas_rows_without_compat(tmp_path: pathlib.Path, row: str) -> str:
+    page = tmp_path / "docs" / "reference" / "fleet-pins.md"
+    page.parent.mkdir(parents=True)
+    head = "| service | host | digest (sha256, first 12) | since (UTC) | rollback operand |\n| --- | --- | --- | --- | --- |\n"
+    page.write_text(f"{head}| {row} | 2026-12-01 22:54:05 | first pin |\n")
+    script = f'source "{SCRIPT}"; cd "{tmp_path}"; c_nas_rows_without_compat'
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True).stdout.strip()
+
+
+@pytest.mark.parametrize(
+    ("row", "counted"),
+    [
+        ("archive-pull | nas | `a0423e992063` — revision `14eaa7ef`, the `-compat` build", "0"),
+        ("archive-pull | nas | `a0423e992063` — revision `14eaa7ef`, the AVX build", "1"),
+        ("archive-pull | nas | `a0423e992063` — revision `14eaa7ef`, the AVX build, no `-compat` pull", "1"),
+        ("alloy | nas | `9acc2529bc1e` — v1.22.0, upstream `grafana/alloy`, no `-compat` variant", "0"),
+        ("alloy | nas | `9acc2529bc1e` — v1.22.0", "0"),
+        ("capture | zcrypto | `d34de5d5804b` — revision `14eaa7ef`", "0"),
+    ],
+    ids=[
+        "the-compat-build",
+        "an-avx-build",
+        "an-avx-build-mentioning-compat",
+        "alloy-with-no-variant",
+        "alloy-bare",
+        "another-host",
+    ],
+)
+def test_the_nas_compat_count_reads_the_build_of_an_app_image_row_and_leaves_alloy_out(tmp_path, row, counted):
+    """The set is the NAS's app-image rows and the predicate the build clause the digest cell ends on: a row that
+    only mentions `-compat` is counted, and the Alloy row, whatever it says, is outside the set."""
+    assert _nas_rows_without_compat(tmp_path, row) == counted
+
+
 @pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
 def test_a_dependabot_bump_is_exempt_and_one_carrying_a_fix_commit_is_not(tmp_path):
     """The gate exempts a dependabot PR whose every commit is the bot's, so the counter has to fetch those commits

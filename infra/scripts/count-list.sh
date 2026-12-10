@@ -387,8 +387,10 @@ c_engine_preflight_overrides() {
   jq -s --arg since "$since" "$engine_preflight_rows"' | map(select(.extra_vars.engine_preflight_override != null)) | length' "${COUNT_LIST_DEPLOY_LOG:-docs/reference/deploy-log.jsonl}"
 }
 
+# The set is the NAS's app-image rows: every `nas` row but `alloy`, an upstream image with no build of this repository's.
+# A row counts unless its digest cell ends on the build's own clause, so a cell that only mentions `-compat` is counted.
 # retire when: the NAS leaves the fleet (no nas row in docs/reference/fleet-pins.md), or the compat runtime is dropped from .github/workflows/capture-image.yml
-c_nas_rows_without_compat() { awk -F'|' '$3 ~ /^ *nas *$/' docs/reference/fleet-pins.md | grep -vc compat; }
+c_nas_rows_without_compat() { awk -F'|' '$3 ~ /^ *nas *$/ && $2 !~ /^ *alloy *$/ && $4 !~ /, the `-compat` build *$/' docs/reference/fleet-pins.md | wc -l; }
 
 # retire when: infra/scripts/prune-host-images.py is retired for a role or timer that prunes on the host — the rule's only-by-the-script clause gone with it
 c_image_removals_outside_the_pruner() { git grep -nE 'docker (image (prune|rm)|rmi|system prune)' -- infra cli .claude ':!*.md' ':!infra/scripts/prune-host-images.py' ':!infra/scripts/count-list.sh' | grep -vcE '^[^:]+:[0-9]+:[[:space:]]*#'; }
