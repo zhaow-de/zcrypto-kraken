@@ -474,11 +474,11 @@ A memory or `dbcache` value changed in the role's defaults reaches the node by a
 
 ### A reboot
 
-The ops reboot, [`hosts.md#zcrypto-capture-reboot-pending`](hosts.md#zcrypto-capture-reboot-pending) step 4, takes these steps around `sudo systemctl reboot`.
+The ops reboot, [`hosts.md#zcrypto-capture-reboot-pending`](hosts.md#zcrypto-capture-reboot-pending) step 4, takes these steps around the full package upgrade and `sudo systemctl reboot`.
 
 1. **Read what runs, first**: `sudo docker ps --filter name='^zcrypto-onchain-(bitcoind|bitview)$' --format '{{.Names}}'`. Keep its print off the host, since the reboot ends the sessions on it; a print lost holds the after-boot start for the owner's word.
 2. **Stop each container it printed**, `zcrypto-onchain-bitview` first, `sudo docker compose -f /etc/zcrypto-ops/onchain/compose.yaml stop bitview`, then `zcrypto-onchain-bitcoind`, `sudo docker compose -f /etc/zcrypto-ops/onchain/compose.yaml stop bitcoind`, so each exits within its own stop timeout rather than the 90 s the daemon has at the host's shutdown.
-3. **The same read again prints nothing** before the reboot; another print holds the reboot for the owner's word.
+3. **The same read again prints nothing** before the upgrade's install and the reboot; another print holds both for the owner's word.
 4. **Stops taken and the reboot then not taken**, for that hold or another reason, a Kraken window found at the read immediately before it among them: the containers the first print named stay stopped for the owner's word.
 5. **After the boot, start each container the first print named, and no other**: `zcrypto-onchain-bitcoind` first, `sudo docker compose -f /etc/zcrypto-ops/onchain/compose.yaml start bitcoind`, then `zcrypto-onchain-bitview`, `sudo docker compose -f /etc/zcrypto-ops/onchain/compose.yaml start bitview`, whatever docker restored at the boot and whatever each start answers; the read after the starts decides. Meanwhile the writer reads an absent index as INFO before the base and as WARNING after it, so nothing pages. A container the first print did not name — one the guard stopped, one the owner holds, or `bitview` before its first start — is left as it is, waiting for the owner's word.
 6. **Then the same read again**: printing what the first printed, the reboot is done. Another print — a container running that the first print did not name, or one it named that is absent — holds for the owner's word.
