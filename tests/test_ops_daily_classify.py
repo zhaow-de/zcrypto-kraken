@@ -53,7 +53,11 @@ def test_a_read_only_step_is_autonomous_even_naming_a_protected_object(text):
     assert ops_daily.classify_action(text, host="zcrypto", resolve=_identity) is ops_daily.Tier.AUTONOMOUS
 
 
-_WINDOW_SECTIONS = [("cache.md", "cache-window-read", "zcrypto-valkey3", 3), ("ops-node.md", "ops-name-resolution", "ops", 2)]
+_WINDOW_SECTIONS = [
+    ("cache.md", "cache-window-read", "zcrypto-valkey3", 3),
+    ("ops-node.md", "ops-name-resolution", "ops", 2),
+    ("observability.md", "zcrypto-hcio-watchdog", "ops", 1),
+]
 
 
 def _window_reads(page: str, anchor: str) -> list[str]:
