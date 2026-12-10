@@ -67,3 +67,31 @@ def test_a_session_leaves_no_sealed_directory_under_its_basetemp_and_a_linked_on
         assert stat.S_IMODE(outside.stat().st_mode) == 0o555 and (outside / "inner").is_dir()
     finally:
         outside.chmod(0o755)
+
+
+_NO_REPOSITORY = """\
+import subprocess
+
+
+def test_git_finds_no_repository_from_a_tmp_path(tmp_path):
+    found = subprocess.run(["git", "-C", str(tmp_path), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    assert found.returncode == 128, found.stdout
+"""
+
+
+@pytest.mark.parametrize("workers", [["-p", "no:xdist"], ["-n", "2"]], ids=["serial", "xdist"])
+def test_a_tmp_path_under_another_checkout_s_tmp_is_outside_any_repository_for_git(tmp_path, workers):
+    tree, other = tmp_path / "tree", tmp_path / "other"
+    (tree / "tests").mkdir(parents=True)
+    (tree / "tests" / "conftest.py").write_text(CONFTEST.read_text())
+    (tree / "tests" / "test_ceiling.py").write_text(_NO_REPOSITORY)
+    (other / ".tmp" / "role").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(other)], check=True)
+    proc = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *workers, "--rootdir", str(tree)]
+        + ["--basetemp=../other/.tmp/role/pt", "tests/test_ceiling.py"],
+        cwd=tree,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
