@@ -42,6 +42,8 @@ The human gates below attach to the operations themselves, not to whichever skil
 - **Milestones carry no `DependsOn:` line**, their dependency being weak; milestones appear in dependency-true order, and an item is eligible for pickup when its own `DependsOn:` is satisfied.
 - An added item takes the index's title wording as its subject and **condenses** the topic's own text into `Why` — the clauses that matter for this milestone, not a paste; detail stays in the topic file, reachable through the `T<NNNN>` reference.
 - **Every live topic has its own item.** Each `docs/open-topics/T*.md` whose status is open or partial heads one queue item by its serial, since the memo is where a topic is picked and a topic without a line is invisible at pick time (no count command: the memo is unversioned; per live topic, an item head under `## WORK-ITEMS QUEUE` matches `^- (🔄|⬜) \*\*T<NNNN>\b`).
+- **A line holds one state.** An item's state that runs past a few clauses is broken into sub-bullets, one fact or one open step each — a line grown long is the sign that state was appended where it should have been replaced, and `.claude/hooks/memo-guard.sh` refuses an Edit that leaves a line over 1200 characters.
+- **A finished sub-item goes.** A sub-bullet whose work is done is deleted in the edit that finishes it, unless a still-open sub-item or a queued item names it; then it stays, one line, until that dependant closes.
 
 ## How references resolve
 
