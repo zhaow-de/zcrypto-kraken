@@ -19,7 +19,7 @@ An attended session for the pass (`order-semantics-verification.md` §0: ~EUR 0.
 1. Read the index raw and grep it: `curl -fsS https://packages.nautechsystems.io/simple/nautilus-trader/index.html | grep -oE '2\.0\.0rc[0-9]+\.dev[0-9]{8}(\+[0-9]+)?' | sort -uV`. A summarising fetch of the page truncates without saying so, so the raw fetch is the read.
 2. Filter to `^2\.0\.0rc[0-9]+\.dev[0-9]{8}$` before taking the newest. A `+NNNNN` suffix is an ad-hoc build, deleted hours after creation; one date can carry both forms, and pinning the suffixed one breaks `uv lock` on the next resolve, far from its cause.
 3. Verify the premise the bump is taken for against upstream, not against the date: the `nightly` branch's tip (`gh api repos/nautechsystems/nautilus_trader/compare/<merge-sha>...nightly --jq .status` reads `ahead` or `identical` for a merged PR), the upstream build run's sha, and the wheel's `last-modified` on the index.
-4. Read the upstream items the engine waits on — `.local/memo.md`'s upstream line under TRACK E — and the release notes from the pin up to the candidate, and what each does to this bump; the node's client wiring is read against their compatibility notes.
+4. Read the upstream items the engine waits on — the `WORK-ITEMS QUEUE` items of `.local/memo.md` whose `DependsOn:` names an upstream release, fix or issue — and the release notes from the pin up to the candidate, and what each does to this bump; the node's client wiring is read against their compatibility notes.
 
 ## Step 2 — the branch
 
@@ -42,7 +42,7 @@ A change one of these reports is read, then either absorbed on the branch or the
 
 The wheel ships stripped: `_libnautilus.cpython-*.so` with no symbols, no sdist, no source checkout. A question about the adapter's behaviour on this build is answered by what the installed package states — PyO3 signatures and docstrings through introspection, the `.pyi` stubs, a `strings` dump whose Rust doc comments survive concatenated without separators — with a positive control beside each negative (another adapter's strings found by the same query), and by an empirical probe where those fall short. Binding a dated dev wheel to a guessed upstream commit is a version error, and a wrong commit answering a gate question is worse than no answer.
 
-Then the premises: each spec whose decisions rest on the library's startup or reconciliation behaviour names what it measured, and Step 1's watch list says which of those a build moved. Re-measure them on this build, on the branch, and write the reading into the record page Step 5 opens.
+Then the premises: each spec whose decisions rest on the library's startup or reconciliation behaviour names what it measured, and Step 1 item 4's read says which of those a build moved. Re-measure them on this build, on the branch, and write the reading into the record page Step 5 opens.
 
 ## Step 4 — the attended pass
 
@@ -62,4 +62,4 @@ Then the premises: each spec whose decisions rest on the library's startup or re
 
 - The engine restart rule's lift: on a build carrying #5065 the rule waits on the live read its version record's *When the operating rule lifts* names, a bullet the new pin's record carries forward.
 - Rung 3's precondition, when this build carries the adapter's fix of the spot-lot restore: the two reads `docs/research/00.master-plan.md` §12 names, together — Step 3's spot-lot case red at its restore assertion, and one spot lot restored live across an engine restart at Kraken's quantity with no `EXTERNAL` line beside it.
-- `.local/memo.md`'s upstream watch list re-trued to what the next bump waits on.
+- Each `WORK-ITEMS QUEUE` item of `.local/memo.md` whose `DependsOn:` names an upstream wait re-trued to what the next bump waits on: the text goes to `zcrypto-marco`, the memo's one writer.
