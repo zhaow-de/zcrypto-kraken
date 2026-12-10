@@ -108,6 +108,7 @@ _MEMO = f"""\
   - Due: 2026-09-19 — below it
 ####
   - Due: 2026-09-20 — below a bare heading
+  - Due: 2026-09-21 — chase the PastDue: invoice
 
 # A LEVEL-ONE SECTION
 
@@ -158,6 +159,7 @@ def test_the_read_takes_the_live_queues_dated_fields_and_nothing_else(tmp_path):
         (_EXACT, date(2026, 9, 18), "", 85),
         ("a heading with a trailing space", date(2026, 9, 19), "below it", 89),
         ("", date(2026, 9, 20), "below a bare heading", 91),
+        ("", date(2026, 9, 21), "chase the PastDue: invoice", 92),
     ]
 
 
