@@ -70,7 +70,7 @@ def test_the_cache_window_reads_are_autonomous_on_a_cache_node(command):
 @pytest.mark.parametrize(
     "command",
     [
-        # docker's `--since` aborts on a zone, and journalctl's on one after a relative span
+        # journalctl aborts on a zone after a relative span
         'sudo docker logs zcrypto-engine --since "2026-12-05 15:00 UTC"',
         'sudo journalctl --utc --since "-1h UTC" --no-pager',
         'sudo journalctl --utc --since "2026-12-05 15:00 CET" --no-pager',

@@ -1477,10 +1477,9 @@ _UNIT_EXACT = r"[A-Za-z0-9][A-Za-z0-9._@-]{0,63}"
 _PATH = r"/[A-Za-z0-9._/*+-]{0,160}"
 _FILEREF = r"[A-Za-z0-9._/*+-]{1,160}"
 _SINCE = r"-?\d{1,4}[smhd]?|-?\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?"
-# journalctl and docker take `_SINCE`'s whole vocabulary; `zcrypto engine`'s window flags reach
-# `strptime(raw, "%Y-%m-%d")` and abort on everything else, so they get the narrower class -- a shape
-# vouches for a form that can RUN, and `--since 24h` there is a step that aborts before it reads.
-# journalctl alone parses a zone after a clock time; docker's `--since` aborts on one.
+# A shape vouches for a form that can RUN: `zcrypto engine`'s window flags reach
+# `strptime(raw, "%Y-%m-%d")` and abort on everything else, so they get the narrower `_DAY`; docker's
+# `--since` aborts on a zone, which journalctl alone parses after a clock time.
 _JOURNAL_SINCE = _SINCE + r"|\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})? UTC"
 _DAY = r"\d{4}-\d{2}-\d{2}"
 _ISOWEEK = r"\d{4}-W\d{2}"
