@@ -1480,6 +1480,8 @@ _SINCE = r"-?\d{1,4}[smhd]?|-?\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?"
 # journalctl and docker take `_SINCE`'s whole vocabulary; `zcrypto engine`'s window flags reach
 # `strptime(raw, "%Y-%m-%d")` and abort on everything else, so they get the narrower class -- a shape
 # vouches for a form that can RUN, and `--since 24h` there is a step that aborts before it reads.
+# journalctl alone parses a zone after a clock time; docker's `--since` aborts on one.
+_JOURNAL_SINCE = _SINCE + r"|\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})? UTC"
 _DAY = r"\d{4}-\d{2}-\d{2}"
 _ISOWEEK = r"\d{4}-W\d{2}"
 _INT = r"\d{1,6}"
@@ -1582,8 +1584,9 @@ _FIRST_STAGE_SHAPES = (
         {
             "-u": _UNIT,
             "--unit": _UNIT,
-            "--since": _SINCE,
-            "--until": _SINCE,
+            "--since": _JOURNAL_SINCE,
+            "--until": _JOURNAL_SINCE,
+            "--list-boots": None,
             "-n": _INT,
             "--lines": _INT,
             "--no-pager": None,

@@ -54,6 +54,34 @@ def test_a_read_only_step_is_autonomous_even_naming_a_protected_object(text):
 
 
 @pytest.mark.parametrize(
+    "command",
+    [
+        # infra/runbooks/cache.md#cache-window-read steps 1 and 2, a window substituted
+        """sudo journalctl CONTAINER_NAME=zcrypto-sentinel --utc --since "2026-12-05 15:00 UTC" --until "2026-12-05 15:30 UTC" --no-pager | grep -E '\\+sdown|\\+odown|switch-master|tilt'""",
+        """sudo journalctl _TRANSPORT=kernel --utc --since "2026-12-05 15:00 UTC" --no-pager | grep 'Long readout interval'""",
+        "sudo journalctl _TRANSPORT=kernel --utc --since '2026-12-05 15:00:30 UTC' --no-pager",
+        "sudo journalctl --list-boots --utc --no-pager | tail -3",
+    ],
+)
+def test_the_cache_window_reads_are_autonomous_on_a_cache_node(command):
+    assert ops_daily.classify_action(f"`{command}`", host="zcrypto-valkey3", resolve=_identity) is ops_daily.Tier.AUTONOMOUS
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        # docker's `--since` aborts on a zone, and journalctl's on one after a relative span
+        'sudo docker logs zcrypto-engine --since "2026-12-05 15:00 UTC"',
+        'sudo journalctl --utc --since "-1h UTC" --no-pager',
+        'sudo journalctl --utc --since "2026-12-05 15:00 CET" --no-pager',
+        "sudo journalctl --list-boots --vacuum-time=1s",
+    ],
+)
+def test_a_zone_or_a_boot_list_vouches_for_no_other_form(command):
+    assert ops_daily.classify_action(f"`{command}`", host="zcrypto-valkey3", resolve=_identity) is ops_daily.Tier.PREPARED
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "On the named host: `sudo systemctl restart zcrypto-capture`.",
