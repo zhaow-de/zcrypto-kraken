@@ -53,26 +53,34 @@ def test_a_read_only_step_is_autonomous_even_naming_a_protected_object(text):
     assert ops_daily.classify_action(text, host="zcrypto", resolve=_identity) is ops_daily.Tier.AUTONOMOUS
 
 
-def _cache_window_reads() -> list[str]:
-    """`infra/runbooks/cache.md#cache-window-read`'s journal reads, a window in place of each placeholder."""
-    section = (_RUNBOOKS / "cache.md").read_text().split('<a name="cache-window-read"></a>')[1].split("<a name=")[0]
-    return [c.replace("<YYYY-MM-DD HH:MM>", "2026-12-05 15:00") for c in re.findall(r"`(sudo journalctl [^`\n]+)`", section)]
+# page, anchor, host, the fewest reads the section yields
+_WINDOW_SECTIONS = [("cache.md", "cache-window-read", "zcrypto-valkey3", 3), ("ops-node.md", "ops-name-resolution", "ops", 2)]
 
 
-def test_the_cache_window_section_yields_its_journal_reads():
-    reads = _cache_window_reads()
-    assert len(reads) >= 3 and not [c for c in reads if c.count("<")], reads
+def _window_reads(page: str, anchor: str) -> list[str]:
+    section = (_RUNBOOKS / page).read_text().split(f'<a name="{anchor}"></a>')[1].split("<a name=")[0]
+    reads = re.findall(r"`(sudo (?:journalctl|docker logs) [^`\n]+)`", section)
+    return [c.replace("<YYYY-MM-DD HH:MM>", "2026-12-05 15:00").replace("<duration>", "2h") for c in reads]
+
+
+@pytest.mark.parametrize(("page", "anchor", "_host", "fewest"), _WINDOW_SECTIONS)
+def test_a_window_section_yields_its_reads(page, anchor, _host, fewest):
+    reads = _window_reads(page, anchor)
+    assert len(reads) >= fewest and not [c for c in reads if c.count("<")], reads
 
 
 @pytest.mark.parametrize(
-    "command",
+    ("command", "host"),
     [
-        *_cache_window_reads(),
-        "sudo journalctl _TRANSPORT=kernel --utc --since '2026-12-05 15:00:30 UTC' --until '2026-12-05 15:30 UTC' --no-pager",
+        *((c, host) for page, anchor, host, _ in _WINDOW_SECTIONS for c in _window_reads(page, anchor)),
+        (
+            "sudo journalctl _TRANSPORT=kernel --utc --since '2026-12-05 15:00:30 UTC' --until '2026-12-05 15:30 UTC' --no-pager",
+            "zcrypto-valkey3",
+        ),
     ],
 )
-def test_the_cache_window_reads_are_autonomous_on_a_cache_node(command):
-    assert ops_daily.classify_action(f"`{command}`", host="zcrypto-valkey3", resolve=_identity) is ops_daily.Tier.AUTONOMOUS
+def test_the_window_reads_are_autonomous_on_their_hosts(command, host):
+    assert ops_daily.classify_action(f"`{command}`", host=host, resolve=_identity) is ops_daily.Tier.AUTONOMOUS
 
 
 @pytest.mark.parametrize(
