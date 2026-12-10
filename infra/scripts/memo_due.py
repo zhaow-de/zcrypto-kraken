@@ -11,10 +11,10 @@ QUEUE = "## WORK-ITEMS QUEUE"
 DONE = "✅"
 _ITEM = re.compile(r"^- (?P<text>.*)")
 _FIELD = re.compile(r"(?:Who|Why|Size|Due|DependsOn):")
-_FENCE = re.compile(r"\s*(?P<run>`{3,}|~{3,})(?P<info>.*)")
+_FENCE = re.compile(r"\s*(?P<run>`{3,}|~{3,})(?P<rest>.*)")
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
-_DUE = re.compile(r"\bDue:\s*(?P<rest>.*)")
-_DEPENDS = re.compile(r"\bDependsOn:.*?\bthe date (?P<day>\d{4}-\d{2}-\d{2})\b")
+_DUE = re.compile(r"\bDue:\s*(?P<rest>.*?)(?=\bDue:|$)")
+_DEPENDS = re.compile(r"\bDependsOn:(?:.*?\bthe date\s+(?P<day>[^\s,;)]+)|\s*(?:date\s+)?(?P<bare>\d{4}[-/][^\s,;)]*))")
 _DAY = re.compile(r"(?P<day>\d{4}-\d{2}-\d{2})\b(?P<what>.*)")
 _SUBJECT_CUT = 90
 
@@ -65,43 +65,38 @@ def read_memo(memo: Path) -> MemoRead:
         read.unreadable = f"the memo could not be read: {exc}"
         return read
     in_queue = saw_queue = done = False
-    fence: tuple[str, int, bool] | None = None  # the open fence's run of marks, its line, whether the queue held it
+    fenced = 0
     heading = subject = ""
     for number, line in enumerate(lines, 1):
-        mark = _FENCE.match(line)
-        if fence:
-            # CommonMark's closing fence.
-            if mark and mark["run"][0] == fence[0][0] and len(mark["run"]) >= len(fence[0]) and not mark["info"].strip():
-                fence = None
-            continue
-        if mark and not (mark["run"][0] == "`" and "`" in mark["info"]):
-            fence = (mark["run"], number, in_queue)
-            continue
         if line.startswith("#"):
-            if line.startswith("## "):
+            if len(line) - len(line.lstrip("#")) <= 2:
                 in_queue = line.strip() == QUEUE
                 saw_queue = saw_queue or in_queue
             heading = subject = _subject(line.lstrip("#").strip())
             done = False
         if not in_queue:
             continue
+        # A run of backticks with a backtick after it on its line is a code span.
+        if (mark := _FENCE.match(line)) and not (mark["run"][0] == "`" and "`" in mark["rest"]):
+            fenced = fenced or number
         if item := _ITEM.match(line):
             package_field = _FIELD.match(item["text"])
             done = False if package_field else item["text"].startswith(DONE)
             subject = heading if package_field else _subject(item["text"])
         if done:
             continue
-        if due := _DUE.search(line):
+        for due in _DUE.finditer(line):
             dated = _DAY.match(due["rest"])
             day = _day(dated["day"]) if dated else None
-            what = dated["what"].strip(" \t—–-:;,.") if dated and day else due["rest"].strip()
-            read.fields.append(DatedField(subject, day, what, number))
+            what = dated["what"] if dated and day else due["rest"]
+            read.fields.append(DatedField(subject, day, what.strip(" \t—–-:;,."), number))
         if depends := _DEPENDS.search(line):
-            day = _day(depends["day"])
-            what = "its `DependsOn:` date" if day else f"`DependsOn: the date {depends['day']}`"
-            read.fields.append(DatedField(subject, day, what, number))
-    if fence and (fence[2] or not saw_queue):
-        read.unreadable = f"the memo {memo} opens a fenced block at line {fence[1]} and never closes it"
+            token = (depends["day"] or depends["bare"]).rstrip(".")
+            day = _day(token)
+            read.fields.append(DatedField(subject, day, "its `DependsOn:` date" if day else f"`DependsOn:` day `{token}`", number))
+    if fenced:
+        read.fields.clear()
+        read.unreadable = f"the memo {memo} holds a fenced block in its queue, at line {fenced}: the reader takes none there"
     elif not saw_queue:
         read.unreadable = f"the memo {memo} has no `{QUEUE}` section"
     return read

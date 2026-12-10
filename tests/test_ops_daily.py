@@ -715,7 +715,10 @@ def test_a_due_memo_field_reports_and_never_blocks():
         "- UNDATED a plain bullet — no day read from: next Monday (memo line 21)",
         "- 4 dated field(s) read, the next 2026-09-05",
     ], section
-    assert "weekly read" not in r.journal_paragraph() and "memo" not in r.journal_paragraph()
+    paragraph = r.journal_paragraph().casefold()
+    assert "memo" not in paragraph and not [
+        text for f in memo.fields for text in (f.subject, f.what) if text.casefold() in paragraph
+    ]
 
 
 def test_a_memo_with_no_field_due_says_what_it_read():
