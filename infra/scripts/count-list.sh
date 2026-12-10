@@ -454,15 +454,9 @@ c_ambient_bytes() { uv run python infra/scripts/guidance-guard.py --ambient-byte
 
 # --- The W15 candidates that earned an entry --------------------------------------------------------
 # Eleven bullets of the runbook pages declared `(no count command: …)` in the universal pass because the
-# pass added no entries; these ten counts are what they earned (one serves two pages). The other 31
+# pass added no entries; they earned ten counts, of which nine stand below (one serves two pages). The other 31
 # candidates stay declarations: a value whose healthy state is non-zero names no finding, a proxy for an
 # operator's keystroke is not the set, and an act nothing records cannot be counted.
-
-# A converge that passed `-e <role>_digest=` with nothing after the `=`: the role reads it as defined and
-# renders a broken image ref. `converge.sh` refuses an empty value before the pass now, so this
-# counts the rows written before that arm landed.
-# retire when: docs/reference/deploy-log.jsonl is rotated past the rows written before infra/ansible/scripts/converge.sh's empty-digest refusal — the only rows the count can read
-c_deploy_rows_with_an_empty_digest_var() { jq -s '[.[] | select((.extra_vars // {}) | to_entries | any((.key | endswith("_digest")) and ((.value | tostring) | test("^[[:space:]]*$"))))] | length' docs/reference/deploy-log.jsonl; }
 
 # The service's read-only key, or its predecessor's (healthchecks_readonly_api_key), named on a non-comment line of a
 # role outside the service key's one render, ops' Alloy secrets template.
@@ -602,7 +596,6 @@ main() {
   emit "claude-commits-since-the-round-closed" c_claude_commits_since_the_round_closed
   emit "ambient-bytes" c_ambient_bytes
   emit "merged-prs-without-a-floor-read-30d" c_merged_prs_without_a_floor_read
-  emit "deploy-rows-with-an-empty-digest-var" c_deploy_rows_with_an_empty_digest_var
   emit "hc-readonly-key-in-a-role" c_hc_readonly_key_in_a_role
   emit "gate-gauge-writes-outside-the-publish-call" c_gate_gauge_writes_outside_the_publish_call
   emit "archive-pull-delete-flags" c_archive_pull_delete_flags
