@@ -15,13 +15,13 @@
 - Python is 3.15 (`.python-version`); PEP 758 makes `except ValueError, IndexError:` valid — do not flag or "fix" it in review.
 - A new Markdown file is written with one line per paragraph and per list item — no filler blank lines; a fenced block keeps its own lines; an existing file is left as it is.
 - The commit gate is `uv run pre-commit run -a`; a run that rewrites files reports Failed, the rewrites unstaged — re-run until clean, then stage them.
-- A tree sweep that must see `.local/` runs `infra/scripts/sweep.sh -e <pattern>`, the pattern its own word: a bare `grep` honours `.gitignore` and reports clean over files it did not open. Its clean costs `--control <pattern>` that hit — the known positive proving the sweep could see.
+- A tree sweep that must see `.local/`'s memo, coordination table or lesson inboxes runs `infra/scripts/sweep.sh -e <pattern>`: a bare `grep` honours `.gitignore` and reports clean over files it did not open. Its clean costs a `--control <pattern>` that hit — the known positive.
 
 ## Secrets
 
 - Never print a container's environment on the engine host `zcrypto` — `docker inspect … {{json .Config.Env}}` / `{{json .Config}}`, `docker exec … env`, `docker compose config`: `zcrypto-engine` carries the live Kraken trade key and the Loki push password as env vars; scope every inspect to the field you need (`.Mounts`, `.State`, `.Config.Image`, `.Config.Entrypoint`, `.RestartCount`) and name those fields in a subagent's dispatch prompt (set: the non-comment lines of the non-Markdown files under `infra/`, `.claude/`, `cli/`, the counter itself excluded — Markdown, where the form is the prohibition's own text, is outside it; count: `infra/scripts/count-list.sh engine-env-forms-invoked`).
 - Never run `ansible-inventory --host`, `--list`, or `--graph --vars` — all three print every vault secret in cleartext; `infra/ansible/scripts/vault-pass.sh` refuses those ancestries (set: the same non-comment lines, with `infra/ansible/scripts/vault-pass.sh` — whose text is the refusal — excluded beside the counter; count: `infra/scripts/count-list.sh ansible-inventory-secret-forms-invoked`).
-- `kraken-cli` is workstation-only — never install or invoke it on a remote host (engine node, capture pair, ops, NAS, bridgehead) (set: the non-Markdown files under `infra/` and `cli/` (the engine host runs `cli/`), the counter itself excluded; count: `infra/scripts/count-list.sh kraken-cli-on-infra-surfaces`).
+- `kraken-cli` is workstation-only — never install or invoke it on a remote host (engine node, capture pair, NAS, bridgehead) (set: the non-Markdown files under `infra/` and `cli/` (the engine host runs `cli/`), the counter itself excluded; count: `infra/scripts/count-list.sh kraken-cli-on-infra-surfaces`).
 
 ## Guards and proofs
 
