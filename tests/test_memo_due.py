@@ -78,6 +78,21 @@ _MEMO = f"""\
 ####### seven marks open no heading
   - Due: 2026-08-04 — nobody owes this
 
+#### a package of fields
+
+- Who: me
+  - Due: 2026-09-10 — below the package's Who
+- Why: a reason
+  - Due: 2026-09-11 — below its Why
+- Size: M
+  - Due: 2026-09-12 — below its Size
+- DependsOn: #12
+  - Due: 2026-09-13 — below its DependsOn
+- ⬜ **an item with a day no calendar holds**
+  - Due: 2026-13-40 — typed wrong
+###### six marks open a heading
+  - Due: 2026-09-14 — below six marks
+
 # A LEVEL-ONE SECTION
 
 - **not the queue's** — Due: 2026-08-05
@@ -114,6 +129,12 @@ def test_the_read_takes_the_live_queues_dated_fields_and_nothing_else(tmp_path):
         ("days in a dependency", date(2026, 9, 27), "below a line that opens with a hash", 50),
         ("a deeper heading", date(2026, 9, 26), "under a heading that follows a done item", 55),
         ("another package — Due: 2026-08-26 — on its heading line", date(2026, 8, 26), "on its heading line", 57),
+        ("a package of fields", date(2026, 9, 10), "below the package's Who", 66),
+        ("a package of fields", date(2026, 9, 11), "below its Why", 68),
+        ("a package of fields", date(2026, 9, 12), "below its Size", 70),
+        ("a package of fields", date(2026, 9, 13), "below its DependsOn", 72),
+        ("an item with a day no calendar holds", None, "2026-13-40 — typed wrong", 74),
+        ("six marks open a heading", date(2026, 9, 14), "below six marks", 76),
     ]
 
 
@@ -126,7 +147,7 @@ def test_due_is_a_day_that_has_come_oldest_first(tmp_path):
         (date(2026, 8, 26), 57),
         (date(2026, 8, 29), 13),
     ]
-    assert [f.line for f in read.undated] == [21]
+    assert [f.line for f in read.undated] == [21, 74]
     assert read.next_day(TODAY) == date(2026, 9, 5)
     assert read.next_day(date(2026, 10, 1)) is None
 
@@ -141,6 +162,7 @@ def test_due_is_a_day_that_has_come_oldest_first(tmp_path):
             "holds a fenced block in its queue, at line 4",
         ),
         ("## WORK-ITEMS QUEUE\n\n- **an item**\n\n~~~\n", "holds a fenced block in its queue, at line 5"),
+        ("## WORK-ITEMS QUEUE\n\n- **an item**\n\n~~~ a `tick` in its info\n", "holds a fenced block in its queue, at line 5"),
         *(
             (
                 f"## WORK-ITEMS QUEUE\n\n- **an item**\n  {mark} {run}\n    Due: 2026-08-01\n    {run}\n",
@@ -154,3 +176,10 @@ def test_a_memo_the_reader_cannot_take_whole_is_unreadable(tmp_path, text, names
     path = tmp_path / "memo.md" if text is None else _memo(tmp_path, text)
     read = memo_due.read_memo(path)
     assert read.fields == [] and names in read.unreadable, read
+
+
+def test_a_memo_that_is_not_utf8_is_unreadable(tmp_path):
+    path = tmp_path / "memo.md"
+    path.write_bytes(b"## WORK-ITEMS QUEUE\n\n- **an item** \xff Due: 2026-08-01\n")
+    read = memo_due.read_memo(path)
+    assert read.fields == [] and "could not be read" in read.unreadable, read
