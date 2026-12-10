@@ -10,6 +10,8 @@ of the read, and stderr the line the operator reads.
 Which entries are API-impacting is `deploy-log-audit.py`'s `api_impacting`, `NOT_A_WINDOW` out. `ZCRYPTO_KRAKEN_FEED` names another URL to read in place of the feed, its upcoming list where `upcoming_url` puts it, and the record books any run that read one as `feed_substituted`.
 """
 
+# retire when: infra/ansible/site.yml itself refuses a run inside a Kraken maintenance window, or every host in converge.sh's HOSTS is in deploy-log-audit.py's NO_VENUE_EXPOSURE
+
 from __future__ import annotations
 
 import argparse

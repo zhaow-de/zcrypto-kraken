@@ -1,5 +1,7 @@
 """Refuses a model named in a trailer a plan's staged diff adds: the fence's implementer may run on another model."""
 
+# retire when: docs/plans/ takes no new plan — CLAUDE.md's spec-and-plan entry gone — or a plan's commit fences end at the message body, the committing session adding its own trailer
+
 from __future__ import annotations
 
 import re

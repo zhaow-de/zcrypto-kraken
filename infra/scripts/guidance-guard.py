@@ -1,5 +1,7 @@
 """The commit-msg guard over the always-loaded guidance: growth is stated in the message, and a universal is counted. `--uncounted` reads the same universal test over any page as an instrument, refusing nothing."""
 
+# retire when: a test under tests/ refuses an uncounted universal over CORPUS and CONTRACT and holds the ambient set to a committed byte budget, the `Ambient grows by` line gone from zcrypto-refine-rules' trade
+
 from __future__ import annotations
 
 import os

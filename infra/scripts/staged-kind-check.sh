@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# retire when: .cz.toml's bump_pattern drops the `claude` type, a CLAUDE.md or .claude/ change then free to share a commit with any file.
 # claude-kind files (.claude/, CLAUDE.md) never share a commit with another kind
 # Stage by explicit path, one kind per commit.
 set -euo pipefail
