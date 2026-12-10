@@ -19,7 +19,7 @@ import polars as pl
 from cli.capture import command
 from cli.capture.ws_client import CaptureClient
 
-# Between the client's close timeout and websockets' default of ten seconds, Docker's default stop grace.
+# Between the client's close timeout and websockets' default of ten seconds.
 _SHUTDOWN_BOUND_SECONDS = 5.0
 _WS_ACCEPT_GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 _HEARTBEAT = json.dumps({"channel": "heartbeat"})

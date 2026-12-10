@@ -2,9 +2,9 @@
 # hand-edit on the host, it is overwritten on the next converge. Edit
 # infra/ansible/roles/capture/templates/compose.yaml.j2 (and its standalone reference
 # counterpart infra/docker/compose.yaml) instead.
-# Manual `docker compose` invocations against this file must run as root (Minor-6, 00068 T4/T5
-# review): logship-secrets.env is 0600 root:root, so a habitual non-sudo `docker compose -f
-# /opt/zcrypto-capture/compose.yaml up -d` (zcrypto-deploy is in the docker group) fails reading it.
+# Manual `docker compose` invocations against this file must run as root: logship-secrets.env
+# is 0600 root:root, so a habitual non-sudo `docker compose -f /opt/zcrypto-capture/compose.yaml
+# up -d` (zcrypto-deploy is in the docker group) fails reading it.
 services:
   capture:
     image: "{{ capture_image }}@{{ capture_image_digest }}"
