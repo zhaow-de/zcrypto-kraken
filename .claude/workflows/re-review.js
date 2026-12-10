@@ -106,7 +106,7 @@ if (!ledger.some((e) => (e.kind === 'pre-review' && (sameTip(e) || e.sameTreeAnd
 
 // --- Re-read -----------------------------------------------------------------------------------
 phase('Re-read')
-const opts = (label, phaseName, effort) => ({ label, phase: phaseName, agentType: 'general-purpose', effort, ...(model ? { model } : {}) })
+const opts = (label, phaseName, effort) => ({ label, phase: phaseName, agentType: 'general-purpose', effort, model: model || 'opus' })
 const report = await agent(readerPrompt, { ...opts('re-read', 'Re-read', 'high'), schema: REPORT })
 if (!report) throw new Error('the reader returned nothing')
 const known = new Set(prior.map((p) => p.id))
@@ -161,7 +161,7 @@ const ledgerOut = await agent(`From the directory ${repo}, two steps and nothing
 
 REFUTATION
 ${refutation}
-REFUTATION`, { label: 'ledger', phase: 'Ledger', effort: 'low', agentType: 'general-purpose', ...(model ? { model } : {}) })
+REFUTATION`, { label: 'ledger', phase: 'Ledger', effort: 'low', agentType: 'general-purpose', model: model || 'opus' })
 log(`ledger: ${String(ledgerOut || '').trim().slice(0, 240) || 'the append agent returned nothing, as a clean append prints nothing — read ledger.jsonl before appending by hand'}`)
 
 return {
