@@ -237,6 +237,10 @@ def test_a_placeholder_stands_for_one_or_more_arguments():
         assert _check([_run(args=["-q", "-n", "4"])], command=command) != [], command
 
 
+def test_a_run_after_a_probe_s_own_is_the_run_compared():
+    assert _check([_run()], command=f"{PROBE} -- bash -c 'touch seed && uv run pytest t.py'; {CMD}") == []
+
+
 def test_the_words_before_the_launcher_are_not_its_arguments():
     for prefix in ("mkdir -p .tmp/p && ", '[ -n "$T" ] || exit; ', "timeout 600 ", "$ "):
         assert _check([_run()], command=prefix + CMD) == [], prefix

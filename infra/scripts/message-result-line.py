@@ -65,7 +65,7 @@ def _in_the_probe(before: str) -> bool:
 
 
 def _launcher(text: str) -> re.Match[str] | None:
-    # A match opens with its separator, so the text up to its end is read.
+    # A match opens with its separator.
     return next((found for found in COMMAND.finditer(text) if not _in_the_probe(text[: found.end()])), None)
 
 
@@ -133,7 +133,7 @@ def _unanswered(line: int, command: str) -> tuple[int, str]:
 
 
 def _pattern(command: str) -> list[str]:
-    args = command[COMMAND.search(command).end() :]
+    args = command[_launcher(command).end() :]
     words = PLACEHOLDER.sub(HOLE, args)
     end = next((m.start() for m in ARGS_END.finditer(words) if not m.group(1)), len(words))
     return shlex.split(words[:end])
