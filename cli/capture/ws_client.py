@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import json
 import logging
 import time
@@ -35,6 +36,8 @@ _ACK_TIMEOUT_SECONDS = 5.0
 _WS_CLOSE_SERVICE_RESTART = 1012
 # Raising it hides a degrading link.
 _ROUTINE_RECONNECT_MAX_SECONDS = _SERVICE_RESTART_MIN_DELAY_SECONDS
+# Below the capture service's stop_grace_period, so a stop's close returns while the writers still have time to flush.
+_CLOSE_TIMEOUT_SECONDS = 2.0
 
 
 def build_subscribe_message(
@@ -159,7 +162,7 @@ class CaptureClient:
         self._pairs = list(pairs)
         self._depth = depth
         self._uri = uri
-        self._connect = connect_fn or websockets.connect
+        self._connect = connect_fn or functools.partial(websockets.connect, close_timeout=_CLOSE_TIMEOUT_SECONDS)
         self._sleep = sleep_fn or asyncio.sleep
         self._clock = clock_fn or time.monotonic
         self._ws = None
