@@ -46,6 +46,10 @@ REFUSED = [
     (f"test: x\n\n`{OVER_THE_PROBE}` — all pass\n", 3),
     (f"test: x\n\n`{PROBE} -- true; {CMD}` → `{VERDICT}`\n", 3),
     (f"test: x\n\n`bash -c 'true' -- 'touch seed && {CMD}'` → `{VERDICT}`\n", 3),
+    (f"test: x\n\n`{PROBE} -- true; bash -c 'touch seed && {CMD}'` → `{VERDICT}`\n", 3),
+    (f"test: x\n\n`{PROBE} -- true && {CMD}` → `{VERDICT}`\n", 3),
+    (f"test: x\n\n`{PROBE} -- true | bash -c 'touch seed && {CMD}'` → `{VERDICT}`\n", 3),
+    (f'test: x\n\n`infra/scripts/mutate-probe.sh --file f --control c --mutation s/a\\"/b/ -- true; {CMD}` → `{VERDICT}`\n', 3),
 ]
 
 # (message, the claims it makes)
@@ -165,6 +169,10 @@ READ = {
     ),
     "a probe's shell string in double quotes": (
         f'test: x\n\n`{PROBE} -- bash -c "touch seed && uv run pytest t.py"` → `{VERDICT}`\n',
+        [],
+    ),
+    "a probe after another command": (
+        f"test: x\n\n`cd x && {PROBE} -- bash -c 'touch seed && uv run pytest t.py'` → `{VERDICT}`\n",
         [],
     ),
     "below the scissors": (f"docs: x\n{'# ' + '-' * 24 + ' >8 ' + '-' * 24}\n+`{CMD}` — all pass\n", []),
