@@ -62,6 +62,10 @@ _MEMO = f"""\
   - DependsOn: date 2026/08/28 (its `ripe_when`)
   - DependsOn: 2026-09-23
   - DependsOn: #12 (merged 2026-08-02)
+  - DependsOn: the date it merged
+  - DependsOn: 28/08/2026
+#12 merged, a line that is no heading
+  - Due: 2026-09-27 — below a line that opens with a hash
 - ✅ **a done item before a heading**
 
 ##### a deeper heading
@@ -109,8 +113,10 @@ def test_the_read_takes_the_live_queues_dated_fields_and_nothing_else(tmp_path):
         ("days that slipped", None, "`DependsOn:` day `2026-8-28`", 43),
         ("days that slipped", None, "`DependsOn:` day `2026/08/28`", 44),
         ("days that slipped", date(2026, 9, 23), "its `DependsOn:` date", 45),
-        ("a deeper heading", date(2026, 9, 26), "under a heading that follows a done item", 51),
-        ("another package — Due: 2026-08-26 — on its heading line", date(2026, 8, 26), "on its heading line", 53),
+        ("days that slipped", None, "`DependsOn:` day `28/08/2026`", 48),
+        ("days that slipped", date(2026, 9, 27), "below a line that opens with a hash", 50),
+        ("a deeper heading", date(2026, 9, 26), "under a heading that follows a done item", 55),
+        ("another package — Due: 2026-08-26 — on its heading line", date(2026, 8, 26), "on its heading line", 57),
     ]
 
 
@@ -120,12 +126,12 @@ def test_due_is_a_day_that_has_come_oldest_first(tmp_path):
         (date(2026, 8, 2), 28),
         (date(2026, 8, 20), 16),
         (date(2026, 8, 25), 33),
-        (date(2026, 8, 26), 53),
+        (date(2026, 8, 26), 57),
         (date(2026, 8, 27), 38),
         (date(2026, 8, 28), 14),
         (date(2026, 8, 29), 13),
     ]
-    assert [f.line for f in read.undated] == [21, 22, 43, 44]
+    assert [f.line for f in read.undated] == [21, 22, 43, 44, 48]
     assert read.next_day(TODAY) == date(2026, 9, 5)
     assert read.next_day(date(2026, 10, 1)) is None
 
@@ -140,6 +146,10 @@ def test_due_is_a_day_that_has_come_oldest_first(tmp_path):
             "holds a fenced block in its queue, at line 4",
         ),
         ("## WORK-ITEMS QUEUE\n\n- **an item**\n\n~~~\n", "holds a fenced block in its queue, at line 5"),
+        (
+            "## WORK-ITEMS QUEUE\n\n- **an item**\n  - ```\n    Due: 2026-08-01\n    ```\n",
+            "holds a fenced block in its queue, at line 4",
+        ),
     ],
 )
 def test_a_memo_the_reader_cannot_take_whole_is_unreadable(tmp_path, text, names):
