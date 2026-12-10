@@ -1,4 +1,4 @@
-# Common block — appended to every reviewing prompt (pin, lenses, executability, blind, scoped)
+# Common block — appended to every reviewing prompt (pin, lenses, executability, blind, scoped) and carried by the fixer's
 
 ## Severity — the rule every count depends on
 

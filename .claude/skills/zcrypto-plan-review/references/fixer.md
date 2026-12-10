@@ -49,6 +49,12 @@ Fixes that introduce defects are what makes these loops long, and the rate does 
 - `uv run pre-commit run -a` until clean before committing; re-stage what the hooks rewrite; never `--no-verify`.
 - Do not push. Do not open a PR.
 
+## The reviewers' block
+
+The block below is the one every reviewer of this pair worked under. Its severity rule is how the findings you fold were graded; its Evidence and its list of what a reader runs and never runs bind you as they bound them; its report shape and final message are the findings', not yours — yours follow it.
+
+{COMMON}
+
 ## Report — `{OUT}`
 
 Sections, each present even when empty:
