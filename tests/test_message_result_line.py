@@ -30,6 +30,8 @@ CMD = 'uv run pytest tests/test_a.py -q -m "not slow"'
 ARGS = ["tests/test_a.py", "-q", "-m", "not slow"]
 LINE = "5 passed in 1.23s"
 TREE = "a" * 40
+PROBE = "infra/scripts/mutate-probe.sh --file f --control 'c' --mutation 'm'"
+VERDICT = "mutate-probe: KILLED (control proven, tree restored byte-identically)"
 
 # (message, the line of its one refusal)
 REFUSED = [
@@ -38,6 +40,8 @@ REFUSED = [
     (f"fix: x\n\n{CMD}\n10299 passed\n", 3),
     (f"fix: x\n\n`{CMD}` and `uv run pytest tests/test_b.py` — {LINE}\n", 3),
     (f"docs: x\n\nThe probe is\n`{CMD}`,\nits verdict below.\n", 4),
+    (f"test: x\n\n`bash -c 'touch seed && {CMD}'` → `{VERDICT}`\n", 3),
+    (f"test: x\n\n`{PROBE} -- bash -c 'touch seed && uv run pytest t.py'` → `{VERDICT}`, and `{CMD}` — all pass\n", 3),
 ]
 
 # (message, the claims it makes)
@@ -137,10 +141,18 @@ READ = {
     ),
     "no run named": ("docs: x\n\nThis commit changes no file, so it runs no test.\n", []),
     "a quoted result line": (f"docs: x\n\nIts message read `{LINE}`.\n", []),
-    "a mutate-probe line": (
-        "test: x\n\ninfra/scripts/mutate-probe.sh --file f --control 'c' --mutation 'm' -- uv run pytest t.py\n"
-        "mutate-probe: KILLED (control proven, tree restored byte-identically)\n",
+    "a mutate-probe line": (f"test: x\n\n{PROBE} -- uv run pytest t.py\n{VERDICT}\n", []),
+    "a probe's shell string in a span": (
+        f"test: x\n\n`{PROBE} -- bash -c 'touch seed && uv run pytest t.py -q'` → `{VERDICT}`\n",
         [],
+    ),
+    "a probe's shell string on a bare line": (
+        f"test: x\n\n{PROBE} -- bash -c 'touch seed; uv run pytest t.py -q'\n{VERDICT}\n",
+        [],
+    ),
+    "a probe's shell string, then a named run": (
+        f"test: x\n\n`{PROBE} -- bash -c 'touch seed && uv run pytest t.py'` → `{VERDICT}`, and `{CMD}` — {LINE}\n",
+        [(3, CMD, LINE)],
     ),
     "below the scissors": (f"docs: x\n{'# ' + '-' * 24 + ' >8 ' + '-' * 24}\n+`{CMD}` — all pass\n", []),
 }

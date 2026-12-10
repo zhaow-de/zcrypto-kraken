@@ -4,7 +4,8 @@ that line is the summary the last logged run of that command printed from the ch
 committed (`git write-tree`); a result line no command precedes is one some run from the top level over that tree
 printed, or a quotation in a code span outside a fence. The log is RUN_LOG under the common git dir, the name
 `tests/conftest.py` writes. A PLACEHOLDER in the command stands for one or more of the run's arguments, which end at
-ARGS_END; the words before `uv run` are not compared. Below git's scissors line is the diff `commit -v` appends."""
+ARGS_END; the words before `uv run` are not compared. A command that PROBE precedes in its span or on its line is the
+probe's own, its line the verdict, and names no run. Below git's scissors line is the diff `commit -v` appends."""
 
 from __future__ import annotations
 
@@ -32,6 +33,7 @@ PLACEHOLDER = re.compile(r"<[^<>\n]*>|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|\$\([^()\n]
 # Where a command's arguments end: a shell tail, or the mark a message puts before its result line; a quoted word is skipped.
 ARGS_END = re.compile(r"""("(?:[^"\\]|\\.)*"|'[^']*')|(?:\|\|?|&&|;|[&\d]?>)|\)|\s(?:#|->|→|\()|\s[—–]|:\s|,\s""")
 HOLE = "\0"
+PROBE = "mutate-probe.sh"
 CONTINUES = re.compile(r"\s*(?:-[-\w]|[\w.]*/)")
 
 
@@ -39,6 +41,11 @@ class Claim(NamedTuple):
     line: int
     command: str | None
     summary: str
+
+
+def _launcher(text: str) -> re.Match[str] | None:
+    found = COMMAND.search(text)
+    return None if found and PROBE in text[: found.start()] else found
 
 
 def read(raw: str) -> tuple[list[Claim], list[tuple[int, str]]]:
@@ -64,11 +71,11 @@ def read(raw: str) -> tuple[list[Claim], list[tuple[int, str]]]:
             starts.append((len(text), number, len(line)))
             text += line + " "
         quoted = SPAN.sub(lambda m: " " * len(m.group()), text)
-        events = [(m.start(), "command", m.group(1).strip()) for m in SPAN.finditer(text) if COMMAND.search(m.group(1).strip())]
+        events = [(m.start(), "command", m.group(1).strip()) for m in SPAN.finditer(text) if _launcher(m.group(1).strip())]
         launchers = []
         for (start, _, length), (_, _, in_fence) in zip(starts, paragraph):
             whole = quoted[start : start + length]
-            if launcher := COMMAND.search(whole.strip()):
+            if launcher := _launcher(whole.strip()):
                 lead = start + len(whole) - len(whole.lstrip())
                 launchers.append((lead, lead + launcher.start(), lead + launcher.end(), start + length if in_fence else None))
         # A whole line's command reads on to its result line over the lines CONTINUES takes as its wrapped arguments;
