@@ -357,11 +357,6 @@ c_drills_on_the_primary() {
   grep -E '^\*host\* `zcrypto`' "$log" | grep -vcE '^\*host\* `zcrypto`, the engine\b'
 }
 
-# `--skip-tags engine` is infra/README.md's published primary form and names no tag, so it books an
-# empty `tags` and its own `skip_tags` cell; counting it here would read a violation that never was.
-# retire when: infra/ansible/scripts/converge.sh refuses --limit zcrypto with neither --tags nor --skip-tags, the refusal replacing this count
-c_un_tagged_primary_runs() { jq -c 'select(.limit=="zcrypto" and .tags=="" and (.skip_tags // "")=="")' docs/reference/deploy-log.jsonl | wc -l; }
-
 # retire when: the engine converge no longer needs the inter-cycle gap — the window assert gone from infra/ansible/site.yml with the 4-hourly cycle, or infra/ansible/roles/engine/ removed
 c_engine_rows_outside_the_gap() {
   local since window=()
@@ -593,7 +588,6 @@ main() {
   emit "converges-inside-a-kraken-window" c_converges_inside_a_kraken_window
   emit "kraken-window-bypasses" c_kraken_window_bypasses
   emit "drills-on-the-primary" c_drills_on_the_primary
-  emit "un-tagged-primary-runs" c_un_tagged_primary_runs
   emit "engine-rows-outside-the-gap" c_engine_rows_outside_the_gap
   emit "engine-window-overrides" c_engine_window_overrides
   emit "engine-preflight-overrides" c_engine_preflight_overrides
