@@ -76,7 +76,7 @@ def read_memo(memo: Path) -> MemoRead:
             done = False
         if not in_queue:
             continue
-        # A run of backticks with a backtick after it on its line is a code span.
+        # CommonMark: a backtick fence's info string holds no backtick.
         if (mark := _FENCE.match(line)) and not (mark["run"][0] == "`" and "`" in mark["rest"]):
             fenced = fenced or number
         if item := _ITEM.match(line):
