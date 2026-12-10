@@ -93,7 +93,7 @@ The memo's text stays out of the journal entry and the Slack post, which are rea
 
 The section's last row is its control: `none due` over `0 dated field(s) read` is a memo carrying no dated field, not a quiet day.
 
-A watch item of the memo — a signal `zcrypto-marco` asked each pass to report — is read with the runbook section the item names, over the window since the last entry. A hit is named in the entry and handed to `zcrypto-marco`; a quiet window takes a line only where a carry-over asked for the read.
+A watch item of the memo — a signal `zcrypto-marco` asked each pass to report — is read from `.local/memo.md`, which the report does not print, with the runbook section the item names over the window since the last entry; a hit is named in the entry and handed to `zcrypto-marco`.
 
 ## 6. Rewrite any dead-man description the report faults
 

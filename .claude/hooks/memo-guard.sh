@@ -9,8 +9,8 @@
 # Wired in .claude/settings.json: pre-write on Edit|Write (blocks), post-read on Read (stamps),
 # post-write on Edit|Write (invalidates + instructs the read-back). Shell writes bypass Edit/Write,
 # which is why the grooming/auto-exec skills require memo edits to go through those tools.
-# The line cap is the owner's (2026-12-09): pre-write refuses an Edit that leaves a line over it which the file
-# did not already hold; post-read names every such line, since a shell write reaches the file past pre-write.
+# The line cap: pre-write refuses an Edit that leaves a line over it the file did not already hold; post-read
+# names every line over it, for the shell writes above.
 set -euo pipefail
 mode="${1:?mode required: pre-write|post-read|post-write}"
 CAP=1200
