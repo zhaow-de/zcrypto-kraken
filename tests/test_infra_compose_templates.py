@@ -146,7 +146,7 @@ def test_the_engine_waits_for_the_proxy_to_start_and_stops_inside_twenty_seconds
     assert service["stop_grace_period"] == "20s"
 
 
-def test_capture_stops_inside_a_grace_above_the_clients_close_timeout_and_flush():
+def test_capture_stops_inside_a_grace_above_the_clients_close_timeout():
     service = _render(CAPTURE_TEMPLATE, CAPTURE_CONTEXT)["services"]["capture"]
     assert service.get("stop_grace_period") == "30s"
     assert int(service["stop_grace_period"].removesuffix("s")) > _CLOSE_TIMEOUT_SECONDS

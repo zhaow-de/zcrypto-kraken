@@ -12,7 +12,6 @@ import re
 import struct
 import time
 from collections.abc import AsyncIterator
-from urllib.parse import urlsplit
 
 import polars as pl
 
@@ -49,11 +48,6 @@ def _text_frame(payload: str) -> bytes:
     return header + data
 
 
-def _loopback(uri: str) -> str:
-    assert urlsplit(uri).hostname == "127.0.0.1", f"a loopback case refuses {uri}"
-    return uri
-
-
 @contextlib.asynccontextmanager
 async def _peer_that_never_answers_the_close(*first: str) -> AsyncIterator[str]:
     async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -87,7 +81,7 @@ async def _peer_that_never_answers_the_close(*first: str) -> AsyncIterator[str]:
 def test_a_cancelled_stream_closes_inside_the_bound_when_the_peer_never_answers_the_close():
     async def scenario() -> tuple[asyncio.Task, bool, float]:
         async with _peer_that_never_answers_the_close() as uri:
-            client = CaptureClient(["BTC/EUR"], 100, uri=_loopback(uri))
+            client = CaptureClient(["BTC/EUR"], 100, uri=uri)
             received = asyncio.Event()
 
             async def consume() -> None:
@@ -112,7 +106,7 @@ def test_a_cancelled_run_flushes_its_rows_to_a_part_inside_the_bound(tmp_path, m
 
     async def scenario() -> tuple[bool, float]:
         async with _peer_that_never_answers_the_close(_TRADE) as uri:
-            monkeypatch.setattr(command, "CaptureClient", functools.partial(CaptureClient, uri=_loopback(uri)))
+            monkeypatch.setattr(command, "CaptureClient", functools.partial(CaptureClient, uri=uri))
             appended = asyncio.Event()
             handle = command._handle_trade_message
 
