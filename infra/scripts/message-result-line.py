@@ -54,10 +54,10 @@ def _in_the_probe(before: str) -> bool:
     for i in range(at if at >= 0 else len(before), len(before)):
         char = before[i]
         if quote:
-            quote = "" if char == quote and before[i - 1] != "\\" else quote
+            quote = "" if char == quote else quote
         elif char in "'\"":
             quote = char
-        elif before.startswith("-- ", i) and before[i - 1].isspace():
+        elif before.startswith(" -- ", i):
             past = True
     return past and bool(quote)
 

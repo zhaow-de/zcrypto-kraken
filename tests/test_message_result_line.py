@@ -45,6 +45,7 @@ REFUSED = [
     (f"test: x\n\n`{PROBE} -- bash -c 'touch seed && uv run pytest t.py'` → `{VERDICT}`, and `{CMD}` — all pass\n", 3),
     (f"test: x\n\n`{OVER_THE_PROBE}` — all pass\n", 3),
     (f"test: x\n\n`{PROBE} -- true; {CMD}` → `{VERDICT}`\n", 3),
+    (f"test: x\n\n`bash -c 'true' -- 'touch seed && {CMD}'` → `{VERDICT}`\n", 3),
 ]
 
 # (message, the claims it makes)
