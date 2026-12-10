@@ -68,7 +68,7 @@ Read the corpus and you can find a stale path, two texts that disagree, and a na
 
 ### Step 4 — Condense
 
-**Load `references/principles.md` now** — the principles there govern every edit in this step. Work the biggest always-loaded offenders first (`wc -c CLAUDE.md .claude/rules/*.md | sort -n`, then the skill descriptions by length). The standing prose worklist is `.local/prose-gap/` in the main checkout; `.claude/` is this round's own subject and is worked in Steps 2–3, not here.
+**Load `references/principles.md` now** — the principles there govern every edit in this step. Work the biggest always-loaded offenders first (`wc -c CLAUDE.md .claude/rules/*.md | sort -n`, then the skill descriptions by length).
 
 ### Step 5 — Verify
 
