@@ -1,5 +1,7 @@
 """The commit-msg guard over the always-loaded guidance: growth is stated in the message, and a universal is counted. `--uncounted` reads the same universal test over any page as an instrument, refusing nothing."""
 
+# retire when: a test under tests/ refuses an uncounted universal over CORPUS and CONTRACT and holds the ambient set to a committed byte budget, the `Ambient grows by` line gone from zcrypto-refine-rules' trade
+
 from __future__ import annotations
 
 import os
@@ -16,6 +18,7 @@ CONTRACT = re.compile(
 )  # read whole by the sessions and skills that act on them: read for universals like the corpus, never counted as ambient.
 SKILL_FILE = re.compile(r"^\.claude/skills/[^/]+/SKILL\.md$")
 WORKFLOW_FILE = re.compile(r"^\.claude/workflows/[^/]+\.js$")
+UNLISTED = re.compile(r"disable-model-invocation:\s*true\s*$")  # the harness lists no such skill to a session
 META_OPEN = "export const meta = {"  # the authoring reference's own shape, and the only one read
 META_KEY = re.compile(r"^  (name|description|whenToUse):", re.M)
 META_FIELD = re.compile(
@@ -90,12 +93,15 @@ def frontmatter_lines(text: str) -> list[str]:
 
 
 def ambient_bytes(path: str, text: str) -> int:
-    """What a session pays for the file on every turn: a corpus file whole; a skill's name and description values, block scalars included; a workflow's listed text -- the name, description and whenToUse strings of its meta literal."""
+    """What a session pays for the file on every turn -- what the harness lists of it, a block-scalar description whole."""
     if CORPUS.match(path):
         return len(text.encode())
     if SKILL_FILE.match(path):
+        front = frontmatter_lines(text)
+        if any(UNLISTED.match(line) for line in front):
+            return 0
         total, inside = 0, False
-        for line in frontmatter_lines(text):
+        for line in front:
             if line.startswith(("name:", "description:")):
                 inside = True
             elif line.strip() and not line[:1].isspace():

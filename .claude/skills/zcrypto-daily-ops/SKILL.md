@@ -93,6 +93,8 @@ The memo's text stays out of the journal entry and the Slack post, which are rea
 
 The section's last row is its control: `none due` over `0 dated field(s) read` is a memo carrying no dated field, not a quiet day.
 
+A watch item of the memo — a signal `zcrypto-marco` asked each pass to report — is read from `.local/memo.md`, which the report does not print, with the runbook section the item names over the window since the last entry; a hit is named in the entry and handed to `zcrypto-marco`.
+
 ## 6. Rewrite any dead-man description the report faults
 
 The report's `## Dead-men` section prints one `- description:` line per **defect**, each naming its check: a description with no `Runbook: infra/runbooks/<file>#<anchor>` link, one whose link resolves to no anchor in the file it names, or one carrying repo-internal vocabulary — on a surface read from a phone with nothing open. **One check can produce several lines** — a missing link plus two internal tokens is three — and the journal paragraph's `description finding(s)` clause counts those lines, not the checks. Let that number stand as printed; the entry's own prose is where the distinct checks are named.

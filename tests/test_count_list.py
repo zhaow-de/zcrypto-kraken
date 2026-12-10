@@ -443,7 +443,7 @@ def _live_count(
     **env: str,
 ) -> subprocess.CompletedProcess:
     bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
+    bin_dir.mkdir(parents=True)
     (bin_dir / "prs.json").write_text(json.dumps(rows))
     for number, listed in entries.items():
         (bin_dir / f"files-{number}.json").write_text(json.dumps(listed))
@@ -452,7 +452,8 @@ def _live_count(
     for key in hang:
         (bin_dir / f"hang-{key}").touch()
     (bin_dir / "gh").write_text(_FAKE_GH)
-    (bin_dir / "git").write_text(f'#!/usr/bin/env bash\n[ "$1" = fetch ] && exit 0\nexec "{shutil.which("git")}" "$@"\n')
+    fetched = f'[ "$1" = fetch ] && {{ echo "$*" >> "{bin_dir}/fetched"; [ -e "{bin_dir}/hang-git-fetch-$4" ] && exec sleep 10; exit 0; }}'
+    (bin_dir / "git").write_text(f'#!/usr/bin/env bash\n{fetched}\nexec "{shutil.which("git")}" "$@"\n')
     for name in ("gh", "git"):
         (bin_dir / name).chmod(0o755)
     return subprocess.run(
@@ -761,6 +762,38 @@ def test_the_read_count_holds_a_file_under_tests_to_45_kb_and_any_other_python_f
     assert _over_one_read(repo, at) == "3"
 
 
+def _nas_rows_without_compat(tmp_path: pathlib.Path, row: str) -> str:
+    page = tmp_path / "docs" / "reference" / "fleet-pins.md"
+    page.parent.mkdir(parents=True)
+    head = "| service | host | digest (sha256, first 12) | since (UTC) | rollback operand |\n| --- | --- | --- | --- | --- |\n"
+    page.write_text(f"{head}| {row} | 2026-12-01 22:54:05 | first pin |\n")
+    script = f'source "{SCRIPT}"; cd "{tmp_path}"; c_nas_rows_without_compat'
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True).stdout.strip()
+
+
+@pytest.mark.parametrize(
+    ("row", "counted"),
+    [
+        ("archive-pull | nas | `a0423e992063` — revision `14eaa7ef`, the `-compat` build", "0"),
+        ("archive-pull | nas | `a0423e992063` — revision `14eaa7ef`, the AVX build", "1"),
+        ("archive-pull | nas | `a0423e992063` — revision `14eaa7ef`, the AVX build, no `-compat` pull", "1"),
+        ("alloy | nas | `9acc2529bc1e` — v1.22.0, upstream `grafana/alloy`, no `-compat` variant", "0"),
+        ("alloy | nas | `9acc2529bc1e` — v1.22.0", "0"),
+        ("capture | zcrypto | `d34de5d5804b` — revision `14eaa7ef`", "0"),
+    ],
+    ids=[
+        "the-compat-build",
+        "an-avx-build",
+        "an-avx-build-mentioning-compat",
+        "alloy-with-no-variant",
+        "alloy-bare",
+        "another-host",
+    ],
+)
+def test_the_nas_compat_count_reads_the_build_of_an_app_image_row_and_leaves_alloy_out(tmp_path, row, counted):
+    assert _nas_rows_without_compat(tmp_path, row) == counted
+
+
 @pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
 def test_a_dependabot_bump_is_exempt_and_one_carrying_a_fix_commit_is_not(tmp_path):
     """The gate exempts a dependabot PR whose every commit is the bot's, so the counter has to fetch those commits
@@ -816,6 +849,130 @@ def test_a_dependabot_bump_is_exempt_and_one_carrying_a_fix_commit_is_not(tmp_pa
         timeout=120,
     )
     assert done.returncode == 0 and done.stdout.strip().endswith("\t1"), done.stdout + done.stderr
+
+
+_BOT_COMMIT = {"oid": "b" * 40, "messageHeadline": "build(deps): bump polars", "authors": [{"login": "dependabot[bot]"}]}
+_BASE_MERGE = "Merge branch 'develop' into dependabot/uv/develop/polars-1.44.2"
+
+
+def _bump_with_one_more_commit(number: int, oid: str, headline: str) -> tuple[dict, dict[str, object]]:
+    """A dependabot row whose branch carries the bot's commit and one by a person, and `gh`'s answer for its commits."""
+    row = _live_row(number, "dependabot/uv/develop/polars-1.44.2", ["uv.lock"], "Bumps polars.\n")
+    mine = {"oid": oid, "messageHeadline": headline, "authors": [{"login": "a-maintainer"}]}
+    return row, {f"commits-{number}": {"commits": [_BOT_COMMIT, mine]}}
+
+
+def _fetched(tmp_path: pathlib.Path) -> set[str]:
+    """The last word of each `git fetch` the count ran: the commit it asked for."""
+    log = tmp_path / "bin" / "fetched"
+    return {line.split()[-1] for line in log.read_text().splitlines()} if log.exists() else set()
+
+
+def _merges_of_the_base(tmp_path: pathlib.Path) -> tuple[pathlib.Path, dict[str, dict]]:
+    """Merges of `develop` into a bump's branch, in a scratch clone, as GitHub's commits endpoint answers for each."""
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "init", "-q", "-b", "develop", str(clone)], check=True)
+    for key, value in (("user.email", "test@example.invalid"), ("user.name", "test"), ("commit.gpgsign", "false")):
+        _git(clone, "config", key, value)
+    (clone / "uv.lock").write_text("polars 1\nansible 1\n")
+    (clone / "other.lock").write_text("numpy 1\nscipy 1\n")
+    _git(clone, "add", ".")
+    _git(clone, "commit", "-qm", "base")
+    base = _git(clone, "rev-parse", "HEAD").strip()
+    (clone / "uv.lock").write_text("polars 1\nansible 2\n")
+    _git(clone, "commit", "-qam", "develop moves")
+    # (the bump's file and text, the merge's text where a person wrote it)
+    shapes = {
+        "clean": ("other.lock", "numpy 2\nscipy 1\n", None),
+        "kept": ("uv.lock", "polars 2\nansible 1\n", "polars 2\nansible 2\n"),
+        "resolved": ("uv.lock", "polars 2\nansible 1\n", "polars 3\nansible 2\n"),
+        "added": ("other.lock", "numpy 2\nscipy 1\n", "numpy 2\nscipy 1\nmine\n"),
+        "cut": ("other.lock", "numpy 2\nscipy 1\n", "numpy 2\n"),
+        "empty": ("other.lock", "numpy 2\nscipy 1\n", None),
+    }
+    merges = {}
+    for name, (path, bump, by_hand) in shapes.items():
+        _git(clone, "checkout", "-q", "-b", name, base)
+        (clone / path).write_text(bump)
+        _git(clone, "commit", "-qam", "build(deps): bump")
+        merge = ["git", "-C", str(clone), "merge", "-q", "--no-ff", "--no-commit", "develop"]
+        assert subprocess.run(merge, capture_output=True, check=False).returncode == (path == "uv.lock")
+        if by_hand:
+            (clone / path).write_text(by_hand)
+        if name == "empty":
+            (clone / "a-new-file").touch()
+        _git(clone, "add", ".")
+        _git(clone, "commit", "-qm", _BASE_MERGE)
+        oid, *parents = _git(clone, "rev-parse", "HEAD", "HEAD^1", "HEAD^2").split()
+        merges[name] = {"sha": oid, "parents": [{"sha": parent} for parent in parents]}
+    return clone, merges
+
+
+@pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
+def test_a_merge_of_the_base_into_a_dependabot_branch_is_no_fix_commit(tmp_path):
+    clone, merges = _merges_of_the_base(tmp_path)
+    one_parent, other_subject = (
+        {"sha": "2" * 40, "parents": [{"sha": "0" * 40}]},
+        {"sha": "3" * 40, "parents": [{"sha": "0" * 40}] * 2},
+    )
+    shapes = {
+        30: (merges["clean"], _BASE_MERGE),
+        31: (one_parent, _BASE_MERGE),
+        32: (other_subject, "fix(config): the lint fix"),
+        33: (merges["kept"], _BASE_MERGE),
+        34: (merges["resolved"], _BASE_MERGE),
+        35: (merges["added"], _BASE_MERGE),
+        37: (merges["cut"], _BASE_MERGE),
+        38: (merges["empty"], _BASE_MERGE),
+    }
+    rows, answers = [_OLD_ROW], {}
+    for number, (commit, headline) in shapes.items():
+        row, commits = _bump_with_one_more_commit(number, commit["sha"], headline)
+        rows.append(row)
+        answers |= commits | {f"commit-{commit['sha']}": commit}
+    listed = {n: [{"filename": "uv.lock", "status": "modified"}] for n in shapes}
+    done = _live_count(tmp_path, rows, listed, answers=answers, COUNT_LIST_CLONE=str(clone))
+    assert done.returncode == 0 and done.stdout == "merged-prs-without-a-floor-read-30d\t6\n", done.stdout + done.stderr
+    assert not {merge["sha"] for merge in merges.values()} & _fetched(tmp_path)
+
+
+@pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
+def test_a_base_merge_the_clone_does_not_hold_is_an_error_naming_the_pr(tmp_path):
+    clone, _ = _merges_of_the_base(tmp_path)
+    oid = "5" * 40
+    row, answers = _bump_with_one_more_commit(36, oid, _BASE_MERGE)
+    answers |= {f"commit-{oid}": {"sha": oid, "parents": [{"sha": "0" * 40}] * 2}}
+    done = _live_count(tmp_path, [row, _OLD_ROW], {}, answers=answers, COUNT_LIST_CLONE=str(clone))
+    assert done.returncode == 2 and done.stdout == "merged-prs-without-a-floor-read-30d\tERROR\n", done.stdout + done.stderr
+    assert (
+        "PR #36's merge of the base could not be read in the clone -- whether it carries content of its own cannot be decided"
+        in done.stderr
+    )
+    assert {oid} <= _fetched(tmp_path)
+    done = _live_count(
+        tmp_path / "hung",
+        [row, _OLD_ROW],
+        {},
+        hang=(f"git-fetch-{oid}",),
+        answers=answers,
+        COUNT_LIST_CLONE=str(clone),
+        COUNT_LIST_GH_TIMEOUT="0.5",
+    )
+    assert done.returncode == 2 and done.stdout == "merged-prs-without-a-floor-read-30d\tERROR\n", done.stdout + done.stderr
+    assert (
+        "PR #36's merge of the base: `git fetch` did not finish in the clone" in done.stderr and "no answer in 0.5s" in done.stderr
+    )
+
+
+@pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
+def test_a_failed_fetch_of_a_dependabot_branch_s_merge_commit_is_an_error_naming_the_pr(tmp_path):
+    oid = "4" * 40
+    row, answers = _bump_with_one_more_commit(33, oid, _BASE_MERGE)
+    done = _live_count(tmp_path, [row, _OLD_ROW], {}, answers=answers)
+    assert done.returncode == 2 and done.stdout == "merged-prs-without-a-floor-read-30d\tERROR\n", done.stdout + done.stderr
+    assert (
+        f"PR #33's commit {oid} could not be fetched -- whether it is a merge of the base cannot be decided: exit 1: HTTP 502"
+    ) in done.stderr
 
 
 @pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")

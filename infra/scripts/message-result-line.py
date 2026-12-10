@@ -6,6 +6,8 @@ printed, or a quotation in a code span outside a fence. The log is RUN_LOG under
 `tests/conftest.py` writes. A PLACEHOLDER in the command stands for one or more of the run's arguments, which end at
 ARGS_END; the words before `uv run` are not compared. Below git's scissors line is the diff `commit -v` appends."""
 
+# retire when: a prepare-commit-msg hook in .pre-commit-config.yaml writes each named run's result line from RUN_LOG itself, no line reaching a message by paste
+
 from __future__ import annotations
 
 import json

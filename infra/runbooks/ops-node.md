@@ -374,6 +374,30 @@ The scope is the journal keep-regex in `infra/ansible/roles/ops/files/config.all
 
 ______________________________________________________________________
 
+<a name="ops-name-resolution"></a>
+
+## ops-name-resolution — PROCEDURE: telling a DNS miss from an uplink loss
+
+### What you are seeing
+
+A service on this host logged `Temporary failure in name resolution` — the liquidations poller, the on-chain writer — or [`zcrypto-ops-error-logs`](#zcrypto-ops-error-logs) named such a line, and you want to know whether the uplink was down or the router's DNS failed by itself.
+
+### What it means
+
+The host sits behind a home router. A lost uplink withdraws the default route, which dhcpcd logs, and takes the outbound connections with it: Alloy's sends and archive-pull fail beside the lookups. A router whose DNS fails for seconds leaves the route up, and dockerd's resolver logs the queries it could not forward.
+
+### What to do
+
+1. **Read the misses over the window:** `sudo docker logs --since <duration> zcrypto-ops-liquidations 2>&1 | grep 'Temporary failure in name resolution'`, the duration reaching back to the window's start.
+2. **Read the system journal around each miss:** `sudo journalctl --utc --since "<YYYY-MM-DD HH:MM> UTC" --until "<YYYY-MM-DD HH:MM> UTC" --no-pager | grep -E 'dhcpcd|\[resolver\]'`, from two minutes before the miss to two after. dhcpcd's `no longer a default router (lifetime = 0)` and `deleting default route` mark an uplink loss; a burst of dockerd's `[resolver] failed to query external DNS server` with no dhcpcd line is the router's DNS.
+3. **Name which it was** in the day's journal entry, and hand a miss outside a known uplink loss to `zcrypto-marco`.
+
+### Retire when
+
+`infra/ansible/roles/ops/` no longer exists.
+
+______________________________________________________________________
+
 <a name="onchain-node"></a>
 
 ## onchain-node — PROCEDURE

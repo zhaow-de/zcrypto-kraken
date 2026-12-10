@@ -672,6 +672,10 @@ def _run_tree() -> tuple[str, str, str] | None:
 
 
 def pytest_configure(config):
+    # A `--basetemp` outside this checkout's `.tmp/` takes a ceiling of its own: under another checkout's `.tmp/`, git
+    # finds that checkout from a `tmp_path`.
+    if given := getattr(config.option, "basetemp", None):
+        os.environ["GIT_CEILING_DIRECTORIES"] += os.pathsep + str(Path(os.path.abspath(given)).resolve())
     # A run is logged only over the tree it started over, so a file changed while it runs is in no entry; an xdist
     # worker's summary is printed nowhere, so a worker takes no start and logs nothing.
     with contextlib.suppress(Exception):

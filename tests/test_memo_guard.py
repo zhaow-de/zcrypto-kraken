@@ -95,6 +95,38 @@ def test_a_path_other_than_the_memo_is_ignored(hook, tmp_path: Path):
     assert r.stderr == ""
 
 
+def edit(path: Path, old: str, new: str) -> dict:
+    return {"tool_name": "Edit", "tool_input": {"file_path": str(path), "old_string": old, "new_string": new}}
+
+
+def test_a_read_names_each_line_over_the_cap(hook, memo: Path):
+    memo.write_text("# memo\n" + "x" * 1201 + "\nshort\n" + "y" * 1200 + "\n" + "z" * 1300 + "\n")
+    r = hook("post-read", call("Read", memo))
+    assert (
+        r.returncode == 0
+        and "line(s) 2, 5 run past 1200 characters" in json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
+    )
+    memo.write_text("# memo\n" + "y" * 1200 + "\n")
+    assert hook("post-read", call("Read", memo)).stdout == ""
+
+
+def test_an_edit_that_leaves_a_new_line_over_the_cap_is_refused(hook, memo: Path):
+    memo.write_text("# memo\n- state\n")
+    hook("post-read", call("Read", memo))
+    r = hook("pre-write", edit(memo, "- state", "- state " + "x" * 1193))
+    assert r.returncode == 2 and "leaves line 2 of .local/memo.md over 1200 characters" in r.stderr, r.stderr
+    assert hook("pre-write", edit(memo, "- state", "- state " + "x" * 1192)).returncode == 0
+
+
+def test_a_long_line_the_file_holds_is_refused_only_where_the_edit_touches_it(hook, memo: Path):
+    memo.write_text("# memo\n- held " + "x" * 1300 + "\n- beside\n")
+    hook("post-read", call("Read", memo))
+    assert hook("pre-write", edit(memo, "- beside", "- beside, changed")).returncode == 0
+    r = hook("pre-write", edit(memo, "- held x", "- held, still long x"))
+    assert r.returncode == 2 and "leaves line 2" in r.stderr, r.stderr
+    assert hook("pre-write", edit(memo, "- held " + "x" * 1300, "- held, split")).returncode == 0
+
+
 @pytest.mark.parametrize("payload", ["", "not json at all", "{", "[]", '{"tool_input": {}}'])
 def test_unreadable_input_never_blocks(hook, payload: str):
     # Exit 2 is the one code that blocks the tool call; a hook that blocked on input it cannot read

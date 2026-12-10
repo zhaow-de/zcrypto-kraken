@@ -9,6 +9,7 @@ Reading rules:
 - `infra/ansible/scripts/converge.sh` appends a line to `deploy-log.jsonl` for each real pass, whatever its `rc` (`tests/test_converge_sh.py`): re-true a row from a line whose `rc` is 0.
 - A running pin is read from the container, `docker inspect <name> --format '{{.Config.Image}}'` — never `.Image`, which is host-dependent under classic storage, and never the compose file, which has pinned one image while the container ran another (set: the non-comment lines of the non-Markdown files under `infra/`, `cli/` and `.claude/` whose `docker inspect` format reads `.Image`, the counter excluded; count: `infra/scripts/count-list.sh inspect-reads-of-dot-image`).
 - Capture, engine, ops and the NAS archive-pull share the image repo `ghcr.io/zhaow-de/zcrypto-capture` with independent digests: a row is matched by its service cell, not by the repo.
+- A pin row records a digest a converge was handed: for each (pin, host) pair a row names, a deploy-log row that SUCCEEDED on that host — its `limit` expanded through the inventory groups — carries the digest as an extra var, or in `committed_pins` on a run that applied the rendered stack (`-e nas_apply_compose=true`, the `nas` role or `all` in its tags, or un-tagged; under `--tags alloy`, its Alloy pin alone); what shows a roll is the container read above (set: the (pin, host) pairs of the rows carrying a 12-hex digest, version pins excluded; count: `infra/scripts/count-list.sh pins-not-yet-converged`).
 
 ## Current pins
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# retire when: each fleet alias's ssh user is held on the host itself to what host_run_sh.py admits (a forced command or sudoers rule under infra/ansible/roles/), or .claude/hooks/bash-guard.sh refuses every ssh to a fleet alias, this wrapper's included.
 # The prescribed route for a session's command on a fleet host; a raw ssh is not refused here. The block comes on
 # stdin, is judged by host_run_sh.py beside this script before anything runs, is recorded in the main checkout's
 # .local/host-commands.jsonl, and runs as the alias's own ssh user: `bash -l -c` on the host, its stdin /dev/null.

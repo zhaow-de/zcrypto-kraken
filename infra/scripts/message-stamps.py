@@ -2,6 +2,8 @@
 Edit or a Write. Below git's scissors line is the diff `commit -v` appends; a `#` line is read, since git keeps it from
 `-m` and `-F`."""
 
+# retire when: .claude/hooks/memo-guard.sh retires its placeholder-stamp refusal, the pattern this file holds a commit message to
+
 from __future__ import annotations
 
 import pathlib

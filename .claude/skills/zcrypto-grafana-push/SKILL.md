@@ -1,6 +1,6 @@
 ---
 name: zcrypto-grafana-push
-description: Push the committed dashboards and alert rules to the observability node: the invocation, the preflight, verification by value, the prune.
+description: Use when pushing the committed dashboards or alert rules to the observability node, or pruning a superseded rule.
 ---
 
 # zcrypto-grafana-push
@@ -32,7 +32,7 @@ The script pushes the working tree it runs from, whole, and its prune deletes th
 
 ## Step 4 — the prune
 
-`GRAFANA_PRUNE=1` turns the script's orphan report into deletions, scoped to our folder, from a `develop` checkout that passes Step 2's freshness test and its open-PR hold; a superseded rule is pruned only in `.claude/rules/fleet-deploys.md`'s order.
+`GRAFANA_PRUNE=1` turns the script's orphan report into deletions, scoped to our folder, from a `develop` checkout that passes Step 2's freshness test and its open-PR hold. A superseded alert rule is pruned after its replacement's first sample is verified by VALUE — `delta()`/`increase()` are blind to a condition already present in a series' first sample; the order is converge → push → verify the value → prune → confirm the old uid 404s.
 
 ## Closeout
 

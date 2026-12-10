@@ -36,6 +36,8 @@ hook and is caught only by a `--range` run in a clone without it.
 The hook covers commit messages alone. `--range <a>..<b>` judges every non-merge commit of a branch against its own
 two sides, by hand; nothing in the tree calls it."""
 
+# retire when: a commit body is generated from the staged diff by a tool the implementer contract names, no path, symbol, topic serial or id in it typed by hand
+
 from __future__ import annotations
 
 import hashlib

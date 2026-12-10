@@ -131,11 +131,8 @@ def refuse(what, done):
     raise SystemExit(2)
 
 
-def commit_of(sha, number, on_github=False):
-    """The commit object the change-index-row exception reads -- a head that is the row commit over the tip the
-    body names -- and the full sha of the read the clone arm fetches by, asked for only by a row that fails on
-    nothing else. COUNT_LIST_HEADS_SNAPSHOT names a recorded `{oid: commit}` map, keyed by full oid and matched by
-    prefix since a body names a short sha, so this arm can be driven without the network."""
+def commit_of(sha, number, on_github=False, undecided="whether the read covers the head"):
+    """The commit object for `sha` -- the head the change-index-row exception reads, the full sha the clone arm fetches by, the parents `merges_the_base` counts. COUNT_LIST_HEADS_SNAPSHOT names a recorded `{oid: commit}` map, keyed by full oid and matched by prefix since a body names a short sha, so this arm can be driven without the network."""
     if not sha:
         return None
     if heads is not None:
@@ -144,7 +141,7 @@ def commit_of(sha, number, on_github=False):
         return None
     done = gh("api", f"repos/{gate.REPO}/commits/{sha}")
     if done is None or (on_github and done.returncode != 0):
-        refuse(f"PR #{number}'s commit {sha} could not be fetched -- whether the read covers the head cannot be decided", done)
+        refuse(f"PR #{number}'s commit {sha} could not be fetched -- {undecided} cannot be decided", done)
     return json.loads(done.stdout) if done.returncode == 0 and done.stdout.strip() else None
 
 
@@ -178,16 +175,49 @@ commits_snapshot = json.loads(pathlib.Path(os.environ["COUNT_LIST_COMMITS_SNAPSH
     "COUNT_LIST_COMMITS_SNAPSHOT") else None
 
 
+def git(number, *args):
+    try:
+        return subprocess.run(
+            ["git", *args], capture_output=True, text=True, timeout=GH_TIMEOUT, cwd=os.environ.get("COUNT_LIST_CLONE") or root
+        )
+    except subprocess.TimeoutExpired:
+        refuse(f"PR #{number}'s merge of the base: `git {args[0]}` did not finish in the clone -- whether it carries content of its own cannot be decided", None)
+
+
+def changed_lines(a, b, number):
+    """The diff from `a` to `b` less its `index` and hunk-header lines, which move with the base."""
+    done = git(number, "diff", "--no-ext-diff", "--no-color", "-U0", a, b)
+    if done.returncode != 0:
+        refuse(f"PR #{number}'s merge of the base could not be read in the clone -- whether it carries content of its own cannot be decided", done)
+    return [line for line in done.stdout.splitlines() if not line.startswith(("index ", "@@ "))]
+
+
+def merges_the_base(commit, number):
+    """A `Merge branch '` commit of two parents whose diff over the base is the branch's own diff from its fork."""
+    if not (commit.get("messageHeadline") or "").startswith("Merge branch '"):
+        return False
+    oid = commit.get("oid")
+    fetched = commit_of(oid, number, on_github=True, undecided="whether it is a merge of the base")
+    parents = [p.get("sha") for p in (fetched or {}).get("parents") or []]
+    if len(parents) != 2:
+        return False
+    if git(number, "cat-file", "-e", f"{oid}^{{commit}}").returncode != 0:
+        git(number, "fetch", "-q", "origin", oid)
+    fork = git(number, "merge-base", *parents).stdout.strip()
+    return changed_lines(fork, parents[0], number) == changed_lines(parents[1], oid, number)
+
+
 def with_commits(pr):
     """`commits` for a dependabot branch only, fetched per PR because the bulk list cannot carry it: 400 rows
     times their authors exceeds GraphQL's 500,000-node ceiling and the whole fetch errors. Every other branch
     keeps `commits` absent, which the gate's arm never asks for. COUNT_LIST_COMMITS_SNAPSHOT names a recorded
-    `{number: [commit]}` map so the arm can be driven without the network."""
+    `{number: [commit]}` map so the arm can be driven without the network. A merge of the base is left out of
+    the list: it is no fix commit, and the gate's arm, which sees authors alone, would read it as one."""
     if not (pr.get("headRefName") or "").startswith("dependabot/"):
         return pr
     number = str(pr.get("number"))
     if commits_snapshot is not None:
-        return {**pr, "commits": commits_snapshot.get(number, [])}
+        return {**pr, "commits": [c for c in commits_snapshot.get(number, []) if not merges_the_base(c, number)]}
     if offline:
         return pr
     done = gh("pr", "view", number, "--json", "commits")
@@ -197,7 +227,8 @@ def with_commits(pr):
             "cannot be decided",
             done,
         )
-    return {**pr, "commits": (json.loads(done.stdout) or {}).get("commits") or []}
+    commits = (json.loads(done.stdout) or {}).get("commits") or []
+    return {**pr, "commits": [c for c in commits if not merges_the_base(c, number)]}
 
 
 kept_snapshot = json.loads(pathlib.Path(os.environ["COUNT_LIST_KEPT_SNAPSHOT"]).read_text()) if os.environ.get(
@@ -346,11 +377,6 @@ c_drills_on_the_primary() {
   grep -E '^\*host\* `zcrypto`' "$log" | grep -vcE '^\*host\* `zcrypto`, the engine\b'
 }
 
-# `--skip-tags engine` is infra/README.md's published primary form and names no tag, so it books an
-# empty `tags` and its own `skip_tags` cell; counting it here would read a violation that never was.
-# retire when: infra/ansible/scripts/converge.sh refuses --limit zcrypto with neither --tags nor --skip-tags, the refusal replacing this count
-c_un_tagged_primary_runs() { jq -c 'select(.limit=="zcrypto" and .tags=="" and (.skip_tags // "")=="")' docs/reference/deploy-log.jsonl | wc -l; }
-
 # retire when: the engine converge no longer needs the inter-cycle gap — the window assert gone from infra/ansible/site.yml with the 4-hourly cycle, or infra/ansible/roles/engine/ removed
 c_engine_rows_outside_the_gap() {
   local since window=()
@@ -381,8 +407,9 @@ c_engine_preflight_overrides() {
   jq -s --arg since "$since" "$engine_preflight_rows"' | map(select(.extra_vars.engine_preflight_override != null)) | length' "${COUNT_LIST_DEPLOY_LOG:-docs/reference/deploy-log.jsonl}"
 }
 
+# The set is the NAS's app-image rows: `alloy` is an upstream image with no build of this repository's.
 # retire when: the NAS leaves the fleet (no nas row in docs/reference/fleet-pins.md), or the compat runtime is dropped from .github/workflows/capture-image.yml
-c_nas_rows_without_compat() { awk -F'|' '$3 ~ /^ *nas *$/' docs/reference/fleet-pins.md | grep -vc compat; }
+c_nas_rows_without_compat() { awk -F'|' '$3 ~ /^ *nas *$/ && $2 !~ /^ *alloy *$/ && $4 !~ /, the `-compat` build *$/' docs/reference/fleet-pins.md | wc -l; }
 
 # retire when: infra/scripts/prune-host-images.py is retired for a role or timer that prunes on the host — the rule's only-by-the-script clause gone with it
 c_image_removals_outside_the_pruner() { git grep -nE 'docker (image (prune|rm)|rmi|system prune)' -- infra cli .claude ':!*.md' ':!infra/scripts/prune-host-images.py' ':!infra/scripts/count-list.sh' | grep -vcE '^[^:]+:[0-9]+:[[:space:]]*#'; }
@@ -447,16 +474,9 @@ c_claude_commits_since_the_round_closed() {
 c_ambient_bytes() { uv run python infra/scripts/guidance-guard.py --ambient-bytes; }
 
 # --- The W15 candidates that earned an entry --------------------------------------------------------
-# Eleven bullets of the runbook pages declared `(no count command: …)` in the universal pass because the
-# pass added no entries; these ten counts are what they earned (one serves two pages). The other 31
-# candidates stay declarations: a value whose healthy state is non-zero names no finding, a proxy for an
-# operator's keystroke is not the set, and an act nothing records cannot be counted.
-
-# A converge that passed `-e <role>_digest=` with nothing after the `=`: the role reads it as defined and
-# renders a broken image ref. `converge.sh` refuses an empty value before the pass now, so this
-# counts the rows written before that arm landed.
-# retire when: docs/reference/deploy-log.jsonl is rotated past the rows written before infra/ansible/scripts/converge.sh's empty-digest refusal — the only rows the count can read
-c_deploy_rows_with_an_empty_digest_var() { jq -s '[.[] | select((.extra_vars // {}) | to_entries | any((.key | endswith("_digest")) and ((.value | tostring) | test("^[[:space:]]*$"))))] | length' docs/reference/deploy-log.jsonl; }
+# Runbook bullets the universal pass declared `(no count command: …)` earned some of the counts below; the
+# rest stay declarations: a value whose healthy state is non-zero names no finding, a proxy for an operator's
+# keystroke is not the set, and an act nothing records cannot be counted.
 
 # The service's read-only key, or its predecessor's (healthchecks_readonly_api_key), named on a non-comment line of a
 # role outside the service key's one render, ops' Alloy secrets template.
@@ -582,7 +602,6 @@ main() {
   emit "converges-inside-a-kraken-window" c_converges_inside_a_kraken_window
   emit "kraken-window-bypasses" c_kraken_window_bypasses
   emit "drills-on-the-primary" c_drills_on_the_primary
-  emit "un-tagged-primary-runs" c_un_tagged_primary_runs
   emit "engine-rows-outside-the-gap" c_engine_rows_outside_the_gap
   emit "engine-window-overrides" c_engine_window_overrides
   emit "engine-preflight-overrides" c_engine_preflight_overrides
@@ -597,7 +616,6 @@ main() {
   emit "claude-commits-since-the-round-closed" c_claude_commits_since_the_round_closed
   emit "ambient-bytes" c_ambient_bytes
   emit "merged-prs-without-a-floor-read-30d" c_merged_prs_without_a_floor_read
-  emit "deploy-rows-with-an-empty-digest-var" c_deploy_rows_with_an_empty_digest_var
   emit "hc-readonly-key-in-a-role" c_hc_readonly_key_in_a_role
   emit "gate-gauge-writes-outside-the-publish-call" c_gate_gauge_writes_outside_the_publish_call
   emit "archive-pull-delete-flags" c_archive_pull_delete_flags

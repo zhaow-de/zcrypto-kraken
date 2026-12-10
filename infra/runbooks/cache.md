@@ -1,6 +1,6 @@
 # Cache runbooks — the engine's Valkey set
 
-You are here because **an alert fired in Slack** — find the section whose anchor matches the alert `uid` — or because you mean to move the primary, rejoin a node, apply a configuration change or apply a changed password: the four procedures at the top, found by heading. Each section is written to be actioned without opening any other document.
+You are here because **an alert fired in Slack** — find the section whose anchor matches the alert `uid` — or because you mean to move the primary, rejoin a node, apply a configuration change, apply a changed password or read a window for a blip or a pause: the five procedures at the top, found by heading. Each section is written to be actioned without opening any other document.
 
 The set is three Linode nodes, `zcrypto-valkey1`, `zcrypto-valkey2` and `zcrypto-valkey3` (the workstation's ssh aliases `db1`, `db2` and `db3`; `Cache 1` to `Cache 3` in Slack and on the Cache board), each running Valkey on `6379`, a Sentinel on `26379` and a Grafana Alloy, in containers named `zcrypto-valkey`, `zcrypto-sentinel` and `grafana-alloy`. One node is the primary and two are replicas; the three Sentinels, quorum 2, pick the primary under the name `zcache`. The nodes and the engine host talk over the WireGuard mesh `zcache0`: the engine host is `10.98.0.1`, the nodes are `10.98.0.11` to `10.98.0.13` in order, and Valkey and Sentinel listen on loopback and the mesh address alone. Promotion prefers valkey1 and valkey2 (`replica-priority` 100) over valkey3 (250), which sits in another region as the copy that survives a regional outage.
 
@@ -118,6 +118,30 @@ The nodes authenticate to each other: a replica to its primary with the `replica
 ### Retire when
 
 `infra/ansible/roles/cache/templates/users.acl.j2` renders no password, or `infra/ansible/roles/cache/` no longer exists.
+
+______________________________________________________________________
+
+<a name="cache-window-read"></a>
+
+## cache-window-read — PROCEDURE: reading a window for a link blip or a whole-guest pause
+
+### What you are seeing
+
+Nothing fired, or `zcrypto-cache-primary-count` or `zcrypto-cache-proxy-no-engine-session` did and you want what cut the set. You mean to read a window, the daily pass's being the one since its last entry.
+
+### What it means
+
+A Sentinel that loses a peer logs `+sdown`; two that agree on the primary log `+odown` and fail over, `+switch-master` naming the old address and the new; a Sentinel whose own clock jumped logs `+tilt`. A guest its hypervisor pauses writes no line during the pause, and its kernel names the pause on resume: `clocksource: Long readout interval, skipping watchdog check: cs_nsec: <n>`, `<n>` the pause in nanoseconds. A replica's short pause may raise no Sentinel line, so both reads are taken.
+
+### What to do
+
+1. **Read each Sentinel's lines over the window**, on `db1`, `db2` and `db3`: `sudo journalctl CONTAINER_NAME=zcrypto-sentinel --utc --since "<YYYY-MM-DD HH:MM> UTC" --no-pager | grep -E '\+sdown|\+odown|switch-master|tilt'`. The control that the read sees is a window that holds a known failover, `--since "2026-12-05 15:00 UTC" --until "2026-12-05 15:30 UTC"` on `db3` while its journal reaches that far back: five lines, `+odown master zcache` and `+switch-master` among them.
+2. **Read each node's kernel lines and boots over the window**, on the same three: `sudo journalctl _TRANSPORT=kernel --utc --since "<YYYY-MM-DD HH:MM> UTC" --no-pager | grep 'Long readout interval'`, then `sudo journalctl --list-boots --utc --no-pager | tail -3`. `journalctl -k` reads the current boot and misses a pause from before a reboot.
+3. **Read a hit.** A `Long readout interval` more than a minute after the node's boot is a whole-guest pause, the provider's to explain: its timestamp, its `cs_nsec` and the window's kernel lines go to `zcrypto-marco`, who holds the provider's case. A `+sdown` between two nodes with no boot of either in the window and no drill that day is a link blip. A `+odown` or a `+switch-master` is a failover, and [`zcrypto-cache-proxy-no-engine-session`](#zcrypto-cache-proxy-no-engine-session) below says what it leaves standing on the engine host.
+
+### Retire when
+
+`infra/ansible/roles/cache/` no longer exists.
 
 ______________________________________________________________________
 

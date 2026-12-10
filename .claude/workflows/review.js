@@ -1,7 +1,7 @@
 export const meta = {
   name: 'review',
   description: 'The wide review of a whole branch',
-  whenToUse: 'The wide review a branch owes once it is complete; again only when a fix adds a door, a guard or files outside the first read’s range. args: {repo, range, tip, reportDir, ledger, lenses?, drive?, model?}',
+  whenToUse: 'Once a branch is complete; again only when a fix adds a door, a guard or files outside the first read’s range. args: {repo, range, tip, reportDir, ledger, lenses?, drive?, model?}',
   phases: [
     { title: 'Read', detail: 'one read-only reader per lens, in parallel' },
     { title: 'Refute', detail: 'one skeptic per Critical and Important' },
@@ -92,7 +92,7 @@ if (!ledger.some((e) => (e.kind === 'pre-review' && (sameTip(e) || e.sameTreeAnd
 
 // --- Read: one reader per lens; the union needs all of them, so the barrier is right ------------
 phase('Read')
-const opts = (label, phaseName, effort) => ({ label, phase: phaseName, agentType: 'general-purpose', effort, ...(model ? { model } : {}) })
+const opts = (label, phaseName, effort) => ({ label, phase: phaseName, agentType: 'general-purpose', effort, model: model || 'opus' })
 const reports = (await parallel(lenses.map((l) => () => agent(readerPrompt(l), { ...opts(`read:${l.name}`, 'Read', 'high'), schema: REPORT })))).map((r, i) => (r ? { ...r, lens: lenses[i].name } : null))
 const dropped = lenses.filter((_, i) => !reports[i]).map((l) => l.name)
 if (dropped.length) log(`readers that returned nothing: ${dropped.join(', ')}`)
@@ -154,7 +154,7 @@ const ledgerOut = await agent(`From the directory ${repo}, two steps and nothing
 
 REFUTATION
 ${refutation}
-REFUTATION`, { label: 'ledger', phase: 'Ledger', effort: 'low', agentType: 'general-purpose', ...(model ? { model } : {}) })
+REFUTATION`, { label: 'ledger', phase: 'Ledger', effort: 'low', agentType: 'general-purpose', model: model || 'opus' })
 log(`ledger: ${String(ledgerOut || '').trim().slice(0, 240) || 'the append agent returned nothing, as a clean append prints nothing — read ledger.jsonl before appending by hand'}`)
 
 return {

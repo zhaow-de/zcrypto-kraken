@@ -315,7 +315,7 @@ preflight = window.pop("preflight", None) if window is not None else None
 rec = {
     "ts": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "playbook": playbook, "limit": limit, "tags": tags, "extra_vars": extra,
-    # `skip_tags` is its own cell, not an empty `tags`: `un-tagged-primary-runs` reads both.
+    # `skip_tags` is its own cell, not an empty `tags`: the log's readers tell a `--skip-tags` run from an un-tagged one by it.
     "skip_tags": skip, "argv": argv_words, "committed_pins": committed,
     "revision": rev, "dirty": dirty == "true", "rc": int(rc),
 }

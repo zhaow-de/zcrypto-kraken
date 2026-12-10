@@ -419,6 +419,16 @@ def test_a_read_appends_its_own_row_and_refutation_through_one_ledger_agent_afte
 
 
 @pytest.mark.parametrize("flow", sorted(_READS))
+def test_a_read_runs_on_opus_unless_a_caller_names_fable_and_any_other_is_refused(flow):
+    args, labels, _ = _READS[flow]
+    for given, ran_on in (({}, "opus"), ({"model": "opus"}, "opus"), ({"model": "fable"}, "fable")):
+        ran = _drive(flow, {**args, **given}, _READERS)
+        assert [(c["label"], c["model"]) for c in ran.get("calls", [])] == [(label, ran_on) for label in labels], ran
+    ran = _drive(flow, {**args, "model": "sonnet"}, _READERS)
+    assert "model?: opus or fable" in ran.get("error", "") and ran["calls"] == [], ran
+
+
+@pytest.mark.parametrize("flow", sorted(_READS))
 @pytest.mark.parametrize(
     "ledger", [{}, {"ledger": None}, {"ledger": {"entries": []}}], ids=["left out", "null", "the agent's shape"]
 )

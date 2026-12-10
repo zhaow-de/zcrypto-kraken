@@ -37,7 +37,7 @@ DECLARED = (
 BARE = "- Never wrap `converge.sh` in `timeout` — the confirm reads the tty.\n"
 
 
-def _skill(description: str, body: str = "\n# open-pr\n\nSteps.\n", extra: str = "disable-model-invocation: true") -> str:
+def _skill(description: str, body: str = "\n# open-pr\n\nSteps.\n", extra: str = "disable-model-invocation: false") -> str:
     return f"---\nname: open-pr\ndescription: {description}\n{extra}\n---\n{body}"
 
 
@@ -95,8 +95,24 @@ def test_a_skill_description_is_ambient_and_its_body_and_other_keys_are_not():
     assert len(fails) == 1 and f"grows by {grown} bytes" in fails[0]
     grown_body = _skill("Use when opening a PR.", body="\n# open-pr\n\nSteps, and many more steps than before.\n")
     assert guard.evaluate({SKILL: short}, {SKILL: grown_body}, "claude(skills): a longer body\n") == []
-    other_key = _skill("Use when opening a PR.", extra="disable-model-invocation: true\nmodel: claude-opus-5")
+    other_key = _skill("Use when opening a PR.", extra="disable-model-invocation: false\nmodel: claude-opus-5")
     assert guard.evaluate({SKILL: short}, {SKILL: other_key}, "claude(skills): another frontmatter key\n") == []
+
+
+def test_a_skill_the_harness_lists_to_no_session_is_not_ambient():
+    listed = _skill("Use when opening a PR.")
+    unlisted = _skill("Use when opening a PR.", extra="disable-model-invocation: true")
+    spaced = _skill("Use when opening a PR.", extra="disable-model-invocation:   true  ")
+    in_body = _skill("Use when opening a PR.", body="\ndisable-model-invocation: true\n")
+    in_description = _skill("Use when opening a PR.\n  disable-model-invocation: true")
+    assert guard.ambient_bytes(SKILL, listed) == len("name: open-pr\ndescription: Use when opening a PR.\n".encode())
+    assert guard.ambient_bytes(SKILL, unlisted) == guard.ambient_bytes(SKILL, spaced) == 0
+    assert guard.ambient_bytes(SKILL, in_body) == guard.ambient_bytes(SKILL, listed)
+    assert guard.ambient_bytes(SKILL, in_description) > guard.ambient_bytes(SKILL, listed)
+    longer = _skill("Use when opening a PR, or editing a PR title or body.", extra="disable-model-invocation: true")
+    assert guard.evaluate({SKILL: unlisted}, {SKILL: longer}, "claude(skills): an unlisted skill's wider trigger\n") == []
+    fails = guard.evaluate({SKILL: unlisted}, {SKILL: listed}, "claude(skills): the skill is listed\n")
+    assert len(fails) == 1 and f"grows by {guard.ambient_bytes(SKILL, listed)} bytes" in fails[0]
 
 
 def test_a_blank_line_inside_a_folded_description_does_not_end_the_count():
@@ -112,7 +128,7 @@ def test_a_folded_description_is_counted_whole():
     flat = _skill("Use when opening a PR, or editing a PR title or body, or aggregating trailers.")
     folded = (
         "---\nname: open-pr\ndescription: >\n  Use when opening a PR, or editing a PR title or body,\n"
-        "  or aggregating trailers, and much more than the flat line said.\ndisable-model-invocation: true\n---\n\n# open-pr\n"
+        "  or aggregating trailers, and much more than the flat line said.\ndisable-model-invocation: false\n---\n\n# open-pr\n"
     )
     assert guard.ambient_bytes(SKILL, folded) > guard.ambient_bytes(SKILL, flat)
     fails = guard.evaluate({SKILL: flat}, {SKILL: folded}, "claude(skills): folded\n")
