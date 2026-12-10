@@ -102,9 +102,10 @@ SUBJECTS = {
 # Each net's stand-in subject in a probe file, and what holds of it once the net has run.
 PROBES = {
     "ops_daily": (
-        "ops_daily = types.SimpleNamespace(STATEMENTS=None, soak_run=None, read_rolling_head=None)",
+        "ops_daily = types.SimpleNamespace(STATEMENTS=None, MEMO=None, soak_run=None, read_rolling_head=None)",
         (
             "ops_daily.STATEMENTS is not None",
+            "ops_daily.MEMO is not None",
             "getattr(ops_daily.soak_run, '__name__', None) == 'refuse'",
             "getattr(ops_daily.read_rolling_head, '__name__', None) == 'passing'",
         ),

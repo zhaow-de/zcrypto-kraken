@@ -85,6 +85,14 @@ The entry's reason a topic waits is its `ripe_when:` text quoted from the index.
 
 A milestone, an evaluation statement, or an activity no repo path records is not this pass's to decide: name it unevaluated rather than guessing. A fired trigger goes into the journal entry's `follow-ups` line by serial (`follow-ups none` stays the all-clear form) and is handed to `zcrypto-marco`; the topic itself is edited by whoever takes the work, through `topic-ops`.
 
+## 5c. Hand over the memo's due items
+
+The report's `## Memo` section prints a `DUE` row per dated field of the live queue whose day has come, and an `UNDATED` row per field no day could be read from. Hand each to `zcrypto-marco`, whose file the memo is — an `UNDATED` row to be repaired — and name the `DUE` rows to the owner in the reply that ends the pass.
+
+The memo's text stays out of the journal entry and the Slack post, which are read where the memo is not: the entry's `follow-ups` line names a due item by its topic's serial where it heads one, and as `memo item due <day>` where it heads none.
+
+The section's last row is its control: `none due` over `0 dated field(s) read` is a memo carrying no dated field, not a quiet day.
+
 ## 6. Rewrite any dead-man description the report faults
 
 The report's `## Dead-men` section prints one `- description:` line per **defect**, each naming its check: a description with no `Runbook: infra/runbooks/<file>#<anchor>` link, one whose link resolves to no anchor in the file it names, or one carrying repo-internal vocabulary — on a surface read from a phone with nothing open. **One check can produce several lines** — a missing link plus two internal tokens is three — and the journal paragraph's `description finding(s)` clause counts those lines, not the checks. Let that number stand as printed; the entry's own prose is where the distinct checks are named.
