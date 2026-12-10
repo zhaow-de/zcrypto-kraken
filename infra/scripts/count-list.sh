@@ -184,11 +184,18 @@ def git(*args):
         return None
 
 
+def changed_lines(a, b):
+    """The lines `b` adds to or removes from `a`, each file's header among them; None where git could not say."""
+    done = git("diff", "--no-ext-diff", "--no-color", "-U0", a, b)
+    return None if done is None or done.returncode != 0 else [line for line in done.stdout.splitlines() if line[:1] in ("+", "-")]
+
+
 def merges_the_base(commit, number):
-    """GitHub's "Update branch": two parents under a `Merge branch '` subject, and the tree `git merge-tree` writes
-    for them with no conflict -- a merge a person resolved or added to carries content, and is a fix commit. The
-    commit list carries no parents, so they come from the commit itself; offline with no COUNT_LIST_HEADS_SNAPSHOT
-    the answer is False. The trees are read in the clone, COUNT_LIST_CLONE naming another one for a test."""
+    """A merge of the base that carries the branch's own change and nothing more: two parents under a `Merge
+    branch '` subject, and over the base the lines the branch changed before it, file for file -- a merge whose
+    resolution or addition changed another line is a fix commit. The commit list carries no parents, so they come
+    from the commit itself; offline with no COUNT_LIST_HEADS_SNAPSHOT the answer is False. The diffs are read in
+    the clone, COUNT_LIST_CLONE naming another one for a test."""
     if not (commit.get("messageHeadline") or "").startswith("Merge branch '"):
         return False
     oid = commit.get("oid")
@@ -202,8 +209,11 @@ def merges_the_base(commit, number):
         held = git("cat-file", "-e", f"{oid}^{{commit}}")
     if held is None or held.returncode != 0:
         refuse(f"PR #{number}'s merge {oid} is not in the clone -- whether it carries content of its own cannot be decided", held)
-    merged, tree = git("merge-tree", "--write-tree", *parents), git("rev-parse", f"{oid}^{{tree}}")
-    return all(d is not None and d.returncode == 0 for d in (merged, tree)) and merged.stdout.strip() == tree.stdout.strip()
+    fork = git("merge-base", *parents)
+    if fork is None or fork.returncode != 0:
+        return False
+    before, after = changed_lines(fork.stdout.strip(), parents[0]), changed_lines(parents[1], oid)
+    return before is not None and before == after
 
 
 def with_commits(pr):

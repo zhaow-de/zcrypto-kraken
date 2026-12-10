@@ -862,34 +862,36 @@ def _bump_with_one_more_commit(number: int, oid: str, headline: str) -> tuple[di
 
 
 def _merges_of_the_base(tmp_path: pathlib.Path) -> tuple[pathlib.Path, dict[str, dict]]:
-    """A clone holding three merges of `develop` into a bump's branch under GitHub's subject, each as the commits
-    endpoint answers for it: `clean` is git's own, `resolved` a conflict a person settled, `added` a clean merge a
-    person put a line into."""
+    """A clone holding four merges of `develop` into a bump's branch under GitHub's subject, each as the commits
+    endpoint answers for it: `clean` is git's own, `kept` a conflict settled to the bump's lines, `resolved` one
+    settled to another line, `added` a clean merge a person put a line into."""
     clone = tmp_path / "clone"
     subprocess.run(["git", "init", "-q", "-b", "develop", str(clone)], check=True)
     for key, value in (("user.email", "test@example.invalid"), ("user.name", "test"), ("commit.gpgsign", "false")):
         _git(clone, "config", key, value)
-    (clone / "uv.lock").write_text("polars 1\n")
-    (clone / "notes").write_text("a\n")
+    (clone / "uv.lock").write_text("polars 1\nansible 1\n")
+    (clone / "other.lock").write_text("numpy 1\n")
     _git(clone, "add", ".")
     _git(clone, "commit", "-qm", "base")
     base = _git(clone, "rev-parse", "HEAD").strip()
-    (clone / "notes").write_text("b\n")
+    (clone / "uv.lock").write_text("polars 1\nansible 2\n")
     _git(clone, "commit", "-qam", "develop moves")
+    # (the bump's file and text, the merge's text where a person wrote it)
+    shapes = {
+        "clean": ("other.lock", "numpy 2\n", None),
+        "kept": ("uv.lock", "polars 2\nansible 1\n", "polars 2\nansible 2\n"),
+        "resolved": ("uv.lock", "polars 2\nansible 1\n", "polars 3\nansible 2\n"),
+        "added": ("other.lock", "numpy 2\n", "numpy 2\nmine\n"),
+    }
     merges = {}
-    for name in ("clean", "resolved", "added"):
+    for name, (path, bump, by_hand) in shapes.items():
         _git(clone, "checkout", "-q", "-b", name, base)
-        (clone / "uv.lock").write_text("polars 2\n")
-        if name == "resolved":
-            (clone / "notes").write_text("c\n")
-        _git(clone, "commit", "-qam", "build(deps): bump polars")
-        subprocess.run(
-            ["git", "-C", str(clone), "merge", "-q", "--no-ff", "--no-commit", "develop"], capture_output=True, check=False
-        )
-        if name == "resolved":
-            (clone / "notes").write_text("b and c\n")
-        if name == "added":
-            (clone / "uv.lock").write_text("polars 2\nmine\n")
+        (clone / path).write_text(bump)
+        _git(clone, "commit", "-qam", "build(deps): bump")
+        merge = ["git", "-C", str(clone), "merge", "-q", "--no-ff", "--no-commit", "develop"]
+        assert subprocess.run(merge, capture_output=True, check=False).returncode == (path == "uv.lock")
+        if by_hand:
+            (clone / path).write_text(by_hand)
         _git(clone, "add", ".")
         _git(clone, "commit", "-qm", _BASE_MERGE)
         oid, *parents = _git(clone, "rev-parse", "HEAD", "HEAD^1", "HEAD^2").split()
@@ -908,6 +910,7 @@ def test_a_merge_of_the_base_into_a_dependabot_branch_is_no_fix_commit(tmp_path)
         30: (merges["clean"], _BASE_MERGE),
         31: (one_parent, _BASE_MERGE),
         32: (other_subject, "fix(config): the lint fix"),
+        33: (merges["kept"], _BASE_MERGE),
         34: (merges["resolved"], _BASE_MERGE),
         35: (merges["added"], _BASE_MERGE),
     }
