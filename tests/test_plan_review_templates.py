@@ -14,8 +14,9 @@ SKILL = Path(__file__).resolve().parents[1] / ".claude" / "skills" / "zcrypto-pl
 
 _RENDERED = re.compile(r"[Rr]ender `references/([a-z-]+\.md)`")
 _TOKEN = re.compile(r"(?m)^\{COMMON\}$")
-# Every `## ` section of these is a prompt of its own; any other template is one prompt whole.
-_SECTIONED = {"floor-passes.md"}
+# Each `## ` section of these is a prompt of its own, named here so one whose heading goes is missed; any other
+# template is one prompt whole.
+_SECTIONED = {"floor-passes.md": ("exec", "blind", "scoped")}
 # Rendered in three parts with the block as the third, so no token stands in the file: its first line is the recipe.
 _APPENDED = {"lenses.md": "then the common block"}
 
@@ -31,7 +32,8 @@ def without_the_block(name: str, text: str) -> list[str]:
         return [] if _APPENDED[name] in text.splitlines()[0] else [name]
     if name in _SECTIONED:
         parts = re.split(r"(?m)^## (.+)\n", text)
-        return [heading for heading, body in zip(parts[1::2], parts[2::2]) if not _TOKEN.search(body)]
+        bodies = dict(zip(parts[1::2], parts[2::2]))
+        return [heading for heading in dict.fromkeys((*_SECTIONED[name], *bodies)) if not _TOKEN.search(bodies.get(heading, ""))]
     return [] if _TOKEN.search(text) else [name]
 
 
@@ -52,6 +54,7 @@ def test_every_rendered_template_carries_the_common_block(name):
 def test_a_section_without_the_token_is_named_and_a_token_inside_a_sentence_is_none():
     sectioned = "# head\n\n## exec\n\n{COMMON}\n\n## blind\n\nRead-only.\n\n## scoped\n\nSee {COMMON} above.\n"
     assert without_the_block("floor-passes.md", sectioned) == ["blind", "scoped"]
+    assert without_the_block("floor-passes.md", sectioned.replace("## exec", "### exec")) == ["exec", "blind", "scoped"]
     assert without_the_block("fixer.md", "## Constraints\n\n- one\n\n## Report\n") == ["fixer.md"]
     assert without_the_block("fixer.md", "## Constraints\n\n{COMMON}\n\n## Report\n") == []
     assert without_the_block("lenses.md", "# Lens prompts — render the shared head, then ONE lens\n") == ["lenses.md"]
