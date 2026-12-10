@@ -132,10 +132,7 @@ def refuse(what, done):
 
 
 def commit_of(sha, number, on_github=False, undecided="whether the read covers the head"):
-    """The commit object the change-index-row exception reads -- a head that is the row commit over the tip the
-    body names -- and the full sha of the read the clone arm fetches by, asked for only by a row that fails on
-    nothing else. COUNT_LIST_HEADS_SNAPSHOT names a recorded `{oid: commit}` map, keyed by full oid and matched by
-    prefix since a body names a short sha, so this arm can be driven without the network."""
+    """The commit object for `sha` -- the head the change-index-row exception reads, the full sha the clone arm fetches by, the parents `merges_the_base` counts. COUNT_LIST_HEADS_SNAPSHOT names a recorded `{oid: commit}` map, keyed by full oid and matched by prefix since a body names a short sha, so this arm can be driven without the network."""
     if not sha:
         return None
     if heads is not None:
@@ -387,8 +384,7 @@ c_engine_preflight_overrides() {
   jq -s --arg since "$since" "$engine_preflight_rows"' | map(select(.extra_vars.engine_preflight_override != null)) | length' "${COUNT_LIST_DEPLOY_LOG:-docs/reference/deploy-log.jsonl}"
 }
 
-# The set is the NAS's app-image rows: every `nas` row but `alloy`, an upstream image with no build of this repository's.
-# A row counts unless its digest cell ends on the build's own clause, so a cell that only mentions `-compat` is counted.
+# The set is the NAS's app-image rows: `alloy` is an upstream image with no build of this repository's.
 # retire when: the NAS leaves the fleet (no nas row in docs/reference/fleet-pins.md), or the compat runtime is dropped from .github/workflows/capture-image.yml
 c_nas_rows_without_compat() { awk -F'|' '$3 ~ /^ *nas *$/ && $2 !~ /^ *alloy *$/ && $4 !~ /, the `-compat` build *$/' docs/reference/fleet-pins.md | wc -l; }
 
@@ -455,10 +451,9 @@ c_claude_commits_since_the_round_closed() {
 c_ambient_bytes() { uv run python infra/scripts/guidance-guard.py --ambient-bytes; }
 
 # --- The W15 candidates that earned an entry --------------------------------------------------------
-# Eleven bullets of the runbook pages declared `(no count command: …)` in the universal pass because the
-# pass added no entries; they earned ten counts, of which nine stand below (one serves two pages). The other 31
-# candidates stay declarations: a value whose healthy state is non-zero names no finding, a proxy for an
-# operator's keystroke is not the set, and an act nothing records cannot be counted.
+# Runbook bullets the universal pass declared `(no count command: …)` earned some of the counts below; the
+# rest stay declarations: a value whose healthy state is non-zero names no finding, a proxy for an operator's
+# keystroke is not the set, and an act nothing records cannot be counted.
 
 # The service's read-only key, or its predecessor's (healthchecks_readonly_api_key), named on a non-comment line of a
 # role outside the service key's one render, ops' Alloy secrets template.

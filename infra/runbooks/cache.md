@@ -131,7 +131,7 @@ Nothing fired, or `zcrypto-cache-primary-count` or `zcrypto-cache-proxy-no-engin
 
 ### What it means
 
-A Sentinel that loses a peer logs `+sdown`; two that agree on the primary log `+odown` and fail over, `+switch-master` naming the old address and the new; a Sentinel whose own clock jumped logs `+tilt`. A guest its hypervisor pauses writes no line during the pause, and its kernel names the pause on resume: `clocksource: Long readout interval, skipping watchdog check: cs_nsec: <n>`, `<n>` the pause in nanoseconds. A replica's short pause may raise no Sentinel line, so both reads are taken. The kernel line within a minute of a boot is the boot's own and no pause.
+A Sentinel that loses a peer logs `+sdown`; two that agree on the primary log `+odown` and fail over, `+switch-master` naming the old address and the new; a Sentinel whose own clock jumped logs `+tilt`. A guest its hypervisor pauses writes no line during the pause, and its kernel names the pause on resume: `clocksource: Long readout interval, skipping watchdog check: cs_nsec: <n>`, `<n>` the pause in nanoseconds. A replica's short pause may raise no Sentinel line, so both reads are taken.
 
 ### What to do
 

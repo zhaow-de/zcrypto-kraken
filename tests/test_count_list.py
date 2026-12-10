@@ -790,8 +790,6 @@ def _nas_rows_without_compat(tmp_path: pathlib.Path, row: str) -> str:
     ],
 )
 def test_the_nas_compat_count_reads_the_build_of_an_app_image_row_and_leaves_alloy_out(tmp_path, row, counted):
-    """The set is the NAS's app-image rows and the predicate the build clause the digest cell ends on: a row that
-    only mentions `-compat` is counted, and the Alloy row, whatever it says, is outside the set."""
     assert _nas_rows_without_compat(tmp_path, row) == counted
 
 
@@ -865,8 +863,6 @@ def _bump_with_one_more_commit(number: int, oid: str, headline: str) -> tuple[di
 
 @pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
 def test_a_merge_of_the_base_into_a_dependabot_branch_is_no_fix_commit(tmp_path):
-    """GitHub's "Update branch" -- two parents under a `Merge branch '` subject -- leaves the bump exempt; one
-    parent under that subject, or two under another, is a fix commit and the row is counted."""
     shapes = {30: ("1" * 40, _BASE_MERGE, 2), 31: ("2" * 40, _BASE_MERGE, 1), 32: ("3" * 40, "fix(config): the lint fix", 2)}
     rows, answers = [_OLD_ROW], {}
     for number, (oid, headline, parents) in shapes.items():

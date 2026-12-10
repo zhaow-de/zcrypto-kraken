@@ -93,7 +93,7 @@ def frontmatter_lines(text: str) -> list[str]:
 
 
 def ambient_bytes(path: str, text: str) -> int:
-    """What a session pays for the file on every turn: a corpus file whole; a skill's name and description values, block scalars included, and nothing for a skill marked `disable-model-invocation: true`; a workflow's listed text -- the name, description and whenToUse strings of its meta literal."""
+    """What a session pays for the file on every turn -- what the harness lists of it, a block-scalar description whole."""
     if CORPUS.match(path):
         return len(text.encode())
     if SKILL_FILE.match(path):
