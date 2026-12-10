@@ -15,6 +15,7 @@ _spec.loader.exec_module(memo_due)
 
 TODAY = date(2026, 8, 29)
 _LONG = "a subject that runs well past the cut the report gives a row, far enough that the row would wrap twice over"
+_EXACT = "a subject of ninety characters, the longest one that is kept whole: " + "x" * 22
 _MEMO = f"""\
 # a journal
 
@@ -22,7 +23,7 @@ _MEMO = f"""\
 
 - an idea — Due: 2026-08-01 — outside the queue
 
-{memo_due.QUEUE}
+{memo_due.QUEUE}\x20
 
 ### a milestone
 
@@ -92,6 +93,21 @@ _MEMO = f"""\
   - Due: 2026-13-40 — typed wrong
 ###### six marks open a heading
   - Due: 2026-09-14 — below six marks
+- ⬜ **the first bold** and **a second**
+  - Due: 2026-09-15 –\t- , every mark around it
+  - Overdue: 2026-08-06 — a word that ends in the field's name
+  - Due: 2026-08-281 — a day with a digit too many
+  - Due: 2026-09-17 — a hash # in the text
+  ~~ two tildes open no fence
+  `` two ticks and no more
+- ⬜ **{_EXACT}**
+  - Due: 2026-09-18
+- ✅ **a done item above a rule**
+--- Due: 2026-08-08 — a rule, no item
+#### a heading with a trailing space\x20
+  - Due: 2026-09-19 — below it
+####
+  - Due: 2026-09-20 — below a bare heading
 
 # A LEVEL-ONE SECTION
 
@@ -112,6 +128,7 @@ def _memo(tmp_path, text=_MEMO):
 
 
 def test_the_read_takes_the_live_queues_dated_fields_and_nothing_else(tmp_path):
+    assert len(_EXACT) == memo_due._SUBJECT_CUT
     read = memo_due.read_memo(_memo(tmp_path))
     assert read.unreadable is None
     assert [(f.subject, f.day, f.what, f.line) for f in read.fields] == [
@@ -135,6 +152,12 @@ def test_the_read_takes_the_live_queues_dated_fields_and_nothing_else(tmp_path):
         ("a package of fields", date(2026, 9, 13), "below its DependsOn", 72),
         ("an item with a day no calendar holds", None, "2026-13-40 — typed wrong", 74),
         ("six marks open a heading", date(2026, 9, 14), "below six marks", 76),
+        ("the first bold", date(2026, 9, 15), "every mark around it", 78),
+        ("the first bold", None, "2026-08-281 — a day with a digit too many", 80),
+        ("the first bold", date(2026, 9, 17), "a hash # in the text", 81),
+        (_EXACT, date(2026, 9, 18), "", 85),
+        ("a heading with a trailing space", date(2026, 9, 19), "below it", 89),
+        ("", date(2026, 9, 20), "below a bare heading", 91),
     ]
 
 
@@ -147,7 +170,7 @@ def test_due_is_a_day_that_has_come_oldest_first(tmp_path):
         (date(2026, 8, 26), 57),
         (date(2026, 8, 29), 13),
     ]
-    assert [f.line for f in read.undated] == [21, 74]
+    assert [f.line for f in read.undated] == [21, 74, 80]
     assert read.next_day(TODAY) == date(2026, 9, 5)
     assert read.next_day(date(2026, 10, 1)) is None
 
