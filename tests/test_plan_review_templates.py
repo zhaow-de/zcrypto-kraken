@@ -14,8 +14,7 @@ SKILL = Path(__file__).resolve().parents[1] / ".claude" / "skills" / "zcrypto-pl
 
 _RENDERED = re.compile(r"[Rr]ender `references/([a-z-]+\.md)`")
 _TOKEN = re.compile(r"(?m)^\{COMMON\}$")
-# Each `## ` section of these is a prompt of its own, named here so one whose heading goes is missed; any other
-# template is one prompt whole.
+# Each `## ` section named here is a prompt of its own, a missing one returned; any other template is one prompt whole.
 _SECTIONED = {"floor-passes.md": ("exec", "blind", "scoped")}
 # Rendered in three parts with the block as the third, so no token stands in the file: its first line is the recipe.
 _APPENDED = {"lenses.md": "then the common block"}

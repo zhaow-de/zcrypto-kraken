@@ -190,11 +190,7 @@ def changed_lines(a, b, number):
 
 
 def merges_the_base(commit, number):
-    """A merge of the base that carries the branch's own change and nothing more: two parents under a `Merge
-    branch '` subject, and over the base the lines the branch changed before it, file for file -- a merge whose
-    resolution or addition changed another line is a fix commit. The commit list carries no parents, so they come
-    from the commit itself; offline with no COUNT_LIST_HEADS_SNAPSHOT the answer is False. The diffs are read in
-    the clone, the commit fetched where it is absent, COUNT_LIST_CLONE naming another clone for a test."""
+    """A `Merge branch '` commit of two parents whose diff over the base is the branch's own diff from its fork."""
     if not (commit.get("messageHeadline") or "").startswith("Merge branch '"):
         return False
     oid = commit.get("oid")
@@ -212,9 +208,8 @@ def with_commits(pr):
     """`commits` for a dependabot branch only, fetched per PR because the bulk list cannot carry it: 400 rows
     times their authors exceeds GraphQL's 500,000-node ceiling and the whole fetch errors. Every other branch
     keeps `commits` absent, which the gate's arm never asks for. COUNT_LIST_COMMITS_SNAPSHOT names a recorded
-    `{number: [commit]}` map so the arm can be driven without the network. A merge of the base that
-    `merges_the_base` admits is left out of the list: it is no fix commit, and the gate's arm, which sees authors
-    alone, would read it as one."""
+    `{number: [commit]}` map so the arm can be driven without the network. A merge of the base is left out of
+    the list: it is no fix commit, and the gate's arm, which sees authors alone, would read it as one."""
     if not (pr.get("headRefName") or "").startswith("dependabot/"):
         return pr
     number = str(pr.get("number"))

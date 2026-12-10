@@ -863,9 +863,7 @@ def _bump_with_one_more_commit(number: int, oid: str, headline: str) -> tuple[di
 
 
 def _merges_of_the_base(tmp_path: pathlib.Path) -> tuple[pathlib.Path, dict[str, dict]]:
-    """A clone holding five merges of `develop` into a bump's branch under GitHub's subject, each as the commits
-    endpoint answers for it: `clean` is git's own, `kept` a conflict settled to the bump's lines, `resolved` one
-    settled to another line, `added` and `cut` clean merges a person put a line into or took one out of."""
+    """Merges of `develop` into a bump's branch, in a scratch clone, as GitHub's commits endpoint answers for each."""
     clone = tmp_path / "clone"
     subprocess.run(["git", "init", "-q", "-b", "develop", str(clone)], check=True)
     for key, value in (("user.email", "test@example.invalid"), ("user.name", "test"), ("commit.gpgsign", "false")):

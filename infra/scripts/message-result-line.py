@@ -47,8 +47,6 @@ class Claim(NamedTuple):
 
 
 def _in_the_probe(before: str) -> bool:
-    """Whether `before` ends inside a quoted word of the command PROBE runs: the script's name, its unquoted `--`,
-    then a quote still open."""
     quote, past = "", False
     at = before.find(PROBE)
     for i in range(at if at >= 0 else len(before), len(before)):
