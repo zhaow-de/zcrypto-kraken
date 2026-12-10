@@ -862,6 +862,12 @@ def _bump_with_one_more_commit(number: int, oid: str, headline: str) -> tuple[di
     return row, {f"commits-{number}": {"commits": [_BOT_COMMIT, mine]}}
 
 
+def _fetched(tmp_path: pathlib.Path) -> set[str]:
+    """The last word of each `git fetch` the count ran: the commit it asked for."""
+    log = tmp_path / "bin" / "fetched"
+    return {line.split()[-1] for line in log.read_text().splitlines()} if log.exists() else set()
+
+
 def _merges_of_the_base(tmp_path: pathlib.Path) -> tuple[pathlib.Path, dict[str, dict]]:
     """Merges of `develop` into a bump's branch, in a scratch clone, as GitHub's commits endpoint answers for each."""
     clone = tmp_path / "clone"
@@ -927,8 +933,7 @@ def test_a_merge_of_the_base_into_a_dependabot_branch_is_no_fix_commit(tmp_path)
     listed = {n: [{"filename": "uv.lock", "status": "modified"}] for n in shapes}
     done = _live_count(tmp_path, rows, listed, answers=answers, COUNT_LIST_CLONE=str(clone))
     assert done.returncode == 0 and done.stdout == "merged-prs-without-a-floor-read-30d\t6\n", done.stdout + done.stderr
-    fetched = (tmp_path / "bin" / "fetched").read_text() if (tmp_path / "bin" / "fetched").exists() else ""
-    assert not [name for name, merge in merges.items() if merge["sha"] in fetched], fetched
+    assert not {merge["sha"] for merge in merges.values()} & _fetched(tmp_path)
 
 
 @pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
@@ -943,7 +948,7 @@ def test_a_base_merge_the_clone_does_not_hold_is_an_error_naming_the_pr(tmp_path
         "PR #36's merge of the base could not be read in the clone -- whether it carries content of its own cannot be decided"
         in done.stderr
     )
-    assert oid in (tmp_path / "bin" / "fetched").read_text()
+    assert {oid} <= _fetched(tmp_path)
     done = _live_count(
         tmp_path / "hung",
         [row, _OLD_ROW],
