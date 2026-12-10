@@ -30,9 +30,6 @@ CMD = 'uv run pytest tests/test_a.py -q -m "not slow"'
 ARGS = ["tests/test_a.py", "-q", "-m", "not slow"]
 LINE = "5 passed in 1.23s"
 TREE = "a" * 40
-PROBE = "infra/scripts/mutate-probe.sh --file f --control 'c' --mutation 'm'"
-VERDICT = "mutate-probe: KILLED (control proven, tree restored byte-identically)"
-OVER_THE_PROBE = f'T="$(infra/scripts/consumers.sh --tests --direct infra/scripts/mutate-probe.sh)" || true; [ -n "$T" ] && {CMD}'
 
 # (message, the line of its one refusal)
 REFUSED = [
@@ -41,16 +38,6 @@ REFUSED = [
     (f"fix: x\n\n{CMD}\n10299 passed\n", 3),
     (f"fix: x\n\n`{CMD}` and `uv run pytest tests/test_b.py` — {LINE}\n", 3),
     (f"docs: x\n\nThe probe is\n`{CMD}`,\nits verdict below.\n", 4),
-    (f"test: x\n\n`bash -c 'touch seed && {CMD}'` → `{VERDICT}`\n", 3),
-    (f"test: x\n\n`{PROBE} -- bash -c 'touch seed && uv run pytest t.py'` → `{VERDICT}`, and `{CMD}` — all pass\n", 3),
-    (f"test: x\n\n`{OVER_THE_PROBE}` — all pass\n", 3),
-    (f"test: x\n\n`{PROBE} -- true; {CMD}` → `{VERDICT}`\n", 3),
-    (f"test: x\n\n`bash -c 'true' -- 'touch seed && {CMD}'` → `{VERDICT}`\n", 3),
-    (f"test: x\n\n`{PROBE} -- true; bash -c 'touch seed && {CMD}'` → `{VERDICT}`\n", 3),
-    (f"test: x\n\n`{PROBE} -- true && {CMD}` → `{VERDICT}`\n", 3),
-    (f"test: x\n\n`{PROBE} -- true | bash -c 'touch seed && {CMD}'` → `{VERDICT}`\n", 3),
-    (f'test: x\n\n`infra/scripts/mutate-probe.sh --file f --control c --mutation s/a\\"/b/ -- true; {CMD}` → `{VERDICT}`\n', 3),
-    (f"test: x\n\n`{PROBE} -- bash -c 'touch seed && uv run pytest t.py'; {CMD}` → `{VERDICT}`\n", 3),
 ]
 
 # (message, the claims it makes)
@@ -150,30 +137,9 @@ READ = {
     ),
     "no run named": ("docs: x\n\nThis commit changes no file, so it runs no test.\n", []),
     "a quoted result line": (f"docs: x\n\nIts message read `{LINE}`.\n", []),
-    "a mutate-probe line": (f"test: x\n\n{PROBE} -- uv run pytest t.py\n{VERDICT}\n", []),
-    "a probe's shell string in a span": (
-        f"test: x\n\n`{PROBE} -- bash -c 'touch seed && uv run pytest t.py -q'` → `{VERDICT}`\n",
-        [],
-    ),
-    "a probe's shell string on a bare line": (
-        f"test: x\n\n{PROBE} -- bash -c 'touch seed; uv run pytest t.py -q'\n{VERDICT}\n",
-        [],
-    ),
-    "a probe's shell string, then a named run": (
-        f"test: x\n\n`{PROBE} -- bash -c 'touch seed && uv run pytest t.py'` → `{VERDICT}`, and `{CMD}` — {LINE}\n",
-        [(3, CMD, LINE)],
-    ),
-    "a run over the probe's own script": (f"test: x\n\n`{OVER_THE_PROBE}` → `{LINE}`\n", [(3, OVER_THE_PROBE, LINE)]),
-    "a run after the probe's script is checked, on a bare line": (
-        f"test: x\n\nbash -n infra/scripts/mutate-probe.sh && {CMD}\n{LINE}\n",
-        [(3, f"bash -n infra/scripts/mutate-probe.sh && {CMD}", LINE)],
-    ),
-    "a probe's shell string in double quotes": (
-        f'test: x\n\n`{PROBE} -- bash -c "touch seed && uv run pytest t.py"` → `{VERDICT}`\n',
-        [],
-    ),
-    "a probe after another command": (
-        f"test: x\n\n`cd x && {PROBE} -- bash -c 'touch seed && uv run pytest t.py'` → `{VERDICT}`\n",
+    "a mutate-probe line": (
+        "test: x\n\ninfra/scripts/mutate-probe.sh --file f --control 'c' --mutation 'm' -- uv run pytest t.py\n"
+        "mutate-probe: KILLED (control proven, tree restored byte-identically)\n",
         [],
     ),
     "below the scissors": (f"docs: x\n{'# ' + '-' * 24 + ' >8 ' + '-' * 24}\n+`{CMD}` — all pass\n", []),
@@ -235,10 +201,6 @@ def test_a_placeholder_stands_for_one_or_more_arguments():
     for command in ("uv run pytest <the 2 files> -q -n 4", "uv run pytest $(cat .tmp/T.txt) -q -n 4"):
         assert _check([_run(args=["tests/a.py", "tests/b.py", "-q", "-n", "4"])], command=command) == [], command
         assert _check([_run(args=["-q", "-n", "4"])], command=command) != [], command
-
-
-def test_a_run_after_a_probe_s_own_is_the_run_compared():
-    assert _check([_run()], command=f"{PROBE} -- bash -c 'touch seed && uv run pytest t.py'; {CMD}") == []
 
 
 def test_the_words_before_the_launcher_are_not_its_arguments():

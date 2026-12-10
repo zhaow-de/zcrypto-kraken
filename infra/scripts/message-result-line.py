@@ -4,9 +4,7 @@ that line is the summary the last logged run of that command printed from the ch
 committed (`git write-tree`); a result line no command precedes is one some run from the top level over that tree
 printed, or a quotation in a code span outside a fence. The log is RUN_LOG under the common git dir, the name
 `tests/conftest.py` writes. A PLACEHOLDER in the command stands for one or more of the run's arguments, which end at
-ARGS_END; the words before `uv run` are not compared. A command among the words of a PROBE invocation, which the
-first unquoted `;`, `&` or `|` after the script's name ends, is the probe's, its line the verdict, and names no run.
-Below git's scissors line is the diff `commit -v` appends."""
+ARGS_END; the words before `uv run` are not compared. Below git's scissors line is the diff `commit -v` appends."""
 
 # retire when: a prepare-commit-msg hook in .pre-commit-config.yaml writes each named run's result line from RUN_LOG itself, no line reaching a message by paste
 
@@ -36,7 +34,6 @@ PLACEHOLDER = re.compile(r"<[^<>\n]*>|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|\$\([^()\n]
 # Where a command's arguments end: a shell tail, or the mark a message puts before its result line; a quoted word is skipped.
 ARGS_END = re.compile(r"""("(?:[^"\\]|\\.)*"|'[^']*')|(?:\|\|?|&&|;|[&\d]?>)|\)|\s(?:#|->|→|\()|\s[—–]|:\s|,\s""")
 HOLE = "\0"
-PROBE = "mutate-probe.sh"
 CONTINUES = re.compile(r"\s*(?:-[-\w]|[\w.]*/)")
 
 
@@ -44,29 +41,6 @@ class Claim(NamedTuple):
     line: int
     command: str | None
     summary: str
-
-
-def _in_the_probe(before: str) -> bool:
-    quote, inside, escaped = "", False, False
-    for i, char in enumerate(before):
-        if escaped:
-            escaped = False
-        elif quote:
-            quote = "" if char == quote else quote
-        elif char == "\\":
-            escaped = True
-        elif char in "'\"":
-            quote = char
-        elif char in ";&|":
-            inside = False
-        elif before.startswith(PROBE, i):
-            inside = True
-    return inside
-
-
-def _launcher(text: str) -> re.Match[str] | None:
-    # A match opens with its separator.
-    return next((found for found in COMMAND.finditer(text) if not _in_the_probe(text[: found.end()])), None)
 
 
 def read(raw: str) -> tuple[list[Claim], list[tuple[int, str]]]:
@@ -92,11 +66,11 @@ def read(raw: str) -> tuple[list[Claim], list[tuple[int, str]]]:
             starts.append((len(text), number, len(line)))
             text += line + " "
         quoted = SPAN.sub(lambda m: " " * len(m.group()), text)
-        events = [(m.start(), "command", m.group(1).strip()) for m in SPAN.finditer(text) if _launcher(m.group(1).strip())]
+        events = [(m.start(), "command", m.group(1).strip()) for m in SPAN.finditer(text) if COMMAND.search(m.group(1).strip())]
         launchers = []
         for (start, _, length), (_, _, in_fence) in zip(starts, paragraph):
             whole = quoted[start : start + length]
-            if launcher := _launcher(whole.strip()):
+            if launcher := COMMAND.search(whole.strip()):
                 lead = start + len(whole) - len(whole.lstrip())
                 launchers.append((lead, lead + launcher.start(), lead + launcher.end(), start + length if in_fence else None))
         # A whole line's command reads on to its result line over the lines CONTINUES takes as its wrapped arguments;
@@ -133,7 +107,7 @@ def _unanswered(line: int, command: str) -> tuple[int, str]:
 
 
 def _pattern(command: str) -> list[str]:
-    args = command[_launcher(command).end() :]
+    args = command[COMMAND.search(command).end() :]
     words = PLACEHOLDER.sub(HOLE, args)
     end = next((m.start() for m in ARGS_END.finditer(words) if not m.group(1)), len(words))
     return shlex.split(words[:end])
