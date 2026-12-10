@@ -32,6 +32,7 @@ LINE = "5 passed in 1.23s"
 TREE = "a" * 40
 PROBE = "infra/scripts/mutate-probe.sh --file f --control 'c' --mutation 'm'"
 VERDICT = "mutate-probe: KILLED (control proven, tree restored byte-identically)"
+OVER_THE_PROBE = f'T="$(infra/scripts/consumers.sh --tests --direct infra/scripts/mutate-probe.sh)" || true; [ -n "$T" ] && {CMD}'
 
 # (message, the line of its one refusal)
 REFUSED = [
@@ -42,6 +43,8 @@ REFUSED = [
     (f"docs: x\n\nThe probe is\n`{CMD}`,\nits verdict below.\n", 4),
     (f"test: x\n\n`bash -c 'touch seed && {CMD}'` → `{VERDICT}`\n", 3),
     (f"test: x\n\n`{PROBE} -- bash -c 'touch seed && uv run pytest t.py'` → `{VERDICT}`, and `{CMD}` — all pass\n", 3),
+    (f"test: x\n\n`{OVER_THE_PROBE}` — all pass\n", 3),
+    (f"test: x\n\n`{PROBE} -- true; {CMD}` → `{VERDICT}`\n", 3),
 ]
 
 # (message, the claims it makes)
@@ -153,6 +156,15 @@ READ = {
     "a probe's shell string, then a named run": (
         f"test: x\n\n`{PROBE} -- bash -c 'touch seed && uv run pytest t.py'` → `{VERDICT}`, and `{CMD}` — {LINE}\n",
         [(3, CMD, LINE)],
+    ),
+    "a run over the probe's own script": (f"test: x\n\n`{OVER_THE_PROBE}` → `{LINE}`\n", [(3, OVER_THE_PROBE, LINE)]),
+    "a run after the probe's script is checked, on a bare line": (
+        f"test: x\n\nbash -n infra/scripts/mutate-probe.sh && {CMD}\n{LINE}\n",
+        [(3, f"bash -n infra/scripts/mutate-probe.sh && {CMD}", LINE)],
+    ),
+    "a probe's shell string in double quotes": (
+        f'test: x\n\n`{PROBE} -- bash -c "touch seed && uv run pytest t.py"` → `{VERDICT}`\n',
+        [],
     ),
     "below the scissors": (f"docs: x\n{'# ' + '-' * 24 + ' >8 ' + '-' * 24}\n+`{CMD}` — all pass\n", []),
 }

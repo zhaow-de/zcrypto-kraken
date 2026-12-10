@@ -4,8 +4,9 @@ that line is the summary the last logged run of that command printed from the ch
 committed (`git write-tree`); a result line no command precedes is one some run from the top level over that tree
 printed, or a quotation in a code span outside a fence. The log is RUN_LOG under the common git dir, the name
 `tests/conftest.py` writes. A PLACEHOLDER in the command stands for one or more of the run's arguments, which end at
-ARGS_END; the words before `uv run` are not compared. A command that PROBE precedes in its span or on its line is the
-probe's own, its line the verdict, and names no run. Below git's scissors line is the diff `commit -v` appends."""
+ARGS_END; the words before `uv run` are not compared. A command inside a quoted word of PROBE's own command, the one
+after its `--`, is the probe's, its line the verdict, and names no run. Below git's scissors line is the diff
+`commit -v` appends."""
 
 # retire when: a prepare-commit-msg hook in .pre-commit-config.yaml writes each named run's result line from RUN_LOG itself, no line reaching a message by paste
 
@@ -45,9 +46,25 @@ class Claim(NamedTuple):
     summary: str
 
 
+def _in_the_probe(before: str) -> bool:
+    """Whether `before` ends inside a quoted word of the command PROBE runs: the script's name, its unquoted `--`,
+    then a quote still open."""
+    quote, past = "", False
+    at = before.find(PROBE)
+    for i in range(at if at >= 0 else len(before), len(before)):
+        char = before[i]
+        if quote:
+            quote = "" if char == quote and before[i - 1] != "\\" else quote
+        elif char in "'\"":
+            quote = char
+        elif before.startswith("-- ", i) and before[i - 1].isspace():
+            past = True
+    return past and bool(quote)
+
+
 def _launcher(text: str) -> re.Match[str] | None:
     found = COMMAND.search(text)
-    return None if found and PROBE in text[: found.start()] else found
+    return None if found and _in_the_probe(text[: found.start()]) else found
 
 
 def read(raw: str) -> tuple[list[Claim], list[tuple[int, str]]]:
