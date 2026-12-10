@@ -53,6 +53,53 @@ def test_a_read_only_step_is_autonomous_even_naming_a_protected_object(text):
     assert ops_daily.classify_action(text, host="zcrypto", resolve=_identity) is ops_daily.Tier.AUTONOMOUS
 
 
+_WINDOW_SECTIONS = [
+    ("cache.md", "cache-window-read", "zcrypto-valkey3", 3),
+    ("ops-node.md", "ops-name-resolution", "ops", 2),
+    ("observability.md", "zcrypto-hcio-watchdog", "ops", 1),
+]
+
+
+def _window_reads(page: str, anchor: str) -> list[str]:
+    section = (_RUNBOOKS / page).read_text().split(f'<a name="{anchor}"></a>')[1].split("<a name=")[0]
+    reads = re.findall(r"`(sudo (?:journalctl|docker logs) [^`\n]+)`", section)
+    return [c.replace("<YYYY-MM-DD HH:MM>", "2026-12-05 15:00").replace("<duration>", "2h") for c in reads]
+
+
+@pytest.mark.parametrize(("page", "anchor", "_host", "fewest"), _WINDOW_SECTIONS)
+def test_a_window_section_yields_its_reads(page, anchor, _host, fewest):
+    reads = _window_reads(page, anchor)
+    assert len(reads) >= fewest and not [c for c in reads if c.count("<")], reads
+
+
+@pytest.mark.parametrize(
+    ("command", "host"),
+    [
+        *((c, host) for page, anchor, host, _ in _WINDOW_SECTIONS for c in _window_reads(page, anchor)),
+        (
+            "sudo journalctl _TRANSPORT=kernel --utc --since '2026-12-05 15:00:30 UTC' --until '2026-12-05 15:30 UTC' --no-pager",
+            "zcrypto-valkey3",
+        ),
+    ],
+)
+def test_the_window_reads_are_autonomous_on_their_hosts(command, host):
+    assert ops_daily.classify_action(f"`{command}`", host=host, resolve=_identity) is ops_daily.Tier.AUTONOMOUS
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        # journalctl aborts on a zone after a relative span
+        'sudo journalctl --utc --since "-1h UTC" --no-pager',
+        'sudo journalctl --utc --since "2026-12-05 15:00 CET" --no-pager',
+        'sudo docker logs zcrypto-engine --since "2026-12-05 15:00 UTC"',
+        "sudo journalctl --list-boots --vacuum-time=1s",
+    ],
+)
+def test_a_zone_or_a_boot_list_vouches_for_no_other_form(command):
+    assert ops_daily.classify_action(f"`{command}`", host="zcrypto-valkey3", resolve=_identity) is ops_daily.Tier.PREPARED
+
+
 @pytest.mark.parametrize(
     "text",
     [
