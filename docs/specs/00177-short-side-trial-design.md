@@ -4,7 +4,7 @@
 
 ## The measured basis
 
-Measured 2026-12-11 on `feat/iter-218-short-side` at `fa0baf624`, the trial's code absent, by the program below, saved as `.tmp/author/basis.py` and run from the worktree root with `uv run python .tmp/author/basis.py` over the linked `data/ohlc-full` and `data/derivatives-funding`. It prints states, positions, counts, turnover and charges at registered rates; it computes no return, Sharpe or head-to-head of an arm holding a short, and none was read (D7). `a2_book_returns` returns its book's returns beside the positions the program takes; they stay unread.
+Measured 2026-12-11 on `feat/iter-218-short-side`, its code `fa0baf624`'s and the trial's absent, by the program below, saved as `.tmp/author/basis.py` and run from the worktree root with `uv run python .tmp/author/basis.py` over the linked `data/ohlc-full` and `data/derivatives-funding`. It prints states, positions, counts, turnover and charges at registered rates; it computes no return, Sharpe or head-to-head of an arm holding a short, and none was read (D7). `a2_book_returns` returns its book's returns beside the positions the program takes; they stay unread.
 
 ```python
 import statistics
@@ -52,9 +52,10 @@ def variant(used, core):
     yr, added = 2190 * 100 / (n - first), book_turnover(arm_b) - book_turnover(arm_a)
     carry = {band: sum(sum(shortfall_carry(sp[a], rate=margin_rate(a, band=band))) for a in core) * yr for band in ("high", "low")}
     runs = [len(r) for r in "".join("x" if h else " " for h in held).split()]
-    mean = statistics.fmean(gross[first:]) * 100
+    mean, short_turn = statistics.fmean(gross[first:]) * 100, book_turnover(sp)
+    futures = ((added - short_turn) * 0.006 + short_turn * 0.0025) * yr
     print(len(used), "arms", core, "| short closes", sum(held), "episodes", len(runs), "| mean short % of NAV", round(mean, 4), "| added trading %/yr at 0.006:", round(added * 0.006 * yr, 4),
-          "at 0.0025:", round(added * 0.0025 * yr, 4), "| carry %/yr", {b: round(c, 4) for b, c in carry.items()}, "| cost per unit short a year: margin", round((added * 0.006 * yr + carry["high"]) / mean, 3), "futures trading", round(added * 0.0025 * yr / mean, 3))
+          "as D5 prices it:", round(futures, 4), "| carry %/yr", {b: round(c, 4) for b, c in carry.items()}, "| cost per unit short a year: margin", round((added * 0.006 * yr + carry["high"]) / mean, 3), "futures trading", round(futures / mean, 3))
     return short, raw, arm_b, sp, held, gross, first, runs
 
 
@@ -74,18 +75,22 @@ for a in CORE:
     start = max(start, funded) if next(k for k, p in enumerate(prices[a]) if p is not None) < funded else start
     print(a, PERP_SYMBOLS[a], f.height, "prints", f["ts"][0], "->", f["ts"][-1], "hours apart", sorted(set(f["interval_hours"])), "first funded index", funded)
 print("futures window from", start, close[start], "| returns", n - start, "| state closes", sum(state[start:]), "| short closes", sum(held[start:]), "episodes", len("".join("x" if h else " " for h in held[start:]).split()), "| first short", next(k for k in range(start, n) if held[k]))
+added = book_turnover({a: arm_a[a][:start] + arm_b[a][start:] for a in C.assets}) - book_turnover(arm_a)
+short_turn = book_turnover({a: [0.0] * start + sp[a][start:] for a in C.assets})
+trading, mean = ((added - short_turn) * 0.006 + short_turn * 0.0025) * 2190 * 100 / (n - start), statistics.fmean(gross[start:]) * 100
+print("the window: mean short % of NAV", round(mean, 4), "| futures trading %/yr", round(trading, 4), "per unit short", round(trading / mean, 3))
 print("funding block", compute_hash(reader.block()), reader.vouched_status(), "end", datetime.now(UTC).isoformat(timespec="seconds"))
 ```
 
 ```text
-start 2026-12-11T13:55:13+00:00
+start 2026-12-11T16:30:38+00:00
 ohlc-full block 1d46f76c53afeed42259bb79f687c6447a5cb7ab4322a4b63c19faabd683e243 {'ohlc-full': 'checked (36 vouched hashes)'} | 4h stamps 27338 2013-09-10 20:00:00+00:00 -> 2026-03-31 20:00:00+00:00
 arm A: 27337 1.560907676587497 0.1356768814775332 lowest target 0.0
 first 4h close: {'BTC': '2013-09-10 20:00:00+00:00', 'ETH': '2015-08-07 08:00:00+00:00', 'SOL': '2021-06-17 12:00:00+00:00', 'XRP': '2017-05-18 12:00:00+00:00'}
-3 arms ('BTC', 'ETH', 'SOL', 'XRP') | short closes 6963 episodes 160 | mean short % of NAV 0.7634 | added trading %/yr at 0.006: 0.7054 at 0.0025: 0.2939 | carry %/yr {'high': 0.4757, 'low': 0.2378} | cost per unit short a year: margin 1.547 futures trading 0.385
-1 arms ('BTC', 'ETH', 'SOL', 'XRP') | short closes 6673 episodes 170 | mean short % of NAV 0.6807 | added trading %/yr at 0.006: 0.819 at 0.0025: 0.3412 | carry %/yr {'high': 0.4293, 'low': 0.2147} | cost per unit short a year: margin 1.834 futures trading 0.501
-2 arms ('BTC', 'ETH', 'SOL', 'XRP') | short closes 7180 episodes 159 | mean short % of NAV 0.8188 | added trading %/yr at 0.006: 0.6491 at 0.0025: 0.2705 | carry %/yr {'high': 0.5072, 'low': 0.2536} | cost per unit short a year: margin 1.412 futures trading 0.33
-3 arms ('BTC',) | short closes 5807 episodes 140 | mean short % of NAV 0.474 | added trading %/yr at 0.006: 0.4426 at 0.0025: 0.1844 | carry %/yr {'high': 0.2145, 'low': 0.1072} | cost per unit short a year: margin 1.386 futures trading 0.389
+3 arms ('BTC', 'ETH', 'SOL', 'XRP') | short closes 6963 episodes 160 | mean short % of NAV 0.7634 | added trading %/yr at 0.006: 0.7054 as D5 prices it: 0.3315 | carry %/yr {'high': 0.4757, 'low': 0.2378} | cost per unit short a year: margin 1.547 futures trading 0.434
+1 arms ('BTC', 'ETH', 'SOL', 'XRP') | short closes 6673 episodes 170 | mean short % of NAV 0.6807 | added trading %/yr at 0.006: 0.819 as D5 prices it: 0.415 | carry %/yr {'high': 0.4293, 'low': 0.2147} | cost per unit short a year: margin 1.834 futures trading 0.61
+2 arms ('BTC', 'ETH', 'SOL', 'XRP') | short closes 7180 episodes 159 | mean short % of NAV 0.8188 | added trading %/yr at 0.006: 0.6491 as D5 prices it: 0.2924 | carry %/yr {'high': 0.5072, 'low': 0.2536} | cost per unit short a year: margin 1.412 futures trading 0.357
+3 arms ('BTC',) | short closes 5807 episodes 140 | mean short % of NAV 0.474 | added trading %/yr at 0.006: 0.4426 as D5 prices it: 0.2024 | carry %/yr {'high': 0.2145, 'low': 0.1072} | cost per unit short a year: margin 1.386 futures trading 0.427
 state closes (8953, {'2014': 1038, '2018': 1522, '2022': 1900, '2025': 660, '2026': 495}) | sleeve short at 8022 | net short closes (6963, {'2014': 759, '2018': 1137, '2022': 1602, '2025': 631, '2026': 318}) | first 1199 2014-04-26 00:00:00+00:00 primary 26138
 per asset closes, mean, max: {'BTC': (5807, 0.02134, 0.1), 'ETH': (4475, 0.00761, 0.02571), 'SOL': (2430, 0.00494, 0.01435), 'XRP': (4325, 0.00684, 0.02639)}
 short gross: mean where held 0.02866 max 0.1 | episodes of 6 closes or fewer 75 median 7.0 longest 366
@@ -95,13 +100,14 @@ ETH ETHUSDT 6846 prints 2020-01-01 00:00:00+00:00 -> 2026-03-31 16:00:00+00:00 h
 SOL SOLUSDT 6151 prints 2020-09-13 16:00:00.004000+00:00 -> 2026-03-31 16:00:00+00:00 hours apart [2, 4, 8] first funded index 15186
 XRP XRPUSDT 6830 prints 2020-01-06 08:00:00+00:00 -> 2026-03-31 16:00:00+00:00 hours apart [8] first funded index 13678
 futures window from 13678 2020-01-06 04:00:00+00:00 | returns 13659 | state closes 4460 | short closes 3671 episodes 77 | first short 13678
-funding block 9803624e1e215869528cf0dcb60c7febec70f1ae8ac48c8dca6c7b15ad6edb3c {'ohlc-full': 'checked (36 vouched hashes)', 'derivatives-funding': 'checked (10 vouched hashes)'} end 2026-12-11T13:56:30+00:00
+the window: mean short % of NAV 0.496 | futures trading %/yr 0.232 per unit short 0.468
+funding block 9803624e1e215869528cf0dcb60c7febec70f1ae8ac48c8dca6c7b15ad6edb3c {'ohlc-full': 'checked (36 vouched hashes)', 'derivatives-funding': 'checked (10 vouched hashes)'} end 2026-12-11T16:31:56+00:00
 ```
 
 - **Arm A is record 47's book, and this build is it**: 27337 returns at Sharpe 1.560907676587497 and maximum drawdown 0.1356768814775332, its smallest target 0.0 — the book is long-only. The registry agrees (below): record 47 reads 1.5609, record 66's `in_sample_sharpe` the same build.
 - **The state** — BTC's 4h close below its 200-day mean with the 20/60/120-day trend ensemble below 0 — holds at 8953 of 27337 closes: 1038 in 2014, 1522 in 2018, 1900 in 2022, 660 in 2025, 495 in the three months of 2026.
 - **The short is small and nets against longs.** The sleeve asks for a short at 8022 closes; after the book nets per asset, a short position is held at 6963 (25.5 % of the read) in 160 episodes, median 7 closes, 75 of them 6 closes or fewer, the longest 366. Where held it averages 2.9 % of NAV gross; over the 26138 returns from its first engagement, 0.7634 % of NAV. BTC carries about three fifths of it. The 10 % cap binds at 137 closes, the whole-book limits never; the book is net short at 5207 closes, at most −10 % of NAV; arm A is already flat at 2901 of the state's closes.
-- **The cost hurdle is the finding to read before anything else.** Arm B trades 79.62 of NAV against arm A's 65.59: the added trading costs 0.7054 % of NAV a year at the registered 0.006 a side, the borrow 0.4757 % at the registered high band — 1.18 % of NAV a year on a short averaging 0.76 % of NAV, so under margin the short must earn 1.55 times its own average size every year to break even. At the futures per-side cost (D5) the added trading is 0.2939 %, 0.385 per unit of short, before funding. The three variants beside it (the fast arm alone, the two slow arms, BTC alone) read 1.39 to 1.83 under margin: the churn belongs to the 4h direction inside this gate, not to one arm or one asset. That arithmetic is why the margin pricing is reported and decides nothing (D4, D8).
+- **The cost hurdle is the finding to read before anything else.** Arm B trades 79.62 of NAV against arm A's 65.59: the added trading costs 0.7054 % of NAV a year at the registered 0.006 a side, the borrow 0.4757 % at the registered high band — 1.18 % of NAV a year on a short averaging 0.76 % of NAV, so under margin the short must earn 1.55 times its own average size every year to break even. As D5 prices it, the short part at 0.0025 a side and the longs' own extra trading at 0.006, the added trading is 0.3315 %, 0.434 per unit of short before funding, and 0.468 over the window from index 13678. The three variants beside it (the fast arm alone, the two slow arms, BTC alone) read 1.39 to 1.83 under margin: the churn belongs to the 4h direction inside this gate, not to one arm or one asset. That arithmetic is why the margin pricing is reported and decides nothing (D4, D8).
 - **Funding** in `derivatives-funding`, rows to 2026-03-31 alone: BTCUSDT and ETHUSDT from 2020-01-01, XRPUSDT from 2020-01-06, SOLUSDT from 2020-09-13 — before SOL/EUR's first 4h close (2021-06-17). Every core asset the book can hold is funded from return index 13678 (the close at 2020-01-06 04:00): 13659 returns, 4460 state closes, a short held at 3671 in 77 episodes.
 
 The registry (`docs/reference/trial-registry.jsonl`, 66 records, read 2026-12-11: A1 40, P1 8, B2 7, B1 5, B3 3, B4 2, C3 1): zero-fee Sharpe long-only against with shorts reads 1.574 and 1.361 (records 14, 16), 1.649 and 1.656 (26, 28; net of cost 1.287 and 0.698), 1.549 and 1.504 (30, 32; net of cost 1.327 and 0.623) — every one a daily book; record 62, the BTC hedge on the tilted 4h book, lost 2.04e-05 a bar to its own arm A (`head_to_head_mean_outperf_full`). A net short on the 4h book the engine runs has not been tried.
@@ -112,7 +118,7 @@ One machine and one session at a time: the plan's dispatched tasks run in the br
 
 ## Hypothesis
 
-Inside a confirmed BTC bear the adopted 4h arms' short direction on BTC, ETH, SOL and XRP, held as Kraken futures, earns more than it costs, so record 47's book with that short side beats record 47's book net of costs. The measured basis says what it must earn before funding: 0.385 times its own average size a year in trading. Held on spot margin the same short must earn 1.55 times its size a year; that pricing is reported, so the answer there is a number, and the split D11 reports — price, trading, financing — says which part decided each.
+Inside a confirmed BTC bear the adopted 4h arms' short direction on BTC, ETH, SOL and XRP, held as Kraken futures, earns more than it costs, so record 47's book with that short side beats record 47's book net of costs. The measured basis says what it must earn before funding: 0.434 times its own average size a year in trading, 0.468 over the deciding window. Held on spot margin the same short must earn 1.55 times its size a year; that pricing is reported, so the answer there is a number, and the split D11 reports — price, trading, financing — says which part decided each.
 
 ## D1 — the rule tried first
 
@@ -147,7 +153,7 @@ Implemented: per-asset short ≤ 10 % of NAV and core tier only (D3), net ≥ �
 
 ## D7 — the contamination, whole
 
-The owner saw the autumn's decline and asked for shorts because of it. On 2026-12-11 the coordinator read BTC's and ETH's month-end closes and 12 % swings over 2026-06-01 to 2026-12-10 — BTC +49.9 % from 06-30 to 10-04, −48.1 % from 10-04 to 12-05 — and the live book's gross by month. Records 63 and 66 read record 47's long-only book over `ohlc-rolling`, the later to 2026-11-29. On the same day the coordinator read the raw copy of Kraken's futures funding, which covers 2026-04-01 onward — its stamps, its missing hours and BTC's last rate pair, funding rates and no return of a rule. No short rule's return over 2026-04-01 onward has been computed by anyone. The author read `ohlc-full` and `derivatives-funding`'s rows to 2026-03-31, and from them the basis above: positions, counts, turnover and charges of the rule and of three variants beside it, and through them the knowledge that the short's cost is 1.4 to 1.8 times its size a year under margin — known, with the futures pricing's 0.39, when the futures pricing was made the deciding one and the adopt row's p moved from 0.025 to 0.05 (Ruling), and when review moved the kill bar from the futures window to the whole history, arm A's bar on that window unread (D8). No return, Sharpe or head-to-head of any arm holding a short was read on any data: the scratch pricing function ran on real data with a sleeve of zeros alone, and on synthetic series otherwise. The rule was not changed after the basis was read; D1's alternatives were measured to say why not. The history itself is the one every A1, A2, B and P1 record was designed, adopted and re-read on, and the daily short variants' results on it (records 16, 28, 32, 62) were known before this rule was written.
+The owner saw the autumn's decline and asked for shorts because of it. On 2026-12-11 the coordinator read BTC's and ETH's month-end closes and 12 % swings over 2026-06-01 to 2026-12-10 — BTC +49.9 % from 06-30 to 10-04, −48.1 % from 10-04 to 12-05 — and the live book's gross by month. Records 63 and 66 read record 47's long-only book over `ohlc-rolling`, the later to 2026-11-29. On the same day the coordinator read the raw copy of Kraken's futures funding, which covers 2026-04-01 onward — its stamps, its missing hours and BTC's last rate pair, funding rates and no return of a rule. No short rule's return over 2026-04-01 onward has been computed by anyone. The author read `ohlc-full` and `derivatives-funding`'s rows to 2026-03-31, and from them the basis above: positions, counts, turnover and charges of the rule and of three variants beside it, and through them the knowledge that the short's cost is 1.4 to 1.8 times its size a year under margin — known, with the futures pricing's trading then read as 0.39 and since as 0.434, when the futures pricing was made the deciding one and the adopt row's p moved from 0.025 to 0.05 (Ruling), and when review moved the kill bar from the futures window to the whole history, arm A's bar on that window unread (D8). No return, Sharpe or head-to-head of any arm holding a short was read on any data: the scratch pricing function ran on real data with a sleeve of zeros alone, and on synthetic series otherwise. The rule was not changed after the basis was read; D1's alternatives were measured to say why not. The history itself is the one every A1, A2, B and P1 record was designed, adopted and re-read on, and the daily short variants' results on it (records 16, 28, 32, 62) were known before this rule was written.
 
 ## D8 — the bar, the head-to-head, the matrix
 
