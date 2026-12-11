@@ -1,5 +1,6 @@
 import math
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import polars as pl
 import pytest
@@ -13,7 +14,7 @@ from cli.registry.observed import ObservedReader
 from cli.registry.record import validate_metrics
 from cli.research import subjects, subjects_s1
 from cli.research.subject_core import SubjectError
-from cli.validation import max_drawdown
+from cli.validation import ValidationError, max_drawdown, sharpe
 from tests.research_family_fixtures import _s1_funding_set, _s1_recent_dataset, _s1_trial_dataset
 
 SUBJECT = "s1-short-futures"
@@ -171,16 +172,18 @@ def test_the_trial_reads_the_full_history_alone(tmp_path):
 def test_the_recent_reading_scores_the_returns_after_the_history(tmp_path, monkeypatch):
     root = _s1_recent_dataset(tmp_path)
     books = subjects_s1._s1_books(ObservedReader(root), "ohlc-test", None, False)
-    monkeypatch.setattr(subjects_s1, "_s1_books", lambda *args: books)
-    subject = subjects.SUBJECTS[RECENT]
+    subject, asked = subjects.SUBJECTS[RECENT], []
+    monkeypatch.setattr(subjects_s1, "_s1_books", lambda reader, *args: asked.append(args) or books)
 
     def reading() -> dict:
-        return subject.build(ObservedReader(root), "ohlc-test", None)
+        return subject.build(ObservedReader(root), "ohlc-test", None, as_of="2026-11-10", accept_holes=True)
 
     m = reading()
 
+    assert asked == [("ohlc-test", "2026-11-10", True)]
     assert set(m) == subjects_s1._S1_RECENT_KEYS == subject.metric_keys
     assert (m["in_sample_returns"], m["slice_returns"], m["subtotal_returns"]) == (2729, 1344, 1284)
+    assert m["in_sample_sharpe"] == sharpe(books.result.governed_net[:2729], periods_per_year=2190)
     months = [f"2026-{month:02d}" for month in range(4, 12)]
     assert list(m["short_closes_per_month"]) == months
     assert m["short_closes_per_month"]["2026-04"] == 0 < sum(m["short_closes_per_month"].values())
@@ -196,8 +199,11 @@ def test_the_recent_reading_scores_the_returns_after_the_history(tmp_path, monke
     assert m["funding_kraken_less_proxy"] > 0
     assert m["kraken_missing_hours"] == {a: [] for a in CORE}
 
-    prints = root / "kraken-futures-funding-20261211" / "PF_XBTUSD" / "funding.parquet"
-    pl.read_parquet(prints).filter(pl.col("ts") != datetime(2026, 10, 30, 3, tzinfo=UTC)).write_parquet(prints)
+    def drop_print(symbol: str, ts: datetime) -> None:
+        path = root / "kraken-futures-funding-20261211" / symbol / "funding.parquet"
+        pl.read_parquet(path).filter(pl.col("ts") != ts).write_parquet(path)
+
+    drop_print("PF_XBTUSD", datetime(2026, 10, 30, 3, tzinfo=UTC))
 
     holed = reading()
 
@@ -206,6 +212,40 @@ def test_the_recent_reading_scores_the_returns_after_the_history(tmp_path, monke
     assert holed["futures_net_whole"] < m["futures_net_whole"]
     assert holed["margin_net_whole"] == m["margin_net_whole"]
 
-    _s1_recent_dataset(tmp_path, kraken_prints=8054)
-    with pytest.raises(SubjectError, match="Kraken's own funding over every one of them"):
+    drop_print("PF_XRPUSD", datetime(2026, 11, 10, 23, tzinfo=UTC))
+    with pytest.raises(SubjectError, match="running 2025-12-10 09:00 to 2026-11-10 22:00: .* funding over every one of them"):
         reading()
+
+
+def _recent_inputs() -> tuple:
+    """A flat book's arguments to `_s1_recent_metrics`, over 2026-03-31 to 2026-04-02: no pair's bar opens at 2026-04-01
+    16:00, and Kraken's prints hold every hour the reading is due."""
+    assets = subjects_s1._RECORD44_CONFIG.assets
+    h4_ts = [datetime(2026, 3, 31, tzinfo=UTC) + timedelta(hours=4 * k) for k in range(18) if k != 10]
+    n = len(h4_ts) - 1
+    flat = {a: [0.0] * n for a in assets}
+    result = SimpleNamespace(governed_net=[0.01 * (k % 2) for k in range(n)], day_index=[(t - h4_ts[0]).days for t in h4_ts])
+    prices = {a: [1.0] * (n + 1) for a in assets}
+    books = subjects_s1._S1Books(h4_ts, prices, close_grid(h4_ts), flat, result, flat, flat, [])
+    due = [datetime(2026, 4, 1, 1, tzinfo=UTC) + timedelta(hours=j) for j in range(47)]
+    proxy, kraken = ({a: [0.0] * n for a in CORE} for _ in range(2))
+    return books, proxy, {a: h4_ts for a in CORE}, kraken, {a: list(due) for a in CORE}
+
+
+def test_the_recent_reading_names_an_hour_kraken_lacks_after_a_bar_no_pair_holds():
+    *inputs, kraken_hours = _recent_inputs()
+    kraken_hours["BTC"].remove(datetime(2026, 4, 2, 21, tzinfo=UTC))
+
+    m = subjects_s1._s1_recent_metrics(*inputs, kraken_hours)
+
+    assert m["slice_returns"] == 11
+    assert m["kraken_missing_hours"] == {a: [2026040221] if a == "BTC" else [] for a in CORE}
+
+
+def test_the_recent_reading_refuses_a_kraken_copy_that_starts_after_its_first_return():
+    *inputs, kraken, kraken_hours = _recent_inputs()
+    kraken["ETH"][5] = None
+    kraken_hours["ETH"] = kraken_hours["ETH"][4:]
+
+    with pytest.raises(ValidationError, match="running 2026-04-01 05:00 to 2026-04-02 23:00: .* funding over every one of them"):
+        subjects_s1._s1_recent_metrics(*inputs, kraken, kraken_hours)

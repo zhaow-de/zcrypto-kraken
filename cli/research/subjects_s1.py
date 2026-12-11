@@ -348,10 +348,11 @@ def _s1_recent_metrics(books: _S1Books, proxy: dict, proxy_hours: dict, kraken: 
     config, close = _RECORD44_CONFIG, books.close
     lo, hi = prefix_end(books.h4_ts, REFERENCE_LAST_BAR), len(close)
     proxy_end, kraken_end = (min(hours[a][-1] for a in _S1_CORE) for hours in (proxy_hours, kraken_hours))
+    kraken_start = max(kraken_hours[a][0] for a in _S1_CORE)
     if hi - lo < 2 or kraken_end < books.h4_ts[-1] + timedelta(hours=3) or any(kraken[a][lo] is None for a in _S1_CORE):
         raise ValidationError(
-            f"{hi - lo} returns follow the close at 2026-04-01 00:00, Kraken's funding ending {kraken_end}: the reading needs 2 "
-            "returns and Kraken's own funding over every one of them"
+            f"{hi - lo} returns follow the close at 2026-04-01 00:00, Kraken's funding running {kraken_start:%Y-%m-%d %H:%M} to "
+            f"{kraken_end:%Y-%m-%d %H:%M}: the reading needs 2 returns and Kraken's own funding over every one of them"
         )
     # Kraken's own funding from the first return after the history, the proxy's before it.
     spliced = {a: [kraken[a][k] if k >= lo else proxy[a][k] for k in range(hi)] for a in _S1_CORE}
@@ -366,7 +367,9 @@ def _s1_recent_metrics(books: _S1Books, proxy: dict, proxy_hours: dict, kraken: 
     subtotal = sum(1 for t in close[lo:hi] if t < _S1_SUBTOTAL_END)
     both = [k for k in range(lo, hi) if close[k] < proxy_end]
     held = [any(shorts[a][k] > 0 for a in config.assets) for k in range(lo, hi)]
-    due = {close[lo] + timedelta(hours=j) for j in range(1, 4 * (hi - lo))}
+    due = {
+        close[lo] + timedelta(hours=j) for j in range(1, (books.h4_ts[-1] + timedelta(hours=4) - close[lo]) // timedelta(hours=1))
+    }
     out: dict = {
         "in_sample_returns": lo,
         "in_sample_sharpe": sharpe(nets[0][:lo], periods_per_year=_PPY_4H),

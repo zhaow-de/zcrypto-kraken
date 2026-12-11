@@ -626,7 +626,7 @@ def _s1_trial_dataset(tmp_path: Path) -> Path:
 _S1_RECENT_FROM = datetime(2025, 1, 1, tzinfo=UTC)
 
 
-def _s1_recent_dataset(tmp_path: Path, *, kraken_prints: int = 8055) -> Path:
+def _s1_recent_dataset(tmp_path: Path) -> Path:
     """Kraken's 8055 prints are the fewest the reading takes, the last an hour before the last close; the proxy's end 13 days
     before it."""
     root = tmp_path / "data"
@@ -639,7 +639,7 @@ def _s1_recent_dataset(tmp_path: Path, *, kraken_prints: int = 8055) -> Path:
         subjects_s1._S1_KRAKEN_SYMBOLS,
         first=datetime(2025, 12, 10, 9, tzinfo=UTC),
         step=1,
-        prints=kraken_prints,
+        prints=8055,
         rate=0.00002,
     )
     return root
