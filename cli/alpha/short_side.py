@@ -52,6 +52,8 @@ def funding_by_index(prints_ts: list[datetime], prints_rate: list[float], h4_ts:
     """Per return index k, the sum of the funding rates settled after close k and at or before close k + 1, a print's
     stamp truncated to its hour; None at an index whose close k + 1 lies before the series' first print."""
     hours = [t.replace(minute=0, second=0, microsecond=0) for t in prints_ts]
+    if not hours:
+        raise AlphaError("a funding series must hold at least one print")
     if any(b <= a for a, b in zip(hours, hours[1:])):
         raise AlphaError("funding prints must be strictly increasing by the hour")
     out: list[float | None] = []
@@ -122,7 +124,8 @@ def spells(flags: list[bool]) -> list[tuple[int, int]]:
 
 def worst_rally(closes: list[float | None], short: list[float]) -> float:
     """Over the spells an asset is held short, the largest rise of its close from a close inside the spell to a later
-    close the spell still holds into; 0.0 when none rises. `closes` is one longer than `short`."""
+    close the spell still holds into; 0.0 when none rises. `closes` is one longer than `short`, whose entries are sizes,
+    as `short_part` gives them."""
     worst = 0.0
     for start, end in spells([s > 0 for s in short]):
         low = None

@@ -1,8 +1,8 @@
 from datetime import UTC, datetime, timedelta
 
-from pytest import approx
+from pytest import approx, raises
 
-from cli.alpha import short_side
+from cli.alpha import AlphaError, short_side
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 
 CONFIG = CrossfreqSystemConfig()
@@ -30,6 +30,10 @@ def test_the_book_adds_the_short_to_the_a2_sleeve_before_the_caps():
 
     assert got == _book(BTC=[-CONFIG.short_cap, approx(0.1)], ETH=[CONFIG.long_cap, CONFIG.long_cap])
 
+    every_asset = {a: [0.9, 0.9] for a in CONFIG.assets}
+    limited = short_side.book_positions(dict.fromkeys(sleeves, every_asset), _book(), config=CONFIG)
+    assert limited == {a: [approx(0.1), approx(0.1)] for a in CONFIG.assets}
+
 
 def test_a_funding_print_belongs_to_the_return_index_it_settles_in():
     t0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -42,12 +46,29 @@ def test_a_funding_print_belongs_to_the_return_index_it_settles_in():
     assert short_side.funding_by_index(at_its_start, [0.003, 0.001], h4_ts)[0] == 0.001
 
 
+def test_funding_prints_not_strictly_increasing_by_the_hour_are_refused():
+    t0 = datetime(2026, 1, 1, tzinfo=UTC)
+    h4_ts = [t0, t0 + timedelta(hours=4)]
+    one_hour = [t0 + timedelta(hours=8), t0 + timedelta(hours=8, minutes=30)]
+
+    with raises(AlphaError, match="strictly increasing"):
+        short_side.funding_by_index(one_hour, [0.001, 0.002], h4_ts)
+
+
+def test_a_funding_series_with_no_print_is_refused():
+    t0 = datetime(2026, 1, 1, tzinfo=UTC)
+
+    with raises(AlphaError, match="at least one print"):
+        short_side.funding_by_index([], [], [t0, t0 + timedelta(hours=4)])
+
+
 def test_the_worst_rally_is_read_inside_a_spell_alone():
     assert short_side.spells([False, True, True, False, True]) == [(1, 3), (4, 5)]
 
     short = [0.0, 0.1, 0.1, 0.0]
-    assert short_side.worst_rally([10.0, 8.0, 6.0, 12.0, 9.0], short) == approx(1.0)
-    assert short_side.worst_rally([10.0, 8.0, 6.0, None, 9.0], short) == 0.0
+    assert short_side.worst_rally([5.0, 8.0, 6.0, 12.0, 9.0], short) == approx(1.0)
+    assert short_side.worst_rally([5.0, 8.0, 6.0, None, 9.0], short) == 0.0
+    assert short_side.worst_rally([4.0, 4.0, 9.0, 9.0], [0.1, 0.0, 0.1]) == 0.0
 
 
 def test_each_part_pays_its_own_cost_and_stress_multiplies_every_charge_and_no_receipt():
@@ -59,6 +80,9 @@ def test_each_part_pays_its_own_cost_and_stress_multiplies_every_charge_and_no_r
 
     margin = {"short_cost": 0.006, "carry": {"BTC": 0.0002}, "funding": {}}
     assert net(**margin) == approx([0.004 - 0.3 * 0.006 - 0.2 * 0.0002, -0.0005 - 0.05 * 0.006 - 0.05 * 0.0002])
+    assert net(**margin, stress=1.5) == approx(
+        [0.004 - 1.5 * (0.3 * 0.006 + 0.2 * 0.0002), -0.0005 - 1.5 * (0.05 * 0.006 + 0.05 * 0.0002)]
+    )
 
     futures = {"short_cost": 0.0025, "carry": {}, "funding": {"BTC": [0.001, -0.002]}}
     assert net(**futures) == approx([0.004 - 0.2 * 0.006 - 0.1 * 0.0025 + 0.1 * 0.001, -0.0005 - 0.05 * 0.0025 - 0.05 * 0.002])
