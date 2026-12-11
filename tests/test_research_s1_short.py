@@ -1,4 +1,6 @@
+import itertools
 import math
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -7,7 +9,7 @@ import pytest
 from pytest import approx
 
 from cli.alpha.b2 import close_grid
-from cli.alpha.short_side import book_net, short_part, worst_rally
+from cli.alpha.short_side import book_net, book_positions, short_part, worst_rally
 from cli.derivatives.funding import PERP_SYMBOLS
 from cli.portfolio.record44_legs import benchmark_4h_net_of_cost, calendar_year_slices
 from cli.registry.errors import RegistryError
@@ -150,8 +152,6 @@ ADOPTED = {
         pytest.param({"arm_a_returns": 27336}, None, id="another-book-by-its-returns"),
         pytest.param({"arm_a_ann_sharpe_noc": 1.56095}, None, id="another-book-by-its-sharpe"),
         pytest.param({"arm_a_passes": 0}, None, id="arm-a-fails-the-bar"),
-        pytest.param({"arm_a_returns": 27336, "passes": 0}, None, id="another-book-fails-the-bar"),
-        pytest.param({"arm_a_passes": 0, "passes": 0}, None, id="both-arms-fail-the-bar"),
         pytest.param({"passes": 0}, "reject", id="the-bar-fails"),
         pytest.param({"head_to_head_mean_outperf_primary": 0.0}, "reject", id="no-outperformance"),
         pytest.param({"head_to_head_spa_p_primary": 0.05}, "park", id="p-at-the-bound"),
@@ -160,6 +160,41 @@ ADOPTED = {
 )
 def test_the_matrix(moved, verdict):
     assert subjects.SUBJECTS[SUBJECT].verdict(ADOPTED | moved) == verdict
+
+
+# Each failed row of the spec's matrix, in its order, with the verdict that row gives.
+FAILED_ROWS = (
+    ({"arm_a_returns": 27336}, None),
+    ({"arm_a_ann_sharpe_noc": 1.56095}, None),
+    ({"arm_a_passes": 0}, None),
+    ({"passes": 0}, "reject"),
+    ({"head_to_head_mean_outperf_primary": 0.0}, "reject"),
+    ({"head_to_head_spa_p_primary": 0.05}, "park"),
+    ({"max_drawdown_primary": 0.1201}, "park"),
+)
+
+
+@pytest.mark.parametrize(("first", "later"), list(itertools.combinations(FAILED_ROWS, 2)))
+def test_the_earlier_of_two_failed_rows_decides(first, later):
+    assert subjects.SUBJECTS[SUBJECT].verdict(ADOPTED | first[0] | later[0]) == first[1]
+
+
+def test_the_books_cap_each_short_at_the_trials_own_tenth(trial, monkeypatch):
+    _, books, _ = trial
+    configs = []
+
+    def capped(*args, config, **kwargs):
+        configs.append(config)
+        return book_positions(*args, config=config, **kwargs)
+
+    monkeypatch.setattr(subjects_s1, "_crossfreq_book", lambda *_: (None, None, books.h4_ts, books.h4_prices, books.result))
+    monkeypatch.setattr(subjects_s1, "_RECORD44_CONFIG", replace(subjects_s1._RECORD44_CONFIG, short_cap=0.05))
+    monkeypatch.setattr(subjects_s1, "book_positions", capped)
+
+    rebuilt = subjects_s1._s1_books(None, "ohlc-test", None, False)
+
+    assert [config.short_cap for config in configs] == [0.10, 0.10]
+    assert rebuilt.arm_b == books.arm_b
 
 
 def test_the_waived_receipts_keep_what_the_short_pays():
