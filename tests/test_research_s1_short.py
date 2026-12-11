@@ -7,8 +7,9 @@ import pytest
 from pytest import approx
 
 from cli.alpha.b2 import close_grid
-from cli.alpha.short_side import book_net
+from cli.alpha.short_side import book_net, short_part, worst_rally
 from cli.derivatives.funding import PERP_SYMBOLS
+from cli.portfolio.record44_legs import benchmark_4h_net_of_cost, calendar_year_slices
 from cli.registry.errors import RegistryError
 from cli.registry.observed import ObservedReader
 from cli.registry.record import validate_metrics
@@ -55,6 +56,7 @@ def test_the_record_scores_futures_and_reports_margin_beside_it(trial, monkeypat
     assert m["window_start"] == 358
     assert m["first_engaged_full"] == m["first_engaged"] > 358
     assert m["short_closes"] > 0
+    assert m["contribution_pct_nav_yr"] == approx(m["head_to_head_mean_outperf_primary"] * 2190 * 100)
     assert m["financing_pct_nav_yr"] > 0 > m["trading_pct_nav_yr"]
     assert m["sensitivity_mean_outperf_primary"] < m["head_to_head_mean_outperf_primary"]
     assert m["margin_high_window_price_pct_nav_yr"] == approx(m["price_pct_nav_yr"])
@@ -66,14 +68,19 @@ def test_the_record_scores_futures_and_reports_margin_beside_it(trial, monkeypat
         assert 0 < m[f"no_borrow_{key}"] < m[f"margin_high_window_{key}"]
     assert subjects_s1._s1_verdict(m) is None
 
-    calls = []
+    calls, heads = [], []
 
     def bar(returns, benchmark, **kwargs):
-        calls.append((returns, kwargs))
+        calls.append((returns, kwargs | {"benchmark": benchmark}))
         flags = ("passes", "dsr", "dsr_pass", "spa_p_value", "spa_pass", "cost_stress_pass", "worst_slice_pass")
         return dict.fromkeys(flags, int(len(calls) == 1))
 
+    def head_to_head(book, benchmark, **kwargs):
+        heads.append((book, benchmark, kwargs))
+        return {"mean_outperformance": 0.25, "spa_p_value": 0.75}
+
     monkeypatch.setattr(subjects_s1, "a1_kill_bar", bar)
+    monkeypatch.setattr(subjects_s1, "net_of_cost_verdict", head_to_head)
     start = m["first_engaged"] + 10
 
     late = subjects_s1._s1_metrics(books, funding, start=start, n_trials=1)
@@ -83,14 +90,31 @@ def test_the_record_scores_futures_and_reports_margin_beside_it(trial, monkeypat
     assert late["margin_high_full_price_pct_nav_yr"] != approx(late["margin_high_window_price_pct_nav_yr"])
     assert (late["passes"], late["arm_a_passes"]) == (1, 0)
     (gov_b, bar_b), (gov_a, bar_a) = calls
-    assert bar_b["decisive_start"] == bar_a["decisive_start"] == 1380
     assert gov_a == books.result.governed_net
     assert len(gov_b) == len(gov_a) == books.result.n_periods
     assert gov_b[:start] == gov_a[:start] and gov_b[start:] != gov_a[start:]
     held = {a: books.arm_a[a][:start] + books.arm_b[a][start:] for a in books.arm_a}
-    for arm, bar_of in ((held, bar_b), (books.arm_a, bar_a)):
+    bench = benchmark_4h_net_of_cost(books.h4_prices, cost_per_side=0.006)
+    for arm, governed, bar_of in ((held, gov_b, bar_b), (books.arm_a, gov_a, bar_a)):
         stressed = subjects_s1._s1_nets(books._replace(arm_b=arm), **subjects_s1._s1_futures(funding), stress=1.5)
-        assert bar_of["cost_stressed_returns"] == stressed[1]
+        assert bar_of == {
+            "benchmark": bench,
+            "n_trials": 1,
+            "var_trials": 0.0,
+            "mean_block": 30,
+            "seed": 42,
+            "cost_stressed_returns": stressed[1],
+            "regime_slices": calendar_year_slices(governed, books.h4_ts),
+            "benchmark_slices": calendar_year_slices(bench, books.h4_ts),
+            "decisive_start": 1380,
+            "n_resamples": 2000,
+        }
+    from_first = slice(late["first_engaged"], None)
+    assert heads == [(gov_b[from_first], gov_a[from_first], {"mean_block": 30, "seed": 42, "n_resamples": 2000})]
+    assert (late["head_to_head_mean_outperf_primary"], late["head_to_head_spa_p_primary"]) == (0.25, 0.75)
+    assert math.fsum(late["net_per_year"].values()) == approx(math.fsum(gov_b[start:]))
+    shorts = short_part(books.arm_b)
+    assert late["worst_rally_per_asset"] == {a: worst_rally(books.h4_prices[a][start:], shorts[a][start:]) for a in CORE}
     assert late["max_drawdown_primary"] == max_drawdown(gov_b[late["first_engaged"] :])
     assert late["arm_a_max_drawdown_primary"] == max_drawdown(gov_a[late["first_engaged"] :])
     # `late` engages at its window's first return, so only `m` tells the two spans apart.
@@ -126,6 +150,8 @@ ADOPTED = {
         pytest.param({"arm_a_returns": 27336}, None, id="another-book-by-its-returns"),
         pytest.param({"arm_a_ann_sharpe_noc": 1.56095}, None, id="another-book-by-its-sharpe"),
         pytest.param({"arm_a_passes": 0}, None, id="arm-a-fails-the-bar"),
+        pytest.param({"arm_a_returns": 27336, "passes": 0}, None, id="another-book-fails-the-bar"),
+        pytest.param({"arm_a_passes": 0, "passes": 0}, None, id="both-arms-fail-the-bar"),
         pytest.param({"passes": 0}, "reject", id="the-bar-fails"),
         pytest.param({"head_to_head_mean_outperf_primary": 0.0}, "reject", id="no-outperformance"),
         pytest.param({"head_to_head_spa_p_primary": 0.05}, "park", id="p-at-the-bound"),
@@ -148,15 +174,18 @@ def test_the_margin_pricing_charges_the_trials_own_rates():
 def test_a_refused_funding_file_is_named_once(tmp_path):
     h4_ts = [datetime(2026, 1, 1, tzinfo=UTC) + timedelta(hours=4 * k) for k in range(6)]
 
-    def refusal(case: str, error: type[Exception], match: str, **prints) -> str:
+    def refusal(case: str, error: type[Exception], match: str, garbled: bool = False, **prints) -> str:
         _s1_funding_set(tmp_path / case, "derivatives-funding", PERP_SYMBOLS, prints=2, rate=0.0001, **prints)
+        if garbled:
+            (tmp_path / case / "derivatives-funding/BTCUSDT/funding.parquet").write_bytes(b"no parquet")
         with pytest.raises(error, match=match) as refused:
             subjects_s1._s1_funding(ObservedReader(tmp_path / case), "derivatives-funding", PERP_SYMBOLS, h4_ts)
         return str(refused.value)
 
     one_hour = refusal("one-hour", SubjectError, "strictly increasing by the hour", first=h4_ts[0], step=0)
     none_read = refusal("none-read", RegistryError, "zero rows", first=h4_ts[0] - timedelta(days=1), step=8)
-    for message in (one_hour, none_read):
+    garbled = refusal("garbled", SubjectError, "parquet: ", garbled=True, first=h4_ts[0], step=8)
+    for message in (one_hour, none_read, garbled):
         assert message.count("derivatives-funding/BTCUSDT/funding.parquet") == 1
 
 
@@ -249,3 +278,11 @@ def test_the_recent_reading_refuses_a_kraken_copy_that_starts_after_its_first_re
 
     with pytest.raises(ValidationError, match="running 2026-04-01 05:00 to 2026-04-02 23:00: .* funding over every one of them"):
         subjects_s1._s1_recent_metrics(*inputs, kraken, kraken_hours)
+
+
+def test_the_recent_reading_refuses_a_history_one_return_past_the_slices_start():
+    books, *funding = _recent_inputs()
+    short = books._replace(h4_ts=books.h4_ts[:7], close=books.close[:6])
+
+    with pytest.raises(ValidationError, match="^1 returns follow the close at 2026-04-01 00:00"):
+        subjects_s1._s1_recent_metrics(short, *funding)

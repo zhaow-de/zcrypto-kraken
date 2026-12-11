@@ -65,6 +65,8 @@ def test_a_saved_answer_freezes_once_with_its_lone_missing_hour_named(tmp_path):
     "rates, reason",
     [
         ([], "holds no rate"),
+        (None, "not a funding answer: 'NoneType' object is not iterable"),
+        ([{"timestamp": "2025-12-10T09:00:00Z"}], "not a funding answer: 'relativeFundingRate'"),
         ([_rate(0, 1e-5), _rate(1, float("nan"))], "stamped 2025-12-10 10:00:00.* is not finite"),
         ([_rate(0, 1e-5) | {"timestamp": "2025-12-10T09:00:00"}], "2025-12-10T09:00:00 carries no offset"),
     ],
