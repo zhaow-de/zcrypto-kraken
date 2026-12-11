@@ -32,7 +32,7 @@ def book_positions(
     sleeves: Mapping[str, Mapping[str, list[float]]], short: Mapping[str, list[float]], *, config: CrossfreqSystemConfig
 ) -> dict[str, list[float]]:
     """Record 47's fixed-third combination with `short` added to its A2 sleeve, then the builder's per-asset caps and
-    whole-book limits: with a `short` of zeros, the builder's limited book to the bit."""
+    whole-book limits."""
     n = _check_lengths(short)
     third = 1 / 3
     combined = {
@@ -84,8 +84,7 @@ def book_net(
     """The book's ungoverned and governed net returns. Each asset's long part pays `config.cost_per_side` on its turnover
     from flat and its short part `short_cost`; a short part pays `carry[asset]` per bar and on each increase
     (`shortfall_carry`) and receives `funding[asset]` on its size, an index with no funding reading 0.0. `stress` multiplies
-    every charge and no receipt. With no short part and `stress` 1.0 the two series are the builder's to the bit;
-    `day_index` is the builder's, one row longer than the returns."""
+    every charge and no receipt; `day_index` is the builder's, one row longer than the returns."""
     n = _check_lengths(positions)
     shorts = short_part(positions)
     borrow = {a: shortfall_carry(shorts[a], rate=stress * rate) for a, rate in carry.items()}

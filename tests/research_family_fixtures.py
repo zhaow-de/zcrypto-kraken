@@ -1,6 +1,5 @@
-"""What more than one research test file reads of the other families': B4's, B3's and B1's keys, datasets and builders,
-P1's revalidation set, S1's sets, the declared series and the compute errors a build may raise. Every file imports them
-from here as `tests.research_family_fixtures`."""
+"""What more than one research test file reads of the other families', imported from here as
+`tests.research_family_fixtures`."""
 
 from __future__ import annotations
 

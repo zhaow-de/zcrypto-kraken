@@ -219,9 +219,7 @@ def _s1_side(books: _S1Books, pricing: dict, first: int) -> dict[str, float]:
 
 def _s1_metrics(books: _S1Books, funding: dict[str, list[float | None]], *, start: int, n_trials: int) -> dict:
     """The futures pricing judged: the kill bar over the full history, arm A's own beside it; the head-to-head and the short
-    side's size from the first return index at or after `start` where the arms differ. Reported beside them: the futures book
-    floored at flat over that span, and the margin pricing at both bands over it and from the arms' first difference in the
-    full history."""
+    side's size from the first return index at or after `start` where the arms differ."""
     config, n, close = _RECORD44_CONFIG, len(books.close), books.close
     differ = [k for k in range(n) if any(books.arm_b[a][k] != books.arm_a[a][k] for a in config.assets)]
     first = next((k for k in differ if k >= start), n)
@@ -354,7 +352,6 @@ def _s1_recent_metrics(books: _S1Books, proxy: dict, proxy_hours: dict, kraken: 
             f"{hi - lo} returns follow the close at 2026-04-01 00:00, Kraken's funding running {kraken_start:%Y-%m-%d %H:%M} to "
             f"{kraken_end:%Y-%m-%d %H:%M}: the reading needs 2 returns and Kraken's own funding over every one of them"
         )
-    # Kraken's own funding from the first return after the history, the proxy's before it.
     spliced = {a: [kraken[a][k] if k >= lo else proxy[a][k] for k in range(hi)] for a in _S1_CORE}
     shorts = short_part(books.arm_b)
     nets = (
