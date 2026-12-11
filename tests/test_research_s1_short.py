@@ -1,0 +1,138 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from pytest import approx
+
+from cli.alpha.b2 import close_grid
+from cli.alpha.short_side import book_net
+from cli.derivatives.funding import PERP_SYMBOLS
+from cli.registry.observed import ObservedReader
+from cli.research import subjects, subjects_s1
+from cli.research.subject_core import SubjectError
+from tests.research_family_fixtures import _s1_trial_dataset
+
+SUBJECT = "s1-short-futures"
+CORE = ("BTC", "ETH", "SOL", "XRP")
+
+
+@pytest.fixture(scope="module")
+def trial(tmp_path_factory):
+    reader = ObservedReader(_s1_trial_dataset(tmp_path_factory.mktemp("s1")))
+    books = subjects_s1._s1_books(reader, "ohlc-test", None, False)
+    return reader, books, subjects_s1._s1_funding(reader, "derivatives-funding", PERP_SYMBOLS, books.h4_ts)[0]
+
+
+def test_a_zero_short_side_is_the_builders_book_to_the_bit(trial):
+    _, books, _ = trial
+    result, config = books.result, subjects_s1._RECORD44_CONFIG
+
+    for a in config.assets:
+        governed = [result.multipliers[k] * books.arm_a[a][k] for k in range(result.n_periods)]
+        assert governed == result.final_targets[a][: result.n_periods]
+    futures = subjects_s1._s1_futures({})
+    net = book_net(books.arm_a, books.returns, result.day_index, config=config, **futures)
+    assert net == (result.ungoverned_net, result.governed_net)
+
+    assert min(min(series) for series in books.arm_a.values()) >= 0 > min(books.arm_b["BTC"])
+    assert {a for a in config.assets if books.arm_b[a] != books.arm_a[a]} == set(CORE)
+
+
+def test_the_record_scores_futures_and_reports_margin_beside_it(trial, monkeypatch):
+    reader, books, funding = trial
+    assert subjects_s1._s1_window_start(books, funding) == 358
+    assert reader.block()["derivatives-funding"]["span"][1] == "2021-03-01 16:00:00+00:00"
+
+    m = subjects_s1._s1_metrics(books, funding, start=358, n_trials=1)
+
+    assert set(m) == subjects_s1._S1_METRIC_KEYS == subjects.SUBJECTS[SUBJECT].metric_keys
+    assert m["window_start"] == 358
+    assert m["first_engaged_full"] == m["first_engaged"] > 358
+    assert m["short_closes"] > 0
+    assert m["financing_pct_nav_yr"] > 0 > m["trading_pct_nav_yr"]
+    assert m["sensitivity_mean_outperf_primary"] < m["head_to_head_mean_outperf_primary"]
+    assert m["margin_high_window_price_pct_nav_yr"] == approx(m["price_pct_nav_yr"])
+    assert m["margin_high_window_trading_pct_nav_yr"] < m["trading_pct_nav_yr"]
+    assert m["margin_high_window_mean_outperf"] < m["margin_low_window_mean_outperf"] < m["head_to_head_mean_outperf_primary"]
+    assert m["margin_high_window_financing_pct_nav_yr"] == approx(2 * m["margin_low_window_financing_pct_nav_yr"])
+    assert m["margin_low_window_financing_pct_nav_yr"] < 0
+    for key in ("mean_outperf", "contribution_pct_nav_yr"):
+        assert 0 < m[f"no_borrow_{key}"] < m[f"margin_high_window_{key}"]
+    assert subjects_s1._s1_verdict(m) is None
+
+    calls = []
+
+    def bar(returns, benchmark, **kwargs):
+        calls.append((returns, kwargs))
+        flags = ("passes", "dsr", "dsr_pass", "spa_p_value", "spa_pass", "cost_stress_pass", "worst_slice_pass")
+        return dict.fromkeys(flags, int(len(calls) == 1))
+
+    monkeypatch.setattr(subjects_s1, "a1_kill_bar", bar)
+    start = m["first_engaged"] + 10
+
+    late = subjects_s1._s1_metrics(books, funding, start=start, n_trials=1)
+
+    assert late["first_engaged_full"] == m["first_engaged"] < late["first_engaged"]
+    assert late["margin_high_full_price_pct_nav_yr"] == approx(m["margin_high_full_price_pct_nav_yr"])
+    assert late["margin_high_full_price_pct_nav_yr"] != approx(late["margin_high_window_price_pct_nav_yr"])
+    assert (late["passes"], late["arm_a_passes"]) == (1, 0)
+    (gov_b, bar_b), (gov_a, bar_a) = calls
+    assert bar_b["decisive_start"] == bar_a["decisive_start"] == 1380
+    assert gov_a == books.result.governed_net
+    assert len(gov_b) == len(gov_a) == books.result.n_periods
+    assert gov_b[:start] == gov_a[:start] and gov_b[start:] != gov_a[start:]
+    held = {a: books.arm_a[a][:start] + books.arm_b[a][start:] for a in books.arm_a}
+    for arm, bar_of in ((held, bar_b), (books.arm_a, bar_a)):
+        stressed = subjects_s1._s1_nets(books._replace(arm_b=arm), **subjects_s1._s1_futures(funding), stress=1.5)
+        assert bar_of["cost_stressed_returns"] == stressed[1]
+
+
+def test_the_futures_window_opens_where_every_core_asset_priced_before_its_first_print_is_funded():
+    h4_ts = [datetime(2026, 1, 1, tzinfo=UTC) + timedelta(hours=4 * k) for k in range(6)]
+    prices = {a: [1.0] * 6 for a in CORE} | {"SOL": [None] * 3 + [1.0] * 3}
+    books = subjects_s1._S1Books(h4_ts, prices, close_grid(h4_ts), {}, None, {}, {}, [])
+    funding = {a: [0.0] * 5 for a in CORE} | {"ETH": [None] * 2 + [0.0] * 3, "SOL": [None] * 3 + [0.0] * 2}
+
+    assert subjects_s1._s1_window_start(books, funding) == 2
+    assert subjects_s1._s1_window_start(books, funding | {"SOL": [None] * 4 + [0.0]}) == 4
+
+
+ADOPTED = {
+    "arm_a_returns": 27337,
+    "arm_a_ann_sharpe_noc": 1.5609,
+    "arm_a_passes": 1,
+    "passes": 1,
+    "head_to_head_mean_outperf_primary": 1e-6,
+    "head_to_head_spa_p_primary": 0.0499,
+    "max_drawdown_primary": 0.12,
+    "arm_a_max_drawdown_primary": 0.1,
+}
+
+
+@pytest.mark.parametrize(
+    ("moved", "verdict"),
+    [
+        pytest.param({}, "adopt", id="adopt"),
+        pytest.param({"arm_a_returns": 27336}, None, id="another-book-by-its-returns"),
+        pytest.param({"arm_a_ann_sharpe_noc": 1.56095}, None, id="another-book-by-its-sharpe"),
+        pytest.param({"arm_a_passes": 0}, None, id="arm-a-fails-the-bar"),
+        pytest.param({"passes": 0}, "reject", id="the-bar-fails"),
+        pytest.param({"head_to_head_mean_outperf_primary": 0.0}, "reject", id="no-outperformance"),
+        pytest.param({"head_to_head_spa_p_primary": 0.05}, "park", id="p-at-the-bound"),
+        pytest.param({"max_drawdown_primary": 0.1201}, "park", id="drawdown-past-the-bound"),
+    ],
+)
+def test_the_matrix(moved, verdict):
+    assert subjects.SUBJECTS[SUBJECT].verdict(ADOPTED | moved) == verdict
+
+
+def test_the_waived_receipts_keep_what_the_short_pays():
+    assert subjects_s1._s1_futures({"BTC": [0.1, -0.1, None]}, receipts=False)["funding"] == {"BTC": [0.0, -0.1, None]}
+
+
+def test_the_trial_reads_the_full_history_alone(tmp_path):
+    build, reader = subjects.SUBJECTS[SUBJECT].build, ObservedReader(tmp_path)
+
+    with pytest.raises(SubjectError, match="drop --window and --as-of"):
+        build(reader, "ohlc-test", None, as_of="2026-10-03")
+    with pytest.raises(SubjectError, match="drop --window and --as-of"):
+        build(reader, "ohlc-test", ("2020-01-01 00:00:00+00:00", "2020-06-01 00:00:00+00:00"))

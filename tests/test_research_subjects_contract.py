@@ -30,7 +30,7 @@ from cli.portfolio.builder import CombinedSystemConfig, build_combined_system
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 from cli.registry import budget
 from cli.registry.observed import ObservedReader
-from cli.research import subject_core, subjects, subjects_c3, subjects_p1
+from cli.research import subject_core, subjects, subjects_c3, subjects_p1, subjects_s1
 from cli.validation import ValidationError
 from tests.l2_fills_fixtures import write_l2_fills_set
 from tests.l2_ladder_fixtures import write_l2_ladder_set
@@ -73,6 +73,7 @@ from tests.research_family_fixtures import (
     _B4_SOL_PREFLIGHT_KEYS,
     _B4_SOL_START,
     _COMPUTE_ERRORS,
+    _S1_START,
     _b1_hourly_exit_dataset,
     _b1_hourly_rv_bar_sentinels,
     _b1_hourly_rv_dataset,
@@ -81,6 +82,7 @@ from tests.research_family_fixtures import (
     _b4_sol_dataset,
     _declared_series,
     _p1_revalidation_dataset,
+    _s1_trial_dataset,
 )
 from tests.research_fixtures import (
     _COMBINED_METRIC_KEYS,
@@ -197,6 +199,7 @@ _RULED_FIXTURES = {
     "p1-revalidation": _p1_revalidation_dataset,
     "p1-revalidation-2": _p1_revalidation_dataset,
     "p1-reprice": lambda tmp_path: _declared_series(tmp_path, subjects.SUBJECTS["p1-reprice"])[0],
+    "s1-short-futures": _s1_trial_dataset,
 }
 # Each ruled subject's count constant, which the tie raises so that a literal at a kill-bar site or a deflated Sharpe fails it.
 _DECLARED_COUNT = {
@@ -220,6 +223,7 @@ _DECLARED_COUNT = {
     "p1-revalidation": "_P1_REVALIDATION_N_TRIALS",
     "p1-revalidation-2": "_P1_REVALIDATION_2_N_TRIALS",
     "p1-reprice": "_P1_REPRICE_N_TRIALS",
+    "s1-short-futures": "_S1_N_TRIALS",
 }
 
 
@@ -246,6 +250,7 @@ def test_the_ruled_subjects_declare_their_families_and_trial_counts():
         "p1-revalidation": ("P1", 6),
         "p1-revalidation-2": ("P1", 8),
         "p1-reprice": ("P1", 7),
+        "s1-short-futures": ("S1", 1),
     }
     assert set(_RULED_FIXTURES) == set(declared) == set(_DECLARED_COUNT)
 
@@ -364,6 +369,7 @@ _CONTRACT_DATASETS = {
     "c3-onchain-reading": _c3_dataset,
     "c3-asopr-reentry": _c3_dataset,
     "c3-asopr-reentry-preflight": _c3_dataset,
+    "s1-short-futures": lambda tmp_path, subject: (_s1_trial_dataset(tmp_path), _S1_START),
 }
 
 
@@ -440,7 +446,7 @@ def test_every_subject_evaluates_its_fixture_and_ends_an_input_it_cannot_evaluat
 
 
 # Every module a subject is built in, by name, so `infra/scripts/consumers.sh --direct` maps a change to any of them here.
-SUBJECT_MODULES = (subject_core, subjects, subjects_c3, subjects_p1)
+SUBJECT_MODULES = (subject_core, subjects, subjects_c3, subjects_p1, subjects_s1)
 
 
 def test_the_contract_names_every_subject_module():
