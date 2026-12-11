@@ -448,6 +448,13 @@ FIXTURES: list[Fixture] = [
         "[uwsgi-daemons] stopping daemon (pid: 42): ./manage.py sendreports --loop --skip-checks",
         "INFO",
     ),
+    Fixture(
+        "hc_uwsgi_daemon_killed",
+        "hc",
+        {"container": "hc"},
+        "[uwsgi-daemons] daemon did not die in time, killing (pid: 41): ./manage.py sendalerts --skip-checks",
+        "INFO",
+    ),
     Fixture("hc_uwsgi_master", "hc", {"container": "hc"}, "spawned uWSGI master process (pid: 1)", "INFO"),
     Fixture("hc_uwsgi_worker_spawned", "hc", {"container": "hc"}, "spawned uWSGI worker 1 (pid: 43, cores: 1)", "INFO"),
     Fixture("hc_uwsgi_socket", "hc", {"container": "hc"}, "uwsgi socket 0 bound to TCP address :8000 fd 3", "INFO"),
