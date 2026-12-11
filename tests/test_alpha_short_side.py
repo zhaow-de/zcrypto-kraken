@@ -30,7 +30,7 @@ def test_the_book_adds_the_short_to_the_a2_sleeve_before_the_caps():
 
     assert got == _book(BTC=[-CONFIG.short_cap, approx(0.1)], ETH=[CONFIG.long_cap, CONFIG.long_cap])
 
-    every_asset = {a: [0.9, 0.9] for a in CONFIG.assets}
+    every_asset = {a: [0.3, 0.3] for a in CONFIG.assets} | {"BTC": [3.0, 3.0]}
     limited = short_side.book_positions(dict.fromkeys(sleeves, every_asset), _book(), config=CONFIG)
     assert limited == {a: [approx(0.1), approx(0.1)] for a in CONFIG.assets}
 
