@@ -1,6 +1,5 @@
-"""What more than one research test file reads of the other families': B4's, B3's and B1's keys, datasets and builders,
-P1's revalidation set, the declared series and the compute errors a build may raise. Every file imports them from here
-as `tests.research_family_fixtures`."""
+"""What more than one research test file reads of the other families', imported from here as
+`tests.research_family_fixtures`."""
 
 from __future__ import annotations
 
@@ -20,11 +19,12 @@ from cli.alpha.b4 import base_exposures, limit_factors
 from cli.alpha.errors import AlphaError
 from cli.backtest.errors import BacktestError
 from cli.benchmark.errors import BenchmarkError
+from cli.derivatives.funding import PERP_SYMBOLS
 from cli.features.errors import FeatureError
 from cli.ohlc.dataset import to_frame, write_parquet
 from cli.portfolio.crossfreq_system import _ffill_btc
 from cli.portfolio.errors import PortfolioError
-from cli.research import subjects
+from cli.research import subjects, subjects_s1
 from cli.risk.errors import RiskError
 from cli.validation import ValidationError
 from tests.research_b2_fixtures import (
@@ -577,6 +577,70 @@ def _p1_revalidation_dataset(tmp_path: Path, *, end: datetime = datetime(2026, 1
                 for row in _rows(n, phase=i * 0.7, start=int(start.timestamp()), step=60 * interval)
             ]
             write_parquet(to_frame(rows), root / "ohlc-test" / f"{asset}/EUR/{interval}.parquet")
+    return root
+
+
+_S1_START = datetime(2020, 1, 1, tzinfo=UTC)
+
+
+def _s1_series(root: Path, *, start: datetime, end: datetime, peak: datetime) -> None:
+    """A rise to `peak`, then a fall, so BTC's confirmed-bear state holds and the arms turn short."""
+    top = (peak - start) / timedelta(hours=1)
+    for i, asset in enumerate(subjects._ASSETS):
+        for interval in (1440, 240):
+            rows = []
+            for k in range((end - start) // timedelta(minutes=interval) + 1):
+                h = (k + 1) * interval / 60
+                trend = math.exp(0.0001 * min(h, top) - 0.00025 * max(0.0, h - top))
+                close = 100.0 * trend * (1 + 0.05 * math.sin(h / 28 + 0.7 * i))
+                ts = int(start.timestamp()) + 60 * interval * k
+                rows.append([ts, f"{close}", f"{close * 1.01}", f"{close * 0.99}", f"{close}", f"{close}", "10", 3])
+            write_parquet(to_frame(rows), root / "ohlc-test" / f"{asset}/EUR/{interval}.parquet")
+
+
+def _s1_funding_set(
+    root: Path, dataset: str, symbols: dict[str, str], *, first: datetime, step: int, prints: int, rate: float
+) -> None:
+    frame = pl.DataFrame(
+        {
+            "ts": [first + timedelta(hours=step * j) for j in range(prints)],
+            "funding_rate": [rate] * prints,
+            "interval_hours": [step] * prints,
+        },
+        schema={"ts": pl.Datetime("us", "UTC"), "funding_rate": pl.Float64, "interval_hours": pl.Int64},
+    )
+    for asset in subjects_s1._S1_CORE:
+        write_parquet(frame, root / dataset / symbols[asset] / "funding.parquet")
+
+
+def _s1_trial_dataset(tmp_path: Path) -> Path:
+    """Funded from two months after the first bar; the prints run on past the last close."""
+    root = tmp_path / "data"
+    _s1_series(root, start=_S1_START, end=datetime(2021, 3, 1, 20, tzinfo=UTC), peak=datetime(2020, 11, 16, tzinfo=UTC))
+    first = datetime(2020, 3, 1, tzinfo=UTC)
+    _s1_funding_set(root, "derivatives-funding", PERP_SYMBOLS, first=first, step=8, prints=1300, rate=0.0001)
+    return root
+
+
+_S1_RECENT_FROM = datetime(2025, 1, 1, tzinfo=UTC)
+
+
+def _s1_recent_dataset(tmp_path: Path) -> Path:
+    """Kraken's 8055 prints are the fewest the reading takes, the last an hour before the last close; the proxy's end 13 days
+    before it."""
+    root = tmp_path / "data"
+    end, peak = datetime(2026, 11, 10, 20, tzinfo=UTC), datetime(2026, 8, 20, tzinfo=UTC)
+    _s1_series(root, start=_S1_RECENT_FROM, end=end, peak=peak)
+    _s1_funding_set(root, "derivatives-funding-20261211", PERP_SYMBOLS, first=_S1_RECENT_FROM, step=8, prints=1998, rate=0.0001)
+    _s1_funding_set(
+        root,
+        "kraken-futures-funding-20261211",
+        subjects_s1._S1_KRAKEN_SYMBOLS,
+        first=datetime(2025, 12, 10, 9, tzinfo=UTC),
+        step=1,
+        prints=8055,
+        rate=0.00002,
+    )
     return root
 
 

@@ -270,6 +270,24 @@ Unlike the frozen `hot` baskets (pinned at the file level), the accruing operati
 - **Caveats:** the chain's; its `mvrv_z` column's σ counts BRK's 2010 days, which stand outside spec `00164` D13's tolerance, so `c3-onchain-reading` computes its own from 2011-01-01 (D7, `[iter-209]`).
 - **Consumers:** `c3-onchain-reading` (spec `00164` D12).
 
+### `derivatives-funding-20261211` (the ten USDT-M perpetuals' Binance funding through 2026-11-30; written once)
+
+- **Producer:** `zcrypto data rebuild derivatives-funding --no-push`, its manifest written 2026-12-11T13:54:20Z, from `https://data.binance.vision/data/futures/um/monthly/fundingRate` (the manifest's `provenance.source`).
+- **Layout:** `<SYMBOL>/funding.parquet` for `derivatives-funding`'s ten perpetuals, each from its first print (BTC and ETH 2020-01-01 00:00) to 2026-11-30 16:00, Binance's last complete month; `manifest.json` (identity `set`, `set_sha256` `8a3aab623e84f540e4046bfb8da61af940ae289cced26fc6515daf53d0d8315d`); 11 files.
+- **Schema:** `derivatives-funding`'s: `ts` (UTC, the settlement), `funding_rate`, `interval_hours`.
+- **Consumption convention:** read through `ObservedReader`, which attests it against the manifest; `s1-short-recent` reads its four core series as the funding through 2026-03-31 and as the proxy it compares Kraken's against over their overlap. Frozen and never rewritten. In `zcrypto.toml`'s `authored_sets`: pushed once to the hub's `hot/`, where `data fetch` carries it to each research node.
+- **Caveats:** Binance USDT-M funding is a proxy for Kraken futures' funding.
+- **Consumers:** `s1-short-recent` (spec `00177` D10).
+
+### `kraken-futures-funding-20261211` (Kraken futures' hourly funding for BTC, ETH, SOL and XRP, 2025-12-10 to 2026-12-11; written once)
+
+- **Producer:** `freeze_kraken_funding` (`cli/derivatives/kraken_funding.py`), plan `00177` Task 7 Step 1's call at code `327d84b9d`, its manifest written 2026-12-11T19:54:52Z, over four answers saved from `https://futures.kraken.com/derivatives/api/v3/historical-funding-rates?symbol=<symbol>` on 2026-12-11 at 13:19Z, their sha256 in the manifest's `provenance.raw_sha256`.
+- **Layout:** `PF_XBTUSD`, `PF_ETHUSD`, `PF_SOLUSD` and `PF_XRPUSD`, each `<symbol>/funding.parquet`, 8785, 8785, 8786 and 8786 rows from 2025-12-10 10:00 to 2026-12-11 14:00; `manifest.json` (identity `set`, `set_sha256` `e51b752813141f7593010eb2a4e53d45fb3424096ae8fb306f92bf83bb463cd7`); 5 files.
+- **Schema:** `ts` (UTC, the settlement), `funding_rate` (Kraken's `relativeFundingRate`, a rate on position value), `interval_hours` (1).
+- **Consumption convention:** read through `ObservedReader`, which attests it against the manifest; `s1-short-recent` charges the short Kraken's own funding from the first return after 2026-03-31. Frozen and never rewritten. In `zcrypto.toml`'s `authored_sets`: pushed once to the hub's `hot/`, where `data fetch` carries it to each research node.
+- **Caveats:** Kraken's public history serves one rolling year, so an earlier hour is no longer to be had from it. A missing hour carries no funding and is listed in the manifest's `provenance.missing_hours`. `ts` is the settlement, one hour after Kraken's own stamp, which Kraken's historical-funding-rates page defines as the start of the period the rate applies to.
+- **Consumers:** `s1-short-recent` (spec `00177` D10).
+
 ## private
 
 This machine's own state; never synced by `zcrypto data` or any other channel.

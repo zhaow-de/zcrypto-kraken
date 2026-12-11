@@ -484,3 +484,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #944 | 2026-12-08 | feat(engine): 00175 — rung 3 at NAV 2,500, a week decided on 3 placings | — | 00175 | — |
 | #952 | 2026-12-08 | docs(reference): 00175's switch records — converge, clear, restore read | — | 00175 | — |
 | #954 | 2026-12-09 | feat(engine): 00176, T0233 — the start registers orphan currencies | — | 00176 | T0233 |
+| #966 | 2026-12-11 | feat(research): iter-218 — the short side's first trial | iter-218 | 00177 | — |

@@ -364,6 +364,17 @@ def _drive_funding(tmp_path):
     return out / "manifest.json"
 
 
+def _drive_kraken_funding(tmp_path):
+    """Kraken's futures funding: one symbol, one saved hour."""
+    from cli.derivatives.kraken_funding import freeze_kraken_funding
+
+    raw = tmp_path / "funding-PF_XBTUSD.json"
+    raw.write_text(json.dumps({"rates": [{"timestamp": "2025-12-10T09:00:00Z", "relativeFundingRate": 0.00001}]}))
+    out = tmp_path / "kraken-funding"
+    freeze_kraken_funding({"PF_XBTUSD": raw}, out, written_at=WRITTEN_AT, source="a saved answer")
+    return out / "manifest.json"
+
+
 def _drive_oi(tmp_path):
     """The open-interest substrate: one perp, one published day."""
     from cli.derivatives.oi import build_oi_substrate
@@ -430,6 +441,7 @@ _PRODUCERS = {
     "cli/backfill/backfill.py": _drive_backfill,
     "cli/data/manifest.py": _drive_convert,
     "cli/derivatives/funding.py": _drive_funding,
+    "cli/derivatives/kraken_funding.py": _drive_kraken_funding,
     "cli/derivatives/oi.py": _drive_oi,
     "cli/ohlc/ingest.py": _drive_ingest,
     "cli/onchain/freeze.py": _drive_freeze,

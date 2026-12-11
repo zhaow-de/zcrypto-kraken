@@ -159,6 +159,7 @@ from cli.research.subject_core import (
 )
 from cli.research.subjects_c3 import C3_SUBJECTS
 from cli.research.subjects_p1 import P1_SUBJECTS
+from cli.research.subjects_s1 import S1_SUBJECTS
 from cli.risk.errors import RiskError
 from cli.validation import ValidationError, max_drawdown, reality_check_pvalue, sharpe
 
@@ -5596,6 +5597,7 @@ SUBJECTS: dict[str, Subject] = {
         seeds=(costs_ladder.SEED,),
     ),
     **P1_SUBJECTS,
+    **S1_SUBJECTS,
     **C3_SUBJECTS,
 }
 
