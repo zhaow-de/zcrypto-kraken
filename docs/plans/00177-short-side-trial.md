@@ -526,18 +526,24 @@ print(manifest['provenance']['missing_hours'])
 " "$RAW" "$OUT" "$SOURCE"
 ```
 
-  expected: four series, each from `2025-12-10T10:00:00+00:00` to an hour of 2026-12-11, then the missing hours' settlements — by the coordinator's read of 2026-12-11, 2026-05-09T07 for BTC and ETH, 2026-10-30T04 for all four, and two more per symbol before 2026-04-01. A refusal — two hours or more missing in a row — stops the task and goes to the owner; nothing is patched. `docs/reference/data-catalog-full.md` takes an entry for this set and one for `derivatives-funding-20261211`, each in the form of `btc-onchain-20261124T162656Z`'s — producer and source as its manifest names them, layout, schema, consumption convention, caveats, consumer `s1-short-recent` — this set's caveats that Kraken's public history serves one rolling year, that a missing hour carries no funding and is listed in the manifest, and that `ts` is the settlement, one hour after Kraken's own stamp. Both names join `zcrypto.toml`'s `authored_sets`, which `tests/test_cited_sets_reach_the_hub.py` asks of every set a reading cites; the catalog and the toml are one commit, `docs(reference): the two funding sets the short side's reading cites`. Then the push, from a directory that reads this branch's `zcrypto.toml` and the main checkout's `data/`:
+  expected: four series, each from `2025-12-10T10:00:00+00:00` to an hour of 2026-12-11, then the missing hours' settlements — by the coordinator's read of 2026-12-11, 2026-05-09T07 for BTC and ETH, 2026-10-30T04 for all four, and two more per symbol before 2026-04-01. A refusal — two hours or more missing in a row — stops the task and goes to the owner; nothing is patched. `docs/reference/data-catalog-full.md` takes an entry for this set and one for `derivatives-funding-20261211`, each in the form of `btc-onchain-20261124T162656Z`'s — producer and source as its manifest names them, layout, schema, consumption convention, caveats, consumer `s1-short-recent` — this set's caveats that Kraken's public history serves one rolling year, that a missing hour carries no funding and is listed in the manifest, and that `ts` is the settlement, one hour after Kraken's own stamp. Both names join `zcrypto.toml`'s `authored_sets`, which `tests/test_cited_sets_reach_the_hub.py` asks of every set a reading cites; the catalog and the toml are one commit, `docs(reference): the two funding sets the short side's reading cites`. Then the push of those two sets alone, as `zcrypto data rebuild` pushes what it mints — `zcrypto data push` walks every authored set, and the worktree's `data/` holds not all of them:
 
 ```bash
-mkdir -p .tmp/controller/push
-ln -sT "$PWD/zcrypto.toml" .tmp/controller/push/zcrypto.toml
-ln -sT /home/zhaow/Projects/zcrypto-kraken/data .tmp/controller/push/data
-(cd .tmp/controller/push && uv run zcrypto data push)
+uv run python - <<'EOF'
+from pathlib import Path
+
+from cli.config import load_config, resolve_push_dest
+from cli.data.sync import push_hot
+
+root = Path("/home/zhaow/Projects/zcrypto-kraken/data")
+sets = ["derivatives-funding-20261211", "kraken-futures-funding-20261211"]
+report = push_hot(root, [], resolve_push_dest(load_config()), extra_sets=sets)
+print(f"new={len(report.new_files)} skipped={report.skipped_existing}")
+EOF
 echo "rc=$?"
-rm .tmp/controller/push/data .tmp/controller/push/zcrypto.toml
 ```
 
-  expected: `rc=0` and `data push: new=16`, the two sets' 11 and 5 files; a larger count is another authored set's files the hub lacked, named in the pull request.
+  expected: `new=16 skipped=0`, the two sets' 11 and 5 files, and `rc=0`; anything else stops the task, since what reached the hub stays.
 - [ ] **Step 2: The as-of and the instrument** — `ohlc-rolling`, `derivatives-funding-20261211` and `kraken-futures-funding-20261211` linked into the worktree's `data/` from the main checkout's. `<AS_OF>` is `ohlc-rolling`'s head on the run day and at most 2026-12-10; `uv run zcrypto data rolling verify --as-of <AS_OF>` prints its line (for 2026-12-09: `302e2094fae0f4038ff4e9195e8d94fa9a340dbe968a9d090f806b5e8e49d907 files=852`). A head past 2026-12-10 is read as of 2026-12-10. Then the program below, saved as `.tmp/controller/prefix.py` and run as `uv run python .tmp/controller/prefix.py ohlc-rolling <AS_OF>` — arm A alone; expected `27337`, a Sharpe rounding to `1.5609`, the count of returns after the history (1518 for 2026-12-09) and the last bar's stamp; anything else is an instrument finding and the reading does not run.
 
 ```python
