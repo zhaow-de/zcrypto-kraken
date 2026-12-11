@@ -1,5 +1,5 @@
 """What more than one research test file reads of the other families': B4's, B3's and B1's keys, datasets and builders,
-P1's revalidation set, S1's set, the declared series and the compute errors a build may raise. Every file imports them
+P1's revalidation set, S1's sets, the declared series and the compute errors a build may raise. Every file imports them
 from here as `tests.research_family_fixtures`."""
 
 from __future__ import annotations
@@ -620,6 +620,28 @@ def _s1_trial_dataset(tmp_path: Path) -> Path:
     _s1_series(root, start=_S1_START, end=datetime(2021, 3, 1, 20, tzinfo=UTC), peak=datetime(2020, 11, 16, tzinfo=UTC))
     first = datetime(2020, 3, 1, tzinfo=UTC)
     _s1_funding_set(root, "derivatives-funding", PERP_SYMBOLS, first=first, step=8, prints=1300, rate=0.0001)
+    return root
+
+
+_S1_RECENT_FROM = datetime(2025, 1, 1, tzinfo=UTC)
+
+
+def _s1_recent_dataset(tmp_path: Path, *, kraken_prints: int = 8055) -> Path:
+    """Kraken's 8055 prints are the fewest the reading takes, the last an hour before the last close; the proxy's end 13 days
+    before it."""
+    root = tmp_path / "data"
+    end, peak = datetime(2026, 11, 10, 20, tzinfo=UTC), datetime(2026, 8, 20, tzinfo=UTC)
+    _s1_series(root, start=_S1_RECENT_FROM, end=end, peak=peak)
+    _s1_funding_set(root, "derivatives-funding-20261211", PERP_SYMBOLS, first=_S1_RECENT_FROM, step=8, prints=1998, rate=0.0001)
+    _s1_funding_set(
+        root,
+        "kraken-futures-funding-20261211",
+        subjects_s1._S1_KRAKEN_SYMBOLS,
+        first=datetime(2025, 12, 10, 9, tzinfo=UTC),
+        step=1,
+        prints=kraken_prints,
+        rate=0.00002,
+    )
     return root
 
 

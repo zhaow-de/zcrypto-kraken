@@ -73,6 +73,7 @@ from tests.research_family_fixtures import (
     _B4_SOL_PREFLIGHT_KEYS,
     _B4_SOL_START,
     _COMPUTE_ERRORS,
+    _S1_RECENT_FROM,
     _S1_START,
     _b1_hourly_exit_dataset,
     _b1_hourly_rv_bar_sentinels,
@@ -82,6 +83,7 @@ from tests.research_family_fixtures import (
     _b4_sol_dataset,
     _declared_series,
     _p1_revalidation_dataset,
+    _s1_recent_dataset,
     _s1_trial_dataset,
 )
 from tests.research_fixtures import (
@@ -370,6 +372,7 @@ _CONTRACT_DATASETS = {
     "c3-asopr-reentry": _c3_dataset,
     "c3-asopr-reentry-preflight": _c3_dataset,
     "s1-short-futures": lambda tmp_path, subject: (_s1_trial_dataset(tmp_path), _S1_START),
+    "s1-short-recent": lambda tmp_path, subject: (_s1_recent_dataset(tmp_path), _S1_RECENT_FROM),
 }
 
 

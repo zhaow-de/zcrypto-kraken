@@ -1,5 +1,7 @@
+import math
 from datetime import UTC, datetime, timedelta
 
+import polars as pl
 import pytest
 from pytest import approx
 
@@ -8,12 +10,14 @@ from cli.alpha.short_side import book_net
 from cli.derivatives.funding import PERP_SYMBOLS
 from cli.registry.errors import RegistryError
 from cli.registry.observed import ObservedReader
+from cli.registry.record import validate_metrics
 from cli.research import subjects, subjects_s1
 from cli.research.subject_core import SubjectError
 from cli.validation import max_drawdown
-from tests.research_family_fixtures import _s1_funding_set, _s1_trial_dataset
+from tests.research_family_fixtures import _s1_funding_set, _s1_recent_dataset, _s1_trial_dataset
 
 SUBJECT = "s1-short-futures"
+RECENT = "s1-short-recent"
 CORE = ("BTC", "ETH", "SOL", "XRP")
 
 
@@ -162,3 +166,46 @@ def test_the_trial_reads_the_full_history_alone(tmp_path):
         build(reader, "ohlc-test", None, as_of="2026-10-03")
     with pytest.raises(SubjectError, match="drop --window and --as-of"):
         build(reader, "ohlc-test", ("2020-01-01 00:00:00+00:00", "2020-06-01 00:00:00+00:00"))
+
+
+def test_the_recent_reading_scores_the_returns_after_the_history(tmp_path, monkeypatch):
+    root = _s1_recent_dataset(tmp_path)
+    books = subjects_s1._s1_books(ObservedReader(root), "ohlc-test", None, False)
+    monkeypatch.setattr(subjects_s1, "_s1_books", lambda *args: books)
+    subject = subjects.SUBJECTS[RECENT]
+
+    def reading() -> dict:
+        return subject.build(ObservedReader(root), "ohlc-test", None)
+
+    m = reading()
+
+    assert set(m) == subjects_s1._S1_RECENT_KEYS == subject.metric_keys
+    assert (m["in_sample_returns"], m["slice_returns"], m["subtotal_returns"]) == (2729, 1344, 1284)
+    months = [f"2026-{month:02d}" for month in range(4, 12)]
+    assert list(m["short_closes_per_month"]) == months
+    assert m["short_closes_per_month"]["2026-04"] == 0 < sum(m["short_closes_per_month"].values())
+    for name in ("arm_a", "margin", "margin_low", "futures"):
+        net = m[f"{name}_net_per_month"]
+        assert list(net) == months
+        assert math.fsum(net.values()) == approx(m[f"{name}_net_whole"])
+        assert math.fsum(net[month] for month in months[:7]) == approx(m[f"{name}_net_apr_oct"])
+    assert m["arm_a_net_whole"] == math.fsum(books.result.governed_net[2729:])
+    assert m["margin_low_net_whole"] > m["margin_net_whole"]
+    # The proxy's last print is 2026-10-28 16:00.
+    assert m["proxy_overlap_returns"] == 1264
+    assert m["funding_kraken_less_proxy"] > 0
+    assert m["kraken_missing_hours"] == {a: [] for a in CORE}
+
+    prints = root / "kraken-futures-funding-20261211" / "PF_XBTUSD" / "funding.parquet"
+    pl.read_parquet(prints).filter(pl.col("ts") != datetime(2026, 10, 30, 3, tzinfo=UTC)).write_parquet(prints)
+
+    holed = reading()
+
+    validate_metrics(holed, "metrics")
+    assert holed["kraken_missing_hours"] == {a: [2026103003] if a == "BTC" else [] for a in CORE}
+    assert holed["futures_net_whole"] < m["futures_net_whole"]
+    assert holed["margin_net_whole"] == m["margin_net_whole"]
+
+    _s1_recent_dataset(tmp_path, kraken_prints=8054)
+    with pytest.raises(SubjectError, match="Kraken's own funding over every one of them"):
+        reading()

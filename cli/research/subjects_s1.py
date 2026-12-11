@@ -22,7 +22,7 @@ from cli.alpha.short_side import book_net, book_positions, funding_by_index, sho
 from cli.derivatives.funding import PERP_SYMBOLS
 from cli.portfolio.crossfreq_system import _A2_LOOKBACK, _PPY_4H, CrossfreqSystemResult, _ffill_btc
 from cli.portfolio.record44_legs import DECISIVE_START, benchmark_4h_net_of_cost, calendar_year_slices
-from cli.portfolio.revalidation import RECORD_47_RETURNS, RECORD_47_SHARPE, SHARPE_TOLERANCE
+from cli.portfolio.revalidation import RECORD_47_RETURNS, RECORD_47_SHARPE, REFERENCE_LAST_BAR, SHARPE_TOLERANCE, prefix_end
 from cli.registry.observed import ObservedReader
 from cli.research.subject_core import (
     _N_RESAMPLES,
@@ -328,6 +328,90 @@ def _build_s1_short_futures(
         raise SubjectError(f"{_b2_over('s1-short-futures', None)} of {dataset}: {exc}") from exc
 
 
+_S1_RECENT_SERIES = ("arm_a", "margin", "margin_low", "futures")
+_S1_RECENT_KEYS = frozenset(
+    {
+        "in_sample_returns",
+        "in_sample_sharpe",
+        "slice_returns",
+        "subtotal_returns",
+        "short_closes_per_month",
+        "worst_rally_per_asset",
+        "kraken_missing_hours",
+        "proxy_overlap_returns",
+        "funding_kraken_less_proxy",
+    }
+) | {f"{name}_{key}" for name in _S1_RECENT_SERIES for key in ("net_per_month", "net_whole", "net_apr_oct", "max_drawdown")}
+
+
+def _s1_recent_metrics(books: _S1Books, proxy: dict, proxy_hours: dict, kraken: dict, kraken_hours: dict) -> dict:
+    config, close = _RECORD44_CONFIG, books.close
+    lo, hi = prefix_end(books.h4_ts, REFERENCE_LAST_BAR), len(close)
+    proxy_end, kraken_end = (min(hours[a][-1] for a in _S1_CORE) for hours in (proxy_hours, kraken_hours))
+    if hi - lo < 2 or kraken_end < books.h4_ts[-1] + timedelta(hours=3) or any(kraken[a][lo] is None for a in _S1_CORE):
+        raise ValidationError(
+            f"{hi - lo} returns follow the close at 2026-04-01 00:00, Kraken's funding ending {kraken_end}: the reading needs 2 "
+            "returns and Kraken's own funding over every one of them"
+        )
+    # Kraken's own funding from the first return after the history, the proxy's before it.
+    spliced = {a: [kraken[a][k] if k >= lo else proxy[a][k] for k in range(hi)] for a in _S1_CORE}
+    shorts = short_part(books.arm_b)
+    nets = (
+        books.result.governed_net,
+        _s1_nets(books, **_s1_margin("high"))[1],
+        _s1_nets(books, **_s1_margin("low"))[1],
+        _s1_nets(_s1_futures_books(books, _s1_window_start(books, proxy)), **_s1_futures(spliced))[1],
+    )
+    months = [f"{t:%Y-%m}" for t in close[lo:hi]]
+    subtotal = sum(1 for t in close[lo:hi] if t < _S1_SUBTOTAL_END)
+    both = [k for k in range(lo, hi) if close[k] < proxy_end]
+    held = [any(shorts[a][k] > 0 for a in config.assets) for k in range(lo, hi)]
+    due = {close[lo] + timedelta(hours=j) for j in range(1, 4 * (hi - lo))}
+    out: dict = {
+        "in_sample_returns": lo,
+        "in_sample_sharpe": sharpe(nets[0][:lo], periods_per_year=_PPY_4H),
+        "slice_returns": hi - lo,
+        "subtotal_returns": subtotal,
+        "short_closes_per_month": {m: sum(h for h, x in zip(held, months, strict=True) if x == m) for m in dict.fromkeys(months)},
+        "worst_rally_per_asset": {a: worst_rally(books.h4_prices[a][lo:], shorts[a][lo:hi]) for a in _S1_CORE},
+        # An hour Kraken's copy lacks carries no funding; every hour after the slice's first close but the last close's is due.
+        # As ints, YYYYMMDDHH: the registry refuses a string leaf.
+        "kraken_missing_hours": {a: [int(f"{t:%Y%m%d%H}") for t in sorted(due - set(kraken_hours[a]))] for a in _S1_CORE},
+        "proxy_overlap_returns": len(both),
+        "funding_kraken_less_proxy": math.fsum(
+            shorts[a][k] * (kraken[a][k] - (proxy[a][k] or 0.0)) for a in _S1_CORE for k in both
+        ),
+    }
+    for name, values in zip(_S1_RECENT_SERIES, nets, strict=True):
+        out[f"{name}_net_per_month"] = {
+            m: math.fsum(v for v, x in zip(values[lo:hi], months, strict=True) if x == m) for m in dict.fromkeys(months)
+        }
+        out[f"{name}_net_whole"] = math.fsum(values[lo:hi])
+        out[f"{name}_net_apr_oct"] = math.fsum(values[lo : lo + subtotal])
+        out[f"{name}_max_drawdown"] = max_drawdown(values[lo:hi])
+    return out
+
+
+def _build_s1_short_recent(
+    reader: ObservedReader,
+    dataset: str,
+    window: tuple[str, str] | None,
+    as_of: str | None = None,
+    accept_holes: bool = False,
+) -> dict:
+    if window is not None:
+        raise SubjectError(
+            f"{_b2_over('s1-short-recent', window)}: it scores a slice of the full build and reads no window: drop --window"
+        )
+    try:
+        books = _s1_books(reader, dataset, as_of, accept_holes)
+        proxy = _s1_funding(reader, _S1_PROXY_RECENT, PERP_SYMBOLS, books.h4_ts)
+        kraken = _s1_funding(reader, _S1_KRAKEN, _S1_KRAKEN_SYMBOLS, books.h4_ts)
+        return _s1_recent_metrics(books, *proxy, *kraken)
+    except EVALUATION_ERRORS as exc:
+        raise SubjectError(f"{_b2_over('s1-short-recent', None)} of {dataset}: {exc}") from exc
+
+
 S1_SUBJECTS: dict[str, Subject] = {
     "s1-short-futures": Subject(
         "s1-short-futures",
@@ -344,5 +428,14 @@ S1_SUBJECTS: dict[str, Subject] = {
         ),
         family="S1",
         n_trials=_S1_N_TRIALS,
+    ),
+    "s1-short-recent": Subject(
+        "s1-short-recent",
+        (1440, 240),
+        _RECORD44_CONFIG.assets,
+        _build_s1_short_recent,
+        spec=_SPEC,
+        metric_keys=_S1_RECENT_KEYS,
+        seeds=(),
     ),
 }
