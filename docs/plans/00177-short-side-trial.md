@@ -1,10 +1,10 @@
-# The short side's first trial — record 47's book with a short side, priced for margin and for futures Implementation Plan
+# The short side's first trial — record 47's book with a short side, judged as Kraken futures Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Two S1 trial records on `docs/reference/trial-registry.jsonl` — record 47's book with the 4h arms' own short direction inside a confirmed BTC bear, priced for Kraken spot margin and for Kraken futures, each judged by spec 00177 D8's matrix on data to 2026-03-31 — and one reading of the same books over 2026-04-01 to `ohlc-rolling`'s as-of with Kraken's own futures funding, the rule fixed by the spec's sha256 before any return of an arm holding a short is computed over real data.
+**Goal:** One S1 trial record on `docs/reference/trial-registry.jsonl` — record 47's book with the 4h arms' own short direction inside a confirmed BTC bear, priced for Kraken futures and judged by spec 00177 D8's matrix on data to 2026-03-31, its Kraken spot-margin pricing reported in the same record and deciding nothing — and one reading of the same books over 2026-04-01 to `ohlc-rolling`'s as-of with Kraken's own futures funding, the rule fixed by the spec's sha256 before any return of an arm holding a short is computed over real data.
 
-**Architecture:** The compute is one new module, `cli/alpha/short_side.py`: the sleeve, the book through record 47's own caps and limits, funding per return index, and one net-of-cost function both pricings call. Three subjects live in `cli/research/subjects_s1.py` beside the frozen `cli/research/subjects.py`, which merges them; arm A is `_crossfreq_book`'s build, never rebuilt. `cli/derivatives/kraken_funding.py` freezes the coordinator's raw copy of Kraken's funding into a set `ObservedReader` attests. The family's budget is one literal in `cli/registry/budget.py`. Nothing under `cli/engine`, `cli/capture` or `infra/` changes.
+**Architecture:** The compute is one new module, `cli/alpha/short_side.py`: the sleeve, the book through record 47's own caps and limits, funding per return index, and one net-of-cost function every pricing calls. Two subjects live in `cli/research/subjects_s1.py` beside the frozen `cli/research/subjects.py`, which merges them; arm A is `_crossfreq_book`'s build, never rebuilt. `cli/derivatives/kraken_funding.py` freezes the coordinator's raw copy of Kraken's funding into a set `ObservedReader` attests. The family's budget is one literal in `cli/registry/budget.py`. Nothing under `cli/engine`, `cli/capture` or `infra/` changes.
 
 **Tech Stack:** Python 3.15, polars, `cli.alpha.a2.a2_book_returns`, `cli.alpha.b3_overlay.btc_short_state`, `cli.alpha.b4.shortfall_carry`, `cli.alpha.killbar`, `cli.portfolio.crossfreq_system`, `cli.registry.observed.ObservedReader`, pytest, `infra/scripts/mutate-probe.sh`.
 
@@ -14,21 +14,20 @@
 
 - **The hash rule (spec D11):** until the controller takes the spec's sha256 in Task 6, nobody computes a return of an arm holding a short over real data. Tasks 1–5 prove everything on the synthetic sets their fixtures write under `tmp_path`; no dispatch runs `zcrypto research eval` for an `s1-…` subject over `data/`, calls `book_net` with a short over `data/`, links or reads `data/ohlc-rolling`, `data/derivatives-funding-20261211` or `data/kraken-futures-funding-20261211`, or opens the main checkout's `.local/shorts/`. The worktree's links `data/ohlc-full` and `data/derivatives-funding` stay, for the data-gated tests the suite already has.
 - **No endpoint:** no task calls Kraken, Binance or any network; `freeze_kraken_funding` reads files.
-- **The fences are code that ran:** every Python fence below is cut from the author's scratch implementation of this plan, which passed the cases the tasks describe on a detached tree at `fa0baf624` and printed Task 6 Step 2's two lines over `ohlc-full`; the names a fence reads and the prose defines are that implementation's. A task changes a fence only for a reason its report states.
-- **The constants** are the fence under Task 3 Step 3, each from spec D3–D10; the instrument's 27337 returns at Sharpe 1.5609 within 0.00005 are `cli/portfolio/revalidation.py`'s, imported.
+- **The fences are code that ran:** every fence below is cut from the author's scratch implementation of this plan, which passed the cases the tasks describe on a detached tree at `86d18e530` and printed Task 6 Step 2's two lines over `ohlc-full`; the names a fence reads and the prose defines are that implementation's. A task changes a fence only for a reason its report states.
 - Commits: Conventional Commits; the message says what changed and the result line of the test command it names, pasted; one state-changing git command per Bash call; never an amend, `--no-verify` or `git stash`; every commit ends with the two trailer lines the dispatch names; `uv run pre-commit run -a` clean before each.
 - A comment or docstring stays only where a reader would do something differently without it; no operator-read string — the README row, `no_verdict`, an error message — names an iteration, a spec number or a decision number.
 - Probes: each guard a task's Probe step lists, through its own case, with `infra/scripts/mutate-probe.sh` on the committed tree, never through a case `tests/slow-cases.txt` lists; the verdict lines into `.local/iter218/probes-task-<N>.txt` (`mkdir -p .local/iter218` once), carried whole into the next commit's message.
-- The worktree is `.claude/worktrees/short-side`; the main checkout's `data/` is written once, by the controller, in Task 7 Step 1. `mkdir -p .tmp/implementer` before the first write under it or the first pytest run. A new case of 10 s or more by `--durations=0` joins `tests/slow-cases.txt` in its sort order, in the task that adds it.
+- The worktree is `.claude/worktrees/short-side`; the main checkout's `data/` is written once, by the controller, in Task 7 Step 1. `mkdir -p .tmp/implementer` before the first write under it or the first pytest run; every pytest run below carries `-q -p no:cacheprovider --basetemp=.tmp/implementer/pt`, written `…` after its first use. A new case of 10 s or more joins `tests/slow-cases.txt` in its sort order, in the task that adds it.
 
 ## Review Focus
 
 1. Arm A is untouched: with a sleeve of zeros `book_positions` and `book_net` return the builder's limited book, ungoverned net and governed net to the bit, on the synthetic set (Task 3) and on `ohlc-full` (Task 6 Step 2's first line).
-2. One position path: both ruled builds call `_s1_books` and differ only in the pricing dict, the window start and `n_trials`; a trial build refuses `--window` and `--as-of`, and reads funding through a window ending one second before the price set's last close.
-3. `_s1_verdict` is spec D8's table row for row: `<= 0` rejects, `>= 0.025` parks, the drawdown bound is `<=`.
-4. Stress multiplies every charge, funding paid included, and no receipt; the low band and the waived receipts decide nothing.
+2. One position path and one judge: `_s1_metrics` passes the futures pricing alone to `a1_kill_bar` and `net_of_cost_verdict`; the margin figures come from `_s1_side`, which calls neither, and `_s1_verdict` reads no `margin_…` key. The build refuses `--window` and `--as-of` and reads funding through a window ending one second before the price set's last close.
+3. `_s1_verdict` is spec D8's table row for row: `<= 0` rejects, `>= 0.05` parks, the drawdown bound is `<=`.
+4. Stress multiplies every charge, funding paid included, and no receipt; the waived receipts decide nothing.
 5. The freeze holds: the frozen module gains one import and one merged entry; `subjects_s1.py` never imports it.
-6. The reading takes Kraken's funding from the first return after the 2026-03-31 20:00 bar and refuses a copy that ends before the last close's hour; its April–October subtotal is its first seven months' sum.
+6. Kraken's holes: `freeze_kraken_funding` keeps a single missing hour and names it, and refuses two in a row; the reading takes Kraken's funding from the first return after the 2026-03-31 20:00 bar, names the hours it lacks, and refuses a copy that ends before the last close's hour.
 
 ---
 
@@ -198,30 +197,30 @@ def worst_rally(closes: list[float | None], short: list[float]) -> float:
 **Files:**
 - Modify: `cli/registry/budget.py`, `tests/test_trial_registry_provenance.py` (`test_the_budgets_and_buckets_are_the_master_plans_literals`), `docs/research/00.master-plan.md` (§12's "Converted to autonomous-with-defaults" paragraph)
 
-- [ ] **Step 1: The owner's size first** — the size is the owner's word on the `[iter-218]` ruling entry of `docs/research/10.phase4-decisions.md`, where the spec's proposal, 4, stands until that word; the controller pastes the word into the dispatch, and without it the task does not start. `<N>` below is that size.
-- [ ] **Step 2: The failing test** — the literal test's two asserts become `budget.BUDGET == {"A": 40, "B": 25, "C": 10, "S": <N>}` and `budget.BUCKET_OF == {…, "P1": None, "S1": "S"}`; `uv run pytest tests/test_trial_registry_provenance.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k budgets_and_buckets` fails on the first.
-- [ ] **Step 3: The literals** — `BUCKET_OF` gains `"S1": "S"` and `BUDGET` gains `"S": <N>`, the comment above them naming the bucket as the short side's, opened by the owner's ruling of 2026-12-11; in the master plan, `trial budgets (A=40 per family, B=25, C=10;` becomes `trial budgets (A=40 per family, B=25, C=10, S=<N> for the short side's family S1 — [iter-218] in 10.phase4-decisions.md;`, the two names in backticks. The same command: `1 passed`.
-- [ ] **Step 4: Probe and commit** — probe: `"S": <N>` → `"S": <N+1>` in `budget.py`, through the literal test. Commit `feat(registry): the short side's trial budget`, the owner's word quoted in the message.
+- [ ] **Step 1: The failing test** — the literal test's two asserts become `budget.BUDGET == {"A": 40, "B": 25, "C": 10, "S": 3}` and `budget.BUCKET_OF == {…, "P1": None, "S1": "S"}`; `uv run pytest tests/test_trial_registry_provenance.py … -k budgets_and_buckets` fails on the first.
+- [ ] **Step 2: The literals** — `BUCKET_OF` gains `"S1": "S"` and `BUDGET` gains `"S": 3`, the comment above them naming the bucket as the short side's, sized by the owner on 2026-12-11; in the master plan, `trial budgets (A=40 per family, B=25, C=10;` becomes `trial budgets (A=40 per family, B=25, C=10, S=3 for the short side's family S1 — [iter-218] in 10.phase4-decisions.md;`, the two names in backticks. The same command: `1 passed`.
+- [ ] **Step 3: Probe and commit** — probe: `"S": 3` → `"S": 4` in `budget.py`, through the literal test. Commit `feat(registry): the short side's trial budget`, its message quoting the question the owner was asked on 2026-12-11, "Shall I update the spec so futures decides, with a budget of three trials, and start the review?", and the answer, "yes, please".
 
-### Task 3: the two trials — `cli/research/subjects_s1.py` (spec D2, D8, D11)
+### Task 3: the trial — `s1-short-futures` in `cli/research/subjects_s1.py` (spec D2, D4, D5, D8, D11)
 
 **Files:**
 - Create: `cli/research/subjects_s1.py`, `tests/test_research_s1_short.py`
 - Modify: `cli/research/subjects.py` (one import, one merged entry), `tests/research_family_fixtures.py`, `tests/test_research_subjects_contract.py`, `tests/conftest.py`, `tests/test_conftest_nets.py`, `tests/test_registry_replay.py` (docstring), `README.md` (the `--subject` row), `tests/slow-cases.txt`
 
 - [ ] **Step 1: The fixtures**, in `tests/research_family_fixtures.py`: `_S1_START = datetime(2020, 1, 1, tzinfo=UTC)` and three functions. `_s1_series(root, *, start, end, peak)` writes, for each of `subjects._ASSETS` (index `i`) at 1440 and 240 minutes, one bar per interval opening from `start` through `end`, in `_rows`' column order, with close `100 · exp(0.0001 · min(h, top) − 0.00025 · max(0, h − top)) · (1 + 0.05 · sin(h / 28 + 0.7 · i))`, `h` the hours from `start` to the bar's close and `top` the hours from `start` to `peak` — a rise then a fall, so the state holds and the arms turn short. `_s1_funding_set(root, dataset, symbols, *, first, step, prints, rate)` writes one `<symbol>/funding.parquet` per core asset in `_b2_dataset`'s funding schema, `prints` prints `step` hours apart from `first`, each `rate`. `_s1_trial_dataset(tmp_path)` writes the series 2020-01-01 → 2021-03-01 20:00 with peak 2020-11-16 and `derivatives-funding` by `PERP_SYMBOLS` — first print 2020-03-01 00:00, step 8, 1300 prints, rate 0.0001 — and returns `tmp_path / "data"`.
-- [ ] **Step 2: The failing tests** — `tests/test_research_s1_short.py`, five functions, 12 cases, failing at the import of `subjects_s1` until Step 3; a module-scoped fixture `trial` returns `(root, books, funding)` from `_s1_trial_dataset`, `subjects_s1._s1_books(reader, "ohlc-test", None, False)` and `subjects_s1._s1_funding(reader, "derivatives-funding", PERP_SYMBOLS, books.h4_ts)[0]`.
+- [ ] **Step 2: The failing tests** — `tests/test_research_s1_short.py`, five functions, 11 cases, failing at the import of `subjects_s1` until Step 3; a module-scoped fixture `trial` returns `(root, books, funding)` from `_s1_trial_dataset`, `subjects_s1._s1_books(reader, "ohlc-test", None, False)` and `subjects_s1._s1_funding(reader, "derivatives-funding", PERP_SYMBOLS, books.h4_ts)[0]`.
   - `test_a_zero_short_side_is_the_builders_book_to_the_bit`: `book_positions(result.sleeve_positions, zeros)` equals `books.arm_a`, and `book_net` of it under `_s1_futures({})` equals `(result.ungoverned_net, result.governed_net)` with `==`; arm A holds no negative position, arm B's BTC does, and the arms differ on core assets alone.
-  - `test_both_pricings_score_one_position_path`: `_s1_window_start(books, funding) == 358`; margin scored at `start=0, n_trials=1`, futures at `start=358, n_trials=2`; both key sets equal `_S1_METRIC_KEYS` and the registered subject's; `first_engaged` equal and above 358, `short_closes` equal and positive, `episodes` equal, `short_price_pct_nav_yr` equal to `approx`; `short_financing_pct_nav_yr` negative under margin and positive under futures; `short_trading_pct_nav_yr` margin < futures < 0; the margin sensitivity mean above its deciding mean and the futures one below its own; `_s1_verdict(margin) is None`.
+  - `test_the_record_scores_futures_and_reports_margin_beside_it`: `_s1_window_start(books, funding) == 358`; `m = _s1_metrics(books, funding, start=358, n_trials=1)` has the key set `_S1_METRIC_KEYS`, the registered subject's; `window_start` 358 and `first_engaged_full == first_engaged > 358`; `short_closes` positive; `financing_pct_nav_yr > 0 > trading_pct_nav_yr`; the sensitivity mean below the head-to-head mean; `margin_high_window_price_pct_nav_yr` equal to `price_pct_nav_yr` to `approx`; `margin_high_window_trading_pct_nav_yr < trading_pct_nav_yr`; `margin_high_window_mean_outperf < margin_low_window_mean_outperf <` the head-to-head mean; the high band's window financing twice the low band's to `approx` and both negative; `_s1_verdict(m) is None`. Then, `a1_kill_bar` patched to a dict of ones over its seven keys the build reads, `late = _s1_metrics(…, start=m["first_engaged"] + 10, …)`: `late["first_engaged_full"] == m["first_engaged"] < late["first_engaged"]`, `margin_high_full_price_pct_nav_yr` unchanged to `approx`, and different from `late`'s `margin_high_window_price_pct_nav_yr`.
   - `test_the_futures_window_opens_where_every_core_asset_priced_before_its_first_print_is_funded`: a hand-built `_S1Books` of six stamps, SOL priced from index 3; ETH's and SOL's funding `None` at indices 0–1 gives 2; SOL's `None` at 0–3 gives 4.
-  - `test_the_matrix`, 7 rows over `{"arm_a_returns": 27337, "arm_a_ann_sharpe_noc": 1.5609, "passes": 1, "head_to_head_mean_outperf_primary": 1e-6, "head_to_head_spa_p_primary": 0.0249, "max_drawdown_primary": 0.12, "arm_a_max_drawdown_primary": 0.1}`: unchanged → `adopt`; `arm_a_returns` 27336 → `None`; `arm_a_ann_sharpe_noc` 1.56095 → `None`; `passes` 0 → `reject`; mean 0.0 → `reject`; p 0.025 → `park`; `max_drawdown_primary` 0.1201 → `park`.
-  - `test_a_trial_reads_the_full_history_alone`, both ruled subjects: the registered build with an `as_of`, and with a window, raises `SubjectError` matching `drop --window and --as-of`.
+  - `test_the_matrix`, 7 rows over `{"arm_a_returns": 27337, "arm_a_ann_sharpe_noc": 1.5609, "passes": 1, "head_to_head_mean_outperf_primary": 1e-6, "head_to_head_spa_p_primary": 0.0499, "max_drawdown_primary": 0.12, "arm_a_max_drawdown_primary": 0.1}`: unchanged → `adopt`; `arm_a_returns` 27336 → `None`; `arm_a_ann_sharpe_noc` 1.56095 → `None`; `passes` 0 → `reject`; mean 0.0 → `reject`; p 0.05 → `park`; `max_drawdown_primary` 0.1201 → `park`.
+  - `test_the_trial_reads_the_full_history_alone`: the registered build with an `as_of`, and with a window, raises `SubjectError` matching `drop --window and --as-of`.
 - [ ] **Step 3: The module.** Its constants, its books and its scoring are the two fences below, in file order; around them, by contract:
-  - `_s1_funding(reader, dataset, symbols, h4_ts)` → `(funding, end)`: per core asset, `reader.read_series(dataset, f"{symbols[asset]}/funding.parquet", window=(h4_ts[0], h4_ts[-1] + 4 h − 1 s))`, the bounds as `isoformat(sep=" ")`, mapped through `funding_by_index`; `end` the earliest of the four last prints' stamps truncated to the hour; a `PolarsError` or `RegistryError` re-raised as a `SubjectError` naming `dataset/relpath`.
-  - `_s1_margin(band)` → `{"short_cost": _RECORD44_CONFIG.cost_per_side, "carry": {a: margin_rate(a, band=band) for a in _S1_CORE}, "funding": {}}`; `_s1_futures(funding, *, receipts=True)` → `{"short_cost": _S1_FUTURES_COST, "carry": {}, "funding": funding}`, with `receipts=False` every rate `f` replaced by `min(f, 0.0)` and a `None` kept.
+  - `_s1_funding(reader, dataset, symbols, h4_ts)` → `(funding, hours)`: per core asset, `reader.read_series(dataset, f"{symbols[asset]}/funding.parquet", window=(h4_ts[0], h4_ts[-1] + 4 h − 1 s))`, the bounds as `isoformat(sep=" ")`, mapped through `funding_by_index`; `hours` each asset's print stamps truncated to the hour; a `PolarsError` or `RegistryError` re-raised as a `SubjectError` naming `dataset/relpath`.
+  - `_s1_margin(band)` → `{"short_cost": _RECORD44_CONFIG.cost_per_side, "carry": {a: margin_rate(a, band=band) for a in _S1_CORE}, "funding": {}}`; `_s1_futures(funding, *, receipts=True)` → `{"short_cost": _S1_FUTURES_COST, "carry": {}, "funding": funding}`, with `receipts=False` every rate `f` replaced by `min(f, 0.0)` and a `None` kept; `_s1_nets(books, **priced)` → `book_net(books.arm_b, books.returns, books.result.day_index, config=_RECORD44_CONFIG, **priced)`.
   - `_s1_window_start(books, funding)` → the largest, over the core assets whose first priced index precedes their first funded index, of that funded index; 0 when none does.
-  - `_build_s1_short_margin` and `_build_s1_short_futures`, `(reader, dataset, window, as_of=None, accept_holes=False)`: a window or an as-of is refused with `SubjectError(f"{_b2_over(subject, window)}: it reads a frozen set's full history, never a window or the rolling dataset as of a day: drop --window and --as-of")`; margin returns `_s1_metrics(books, _s1_margin("high"), _s1_margin("low"), start=0, n_trials=_S1_MARGIN_N_TRIALS)`; futures reads `_S1_PROXY` by `PERP_SYMBOLS` and returns `_s1_metrics(books, _s1_futures(funding), _s1_futures(funding, receipts=False), start=_s1_window_start(books, funding), n_trials=_S1_FUTURES_N_TRIALS)`, each count read from the module at call time; `EVALUATION_ERRORS` re-raised as `SubjectError(f"{_b2_over(subject, None)} of {dataset}: {exc}")`.
-  - `S1_SUBJECTS`: both as `Subject(name, (1440, 240), _RECORD44_CONFIG.assets, build, spec=_SPEC, metric_keys=_S1_METRIC_KEYS, seeds=(42,), verdict=_s1_verdict, no_verdict="instrument finding: arm A does not rebuild record 47's book, 27337 returns at Sharpe 1.5609; no verdict, no trial spent", family="S1", n_trials=<its count>)`.
+  - `_S1_SIDE_KEYS`: the six keys of `_s1_side`'s dict, in its order; `_S1_METRIC_KEYS`: the frozenset of the 35 keys `_s1_metrics` names and the 24 names `margin_<band>_<span>_<key>` its closing loop writes.
+  - `_build_s1_short_futures(reader, dataset, window, as_of=None, accept_holes=False)`: a window or an as-of is refused with `SubjectError(f"{_b2_over('s1-short-futures', window)}: it reads a frozen set's full history, never a window or the rolling dataset as of a day: drop --window and --as-of")`; else `_s1_metrics(books, funding, start=_s1_window_start(books, funding), n_trials=_S1_N_TRIALS)` over `_S1_PROXY` by `PERP_SYMBOLS`, the count read from the module at call time; `EVALUATION_ERRORS` re-raised as `SubjectError(f"{_b2_over('s1-short-futures', None)} of {dataset}: {exc}")`.
+  - `S1_SUBJECTS`: `Subject("s1-short-futures", (1440, 240), _RECORD44_CONFIG.assets, _build_s1_short_futures, spec=_SPEC, metric_keys=_S1_METRIC_KEYS, seeds=(42,), verdict=_s1_verdict, no_verdict="instrument finding: arm A does not rebuild record 47's book, 27337 returns at Sharpe 1.5609; no verdict, no trial spent", family="S1", n_trials=_S1_N_TRIALS)`.
 
 ```python
 _SPEC = "docs/specs/00177-short-side-trial-design.md"
@@ -229,10 +228,9 @@ _SPEC = "docs/specs/00177-short-side-trial-design.md"
 _S1_CORE = ("BTC", "ETH", "SOL", "XRP")
 _S1_STATE = {"window": 1200, "band": 0.0, "lookbacks": (120, 360, 720)}
 _S1_FUTURES_COST = 0.0025
-_S1_SPA_BELOW = 0.025
+_S1_SPA_BELOW = 0.05
 _S1_DRAWDOWN_BOUND = 1.2
-_S1_MARGIN_N_TRIALS = 1
-_S1_FUTURES_N_TRIALS = 2
+_S1_N_TRIALS = 1
 _S1_SUBTOTAL_END = datetime(2026, 11, 1, tzinfo=UTC)
 _S1_PROXY = "derivatives-funding"
 _S1_PROXY_RECENT = "derivatives-funding-20261211"
@@ -279,25 +277,39 @@ def _s1_books(reader: ObservedReader, dataset: str, as_of: str | None, accept_ho
 ```
 
 ```python
-def _per_nav_year(total: float, returns: int) -> float:
-    return total / returns * _PPY_4H * 100
+def _s1_side(books: _S1Books, pricing: dict, first: int) -> dict[str, float]:
+    """From return index `first` under `pricing`: arm B's governed net against arm A's, and the ungoverned difference split
+    into the positions' price effect, the financing the pricing charges or pays, and the trading that remains."""
+    n, assets = len(books.close), _RECORD44_CONFIG.assets
+    raw_b, gov_b = _s1_nets(books, **pricing)
+    unfinanced = _s1_nets(books, short_cost=pricing["short_cost"], carry={}, funding={})[0]
+    gov_a = books.result.governed_net
+    price = math.fsum((books.arm_b[a][k] - books.arm_a[a][k]) * books.returns[a][k] for a in assets for k in range(first, n))
+    financing = math.fsum(raw_b[first:]) - math.fsum(unfinanced[first:])
+    whole = math.fsum(raw_b[first:]) - math.fsum(books.result.ungoverned_net[first:])
+    a_year = _PPY_4H * 100 / (n - first)
+    return {
+        "mean_outperf": statistics.fmean(b - a for b, a in zip(gov_b[first:], gov_a[first:], strict=True)),
+        "contribution_pct_nav_yr": (math.fsum(gov_b[first:]) - math.fsum(gov_a[first:])) * a_year,
+        "price_pct_nav_yr": price * a_year,
+        "trading_pct_nav_yr": (whole - price - financing) * a_year,
+        "financing_pct_nav_yr": financing * a_year,
+        "max_drawdown": max_drawdown(gov_b[first:]),
+    }
 
 
-def _s1_metrics(books: _S1Books, pricing: dict, sensitivity: dict, *, start: int, n_trials: int) -> dict:
-    """The kill bar over the returns from `start`, and the head-to-head and the short side's size from the first return
-    index at or after it where the arms differ. The governor's state at `start` is the full path's."""
-    config, n, close, day_index = _RECORD44_CONFIG, len(books.close), books.close, books.result.day_index
-    first = next((k for k in range(start, n) if any(books.arm_b[a][k] != books.arm_a[a][k] for a in config.assets)), n)
+def _s1_metrics(books: _S1Books, funding: dict[str, list[float | None]], *, start: int, n_trials: int) -> dict:
+    """The futures pricing judged over the returns from `start`: the kill bar from it, the head-to-head and the short side's
+    size from the first return index at or after it where the arms differ. The margin pricing is reported beside it at both
+    bands, over that span and from the arms' first difference in the full history. The governor's state at `start` is the
+    full path's."""
+    config, n, close = _RECORD44_CONFIG, len(books.close), books.close
+    differ = [k for k in range(n) if any(books.arm_b[a][k] != books.arm_a[a][k] for a in config.assets)]
+    first = next((k for k in differ if k >= start), n)
     if n - first < 2:
         raise ValidationError(f"{n - first} return indices follow the short side's first engagement, and the head-to-head needs 2")
-
-    def net(**priced) -> tuple[list[float], list[float]]:
-        return book_net(books.arm_b, books.returns, day_index, config=config, **priced)
-
-    raw_a, gov_a = books.result.ungoverned_net, books.result.governed_net
-    raw_b, gov_b = net(**pricing)
-    gov_x15, gov_s = net(**pricing, stress=1.5)[1], net(**sensitivity)[1]
-    raw_unfinanced = net(short_cost=pricing["short_cost"], carry={}, funding={})[0]
+    pricing, gov_a = _s1_futures(funding), books.result.governed_net
+    gov_b, gov_x15 = _s1_nets(books, **pricing)[1], _s1_nets(books, **pricing, stress=1.5)[1]
     bench = benchmark_4h_net_of_cost(books.h4_prices, cost_per_side=config.cost_per_side)
     bar = a1_kill_bar(
         gov_b[start:],
@@ -313,16 +325,15 @@ def _s1_metrics(books: _S1Books, pricing: dict, sensitivity: dict, *, start: int
         n_resamples=_N_RESAMPLES,
     )
     head = net_of_cost_verdict(gov_b[first:], gov_a[first:], mean_block=30, seed=42, n_resamples=_N_RESAMPLES)
+    side = _s1_side(books, pricing, first)
     shorts = short_part(books.arm_b)
     held = [any(shorts[a][k] > 0 for a in config.assets) for k in range(n)]
-    moved = math.fsum((books.arm_b[a][k] - books.arm_a[a][k]) * books.returns[a][k] for a in config.assets for k in range(first, n))
-    financing = math.fsum(raw_b[first:]) - math.fsum(raw_unfinanced[first:])
-    whole = math.fsum(raw_b[first:]) - math.fsum(raw_a[first:])
-    return {
+    out = {
         "arm_a_returns": len(gov_a),
         "arm_a_ann_sharpe_noc": sharpe(gov_a, periods_per_year=_PPY_4H),
         "window_start": start,
         "first_engaged": first,
+        "first_engaged_full": differ[0],
         "primary_returns": n - first,
         "passes": int(bar["passes"]),
         "dsr": bar["dsr"],
@@ -333,15 +344,13 @@ def _s1_metrics(books: _S1Books, pricing: dict, sensitivity: dict, *, start: int
         "worst_slice_relative_pass": int(bar["worst_slice_pass"]),
         "head_to_head_mean_outperf_primary": head["mean_outperformance"],
         "head_to_head_spa_p_primary": head["spa_p_value"],
-        "sensitivity_mean_outperf_primary": statistics.fmean(s - a for s, a in zip(gov_s[first:], gov_a[first:], strict=True)),
-        "max_drawdown_primary": max_drawdown(gov_b[first:]),
+        "sensitivity_mean_outperf_primary": _s1_side(books, _s1_futures(funding, receipts=False), first)["mean_outperf"],
+        "max_drawdown_primary": side["max_drawdown"],
         "arm_a_max_drawdown_primary": max_drawdown(gov_a[first:]),
+        "arm_a_max_drawdown_full": max_drawdown(gov_a[differ[0] :]),
         "ann_sharpe_noc": sharpe(gov_b[start:], periods_per_year=_PPY_4H),
         "arm_a_ann_sharpe_noc_window": sharpe(gov_a[start:], periods_per_year=_PPY_4H),
-        "contribution_pct_nav_yr": _per_nav_year(math.fsum(gov_b[first:]) - math.fsum(gov_a[first:]), n - first),
-        "short_price_pct_nav_yr": _per_nav_year(moved, n - first),
-        "short_financing_pct_nav_yr": _per_nav_year(financing, n - first),
-        "short_trading_pct_nav_yr": _per_nav_year(whole - moved - financing, n - first),
+        **{key: side[key] for key in _S1_SIDE_KEYS[1:5]},
         "net_per_year": per_year_sums(gov_b[start:], close[start:]),
         "arm_a_net_per_year": per_year_sums(gov_a[start:], close[start:]),
         "max_drawdown_per_year": per_year_max_drawdown(gov_b[start:], close[start:]),
@@ -353,16 +362,10 @@ def _s1_metrics(books: _S1Books, pricing: dict, sensitivity: dict, *, start: int
         "episodes": len(spells(held[start:])),
         "worst_rally_per_asset": {a: worst_rally(books.h4_prices[a][start:], shorts[a][start:]) for a in _S1_CORE},
     }
-
-
-_S1_METRIC_KEYS = frozenset(
-    "arm_a_returns arm_a_ann_sharpe_noc window_start first_engaged primary_returns passes dsr dsr_pass spa_p_decisive spa_pass "
-    "cost_stress_pass worst_slice_relative_pass head_to_head_mean_outperf_primary head_to_head_spa_p_primary "
-    "sensitivity_mean_outperf_primary max_drawdown_primary arm_a_max_drawdown_primary ann_sharpe_noc arm_a_ann_sharpe_noc_window "
-    "contribution_pct_nav_yr short_price_pct_nav_yr short_financing_pct_nav_yr short_trading_pct_nav_yr net_per_year "
-    "arm_a_net_per_year max_drawdown_per_year arm_a_max_drawdown_per_year short_closes_per_year short_closes short_share "
-    "short_gross_mean episodes worst_rally_per_asset".split()
-)
+    for band in ("high", "low"):
+        for span, at in (("window", first), ("full", differ[0])):
+            out |= {f"margin_{band}_{span}_{key}": value for key, value in _s1_side(books, _s1_margin(band), at).items()}
+    return out
 
 
 # The spec's matrix: a change to it is a new spec and a new trial, never an edit here.
@@ -376,25 +379,26 @@ def _s1_verdict(m: dict) -> str | None:
     return "adopt" if m["max_drawdown_primary"] <= _S1_DRAWDOWN_BOUND * m["arm_a_max_drawdown_primary"] else "park"
 ```
 
-- [ ] **Step 4: The registrations** — `cli/research/subjects.py`: `from cli.research.subjects_s1 import S1_SUBJECTS` after the `subjects_p1` import and `**S1_SUBJECTS,` after `**C3_SUBJECTS,`. `tests/test_research_subjects_contract.py`: `subjects_s1` imported and appended to `SUBJECT_MODULES`; `_RULED_FIXTURES` gains both names → `_s1_trial_dataset`; `_DECLARED_COUNT` gains `"s1-short-margin": "_S1_MARGIN_N_TRIALS"` and `"s1-short-futures": "_S1_FUTURES_N_TRIALS"`; the families dict gains `("S1", 1)` and `("S1", 2)`; `_CONTRACT_DATASETS` gains both names → `(_s1_trial_dataset(tmp_path), _S1_START)`. `tests/conftest.py`'s research tuple and `tests/test_conftest_nets.py`'s map (`{"research"}`) and liquidations exclusion list each gain `"test_research_s1_short.py"`. `tests/test_registry_replay.py`'s docstring names `cli/research/subjects_s1.py`. `README.md`'s `--subject` row gains, before `p1-reprice`: `s1-short-margin` and `s1-short-futures` — record 47's book with a short side, the 4h arms' own short direction on BTC, ETH, SOL and XRP while BTC is in a confirmed bear, priced for Kraken spot margin and for Kraken futures, each read against the bar and against record 47's book; `ohlc-full` and the `derivatives-funding` set's rows to its last close, no `--window` and no `--as-of`.
-- [ ] **Step 5: Run** — each its own call: `uv run pytest tests/test_research_s1_short.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt` → `12 passed`; `uv run pytest tests/test_research_subjects_contract.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k "(s1-short and (declares or evaluates_its or deflates or defaults_move)) or declare_their_families or names_every"` → `28 passed`; `uv run pytest tests/test_research_subjects_frozen.py tests/test_conftest_nets.py tests/test_internal_terms_not_operator_visible.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt` → every case passes. The author's run put seven of these at 10 s or more: the two `defaults_move` rows, the two `…-evaluates` rows, the two `deflates` rows and `test_both_pricings_score_one_position_path`.
-- [ ] **Step 6: Probe and commit** — probes through `test_the_matrix`'s rows and the window case, none slow: `>= _S1_SPA_BELOW` → `> _S1_SPA_BELOW` (the `park` row at 0.025); `<= 0` → `< 0` (the `reject` row at 0.0); `_S1_DRAWDOWN_BOUND = 1.2` → `1.3` (the `park` row at 0.1201); `_s1_window_start`'s `priced < funded` → `True`. The slow cases' guards — the zero-short identity and the pricing signs — are recorded `probe skipped: slow case`. Commit `feat(research): the short side's two trials`.
+- [ ] **Step 4: The registrations** — `cli/research/subjects.py`: `from cli.research.subjects_s1 import S1_SUBJECTS` after the `subjects_p1` import and `**S1_SUBJECTS,` after `**C3_SUBJECTS,`. `tests/test_research_subjects_contract.py`: `subjects_s1` imported and appended to `SUBJECT_MODULES`; `_RULED_FIXTURES` gains `"s1-short-futures"` → `_s1_trial_dataset`; `_DECLARED_COUNT` gains `"s1-short-futures": "_S1_N_TRIALS"`; the families dict gains `("S1", 1)`; `_CONTRACT_DATASETS` gains the name → `(_s1_trial_dataset(tmp_path), _S1_START)`. `tests/conftest.py`'s research tuple and `tests/test_conftest_nets.py`'s map (`{"research"}`) and liquidations exclusion list each gain `"test_research_s1_short.py"`. `tests/test_registry_replay.py`'s docstring names `cli/research/subjects_s1.py`. `README.md`'s `--subject` row gains, before `p1-reprice`: `s1-short-futures` — record 47's book with a short side, the 4h arms' own short direction on BTC, ETH, SOL and XRP while BTC is in a confirmed bear, priced for Kraken futures and read against the bar and against record 47's book, its Kraken spot-margin pricing reported beside it; `ohlc-full` and the `derivatives-funding` set's rows to its last close, no `--window` and no `--as-of`.
+- [ ] **Step 5: Run** — each its own call: `uv run pytest tests/test_research_s1_short.py …` → `11 passed`; `uv run pytest tests/test_research_subjects_contract.py … -k "s1-short-futures or declare_their_families or names_every"` → `15 passed`; `uv run pytest tests/test_research_subjects_frozen.py tests/test_conftest_nets.py tests/test_internal_terms_not_operator_visible.py …` → every case passes. The author's run put four of these at 10 s or more — the contract's `defaults_move`, `…-evaluates` and `deflates` rows and `test_the_record_scores_futures_and_reports_margin_beside_it` — and the first case to use `trial`, which pays the fixture's build, on the line: 9.99 s and 10.84 s over two runs.
+- [ ] **Step 6: Probe and commit** — probes through `test_the_matrix`'s rows and the window case, none slow: `>= _S1_SPA_BELOW` → `> _S1_SPA_BELOW` (the `park` row at 0.05); `<= 0` → `< 0` (the `reject` row at 0.0); `_S1_DRAWDOWN_BOUND = 1.2` → `1.3` (the `park` row at 0.1201); `_s1_window_start`'s `priced < funded` → `True`. The slow cases' guards — the zero-short identity, the pricing signs and the margin spans — are recorded `probe skipped: slow case`. Commit `feat(research): the short side's trial, judged as futures`.
 
 ### Task 4: the recent-period reading — `s1-short-recent` (spec D10)
 
 **Files:**
 - Modify: `cli/research/subjects_s1.py`, `tests/test_research_s1_short.py`, `tests/research_family_fixtures.py`, `tests/test_research_subjects_contract.py`, `README.md`, `tests/slow-cases.txt`
 
-- [ ] **Step 1: The fixture and the failing test** — `_S1_RECENT_FROM = datetime(2025, 1, 1, tzinfo=UTC)` and `_s1_recent_dataset(tmp_path, *, kraken_prints=8055)`: the series 2025-01-01 → 2026-11-10 20:00, peak 2026-08-20; `derivatives-funding-20261211` by `PERP_SYMBOLS`, first print 2025-01-01, step 8, 1998 prints, rate 0.0001; `kraken-futures-funding-20261211` by `subjects_s1._S1_KRAKEN_SYMBOLS`, first 2025-12-10 09:00, step 1, `kraken_prints` prints, rate 0.00002. `test_the_recent_reading_scores_the_returns_after_the_history`: `_s1_books` built once over it and patched in; the registered build returns `_S1_RECENT_KEYS`; `(in_sample_returns, slice_returns, subtotal_returns) == (2729, 1344, 1284)`; the months are `2026-04` … `2026-11`; no short in April and some after; per series the months sum to `…_net_whole` and the first seven to `…_net_apr_oct`; `margin_low_net_whole > margin_net_whole`; `proxy_overlap_returns == 1264` — the proxy's last print is 2026-10-28 16:00 — and `funding_kraken_less_proxy > 0`; over `_s1_recent_dataset(tmp_path, kraken_prints=8054)` the build raises `SubjectError` matching `Kraken's own funding over every one of them`. It fails on the missing subject.
-- [ ] **Step 2: The subject** — the fence below, then `_build_s1_short_recent(reader, dataset, window, as_of=None, accept_holes=False)`: a window is refused (`… it scores a slice of the full build and reads no window: drop --window`); `_s1_books(reader, dataset, as_of, accept_holes)`, the proxy from `_S1_PROXY_RECENT` by `PERP_SYMBOLS`, Kraken's from `_S1_KRAKEN` by `_S1_KRAKEN_SYMBOLS`, both through `_s1_funding`; errors as the trials'. Registered as `Subject("s1-short-recent", (1440, 240), _RECORD44_CONFIG.assets, _build_s1_short_recent, spec=_SPEC, metric_keys=_S1_RECENT_KEYS, seeds=())` — no rule, so no family and no count.
+- [ ] **Step 1: The fixture and the failing test** — `_S1_RECENT_FROM = datetime(2025, 1, 1, tzinfo=UTC)` and `_s1_recent_dataset(tmp_path, *, kraken_prints=8055)`: the series 2025-01-01 → 2026-11-10 20:00, peak 2026-08-20; `derivatives-funding-20261211` by `PERP_SYMBOLS`, first print 2025-01-01, step 8, 1998 prints, rate 0.0001; `kraken-futures-funding-20261211` by `subjects_s1._S1_KRAKEN_SYMBOLS`, first 2025-12-10 09:00, step 1, `kraken_prints` prints, rate 0.00002. `test_the_recent_reading_scores_the_returns_after_the_history`: `_s1_books` built once over it and patched in; the registered build returns `_S1_RECENT_KEYS`; `(in_sample_returns, slice_returns, subtotal_returns) == (2729, 1344, 1284)`; the months are `2026-04` … `2026-11`; no short in April and some after; per series the months sum to `…_net_whole` and the first seven to `…_net_apr_oct`; `margin_low_net_whole > margin_net_whole`; `proxy_overlap_returns == 1264` — the proxy's last print is 2026-10-28 16:00 — and `funding_kraken_less_proxy > 0`; `kraken_missing_hours` an empty list per core asset. With the 2026-10-30 03:00 row filtered out of `PF_XBTUSD/funding.parquet`, the build's `kraken_missing_hours` is `["2026-10-30T03Z"]` for BTC and empty for the others, `futures_net_whole` lower than before and `margin_net_whole` the same. Over `_s1_recent_dataset(tmp_path, kraken_prints=8054)` the build raises `SubjectError` matching `Kraken's own funding over every one of them`. It fails on the missing subject.
+- [ ] **Step 2: The subject** — the fence below; `_S1_RECENT_KEYS`, the frozenset of the nine keys its `out` opens with and, per series, `<name>_net_per_month`, `<name>_net_whole`, `<name>_net_apr_oct` and `<name>_max_drawdown`; then `_build_s1_short_recent(reader, dataset, window, as_of=None, accept_holes=False)`: a window is refused (`… it scores a slice of the full build and reads no window: drop --window`); `_s1_books(reader, dataset, as_of, accept_holes)`, then `_s1_recent_metrics(books, *proxy, *kraken)`, `proxy` `_s1_funding`'s pair over `_S1_PROXY_RECENT` by `PERP_SYMBOLS` and `kraken` its pair over `_S1_KRAKEN` by `_S1_KRAKEN_SYMBOLS`; errors as the trial's. Registered as `Subject("s1-short-recent", (1440, 240), _RECORD44_CONFIG.assets, _build_s1_short_recent, spec=_SPEC, metric_keys=_S1_RECENT_KEYS, seeds=())` — no rule, so no family and no count.
 
 ```python
 _S1_RECENT_SERIES = ("arm_a", "margin", "margin_low", "futures")
 
 
-def _s1_recent_metrics(books: _S1Books, proxy: dict, proxy_end: datetime, kraken: dict, kraken_end: datetime) -> dict:
+def _s1_recent_metrics(books: _S1Books, proxy: dict, proxy_hours: dict, kraken: dict, kraken_hours: dict) -> dict:
     config, close, day_index = _RECORD44_CONFIG, books.close, books.result.day_index
     lo, hi = prefix_end(books.h4_ts, REFERENCE_LAST_BAR), len(close)
+    proxy_end, kraken_end = (min(hours[a][-1] for a in _S1_CORE) for hours in (proxy_hours, kraken_hours))
     if hi - lo < 2 or kraken_end < books.h4_ts[-1] + timedelta(hours=3) or any(kraken[a][lo] is None for a in _S1_CORE):
         raise ValidationError(
             f"{hi - lo} returns follow the close at 2026-04-01 00:00, Kraken's funding ending {kraken_end}: the reading needs 2 "
@@ -403,20 +407,17 @@ def _s1_recent_metrics(books: _S1Books, proxy: dict, proxy_end: datetime, kraken
     # Kraken's own funding from the first return after the history, the proxy's before it, as the futures record priced those returns.
     spliced = {a: [kraken[a][k] if k >= lo else proxy[a][k] for k in range(hi)] for a in _S1_CORE}
     shorts = short_part(books.arm_b)
-
-    def governed(**priced) -> list[float]:
-        return book_net(books.arm_b, books.returns, day_index, config=config, **priced)[1]
-
     nets = (
         books.result.governed_net,
-        governed(**_s1_margin("high")),
-        governed(**_s1_margin("low")),
-        governed(**_s1_futures(spliced)),
+        _s1_nets(books, **_s1_margin("high"))[1],
+        _s1_nets(books, **_s1_margin("low"))[1],
+        _s1_nets(books, **_s1_futures(spliced))[1],
     )
     months = [f"{t:%Y-%m}" for t in close[lo:hi]]
     subtotal = sum(1 for t in close[lo:hi] if t < _S1_SUBTOTAL_END)
     both = [k for k in range(lo, hi) if close[k] < proxy_end]
     held = [any(shorts[a][k] > 0 for a in config.assets) for k in range(lo, hi)]
+    due = {close[lo] + timedelta(hours=j) for j in range(1, 4 * (hi - lo))}
     out: dict = {
         "in_sample_returns": lo,
         "in_sample_sharpe": sharpe(nets[0][:lo], periods_per_year=_PPY_4H),
@@ -424,6 +425,8 @@ def _s1_recent_metrics(books: _S1Books, proxy: dict, proxy_end: datetime, kraken
         "subtotal_returns": subtotal,
         "short_closes_per_month": {m: sum(h for h, x in zip(held, months, strict=True) if x == m) for m in dict.fromkeys(months)},
         "worst_rally_per_asset": {a: worst_rally(books.h4_prices[a][lo:], shorts[a][lo:hi]) for a in _S1_CORE},
+        # An hour Kraken's copy lacks carries no funding; every hour after the slice's first close but the last close's is due.
+        "kraken_missing_hours": {a: [f"{t:%Y-%m-%dT%HZ}" for t in sorted(due - set(kraken_hours[a]))] for a in _S1_CORE},
         "proxy_overlap_returns": len(both),
         "funding_kraken_less_proxy": math.fsum(
             shorts[a][k] * (kraken[a][k] - (proxy[a][k] or 0.0)) for a in _S1_CORE for k in both
@@ -437,15 +440,9 @@ def _s1_recent_metrics(books: _S1Books, proxy: dict, proxy_end: datetime, kraken
         out[f"{name}_net_apr_oct"] = math.fsum(values[lo : lo + subtotal])
         out[f"{name}_max_drawdown"] = max_drawdown(values[lo:hi])
     return out
-
-
-_S1_RECENT_KEYS = frozenset(
-    "in_sample_returns in_sample_sharpe slice_returns subtotal_returns short_closes_per_month worst_rally_per_asset "
-    "proxy_overlap_returns funding_kraken_less_proxy".split()
-) | {f"{name}_{key}" for name in _S1_RECENT_SERIES for key in ("net_per_month", "net_whole", "net_apr_oct", "max_drawdown")}
 ```
 
-- [ ] **Step 3: The registrations and the run** — `_CONTRACT_DATASETS` gains `"s1-short-recent"` → `(_s1_recent_dataset(tmp_path), _S1_RECENT_FROM)`; the README row gains `s1-short-recent` — the same books scored on the returns after 2026-03-31, by month, with Kraken's own futures funding; `ohlc-rolling` as of a day, no rule, kept with `--reading`. `uv run pytest tests/test_research_s1_short.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt` → `13 passed`; `uv run pytest tests/test_research_subjects_contract.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k "s1-short-recent"` → `12 passed`, its `defaults_move` and `evaluates` rows and the new case slow.
+- [ ] **Step 3: The registrations and the run** — `_CONTRACT_DATASETS` gains `"s1-short-recent"` → `(_s1_recent_dataset(tmp_path), _S1_RECENT_FROM)`; the README row gains `s1-short-recent` — the same books scored on the returns after 2026-03-31, by month, with Kraken's own futures funding; `ohlc-rolling` as of a day, no rule, kept with `--reading`. `uv run pytest tests/test_research_s1_short.py …` → `12 passed`; `uv run pytest tests/test_research_subjects_contract.py … -k "s1-short-recent"` → `12 passed`, its `defaults_move` and `evaluates` rows and the new case slow.
 - [ ] **Step 4: Commit** — every guard this task adds sits behind a slow case: `probe skipped: slow case`. Commit `feat(research): the short side's recent-period reading`.
 
 ### Task 5: Kraken's funding, frozen — `cli/derivatives/kraken_funding.py` (spec D10)
@@ -453,11 +450,11 @@ _S1_RECENT_KEYS = frozenset(
 **Files:**
 - Create: `cli/derivatives/kraken_funding.py`, `tests/test_derivatives_kraken_funding.py`
 
-- [ ] **Step 1: The failing test** — one case: a 48-hour answer `{"rates": [{"timestamp": "2025-12-10T09:00:00Z", "fundingRate": …, "relativeFundingRate": 1e-5 · (j − 3)}, …]}`, saved as `PF_XBTUSD.json`, freezes into `tmp_path / "data" / "kraken-test"`; `ObservedReader.read_series` over 10:00–12:59:59 returns `[-2e-5, -1e-5, 0.0]` at `interval_hours` 1 and `vouched_status()` reads `checked (1 vouched hashes)`; the manifest's `provenance["raw_sha256"]` is keyed by the file's name; a second freeze into the same root raises `DerivativesError` matching `written once`; with one rate deleted, a freeze into a new root raises `not one hour apart after 2025-12-10 13:00` and leaves no directory.
-- [ ] **Step 2: The module** — `freeze_kraken_funding(raw: Mapping[str, Path], out_root: Path, *, written_at: str, source: str) -> dict`: refuses an `out_root` that exists; per symbol parses the file's `rates`, `ts` from `timestamp` (an offset required), `funding_rate` from `relativeFundingRate`, `interval_hours` 1, in `build_funding_substrate`'s schema; refuses, before anything is written, a series with no rate, a non-finite rate or two stamps not one hour apart, each as a `DerivativesError` naming the file; writes `<symbol>/funding.parquet` with `write_parquet` and `manifest.json` from `build_manifest({relpath: series_entry(frame, relpath)}, written_at=written_at, provenance={"source": source, "raw_sha256": {<file name>: <sha256 of its bytes>}})`, and returns the manifest. `uv run pytest tests/test_derivatives_kraken_funding.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt` → `1 passed`.
-- [ ] **Step 3: Probe and commit** — probes through the case: the one-hour check loosened to `<`, and the field read as `fundingRate`. Commit `feat(derivatives): freeze a saved copy of Kraken's futures funding`.
+- [ ] **Step 1: The failing test** — one case: a 48-hour answer `{"rates": [{"timestamp": "2025-12-10T09:00:00Z", "fundingRate": …, "relativeFundingRate": 1e-5 · (j − 3)}, …]}` with hour 5 left out, saved as `funding-PF_XBTUSD.json`, freezes into `tmp_path / "data" / "kraken-test"`; `ObservedReader.read_series` over 10:00–15:59:59 returns `[-2e-5, -1e-5, 0.0, 1e-5, 3e-5]` at `interval_hours` 1 and `vouched_status()` reads `checked (1 vouched hashes)`; the manifest's `provenance` carries `missing_hours == {"PF_XBTUSD": ["2025-12-10T14:00:00+00:00"]}`, `raw_sha256` keyed by the file's name, and the `source` passed; a second freeze into the same root raises `DerivativesError` matching `written once`; with the rate after the hole deleted too, a freeze into a new root raises `neither one hour nor two after 2025-12-10 13:00` and leaves no directory.
+- [ ] **Step 2: The module** — `freeze_kraken_funding(raw: Mapping[str, Path], out_root: Path, *, written_at: str, source: str) -> dict`: refuses an `out_root` that exists; per symbol parses the file's `rates`, `ts` from `timestamp` (an offset required), `funding_rate` from `relativeFundingRate`, `interval_hours` 1, in `build_funding_substrate`'s schema; refuses, before anything is written, a series with no rate, a non-finite rate or a stamp followed by one neither one hour nor two after it, each as a `DerivativesError` naming the file; a stamp followed two hours later is one missing hour, kept as a hole and listed, as an ISO stamp, under `missing_hours[symbol]`; writes `<symbol>/funding.parquet` with `write_parquet` and `manifest.json` from `build_manifest({relpath: series_entry(frame, relpath)}, written_at=written_at, provenance={"source": source, "raw_sha256": {<file name>: <sha256 of its bytes>}, "missing_hours": missing_hours})`, and returns the manifest. `uv run pytest tests/test_derivatives_kraken_funding.py …` → `1 passed`.
+- [ ] **Step 3: Probe and commit** — probes through the case: the gap check widened to admit three hours (`(_HOUR, 2 * _HOUR)` → `(_HOUR, 2 * _HOUR, 3 * _HOUR)`), and the field read as `fundingRate`. Commit `feat(derivatives): freeze a saved copy of Kraken's futures funding`.
 
-### Task 6 (the controller): the reads, the hash, the two runs and their records
+### Task 6 (the controller): the reads, the hash, the run and its record
 
 - [ ] **Step 1: The reads** — the trio over `develop..HEAD` (`pre-review`, `review`, `re-review` over each fix range), the hash rule in every brief. The step goes on once it has closed with no open Critical or Important and `git diff --quiet <the tip the last read names> -- cli/ tests/ README.md docs/` exits 0.
 - [ ] **Step 2: The positions check, then the hash** — the program below, saved under `.tmp/controller/` and run from the worktree root; it reads positions and arm A's own returns, and no return of arm B. Expected, exactly: `True 0.0`, then `27337 8953 6963 160 1199 13678 3671 77` — the returns, the state's closes, the closes short, the episodes, the first index the arms differ at, the futures window's start, and the closes short and episodes inside it (the spec's measured basis). Any other line stops the task: the code is not the spec's rule. Then `sha256sum docs/specs/00177-short-side-trial-design.md`, pasted into the SDD ledger.
@@ -482,25 +479,23 @@ print(arm_a == (books.result.ungoverned_net, books.result.governed_net), min(map
 print(n, sum(books.state), sum(held), len(spells(held)), first, start, sum(held[start:]), len(spells(held[start:])))
 ```
 
-- [ ] **Step 3: The margin run** — the develop check first, each its own call: `git fetch origin develop`, then `git diff --quiet $(git merge-base HEAD origin/develop) origin/develop -- docs/reference/trial-registry.jsonl docs/reference/reading-ledger.jsonl; echo rc=$?` — `rc=0`, else STOP. Then:
+- [ ] **Step 3: The run** — the develop check first, each its own call: `git fetch origin develop`, then `git diff --quiet $(git merge-base HEAD origin/develop) origin/develop -- docs/reference/trial-registry.jsonl docs/reference/reading-ledger.jsonl; echo rc=$?` — `rc=0`, else STOP. Then:
 
 ```bash
 spec_hash='<the sha256 Step 2 pasted into the SDD ledger>'
-uv run zcrypto research eval --subject s1-short-margin --dataset ohlc-full --register \
+uv run zcrypto research eval --subject s1-short-futures --dataset ohlc-full --register \
   --iteration iter-218 --family S1 --spec-hash "$spec_hash" --n-trials 1 \
-  --variant S1-a2short-bear-core4-margin-v1 \
-  --notes 'Record 47 (P1-crossfreq-fixedthird-twelve-leg-basket-btczero) with a short side: its three A2 arms own short direction on BTC, ETH, SOL and XRP while BTC is in a confirmed bear, added to the A2 sleeve before the fixed-third combination, the caps and the whole-book limits; priced for Kraken spot margin at 0.006 a side with the high-band borrow per 4h and on each increase; head-to-head against record 47 from return index 1199 over ohlc-full.'
+  --variant S1-a2short-bear-core4-futures-v1 \
+  --notes 'Record 47 (P1-crossfreq-fixedthird-twelve-leg-basket-btczero) with a short side: its three A2 arms own short direction on BTC, ETH, SOL and XRP while BTC is in a confirmed bear, added to the A2 sleeve before the fixed-third combination, the caps and the whole-book limits; priced for Kraken futures at 0.0025 a side on the short part with Binance USDT-M realized funding as the proxy; kill bar and head-to-head against record 47 from return index 13678 over ohlc-full; the Kraken spot-margin pricing of the same path reported in the margin_ keys and deciding nothing.'
 echo "rc=$?"
 ```
 
-  expected: `rc=0`, `arm_a_returns` 27337, `window_start` 0, `first_engaged` 1199, `primary_returns` 26138, `short_closes` 6963, `episodes` 160; one record appended, trial 67, or on the instrument finding one reading and no trial.
-- [ ] **Step 4: The margin record's commit and its verdict entry** — through `iteration-closeout`, `docs/research/10.phase4-decisions.md` takes the verdict entry for S1 trial 1: the matrix row that fired, the bar's legs, the head-to-head's mean and p against 0.025, the low-band sensitivity, both arms' drawdown, the contribution and its price, trading and financing parts in % of NAV a year, the per-year maps at 2014, 2018, 2022, 2025 and 2026, the share short, the episodes, the worst rally per asset, spec D7's contamination, and what D12 says the verdict changes. On a record, `"s1-short-margin": 1` joins `LANDED_N_TRIALS` and the literal `test_each_landed_subjects_n_trials_is_frozen_at_its_literal` holds. One commit, the registry line with them, its message carrying the run's printed metrics and that test's result line, before Step 5.
-- [ ] **Step 5: The futures run** — the develop check again, then Step 3's command with `--subject s1-short-futures`, `--n-trials 2`, `--variant S1-a2short-bear-core4-futures-v1` and the notes' pricing clause replaced by `priced for Kraken futures at 0.0025 a side on the short part with Binance USDT-M realized funding as the proxy; kill bar and head-to-head against record 47 from return index 13678 over ohlc-full`; expected `rc=0`, `arm_a_returns` 27337, `window_start` 13678, `first_engaged` 13678, `primary_returns` 13659, `short_closes` 3671, `episodes` 77; trial 68 or a reading.
-- [ ] **Step 6: The futures record's commit, its verdict entry, the replay** — Step 4's for S1 trial 2, the sensitivity the waived receipts, `"s1-short-futures": 2` in both literals. Then `uv run pytest tests/test_registry_replay.py -q -p no:cacheprovider --basetemp=.tmp/controller/pt -k "trial-67 or trial-68"`; expected `2 passed`.
+  expected: `rc=0`, `arm_a_returns` 27337, `window_start` 13678, `first_engaged` 13678, `first_engaged_full` 1199, `primary_returns` 13659, `short_closes` 3671, `episodes` 77; one record appended, trial 67, or on the instrument finding one reading and no trial.
+- [ ] **Step 4: The record's commit, its verdict entry, the replay** — through `iteration-closeout`, `docs/research/10.phase4-decisions.md` takes the verdict entry for S1 trial 1: the matrix row that fired, the bar's legs, the head-to-head's mean and p against 0.05, the waived-receipts sensitivity, both arms' drawdown, the contribution and its price, trading and financing parts in % of NAV a year, the margin pricing's six figures at each band over the futures window and over the full history, the per-year maps, the share short, the episodes, the worst rally per asset, spec D7's contamination, and what D12 says the verdict changes. On a record, `"s1-short-futures": 1` joins `LANDED_N_TRIALS` and the literal `test_each_landed_subjects_n_trials_is_frozen_at_its_literal` holds. One commit, the registry line with them, its message carrying the run's printed metrics and that test's result line. Then `uv run pytest tests/test_registry_replay.py -q -p no:cacheprovider --basetemp=.tmp/controller/pt -k "trial-67"`; expected `1 passed`.
 
 ### Task 7 (the controller): Kraken's set and the recent-period reading (spec D10)
 
-- [ ] **Step 1: The freeze, once** — after Task 6's two record commits. From the worktree root, `RAW` the main checkout's `.local/shorts/kraken-futures-funding-20261211`, `OUT` the main checkout's `data/kraken-futures-funding-20261211`, `SOURCE` the endpoint as the copy's fetch recorded it, the four files named `<symbol>.json` (a copy named otherwise is passed by its own names):
+- [ ] **Step 1: The freeze, once** — after Task 6's record commit. From the worktree root, `RAW` the main checkout's `.local/shorts/kraken-futures-funding-20261211`, which holds `funding-PF_XBTUSD.json`, `funding-PF_ETHUSD.json`, `funding-PF_SOLUSD.json` and `funding-PF_XRPUSD.json`, `OUT` the main checkout's `data/kraken-futures-funding-20261211`, `SOURCE` the endpoint as the copy's fetch recorded it:
 
 ```bash
 uv run python -c "
@@ -509,13 +504,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from cli.derivatives.kraken_funding import freeze_kraken_funding
 raw, out = Path(sys.argv[1]), Path(sys.argv[2])
-files = {s: raw / f'{s}.json' for s in ('PF_XBTUSD', 'PF_ETHUSD', 'PF_SOLUSD', 'PF_XRPUSD')}
+files = {s: raw / f'funding-{s}.json' for s in ('PF_XBTUSD', 'PF_ETHUSD', 'PF_SOLUSD', 'PF_XRPUSD')}
 manifest = freeze_kraken_funding(files, out, written_at=datetime.now(UTC).isoformat(timespec='seconds'), source=sys.argv[3])
 print({k: (v['rows'], v['first_ts'], v['last_ts']) for k, v in manifest['series'].items()})
+print(manifest['provenance']['missing_hours'])
 " "$RAW" "$OUT" "$SOURCE"
 ```
 
-  expected: four series, each from `2025-12-10T09:00:00+00:00` to an hour of 2026-12-11. A refusal — an hour missing — stops the task and goes to the owner; nothing is patched. `docs/reference/data-catalog-full.md` takes the set's entry in the form of `btc-onchain-20261124T162656Z`'s — producer, layout, schema, consumption convention, the caveats that Kraken's public history serves one rolling year and that the stamp is read as the settlement hour, consumer `s1-short-recent` — committed.
+  expected: four series, each from `2025-12-10T09:00:00+00:00` to an hour of 2026-12-11, then the missing hours — by the coordinator's read of 2026-12-11, 2026-05-09T06 for BTC and ETH, 2026-10-30T03 for all four, and two more per symbol before 2026-04-01. A refusal — two hours or more missing in a row — stops the task and goes to the owner; nothing is patched. `docs/reference/data-catalog-full.md` takes the set's entry in the form of `btc-onchain-20261124T162656Z`'s — producer, layout, schema, consumption convention, the caveats that Kraken's public history serves one rolling year, that a missing hour carries no funding and is listed in the manifest, and that the stamp is read as the settlement hour, which can move each return's funding by at most one hour; consumer `s1-short-recent` — committed. The set joins no `authored_sets`: it stays on this workstation.
 - [ ] **Step 2: The as-of and the instrument** — `ohlc-rolling`, `derivatives-funding-20261211` and `kraken-futures-funding-20261211` linked into the worktree's `data/` from the main checkout's. `<AS_OF>` is `ohlc-rolling`'s head on the run day and at most 2026-12-10; `uv run zcrypto data rolling verify --as-of <AS_OF>` prints its line (for 2026-12-09: `302e2094fae0f4038ff4e9195e8d94fa9a340dbe968a9d090f806b5e8e49d907 files=852`). A head past 2026-12-10 needs a later copy of Kraken's funding, read from its endpoint by the owner's hand and frozen under a new name; this plan does not call it. Then the program below, saved as `.tmp/controller/prefix.py` and run as `uv run python .tmp/controller/prefix.py ohlc-rolling <AS_OF>` — arm A alone; expected `27337`, a Sharpe rounding to `1.5609`, the count of returns after the history (1518 for 2026-12-09) and the last bar's stamp; anything else is an instrument finding and the reading does not run.
 
 ```python
@@ -537,12 +533,12 @@ print(prefix, sharpe(result.governed_net[:prefix], periods_per_year=2190), len(r
 ```bash
 uv run zcrypto research eval --subject s1-short-recent --dataset ohlc-rolling --as-of "$AS_OF" --reading \
   --iteration iter-218 --spec-hash "$spec_hash" \
-  --notes "Record 47 and the short side of the S1 trials scored on the returns after 2026-03-31 over ohlc-rolling as of $AS_OF: margin at the high and the low band, futures with Kraken's own hourly funding; read once, after both S1 verdicts were committed; not holdout evidence."
+  --notes "Record 47 and the short side of S1 trial 1 scored on the returns after 2026-03-31 over ohlc-rolling as of $AS_OF: margin at the high and the low band, futures with Kraken's own hourly funding, an hour its copy lacks carrying none; read once, after the S1 verdict was committed; not holdout evidence."
 echo "rc=$?"
 ```
 
-  expected: `rc=0`, `in_sample_returns` 27337, `slice_returns` Step 2's count, `subtotal_returns` 1284, one reading appended.
-- [ ] **Step 4: The reading's entry** — through `iteration-closeout`, an `[iter-218]` entry: per series the net by month, over the whole period and over 2026-04-01 to 2026-10-31, the drawdowns, the closes short by month, the worst rally per asset, `funding_kraken_less_proxy` over its overlap, and what spec D10 says the reading changes in the direction it fell — never the words holdout or out-of-sample evidence. Committed with the ledger line; its replay case, `-k "reading-<id>"`, passes.
+  expected: `rc=0`, `in_sample_returns` 27337, `slice_returns` Step 2's count, `subtotal_returns` 1284, `kraken_missing_hours` the hours Step 1 printed that fall after 2026-04-01 00:00 and before the last close, one reading appended.
+- [ ] **Step 4: The reading's entry** — through `iteration-closeout`, an `[iter-218]` entry: per series the net by month, over the whole period and over 2026-04-01 to 2026-10-31, the drawdowns, the closes short by month, the worst rally per asset, `funding_kraken_less_proxy` over its overlap, the hours Kraken's copy lacks, and what spec D10 says the reading changes in the direction it fell — never the words holdout or out-of-sample evidence. Committed with the ledger line; its replay case, `-k "reading-<id>"`, passes.
 - [ ] **Step 5: The delta read, the unlink, the push** — the commits after Task 6 Step 1's tip take a delta read (`pre-review`, then `review`); every link under the worktree's `data/` is unlinked before the worktree goes and the main checkout's `data/` listed after; the pull request is `open-pr`'s.
 
-Decisions log: the ruling and the variant pick are on the branch (`docs/research/10.phase4-decisions.md`, `[iter-218]`); Task 6 Steps 4 and 6 write the two verdicts, Task 7 Step 4 the reading.
+Decisions log: the ruling, the variant pick and the deciding pricing with the budget are on the branch (`docs/research/10.phase4-decisions.md`, `[iter-218]`); Task 6 Step 4 writes the verdict, Task 7 Step 4 the reading.
