@@ -573,8 +573,8 @@ def test_the_budgets_and_buckets_are_the_master_plans_literals():
         "an expansion is the owner's ruling and a new family joins with its bucket: each lands in a pull request that "
         "changes this literal and quotes the ruling"
     )
-    assert budget.BUDGET == {"A": 40, "B": 25, "C": 10}, growth
-    assert budget.BUCKET_OF == {"A1": "A", "B1": "B", "B2": "B", "B3": "B", "B4": "B", "C3": "C", "P1": None}, growth
+    assert budget.BUDGET == {"A": 40, "B": 25, "C": 10, "S": 3}, growth
+    assert budget.BUCKET_OF == {"A1": "A", "B1": "B", "B2": "B", "B3": "B", "B4": "B", "C3": "C", "P1": None, "S1": "S"}, growth
     assert {bucket for bucket in budget.BUCKET_OF.values() if bucket is not None} <= set(budget.BUDGET), growth
 
 
