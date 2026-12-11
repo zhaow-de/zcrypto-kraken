@@ -514,7 +514,7 @@ bash infra/scripts/mutate-probe.sh --file cli/research/subjects_s1.py --control 
 
 ### Task 7 (the controller): Kraken's set and the recent-period reading (spec D10)
 
-- [ ] **Step 1: The freeze, once, and the push** — after Task 6's record commit; on the instrument finding this task waits, the build is fixed under a fix range and Task 6's Steps 2 to 4 run again, the first run's reading taking a `REPLAY_MOVED` row that names the fix. From the worktree root; `RAW` holds the four `funding-<symbol>.json` the coordinator fetched from `SOURCE` on 2026-12-11 at 13:19Z:
+- [ ] **Step 1: The freeze, once, and the push** — after Task 6's record commit; on the instrument finding this task waits, the build is fixed under a fix range and Task 6's Steps 2 to 4 run again, the first run's reading taking a `REPLAY_MOVED` row, `"reading-<id>": "<commit>: <the fix>"`, with `infra/scripts/replay-at-commit.py`, which `tests/test_registry_replay.py` asks of the pull request that lists the first. From the worktree root; `RAW` holds the four `funding-<symbol>.json` the coordinator fetched from `SOURCE` on 2026-12-11 at 13:19Z:
 
 ```bash
 RAW=/home/zhaow/Projects/zcrypto-kraken/.local/shorts/kraken-futures-funding-20261211
