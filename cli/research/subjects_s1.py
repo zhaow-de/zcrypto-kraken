@@ -6,6 +6,7 @@ from __future__ import annotations
 import math
 import statistics
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
@@ -40,6 +41,7 @@ _SPEC = "docs/specs/00177-short-side-trial-design.md"
 _S1_CORE = ("BTC", "ETH", "SOL", "XRP")
 _S1_STATE = {"window": 1200, "band": 0.0, "lookbacks": (120, 360, 720)}
 _S1_FUTURES_COST = 0.0025
+_S1_SHORT_CAP = 0.10
 # Literals, never `cli/costs/margin.py`'s table: that one follows Kraken, and the record's replay may not move with it.
 _S1_MARGIN_RATES = {
     "high": {"BTC": 0.0002, "ETH": 0.0004, "SOL": 0.0004, "XRP": 0.0004},
@@ -69,7 +71,7 @@ class _S1Books(NamedTuple):
 def _s1_books(reader: ObservedReader, dataset: str, as_of: str | None, accept_holes: bool) -> _S1Books:
     """Both arms' limited positions and arm A's own build, and no return of arm B."""
     _, _, h4_ts, h4_prices, result = _crossfreq_book(reader, dataset, None, as_of, accept_holes)
-    config = _RECORD44_CONFIG
+    config = replace(_RECORD44_CONFIG, short_cap=_S1_SHORT_CAP)
     fed = _ffill_btc(h4_prices)
     state = btc_short_state(fed["BTC"], **_S1_STATE)
     arms = [
