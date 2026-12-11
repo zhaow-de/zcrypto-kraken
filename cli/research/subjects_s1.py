@@ -80,6 +80,8 @@ def _s1_books(reader: ObservedReader, dataset: str, as_of: str | None, accept_ho
                 short="on",
                 short_exposure=0.5,
                 target_vol=target_vol,
+                band=1.0,
+                max_leverage=1.0,
                 vol_lookback=_A2_LOOKBACK,
                 basket_lookback=_A2_LOOKBACK,
                 periods_per_year=_PPY_4H,
