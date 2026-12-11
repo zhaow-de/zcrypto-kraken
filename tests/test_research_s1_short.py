@@ -162,7 +162,7 @@ def test_the_matrix(moved, verdict):
     assert subjects.SUBJECTS[SUBJECT].verdict(ADOPTED | moved) == verdict
 
 
-# Each failed row of the spec's matrix, in its order, with the verdict that row gives.
+# Each condition of a failed row of the spec's matrix, in row order, with its verdict.
 FAILED_ROWS = (
     ({"arm_a_returns": 27336}, None),
     ({"arm_a_ann_sharpe_noc": 1.56095}, None),
