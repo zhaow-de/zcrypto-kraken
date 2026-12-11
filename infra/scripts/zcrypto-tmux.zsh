@@ -18,8 +18,8 @@
 # interactive picker that a bare title can open. A name with no titled session gets a fresh one
 # via `claude --name`. Newest titled match wins if a title is duplicated.
 #
-# A cockpit that already exists is left alone (a pane that died inside it is not rebuilt -- kill
-# the session and re-run). Env knobs, for testing:
+# A pane that died inside an existing cockpit is not rebuilt -- kill the session and re-run.
+# Env knobs, for testing:
 #   ZCRYPTO_TMUX_SOCKET=<name>  use `tmux -L <name>` instead of the default server
 #   ZCRYPTO_TMUX_DRY=1          echo each Claude pane's command in the pane instead of running it
 set -euo pipefail
