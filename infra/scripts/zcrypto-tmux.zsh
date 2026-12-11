@@ -7,29 +7,27 @@
 #
 # Layout (one tmux session, COCKPIT, one window):
 #   +---------------+---------------+
-#   |               | zcrypto-alex  |
+#   |               | shell         |
 #   | zcrypto-marco +---------------+
-#   |               | zcrypto-bravo |
+#   |               | zcrypto-zebra |
 #   +---------------+---------------+
-# plus a separate tmux session `zcrypto-zebra` -- the owner's own shell at the repo root, no
-# Claude session started there.
+# The shell pane is the owner's own zsh at the repo root; no Claude session is started there.
 #
-# Each cockpit pane cd's into the repo and resumes the Claude Code session of its name, resolved
+# Each Claude pane cd's into the repo and resumes the Claude Code session of its name, resolved
 # to its session ID through <project>/<id>/custom-title.json -- resuming by ID never lands in the
 # interactive picker that a bare title can open. A name with no titled session gets a fresh one
 # via `claude --name`. Newest titled match wins if a title is duplicated.
 #
-# Idempotent per tmux session: a session that already exists is left alone (a pane that died inside
-# an existing cockpit is not rebuilt -- kill the session and re-run). Env knobs, for testing:
+# A pane that died inside an existing cockpit is not rebuilt -- kill the session and re-run.
+# Env knobs, for testing:
 #   ZCRYPTO_TMUX_SOCKET=<name>  use `tmux -L <name>` instead of the default server
-#   ZCRYPTO_TMUX_DRY=1          echo each pane's command in the pane instead of running it
+#   ZCRYPTO_TMUX_DRY=1          echo each Claude pane's command in the pane instead of running it
 set -euo pipefail
 setopt null_glob
 
 REPO=${0:A:h:h:h}                                   # infra/scripts/<this> -> the repo root
 PROJ=$HOME/.claude/projects/${REPO//\//-}            # Claude Code's project dir: the path with / -> -
 COCKPIT=zcrypto-main
-ZEBRA=zcrypto-zebra
 typeset -a TMUX
 TMUX=(tmux)
 [[ -n ${ZCRYPTO_TMUX_SOCKET:-} ]] && TMUX=(tmux -L "$ZCRYPTO_TMUX_SOCKET")
@@ -64,22 +62,13 @@ if ! "${TMUX[@]}" has-session -t "=$COCKPIT" 2>/dev/null; then
   right=$("${TMUX[@]}" split-window -h -t "$left" -c "$REPO" -P -F '#{pane_id}')
   lower=$("${TMUX[@]}" split-window -v -t "$right" -c "$REPO" -P -F '#{pane_id}')
   "${TMUX[@]}" select-pane -t "$left"  -T zcrypto-marco
-  "${TMUX[@]}" select-pane -t "$right" -T zcrypto-alex
-  "${TMUX[@]}" select-pane -t "$lower" -T zcrypto-bravo
+  "${TMUX[@]}" select-pane -t "$right" -T shell
+  "${TMUX[@]}" select-pane -t "$lower" -T zcrypto-zebra
   "${TMUX[@]}" set-option -w -t "${COCKPIT}:cockpit" pane-border-status top   # titles visible, this window only
-  "${TMUX[@]}" send-keys -t "$left"  "$(pane_cmd zcrypto-marco)"  C-m
-  "${TMUX[@]}" send-keys -t "$right" "$(pane_cmd zcrypto-alex)"  C-m
-  "${TMUX[@]}" send-keys -t "$lower" "$(pane_cmd zcrypto-bravo)" C-m
+  "${TMUX[@]}" send-keys -t "$left"  "$(pane_cmd zcrypto-marco)" C-m
+  "${TMUX[@]}" send-keys -t "$lower" "$(pane_cmd zcrypto-zebra)" C-m
   "${TMUX[@]}" select-pane -t "$left"
-  print -r -- "zcrypto-tmux: created $COCKPIT (main | alex / bravo)"
+  print -r -- "zcrypto-tmux: created $COCKPIT (marco | shell / zebra)"
 else
   print -r -- "zcrypto-tmux: $COCKPIT exists, left alone"
-fi
-
-if ! "${TMUX[@]}" has-session -t "=$ZEBRA" 2>/dev/null; then
-  "${TMUX[@]}" new-session -d -s "$ZEBRA" -c "$REPO"
-  "${TMUX[@]}" send-keys -t "$ZEBRA" "cd $REPO" C-m
-  print -r -- "zcrypto-tmux: created $ZEBRA"
-else
-  print -r -- "zcrypto-tmux: $ZEBRA exists, left alone"
 fi
