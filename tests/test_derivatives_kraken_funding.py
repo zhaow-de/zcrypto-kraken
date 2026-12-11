@@ -24,7 +24,7 @@ def _save(path, rates):
 
 
 def _freeze(raw, out):
-    return freeze_kraken_funding({"PF_XBTUSD": raw}, out, written_at="2026-12-11T13:19:00+00:00", source=_SOURCE)
+    return freeze_kraken_funding(raw, out, written_at="2026-12-11T13:19:00+00:00", source=_SOURCE)
 
 
 def test_a_saved_answer_freezes_once_with_its_lone_missing_hour_named(tmp_path):
@@ -33,7 +33,7 @@ def test_a_saved_answer_freezes_once_with_its_lone_missing_hour_named(tmp_path):
     root = tmp_path / "data"
     out = root / "kraken-test"
 
-    manifest = _freeze(raw, out)
+    manifest = _freeze({"PF_XBTUSD": raw}, out)
 
     reader = ObservedReader(root)
     window = ("2025-12-10T11:00:00+00:00", "2025-12-10T16:59:59+00:00")
@@ -51,11 +51,13 @@ def test_a_saved_answer_freezes_once_with_its_lone_missing_hour_named(tmp_path):
     }
 
     with pytest.raises(DerivativesError, match="written once"):
-        _freeze(raw, out)
+        _freeze({"PF_XBTUSD": raw}, out)
 
     del rates[5]  # the rate after the hole
+    _save(raw, rates)
+    good = _save(tmp_path / "funding-PF_ETHUSD.json", [_rate(0, 1e-5)])
     with pytest.raises(DerivativesError, match="funding-PF_XBTUSD.json.* neither one hour nor two after 2025-12-10 13:00"):
-        _freeze(_save(raw, rates), root / "kraken-test-2")
+        _freeze({"PF_ETHUSD": good, "PF_XBTUSD": raw}, root / "kraken-test-2")
     assert not (root / "kraken-test-2").exists()
 
 
@@ -69,5 +71,5 @@ def test_a_saved_answer_freezes_once_with_its_lone_missing_hour_named(tmp_path):
 )
 def test_an_answer_that_cannot_be_frozen_is_refused_by_name(tmp_path, rates, reason):
     with pytest.raises(DerivativesError, match=f"funding-PF_XBTUSD.json.* {reason}"):
-        _freeze(_save(tmp_path / "funding-PF_XBTUSD.json", rates), tmp_path / "out")
+        _freeze({"PF_XBTUSD": _save(tmp_path / "funding-PF_XBTUSD.json", rates)}, tmp_path / "out")
     assert not (tmp_path / "out").exists()
