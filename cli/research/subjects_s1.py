@@ -16,14 +16,13 @@ from cli.alpha.a1 import _asset_returns
 from cli.alpha.b2 import close_grid, per_year_max_drawdown
 from cli.alpha.b3_overlay import btc_short_state
 from cli.alpha.b4 import per_year_counts, per_year_sums
+from cli.alpha.errors import AlphaError
 from cli.alpha.killbar import a1_kill_bar, net_of_cost_verdict
 from cli.alpha.short_side import book_net, book_positions, funding_by_index, short_part, short_sleeve, spells, worst_rally
-from cli.costs.margin import margin_rate
 from cli.derivatives.funding import PERP_SYMBOLS
 from cli.portfolio.crossfreq_system import _A2_LOOKBACK, _PPY_4H, CrossfreqSystemResult, _ffill_btc
 from cli.portfolio.record44_legs import DECISIVE_START, benchmark_4h_net_of_cost, calendar_year_slices
 from cli.portfolio.revalidation import RECORD_47_RETURNS, RECORD_47_SHARPE, SHARPE_TOLERANCE
-from cli.registry.errors import RegistryError
 from cli.registry.observed import ObservedReader
 from cli.research.subject_core import (
     _N_RESAMPLES,
@@ -41,6 +40,11 @@ _SPEC = "docs/specs/00177-short-side-trial-design.md"
 _S1_CORE = ("BTC", "ETH", "SOL", "XRP")
 _S1_STATE = {"window": 1200, "band": 0.0, "lookbacks": (120, 360, 720)}
 _S1_FUTURES_COST = 0.0025
+# Literals, never `cli/costs/margin.py`'s table: that one follows Kraken, and the record's replay may not move with it.
+_S1_MARGIN_RATES = {
+    "high": {"BTC": 0.0002, "ETH": 0.0004, "SOL": 0.0004, "XRP": 0.0004},
+    "low": {"BTC": 0.0001, "ETH": 0.0002, "SOL": 0.0002, "XRP": 0.0002},
+}
 _S1_SPA_BELOW = 0.05
 _S1_DRAWDOWN_BOUND = 1.2
 _S1_N_TRIALS = 1
@@ -74,6 +78,7 @@ def _s1_books(reader: ObservedReader, dataset: str, as_of: str | None, accept_ho
             config=A2Config(
                 lookbacks=lookbacks,
                 short="on",
+                short_exposure=0.5,
                 target_vol=target_vol,
                 vol_lookback=_A2_LOOKBACK,
                 basket_lookback=_A2_LOOKBACK,
@@ -99,17 +104,16 @@ def _s1_funding(
         relpath = f"{symbols[asset]}/funding.parquet"
         try:
             prints = reader.read_series(dataset, relpath, window=window)
-            ts, rates = prints["ts"].to_list(), prints["funding_rate"].to_list()
-        except (pl.exceptions.PolarsError, RegistryError) as exc:
+            ts = prints["ts"].to_list()
+            funding[asset] = funding_by_index(ts, prints["funding_rate"].to_list(), h4_ts)
+        except (pl.exceptions.PolarsError, AlphaError) as exc:  # a `RegistryError` names the file itself
             raise SubjectError(f"{dataset}/{relpath}: {exc}") from exc
-        funding[asset] = funding_by_index(ts, rates, h4_ts)
         hours[asset] = [t.replace(minute=0, second=0, microsecond=0) for t in ts]
     return funding, hours
 
 
 def _s1_margin(band: str) -> dict:
-    carry = {a: margin_rate(a, band=band) for a in _S1_CORE}
-    return {"short_cost": _RECORD44_CONFIG.cost_per_side, "carry": carry, "funding": {}}
+    return {"short_cost": _RECORD44_CONFIG.cost_per_side, "carry": _S1_MARGIN_RATES[band], "funding": {}}
 
 
 def _s1_futures(funding: dict[str, list[float | None]], *, receipts: bool = True) -> dict:

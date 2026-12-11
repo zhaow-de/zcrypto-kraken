@@ -6,10 +6,12 @@ from pytest import approx
 from cli.alpha.b2 import close_grid
 from cli.alpha.short_side import book_net
 from cli.derivatives.funding import PERP_SYMBOLS
+from cli.registry.errors import RegistryError
 from cli.registry.observed import ObservedReader
 from cli.research import subjects, subjects_s1
 from cli.research.subject_core import SubjectError
-from tests.research_family_fixtures import _s1_trial_dataset
+from cli.validation import max_drawdown
+from tests.research_family_fixtures import _s1_funding_set, _s1_trial_dataset
 
 SUBJECT = "s1-short-futures"
 CORE = ("BTC", "ETH", "SOL", "XRP")
@@ -84,6 +86,10 @@ def test_the_record_scores_futures_and_reports_margin_beside_it(trial, monkeypat
     for arm, bar_of in ((held, bar_b), (books.arm_a, bar_a)):
         stressed = subjects_s1._s1_nets(books._replace(arm_b=arm), **subjects_s1._s1_futures(funding), stress=1.5)
         assert bar_of["cost_stressed_returns"] == stressed[1]
+    assert late["max_drawdown_primary"] == max_drawdown(gov_b[late["first_engaged"] :])
+    assert late["arm_a_max_drawdown_primary"] == max_drawdown(gov_a[late["first_engaged"] :])
+    # `late` engages at its window's first return, so only `m` tells the two spans apart.
+    assert m["arm_a_max_drawdown_primary"] == max_drawdown(gov_a[m["first_engaged"] :])
 
 
 def test_the_futures_window_opens_where_every_core_asset_priced_before_its_first_print_is_funded():
@@ -127,6 +133,26 @@ def test_the_matrix(moved, verdict):
 
 def test_the_waived_receipts_keep_what_the_short_pays():
     assert subjects_s1._s1_futures({"BTC": [0.1, -0.1, None]}, receipts=False)["funding"] == {"BTC": [0.0, -0.1, None]}
+
+
+def test_the_margin_pricing_charges_the_trials_own_rates():
+    assert subjects_s1._s1_margin("high")["carry"] == {"BTC": 0.0002, "ETH": 0.0004, "SOL": 0.0004, "XRP": 0.0004}
+    assert subjects_s1._s1_margin("low")["carry"] == {"BTC": 0.0001, "ETH": 0.0002, "SOL": 0.0002, "XRP": 0.0002}
+
+
+def test_a_refused_funding_file_is_named_once(tmp_path):
+    h4_ts = [datetime(2026, 1, 1, tzinfo=UTC) + timedelta(hours=4 * k) for k in range(6)]
+
+    def refusal(case: str, error: type[Exception], match: str, **prints) -> str:
+        _s1_funding_set(tmp_path / case, "derivatives-funding", PERP_SYMBOLS, prints=2, rate=0.0001, **prints)
+        with pytest.raises(error, match=match) as refused:
+            subjects_s1._s1_funding(ObservedReader(tmp_path / case), "derivatives-funding", PERP_SYMBOLS, h4_ts)
+        return str(refused.value)
+
+    one_hour = refusal("one-hour", SubjectError, "strictly increasing by the hour", first=h4_ts[0], step=0)
+    none_read = refusal("none-read", RegistryError, "zero rows", first=h4_ts[0] - timedelta(days=1), step=8)
+    for message in (one_hour, none_read):
+        assert message.count("derivatives-funding/BTCUSDT/funding.parquet") == 1
 
 
 def test_the_trial_reads_the_full_history_alone(tmp_path):
