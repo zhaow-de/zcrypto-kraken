@@ -15,10 +15,10 @@ Reading rules:
 
 | service | host | digest (sha256, first 12) | since (UTC) | rollback operand (resident on the host at the re-pin) |
 | --- | --- | --- | --- | --- |
-| capture | zcrypto | `d34de5d5804b` — revision `14eaa7ef` | 2026-12-10 22:15:32 | `1931596fd60b` |
+| capture | zcrypto | `6574bb928f70` — revision `52c1792d` | 2026-12-12 09:45:49 | `d34de5d5804b` |
 | capture | zcrypto-red | `6574bb928f70` — revision `52c1792d` | 2026-12-11 22:41:49 | `d34de5d5804b` |
-| engine | zcrypto | `a9829c1df087` — revision `2c5014e8` | 2026-12-10 22:15:36 | `0d90468db4c8` |
-| cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2026-12-10 22:15:36 | first pin |
+| engine | zcrypto | `6574bb928f70` — revision `52c1792d` | 2026-12-12 09:46:42 | `a9829c1df087` |
+| cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2026-12-12 09:46:42 | first pin |
 | alloy | zcrypto | `9acc2529bc1e` — v1.22.0 | 2026-12-10 22:15:30 | `89a5a3201683` — v1.21.2 |
 | alloy | zcrypto-red | `9acc2529bc1e` — v1.22.0 | 2026-12-10 17:07:14 | `89a5a3201683` — v1.21.2 |
 | alloy | zcrypto-ops | `9acc2529bc1e` — v1.22.0 | 2026-12-11 02:26:36 | `89a5a3201683` — v1.21.2 |
@@ -59,11 +59,9 @@ A constraint lives where it is enforced or executed: the NAS `-compat` rule, the
 
 The current pins and their operands; older digests are in this file's git log.
 
-- `a9829c1df087` = `sha256:a9829c1df087fe1ac945e023ee70e2bc4ee40a9d4beec5970333bb3678d78c73` — revision `2c5014e8`, AVX; the engine
-- `0d90468db4c8` = `sha256:0d90468db4c86dcd1c4ac031c2e46613cb442c0d0992fd831da18bf4c7b081c6` — revision `cdf0a51e`, AVX; the engine's operand
-- `6574bb928f70` = `sha256:6574bb928f709e8270d0c63611f934e0becf061bda4eaa88365a9aed0b86cceb` — revision `52c1792d`, AVX; capture on the secondary
-- `d34de5d5804b` = `sha256:d34de5d5804bfb24a981a05f2ebd24559866d4b54ce08f3f432658cbc7d4775e` — revision `14eaa7ef`, AVX; capture on the primary and ops; the secondary's operand
-- `1931596fd60b` = `sha256:1931596fd60b12c9a208d9def21d4949464440b6a3880e93941cebf588bf10a7` — revision `9040ca59`, AVX; the primary capture's operand
+- `a9829c1df087` = `sha256:a9829c1df087fe1ac945e023ee70e2bc4ee40a9d4beec5970333bb3678d78c73` — revision `2c5014e8`, AVX; the engine's operand
+- `6574bb928f70` = `sha256:6574bb928f709e8270d0c63611f934e0becf061bda4eaa88365a9aed0b86cceb` — revision `52c1792d`, AVX; capture on both hosts and the engine
+- `d34de5d5804b` = `sha256:d34de5d5804bfb24a981a05f2ebd24559866d4b54ce08f3f432658cbc7d4775e` — revision `14eaa7ef`, AVX; ops; the capture pair's operand
 - `6c760995ea6c` = `sha256:6c760995ea6cc062f20b405cdab877ea9101a9341595d19b6339fa6d04acb389` — revision `355c01b0`, AVX; the ops' operand
 - `987f63d5e223` = `sha256:987f63d5e2239038dfc40218aa29966f27aee83b045e47863e01756406fad9b4` — Bitcoin Core v32.1, a local image id; the on-chain node
 - `2dbc2962c54c` = `sha256:2dbc2962c54c6a7bbd9ce8e2d27fecd8469be1e6cf89245b939935edd1545d61` — BRK at `1a19c5e96976`, a local image id; the on-chain index
