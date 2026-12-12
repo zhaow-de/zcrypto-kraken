@@ -161,3 +161,15 @@ Its three targets, ADA/EUR, LINK/EUR and SOL/EUR, were each `carried` under its 
 | **final book gross** (Σ\|target weight\|, governed) | **0.005343295026584016** | **0** |
 
 At the pre-transition cycle the book is A2's gross ÷ 6, its three targets ADA/EUR, DOGE/EUR and SOL/EUR each `carried` under its buy floor; the 12Z cycle reads as flat as 08Z, so the step is not one cycle's blip. No order was placed on either side of it. A2 alone ran from 2026-11-23 16Z, inside 2026-W48, to 2026-12-03 04Z, inside 2026-W49, so that composition closes with no complete ISO week, and the band step 3 was to rest on W49 to W51 does not exist: step 3 rests a band on three complete ISO weeks in one composition (`infra/runbooks/engine.md`), so a band now needs three complete ISO weeks after a sleeve next re-arms.
+
+### 2026-12-12 — A2 re-arms; the book runs on A2 alone
+
+| | last pre-transition cycle<br>2026-12-12 12Z | first post-transition cycle<br>2026-12-12 16Z |
+| --- | --- | --- |
+| `zcrypto_engine_active_sleeves` | 0 | **1** |
+| `sleeve_gross{sleeve="B"}` | 0 | 0 |
+| `sleeve_gross{sleeve="A1"}` | 0 | 0 |
+| `sleeve_gross{sleeve="A2"}` | 0 | 0.01107718836779655 |
+| **final book gross** (Σ\|target weight\|, governed) | **0** | **0.001846198061299425** |
+
+`zcrypto_engine_active_sleeves` read 0 at every sample from 2026-12-03 08:05Z to the step. At the post-transition cycle the book is A2's gross ÷ 6 exactly, its one target LTC/EUR's. The 16Z boundary placed that leg and Kraken filled it whole: 0.12575013 bought at a limit of 36.66 as a maker, EUR 4.61 with Kraken's fee EUR 0.0184 (Kraken `OJMPCD-QZVDT-3NWAQZ`, trade `TEDJNQ-SSHBZ-36F64P`). The 20Z cycle reads A2 still armed on LTC/EUR alone, so the step is not one cycle's blip. A2 alone began inside 2026-W50, so a band step 3 can rest on needs W51 to W53 and exists no earlier than Sunday 2027-01-03 closes W53.
