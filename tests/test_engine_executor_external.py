@@ -381,6 +381,29 @@ def test_the_startup_pass_settles_the_intent_of_the_opener_it_cancels_and_the_on
     assert _record(tmp_path, earlier)["submitted"][0]["state"] == "accepted"  # the row still waits on the venue's answer
 
 
+def test_the_startup_pass_writes_each_intent_it_settles_to_the_log_as_a_running_plans_intent_does(tmp_path):
+    earlier = NOW - timedelta(hours=4)
+    _pending_plan_entry(tmp_path, earlier)
+    _submitted_row(tmp_path, "O-opener", reduce_only=False, when=earlier, venue_order_id=_TXID)
+    client = StubClient(StubCache(open_orders=[_resting_limit_order(_TXID, venue_order_id=_TXID)]))
+    ex = _executor(tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY))
+
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_timer(NOW)
+
+    assert [(r.levelname, r.getMessage()) for r in records] == [
+        ("WARNING", f"canceling adopted resting order {_TXID} -- the ledger does not carry it as a resting reducer"),
+        (
+            "WARNING",
+            "intent 0 of plan p-before-the-restart (BTC/EUR) ended revoked ['the engine restarted while the intent was in flight']",
+        ),
+        (
+            "WARNING",
+            "intent 1 of plan p-before-the-restart (BTC/EUR) ended refused ['not run -- the engine restarted before it ran']",
+        ),
+    ]
+
+
 def test_the_startup_pass_leaves_the_intent_of_a_reducer_it_keeps_pending(tmp_path):
     """A kept reducer's order is live and its row is the record of it; the intent stays `pending`
     beside that open row, while the plan's later intent is still refused as never run."""

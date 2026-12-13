@@ -630,7 +630,10 @@ def _pending_plan_entry(tmp_path, when, *, plan_id="p-before-the-restart", n_int
     """The plan entry a previous process journaled at pickup and never finished: every intent still
     `pending`, under the same boundary `_submitted_row` files that plan's rows; `settled` is one
     more intent, already terminal, that the sweep must leave as it is."""
-    intents = [{"index": i, "intent": {}, "outcome": "pending", "reasons": [], "filled_qty": 0.0} for i in range(n_intents)]
+    intents = [
+        {"index": i, "intent": {"symbol": "BTC/EUR"}, "outcome": "pending", "reasons": [], "filled_qty": 0.0}
+        for i in range(n_intents)
+    ]
     append_plan_entry(
         tmp_path / "journal",
         _boundary(when),

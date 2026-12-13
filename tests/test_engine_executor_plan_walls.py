@@ -205,7 +205,7 @@ def test_a_free_margin_read_that_fails_refuses_the_margin_opens_naming_the_read_
     assert (_intent_entry(tmp_path, 1)["outcome"], client.subscribed) == ("pending", [subscribed])
     assert [(r.levelname, r.getMessage()) for r in records] == [
         ("WARNING", f"probe plan p-1: {reason}"),
-        ("WARNING", f"intent 0 of plan p-1 refused: {reason}"),
+        ("WARNING", f"intent 0 of plan p-1 (ETH/EUR) ended refused {[reason]}"),
     ]
 
 

@@ -609,6 +609,22 @@ def _row_label(row: dict, venue_order_id: str | None) -> str:
     return own if venue_order_id is None else f"{own} (Kraken {venue_order_id})"
 
 
+# The ends `_log_intent_end` writes at INFO, each a completed intent and no fault: a rest-cancel drill's pass, a hold
+# that ran its course, a hold the venue or the operator ended. `filled`, whose fills the library's own order events
+# log, and `carried`, whose own INFO line in `_start_intent` names it, take no line; every other end is WARNING (spec
+# 00178 D10).
+_PASSED_ENDS = frozenset({"rest_cancel_ok", "rest_hold_expired", "rest_hold_venue_canceled"})
+_UNLOGGED_ENDS = frozenset({"filled", "carried"})
+
+
+def _log_intent_end(index: int, plan_id: str, pair: str, outcome: str, reasons) -> None:
+    """An intent's end as its journal entry holds it, one line in the engine's log, written ahead of the entry."""
+    if outcome in _UNLOGGED_ENDS:
+        return
+    log = logger.info if outcome in _PASSED_ENDS else logger.warning
+    log("intent %d of plan %s (%s) ended %s %s", index, plan_id, pair, outcome, list(reasons))
+
+
 # --- the venue reads ------------------------------------------------------------------------------
 
 
@@ -2005,7 +2021,7 @@ class ProbeExecutor:
                 self._restored_row(row) and row["client_order_id"] not in self._answered
             ):
                 left.add(key)
-        for boundary, plan_id, index in pending:
+        for boundary, plan_id, index, symbol in pending:
             key = (plan_id, index)
             if key in left:
                 continue
@@ -2015,6 +2031,7 @@ class ProbeExecutor:
                 outcome, reasons = "filled", ()
             else:
                 outcome, reasons = "revoked", ("the engine restarted while the intent was in flight",)
+            _log_intent_end(index, plan_id, symbol, outcome, reasons)
             try:
                 update_plan_intent(
                     self._journal_dir, boundary, plan_id, index, outcome=outcome, reasons=reasons, filled_qty=filled.get(key, 0.0)
@@ -2641,7 +2658,7 @@ class ProbeExecutor:
         try:
             pending = {
                 (plan_id, index)
-                for _, plan_id, index in pending_plan_intents(self._journal_dir, self._now(), since=self._frozen_at)
+                for _, plan_id, index, _ in pending_plan_intents(self._journal_dir, self._now(), since=self._frozen_at)
             }
         except Exception:
             logger.critical(
@@ -2659,6 +2676,7 @@ class ProbeExecutor:
             kind = "kept reducer" if isinstance(payload, dict) and payload.get("reduce_only") is True else "restored opener"
             how = "partly filled" if float(row["filled_qty"]) > _OVERFILL_TOLERANCE else "without filling"
             outcome, reasons = "revoked", (f"the {kind} ended {how}",)
+        _log_intent_end(key[1], key[0], row["intent"]["symbol"], outcome, reasons)
         try:
             update_plan_intent(
                 self._journal_dir, boundary, key[0], key[1], outcome=outcome, reasons=reasons, filled_qty=float(row["filled_qty"])
@@ -5431,7 +5449,6 @@ class ProbeExecutor:
     def _refuse_intent(self, index: int, reasons) -> None:
         """Refuse an intent that never became active -- nothing is subscribed yet, so unlike
         `_finish_active` there is nothing to unsubscribe."""
-        logger.warning("intent %d of plan %s refused: %s", index, self._plan.plan_id, "; ".join(reasons))
         self._journal_intent(index, "refused", reasons)
         _inc_order("refused")
         self._index += 1
@@ -5439,6 +5456,7 @@ class ProbeExecutor:
     def _journal_intent(self, index: int, outcome: str, reasons, filled_qty: float = 0.0) -> bool:
         """Every terminal of an intent of the running plan passes through here, so it is where a cycle-plan intent
         re-sets its gap."""
+        _log_intent_end(index, self._plan.plan_id, self._plan.intents[index].symbol, outcome, reasons)
         self._set_cycle_gap(index, filled_qty)
         try:
             update_plan_intent(
