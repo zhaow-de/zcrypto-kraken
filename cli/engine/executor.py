@@ -767,10 +767,10 @@ class VenueBook:
         )
 
 
-# EUR held under an earn code that `eur_total` counts, by the owner's ruling of 2026-10-06 (spec 00092
-# D2, D8): every other EUR row, `EUR.HOLD` among them, stays out of it until the owed read says
-# whether the spot row's `total` already carries its amount -- the pinned adapter reads `EUR.HOLD` as
-# a currency of its own beside the spot `EUR`.
+# EUR held under an earn code that `eur_total` counts (spec 00092 D2, D8): every other EUR row,
+# `EUR.HOLD` among them, stays out of it. The pinned adapter reads `EUR.HOLD` as a currency of its
+# own beside the spot `EUR`; a resting order's amount is the spot row's `hold_trade`, inside its
+# `total`, with no `EUR.HOLD` row, and what such a row holds when one appears is unread.
 _MARKED_EUR_EARN_CODES = frozenset({"EUR.M"})
 
 

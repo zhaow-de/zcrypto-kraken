@@ -295,7 +295,7 @@ def test_read_venue_book_totals_the_spot_eur_row_and_eur_m_and_the_spot_free_bes
         venue.balances["ZEUR"] = {"balance": "1000.0000", "hold_trade": "150.0000"}
         # EUR under an earn code: the mark's, never the budget's
         venue.balances["EUR.M"] = {"balance": "100.0000", "hold_trade": "0.0000"}
-        # outside the mark until the owed read says what it holds
+        # outside the mark: what an EUR.HOLD row holds is unread (spec 00092 D2)
         venue.balances["EUR.HOLD"] = {"balance": "5.0000", "hold_trade": "0.0000"}
         venue.balances["XXBT"] = {"balance": "0.00100000", "hold_trade": "0.00000000"}
         venue.positions["TPOSAA-BBBBB-CCCCC1"] = kraken_loopback.margin_position("XBTEUR", volume="0.00200000")
