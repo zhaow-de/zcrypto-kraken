@@ -17,6 +17,11 @@ Environment=PORT=4040
 Environment=HOSTNAME=10.99.0.2
 Environment=TMUX_SESSION=agentboard
 Environment=DISCOVER_PREFIXES=zcrypto
+# agentboard never rotates its own log file, so `LOG_FILE=` (empty) turns that file off and leaves the
+# journal, which journald rotates, as the only copy. `warn` drops the info stream, chiefly the line
+# each 15-second fallback transcript scan writes; the scan's timeouts are warnings and stay.
+Environment=LOG_LEVEL=warn
+Environment=LOG_FILE=
 # KillMode=process is LOAD-BEARING, not tidiness. agentboard boots the operator's tmux server as a
 # child, and a forked process inherits the unit's cgroup for life -- reparenting to init does NOT move
 # it out. Under the default KillMode=control-group, `systemctl restart` therefore SIGKILLs the tmux
