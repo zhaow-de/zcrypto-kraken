@@ -538,6 +538,7 @@ class RecordingExecutor:
     def __init__(self):
         self.timers: list[datetime] = []
         self.quotes: list[object] = []
+        self.book_deltas: list[object] = []
         self.events: list[object] = []
         self.external_events: list[object] = []
         self.boundaries: list[datetime] = []
@@ -554,6 +555,9 @@ class RecordingExecutor:
 
     def on_quote(self, tick):
         self.quotes.append(tick)
+
+    def on_book_deltas(self, deltas):
+        self.book_deltas.append(deltas)
 
     def on_order_event(self, event):
         self.events.append(event)
@@ -762,6 +766,17 @@ def test_quote_and_order_event_forwarders_pass_the_object_through(tmp_path):
     strategy.on_order_event(event)
     assert executor.quotes == [tick]
     assert executor.events == [event]
+
+
+def test_the_book_forwarder_passes_the_object_through_and_is_inert_unwired(tmp_path):
+    strategy = ShadowStrategy(_config(tmp_path))
+    strategy.on_book_deltas(object())
+
+    executor = RecordingExecutor()
+    strategy._executor = executor
+    deltas = object()
+    strategy.on_book_deltas(deltas)
+    assert executor.book_deltas == [deltas]
 
 
 def test_the_external_order_forwarder_passes_the_object_through_and_is_inert_unwired(tmp_path):
