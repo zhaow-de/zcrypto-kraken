@@ -604,6 +604,36 @@ def test_an_intent_does_not_start_past_the_windows_close_and_is_journaled_carrie
         assert client.subscribed == ["BTC/EUR.KRAKEN"]
 
 
+def test_an_intent_carried_past_the_windows_close_writes_its_own_line_and_no_end_of_intent_line(tmp_path):
+    ex, client, clock = _boundary_executor(
+        tmp_path,
+        record_path=_rung2_record(tmp_path, final_targets=_only("BTC/EUR", "ETH/EUR")),
+        holdings={},
+        eur_total=1500.0,
+        eur_free=1500.0,
+        now=_RUNG2_12Z + timedelta(hours=3, minutes=26),
+    )
+    ex.on_boundary(_RUNG2_12Z)
+    ex.on_timer(clock.now)
+    ex.on_quote(_quote(bid=98250.0, ask=98250.1))
+    order = client.submitted[-1][0]
+    ex.on_order_event(_accepted(str(order.client_order_id)))
+    _advance_with_quotes(ex, client, clock, minutes=5, bid=98250.0, ask=98250.1)
+    _deliver_fill(ex, client, str(order.client_order_id), float(order.quantity), px=98250.0)
+
+    with _executor_errors(logging.INFO) as records:
+        ex.on_timer(clock.now)
+
+    assert _intent_outcome(tmp_path, 1, when=_RUNG2_12Z) == "carried"
+    assert [(r.levelname, r.getMessage()) for r in records] == [
+        (
+            "INFO",
+            "intent 1 of plan r3-20261005-12 carries to the next boundary -- the submission window closed at 2026-10-05T15:30:00+00:00",
+        ),
+        ("INFO", "probe plan r3-20261005-12 has no intents left to run"),
+    ]
+
+
 def test_a_leg_with_an_open_ledger_row_is_carried_until_the_venue_has_answered_it(tmp_path):
     """A BTC/EUR row `ambiguous` inside the window: the draft carries BTC/EUR with the open-row reason and drafts no
     second sell; with the row closed the next draft sells."""
