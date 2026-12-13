@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import json
 import socket
 import struct
 import threading
 import time
+
+from websockets.sync.client import connect
 
 from tests import kraken_loopback as lb
 
@@ -44,6 +47,24 @@ def test_serve_returns_only_after_a_handler_still_answering_has_finished():
     sock.close()
 
     assert left == []
+
+
+def test_the_data_peer_answers_a_book_subscribe_with_its_ack_then_an_empty_snapshot_per_symbol():
+    """The adapter waits 10 s after a `book` subscribe for the pair's snapshot and re-subscribes each 10 s until one
+    comes; an empty snapshot ends that loop, and an acknowledgement alone would leave it re-subscribing for as long as the
+    book stays subscribed."""
+    peer = lb.WsPeer("data")
+    try:
+        with connect(peer.url) as ws:
+            subscribe = {"method": "subscribe", "params": {"channel": "book", "symbol": ["SOL/EUR"], "depth": 100}, "req_id": 1}
+            ws.send(json.dumps(subscribe))
+            ack, snapshot = json.loads(ws.recv(timeout=5)), json.loads(ws.recv(timeout=5))
+    finally:
+        peer.close()
+
+    assert (ack["method"], ack["success"], ack["result"]["channel"]) == ("subscribe", True, "book")
+    assert (snapshot["channel"], snapshot["type"]) == ("book", "snapshot")
+    assert [(book["symbol"], book["bids"], book["asks"]) for book in snapshot["data"]] == [("SOL/EUR", [], [])]
 
 
 def test_a_stalled_answer_ends_as_the_venue_closes_and_its_hung_up_client_prints_nothing(capfd):
