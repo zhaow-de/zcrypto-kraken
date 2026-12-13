@@ -24,7 +24,7 @@ full tests/test_engine_node.py — a test importing cli.config, read as a non-pr
 - **A red step** runs its command on the tree as the steps before it left it, the task's implementation not yet written, and reads the failure the step names; a green step runs the same command after the implementation and reads the result it names. Neither is a commit's test command, and no file is swapped by hand to take either.
 - **The order of a commit:** write the task's files; `git -C <the worktree> add <the paths the commit changes>`, its own call; the gate, `uv run pre-commit run -a`, re-run until clean, and the same `add` again where it rewrote a file; the task's test command, its own call, exactly as the task gives it; `git -C <the worktree> commit -F <a message file>`, its own call. One kind a commit: no task here changes `CLAUDE.md` or `.claude/`.
 - **A message** says what changed, then names the test command on one line, exactly as it was run, in a code span, followed in the same paragraph by the result line it printed, pasted: `` `<the command>` — <its result line> ``. The test command runs over the staged tree.
-- A comment or docstring stays where a reader would act differently without it, and is correct; the ones this plan adds or rewrites are in its fences, and a task adds no other. Each says what its own file does, or why, and none what another file of this tree does, which goes false at that file's next change.
+- A comment or docstring stays where a reader would act differently without it, and is correct; the ones this plan adds or rewrites are in its fences, and a task adds no other. Each says what its own file does, or why; one that says what another file of this tree does, which goes false at that file's next change, stays only where the spec requires it (`_Clock`'s, spec D7) or where its text predates this plan (`WsPeer`'s "since the harness hands the executor its quotes itself", `ShadowStrategy`'s "which the executor's re-read pass keys on").
 - **Probes** (the tier is `full`): each arm a task lists runs as its own call on that task's committed tree, the script refusing a dirty one, exactly as the fence gives it. An arm's `--control` is a mutation its test must fail under, which proves the probe bites; its `--mutation` is the fault the guard exists to catch; the `-k` names the test that must kill it. After each arm, its own call, `cat >> .tmp/implementer/probes-task-<N>.txt <<'EOF'` appends three lines, pasted: the arm's id, its command as the fence gives it, and `printed: ` with the script's last line. An arm whose last line is not `mutate-probe: KILLED (control proven, tree restored byte-identically)` stops the task, and no verdict is committed. The verdicts ride an empty commit, `git -C <the worktree> commit --allow-empty -F .tmp/implementer/task<N>-probes-msg.txt`, its own call.
 - **Slow cases.** A per-commit test command runs under `-m "not slow"`. No case this plan adds is slow, and no arm runs through a slow case. CI runs `tests/test_cache_restart.py` in its own step, `uv run pytest tests/test_cache_restart.py -n 4 -m "not retired" --durations=30` (`.github/workflows/test-suite.yml:67`), the rest of the suite with `--ignore=tests/test_cache_restart.py` (`:69`). Task 3 runs that file whole once, with `ZCRYPTO_RERUN_SLOW=1` so the local slow ledger deselects nothing: from Task 2 on every harness intent subscribes its pair's book through the real adapter, and from Task 3 on the strategy hands its messages to the executor, so a red phase there is read against Task 2's commit as well as Task 3's.
 - **The owner's choice.** One, the ruling of 2026-12-13, option 1, which is the branch's subject (spec, *The owner's word*); no other is open (spec, *The owner's asks*). Task 5 writes its options and its answer verbatim.
@@ -788,10 +788,10 @@ Replace in `cli/engine/node.py`:
 with:
 ```python
     The six executor forwarders below are the ONLY inputs the order path has, and each carries
-    exactly what nautilus routes to this strategy. `on_book_deltas` forwards the book the executor
-    subscribes beside an intent's quotes. `on_socket_state` is the client's socket-state stream,
-    opt-in through `subscribe_socket_state` in `on_start`, which the executor's re-read pass keys
-    on. `on_order_event` in particular is the
+    exactly what nautilus routes to this strategy. `on_book_deltas` forwards the strategy's book
+    messages to the executor. `on_socket_state` is the client's socket-state stream, opt-in
+    through `subscribe_socket_state` in `on_start`, which the executor's re-read pass keys on.
+    `on_order_event` in particular is the
 ```
 Replace in `cli/engine/node.py`:
 ```python
@@ -830,7 +830,7 @@ Expected: a result line with `passed` and no `failed` or `error`.
 ```bash
 ZCRYPTO_RERUN_SLOW=1 uv run pytest tests/test_cache_restart.py -n 4 -m "not retired" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 ```
-Expected: `34 passed, 120 warnings` and a time; 384.38 s on the run the spec's *The measured basis* reads, inside one 600 s call.
+Expected: `34 passed` and no `failed` or `error`, in a time inside one 600 s call; the spec's *The measured basis* reads one such run's output.
 - [ ] **Step 8: Commit.** The message, written to `.tmp/implementer/task3-msg.txt`: a subject `feat(engine): the strategy forwards its pair's book to the executor`; a body saying that `ShadowStrategy.on_book_deltas` hands each book message to the executor, inert with none wired, that its docstring counts six forwarders, and that its proof by `infra/scripts/mutate-probe.sh` is the next commit; then the Step 6 command with its file list from `.tmp/implementer/task3-tests.txt`, in a code span, and its result line, and the Step 7 command in a code span and its result line, each its own paragraph; then the two trailers the session gives. Commit, its own call.
 - [ ] **Step 9: The arm, on the committed tree** (*Probes*). First, its own call, the lines the control and the mutation change:
 ```bash
