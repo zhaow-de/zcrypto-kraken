@@ -24,9 +24,9 @@ full tests/test_engine_node.py — a test importing cli.config, read as a non-pr
 - **A red step** runs its command on the tree as the steps before it left it, the task's implementation not yet written, and reads the failure the step names; a green step runs the same command after the implementation and reads the result it names. Neither is a commit's test command, and no file is swapped by hand to take either.
 - **The order of a commit:** write the task's files; `git -C <the worktree> add <the paths the commit changes>`, its own call; the gate, `uv run pre-commit run -a`, re-run until clean, and the same `add` again where it rewrote a file; the task's test command, its own call, exactly as the task gives it; `git -C <the worktree> commit -F <a message file>`, its own call. One kind a commit: no task here changes `CLAUDE.md` or `.claude/`.
 - **A message** says what changed, then names the test command on one line, exactly as it was run, in a code span, followed in the same paragraph by the result line it printed, pasted: `` `<the command>` — <its result line> ``. The test command runs over the staged tree.
-- A comment or docstring stays where a reader would act differently without it, and is correct; the ones this plan adds or rewrites are in its fences, and a task adds no other.
+- A comment or docstring stays where a reader would act differently without it, and is correct; the ones this plan adds or rewrites are in its fences, and a task adds no other. Each says what its own file does, or why, and none what another file of this tree does, which goes false at that file's next change.
 - **Probes** (the tier is `full`): each arm a task lists runs as its own call on that task's committed tree, the script refusing a dirty one, exactly as the fence gives it. An arm's `--control` is a mutation its test must fail under, which proves the probe bites; its `--mutation` is the fault the guard exists to catch; the `-k` names the test that must kill it. After each arm, its own call, `cat >> .tmp/implementer/probes-task-<N>.txt <<'EOF'` appends three lines, pasted: the arm's id, its command as the fence gives it, and `printed: ` with the script's last line. An arm whose last line is not `mutate-probe: KILLED (control proven, tree restored byte-identically)` stops the task, and no verdict is committed. The verdicts ride an empty commit, `git -C <the worktree> commit --allow-empty -F .tmp/implementer/task<N>-probes-msg.txt`, its own call.
-- **Slow cases.** A per-commit test command runs under `-m "not slow"`. No case this plan adds is slow, and no arm runs through a slow case. CI runs `tests/test_cache_restart.py` in its own step, `uv run pytest tests/test_cache_restart.py -n 4 -m "not retired" --durations=30` (`.github/workflows/test-suite.yml:67`), the rest of the suite with `--ignore=tests/test_cache_restart.py` (`:69`). Task 3 runs that file whole once, with `ZCRYPTO_RERUN_SLOW=1` so the local slow ledger deselects nothing: from Task 3 on every harness intent subscribes its pair's book through the real adapter and the strategy hands its messages to the executor.
+- **Slow cases.** A per-commit test command runs under `-m "not slow"`. No case this plan adds is slow, and no arm runs through a slow case. CI runs `tests/test_cache_restart.py` in its own step, `uv run pytest tests/test_cache_restart.py -n 4 -m "not retired" --durations=30` (`.github/workflows/test-suite.yml:67`), the rest of the suite with `--ignore=tests/test_cache_restart.py` (`:69`). Task 3 runs that file whole once, with `ZCRYPTO_RERUN_SLOW=1` so the local slow ledger deselects nothing: from Task 2 on every harness intent subscribes its pair's book through the real adapter, and from Task 3 on the strategy hands its messages to the executor, so a red phase there is read against Task 2's commit as well as Task 3's.
 - **The owner's choice.** One, the ruling of 2026-12-13, option 1, which is the branch's subject (spec, *The owner's word*); no other is open (spec, *The owner's asks*). Task 5 writes its options and its answer verbatim.
 - **A skill that pins a model is read, not loaded.** `grep -n '^model:' .claude/skills/*/SKILL.md` prints one line, `.claude/skills/zcrypto-refine-rules/SKILL.md:4:model: fable`: Task 4 reads that file with the Read tool and never through the Skill tool, whose load would switch the session to the model its front matter pins. `iteration-closeout` (Task 5) pins none and is loaded.
 ## Rulings where the spec is silent
@@ -48,8 +48,8 @@ full tests/test_engine_node.py — a test importing cli.config, read as a non-pr
 2. A book message proves only its own pair alive and never sets the touch (D1, D3): `on_book_deltas` stamps `feed_at` and nothing else, under the instrument check arm `2-pair` removes; `bid` and `ask` are set in `on_quote` alone.
 3. The book is subscribed and released exactly where the quotes are (D5): `git grep -n 'subscribe_quotes\|subscribe_book_deltas' -- cli` prints, beside `ProbeExecutor`'s docstring, one subscribe of each, adjacent, and one release of each, in `_unsubscribe_feed`, which the three former release sites call; arms `2-subscribe`, `2-release` and `2-apart`.
 4. The depth is one Kraken takes and the call binds against the wheel (D2): the subscription's case asserts `(…, BookType.L2_MBP, 100)`, arm `2-depth`; the bind case reads production's two calls against the real `Strategy`, arm `2-bind`; `BookType` is pinned where the executor imports it from, arm `2-pin`.
-5. A dead feed still revokes on the first tick past 30 s, from a resting order and from a waiting reprice (D1): the second and third ladder cases, arms `2-disarm` and `2-waiting`.
-6. The harness peer's empty snapshot (D8) is sent after the acknowledgement and logged as every frame the peer sends is, so `tests/test_cache_restart.py`'s late-frame check reads it; arm `1-snapshot`.
+5. A dead feed still revokes on the first tick past 30 s, from a resting order and from a waiting reprice (D1): the resting order by the second ladder case, arm `2-disarm`; the waiting reprice by the third case's last assertion and the existing `test_quote_silence_while_a_reprice_waits_revokes_on_the_tick_with_no_cancel`, which no arm's mutation reaches, since `2-waiting`'s is killed by the third case's live-book half (item 1).
+6. The harness peer's empty snapshot (D8) is sent after the acknowledgement; arm `1-snapshot`.
 7. Task 4 adds no list item to a top-level runbook page; `tests/test_guidance_guard.py` is in its test command.
 8. Task 5's entry carries the options as sent and the ruling verbatim, from `.local/gonogo/spec00178/s178-asks.md` in the main checkout.
 ### Task 1: The restart harness's data peer answers a book subscribe with an empty snapshot (spec D8)
@@ -91,8 +91,8 @@ with:
 
 def test_the_data_peer_answers_a_book_subscribe_with_its_ack_then_an_empty_snapshot_per_symbol():
     """The adapter waits 10 s after a `book` subscribe for the pair's snapshot and re-subscribes each 10 s until one
-    comes; an empty snapshot ends that loop, and an acknowledgement alone would leave it sending for as long as an intent
-    holds the book."""
+    comes; an empty snapshot ends that loop, and an acknowledgement alone would leave it re-subscribing for as long as the
+    book stays subscribed."""
     peer = lb.WsPeer("data")
     try:
         with connect(peer.url) as ws:
@@ -210,7 +210,7 @@ with:
 
 def _book_deltas(instrument_id="BTC/EUR.KRAKEN"):
     """A REAL `OrderBookDeltas`, as the strategy's book topic delivers one frame of the pair's book: a single level's
-    update. The executor reads its instrument id alone."""
+    update."""
     instrument = InstrumentId.from_str(instrument_id)
     level = BookOrder(OrderSide.BUY, Price(29990.0, 1), _QUOTE_SIZE, 0)
     return OrderBookDeltas(instrument, [OrderBookDelta(instrument, BookAction.UPDATE, level, 0, 0, 0, 0)])
@@ -267,8 +267,7 @@ with:
 
 def test_the_book_calls_the_executor_makes_bind_against_the_real_strategy():
     """`StubClient`'s two book methods restate the library's signatures, so binding production's own calls against the
-    REAL ones is what checks them: a parameter a wheel renames or drops is red here instead of raising at an intent's
-    first subscription, past the tick's catch-all, with its quote subscription left standing."""
+    REAL ones is what checks them: a parameter a wheel renames or drops is red here."""
     import inspect
 
     from nautilus_trader.trading import Strategy
@@ -425,7 +424,7 @@ with:
 
 def test_an_intent_subscribes_its_pairs_book_at_depth_100_beside_its_quotes_and_releases_both(tmp_path):
     """Depth 100 is one Kraken's `book` channel takes; at a depth it does not, the adapter logs one WARN and subscribes
-    nothing, and the feed clock falls back to the quotes alone."""
+    nothing."""
     client = StubClient()
     ex = _executor(tmp_path, client=client)
     _drop_plan(tmp_path, _plan_dict())
@@ -789,10 +788,10 @@ Replace in `cli/engine/node.py`:
 with:
 ```python
     The six executor forwarders below are the ONLY inputs the order path has, and each carries
-    exactly what nautilus routes to this strategy. `on_book_deltas` is the book the executor
-    subscribes beside an intent's quotes, read as the feed's pulse and never as a price.
-    `on_socket_state` is the client's socket-state stream, opt-in through `subscribe_socket_state`
-    in `on_start`, which the executor's re-read pass keys on. `on_order_event` in particular is the
+    exactly what nautilus routes to this strategy. `on_book_deltas` forwards the book the executor
+    subscribes beside an intent's quotes. `on_socket_state` is the client's socket-state stream,
+    opt-in through `subscribe_socket_state` in `on_start`, which the executor's re-read pass keys
+    on. `on_order_event` in particular is the
 ```
 Replace in `cli/engine/node.py`:
 ```python
@@ -831,7 +830,7 @@ Expected: a result line with `passed` and no `failed` or `error`.
 ```bash
 ZCRYPTO_RERUN_SLOW=1 uv run pytest tests/test_cache_restart.py -n 4 -m "not retired" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 ```
-Expected: `34 passed, 120 warnings` and a time; 402.41 s on the scratch run that proved this plan, inside one 600 s call.
+Expected: `34 passed, 120 warnings` and a time; 384.38 s on the run the spec's *The measured basis* reads, inside one 600 s call.
 - [ ] **Step 8: Commit.** The message, written to `.tmp/implementer/task3-msg.txt`: a subject `feat(engine): the strategy forwards its pair's book to the executor`; a body saying that `ShadowStrategy.on_book_deltas` hands each book message to the executor, inert with none wired, that its docstring counts six forwarders, and that its proof by `infra/scripts/mutate-probe.sh` is the next commit; then the Step 6 command with its file list from `.tmp/implementer/task3-tests.txt`, in a code span, and its result line, and the Step 7 command in a code span and its result line, each its own paragraph; then the two trailers the session gives. Commit, its own call.
 - [ ] **Step 9: The arm, on the committed tree** (*Probes*). First, its own call, the lines the control and the mutation change:
 ```bash
