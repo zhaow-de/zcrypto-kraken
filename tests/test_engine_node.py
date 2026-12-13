@@ -932,13 +932,13 @@ def test_a_quote_for_another_instrument_does_not_disturb_the_running_intent(tmp_
     strategy._executor._active = active
 
     strategy.on_quote(types.SimpleNamespace(instrument_id=InstrumentId.from_str("ETH/EUR.KRAKEN"), bid_price=1.0, ask_price=2.0))
-    assert (active.bid, active.ask, active.last_quote_at) == (None, None, None)
+    assert (active.bid, active.ask, active.feed_at) == (None, None, None)
 
     strategy.on_quote(
         types.SimpleNamespace(instrument_id=InstrumentId.from_str("BTC/EUR.KRAKEN"), bid_price=100.0, ask_price=101.0)
     )
     assert (active.bid, active.ask) == (100.0, 101.0)
-    assert active.last_quote_at is not None
+    assert active.feed_at is not None
 
 
 def test_probe_executor_factory_shape(tmp_path):

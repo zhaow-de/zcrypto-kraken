@@ -1158,9 +1158,8 @@ class _ActiveIntent:
     started_at: datetime
     quote_deadline: datetime
     timebox_at: datetime
-    last_quote_at: datetime | None = None
-    # When the pair's feed last spoke: a stored quote or a message of its book. The quote-silence revoke reads this and
-    # not `last_quote_at`, since the quotes tick only when the touch moves and a still touch over a live book is no dead
+    # When the pair's feed last spoke: a stored quote or a message of its book. The quote-silence revoke reads this, not
+    # the quotes' own age, since the quotes tick only when the touch moves and a still touch over a live book is no dead
     # feed (spec 00178 D1).
     feed_at: datetime | None = None
     bid: float | None = None
@@ -3373,7 +3372,7 @@ class ProbeExecutor:
                 # Both sides or neither: a reprice needs the near touch and the IOC fallback the
                 # far one, and half a book is not a book to price either against.
                 active.bid, active.ask = bid, ask
-                active.last_quote_at = active.feed_at = self._now()
+                active.feed_at = self._now()
                 active.quote_seq += 1
             if active.phase == "awaiting_quote":
                 self._first_submission(active)
