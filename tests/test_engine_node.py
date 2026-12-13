@@ -538,6 +538,7 @@ class RecordingExecutor:
     def __init__(self):
         self.timers: list[datetime] = []
         self.quotes: list[object] = []
+        self.book_deltas: list[object] = []
         self.events: list[object] = []
         self.external_events: list[object] = []
         self.boundaries: list[datetime] = []
@@ -554,6 +555,9 @@ class RecordingExecutor:
 
     def on_quote(self, tick):
         self.quotes.append(tick)
+
+    def on_book_deltas(self, deltas):
+        self.book_deltas.append(deltas)
 
     def on_order_event(self, event):
         self.events.append(event)
@@ -764,6 +768,17 @@ def test_quote_and_order_event_forwarders_pass_the_object_through(tmp_path):
     assert executor.events == [event]
 
 
+def test_the_book_forwarder_passes_the_object_through_and_is_inert_unwired(tmp_path):
+    strategy = ShadowStrategy(_config(tmp_path))
+    strategy.on_book_deltas(object())
+
+    executor = RecordingExecutor()
+    strategy._executor = executor
+    deltas = object()
+    strategy.on_book_deltas(deltas)
+    assert executor.book_deltas == [deltas]
+
+
 def test_the_external_order_forwarder_passes_the_object_through_and_is_inert_unwired(tmp_path):
     # The fourth forwarder, in the shape of the other three: object through, and a no-op rather than
     # an AttributeError when no executor was wired -- the observer delivers to it regardless of what
@@ -917,13 +932,13 @@ def test_a_quote_for_another_instrument_does_not_disturb_the_running_intent(tmp_
     strategy._executor._active = active
 
     strategy.on_quote(types.SimpleNamespace(instrument_id=InstrumentId.from_str("ETH/EUR.KRAKEN"), bid_price=1.0, ask_price=2.0))
-    assert (active.bid, active.ask, active.last_quote_at) == (None, None, None)
+    assert (active.bid, active.ask, active.feed_at) == (None, None, None)
 
     strategy.on_quote(
         types.SimpleNamespace(instrument_id=InstrumentId.from_str("BTC/EUR.KRAKEN"), bid_price=100.0, ask_price=101.0)
     )
     assert (active.bid, active.ask) == (100.0, 101.0)
-    assert active.last_quote_at is not None
+    assert active.feed_at is not None
 
 
 def test_probe_executor_factory_shape(tmp_path):

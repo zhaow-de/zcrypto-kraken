@@ -315,7 +315,7 @@ Nothing fires this. You are reading `docker logs zcrypto-engine` on the engine h
 
 ### What it means
 
-The engine's Kraken **data** socket is idle by design while disarmed: nothing is subscribed between intents, and the executor subscribes quotes per intent.
+The engine's Kraken **data** socket is idle by design while disarmed: nothing is subscribed between intents, and the executor subscribes quotes and the L2 book per intent.
 
 The idle timer is off: `cli/engine/node.py::_data_client_config` sets `ws_idle_timeout_ms=0` by design<!-- spec 00101 D1 -->, so a quiet socket is never timed out; `docs/reference/fleet-pins.md`'s engine row records which revision is deployed. The lines mean:
 

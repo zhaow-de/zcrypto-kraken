@@ -6,6 +6,7 @@ Its tests reach `cli/config.py`, `cli/engine/execledger.py`, `cli/engine/instrum
 
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -20,6 +21,7 @@ from tests.engine_executor_builders import (
     _accepted,
     _advance_ticks,
     _advance_with_quotes,
+    _book_deltas,
     _canceled,
     _deliver_fill,
     _drop_plan,
@@ -635,6 +637,43 @@ def test_quote_silence_past_the_window_cancels_and_halts_the_plan(tmp_path):
     assert _intent_outcome(tmp_path, 1) == "refused"
 
 
+def test_a_quote_silence_revoke_and_the_intent_it_halts_each_write_one_warning_line(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path, intents=[_intent(), _intent(symbol="ETH/EUR", notional_eur=20.0)])
+    ex.on_order_event(_accepted(client.last_order_id))
+
+    with _executor_errors(logging.WARNING) as records:
+        clock.now = NOW + timedelta(seconds=35)
+        ex.on_timer(clock.now)
+        ex.on_order_event(_canceled(client.last_order_id))
+
+    assert [(r.levelname, r.getMessage()) for r in records] == [
+        ("WARNING", "intent 0 of plan p-1 (BTC/EUR) ended revoked ['quote_silence']"),
+        ("WARNING", "intent 1 of plan p-1 (ETH/EUR) ended refused ['not run -- intent 0 was revoked mid-flight']"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("intent", "minutes", "outcome"),
+    [
+        ({"mode": "rest-cancel"}, 0, "rest_cancel_ok"),
+        ({"mode": "rest-hold", "offset_pct": 5.0, "hold_minutes": 1}, 3, "rest_hold_expired"),
+        ({"mode": "rest-hold", "offset_pct": 5.0, "hold_minutes": 45}, 0, "rest_hold_venue_canceled"),
+    ],
+    ids=["drill-pass", "hold-expired", "venue-canceled"],
+)
+def test_a_rest_mode_pass_writes_its_line_at_info_and_nothing_at_warning(tmp_path, intent, minutes, outcome):
+    """An operator reading the log at WARNING for what went wrong reads no drill pass among the faults."""
+    ex, client, clock = _resting_executor(tmp_path, intents=[_intent(**intent)])
+
+    with _executor_errors(logging.INFO) as records:
+        ex.on_order_event(_accepted(client.last_order_id))
+        _advance_with_quotes(ex, client, clock, minutes=minutes)
+        ex.on_order_event(_canceled(client.last_order_id))
+
+    assert _intent_outcome(tmp_path) == outcome
+    assert [(r.levelname, r.getMessage()) for r in records] == [("INFO", f"intent 0 of plan p-1 (BTC/EUR) ended {outcome} []")]
+
+
 def test_rest_cancel_mode_rests_five_percent_passive_and_never_executes(tmp_path):
     """The drill: it must never be fillable in the instant between acknowledgment and the cancel,
     so it prices 5% away on the passive side instead of joining the touch."""
@@ -758,6 +797,79 @@ def test_quote_silence_still_revokes_a_resting_rest_hold_order(tmp_path):
     assert client.canceled == [client.submitted[0][0].client_order_id]
     ex.on_order_event(_canceled(client.last_order_id))
     assert _intent_entry(tmp_path, 0)["reasons"] == ["quote_silence"]
+
+
+# --- the feed's pulse: the pair's book keeps a still touch alive ----------------------------------
+
+
+def _advance_with_book(ex, client, clock, *, seconds, instrument_id="BTC/EUR.KRAKEN"):
+    """Ticks every 5 s, each after one message of a pair's book and none after a quote: a live feed whose touch stands
+    still. Stops the moment a cancel goes out, so each test delivers the venue's answer itself."""
+    end = clock.now + timedelta(seconds=seconds)
+    while clock.now < end:
+        clock.now += timedelta(seconds=5)
+        ex.on_book_deltas(_book_deltas(instrument_id))
+        ex.on_timer(clock.now)
+        if client.canceled:
+            return
+
+
+def test_a_book_still_speaking_keeps_the_order_resting_past_the_bound_to_its_time_box(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path)
+    ex.on_order_event(_accepted(client.last_order_id))
+    resting_order = client.submitted[0][0]
+
+    _advance_with_book(ex, client, clock, seconds=16 * 60)
+
+    assert client.canceled == [resting_order.client_order_id]
+    assert clock.now == NOW + _TIME_BOX + timedelta(seconds=5), "the cancel came before the box: the bound fired"
+    ex.on_order_event(_canceled(client.last_order_id))
+    ioc, _ = client.submitted[1]
+    assert (ioc.price, ioc.time_in_force, ioc.post_only) == (30001.0, TimeInForce.IOC, False)
+
+
+def test_the_book_falling_silent_too_revokes_the_resting_order_on_the_first_tick_past_the_bound(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path)
+    ex.on_order_event(_accepted(client.last_order_id))
+    _advance_with_book(ex, client, clock, seconds=60)
+    last_message = clock.now
+
+    clock.now = last_message + timedelta(seconds=30)
+    ex.on_timer(clock.now)
+    assert client.canceled == []
+    clock.now = last_message + timedelta(seconds=35)
+    ex.on_timer(clock.now)
+
+    assert client.canceled == [client.submitted[0][0].client_order_id]
+    ex.on_order_event(_canceled(client.last_order_id))
+    intent = _intent_entry(tmp_path, 0)
+    assert (intent["outcome"], intent["reasons"]) == ("revoked", ["quote_silence"])
+
+
+def test_a_book_still_speaking_keeps_a_waiting_reprice_and_its_falling_silent_revokes_it(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path)
+    ex.on_order_event(_accepted(client.last_order_id))
+    ex.on_order_event(_canceled(client.last_order_id))
+    assert ex._active.phase == "awaiting_reprice"
+
+    _advance_with_book(ex, client, clock, seconds=60)
+    assert ex._active is not None and ex._active.phase == "awaiting_reprice"
+    clock.now += timedelta(seconds=35)
+    ex.on_timer(clock.now)
+
+    assert client.canceled == [] and len(client.submitted) == 1
+    intent = _intent_entry(tmp_path, 0)
+    assert (intent["outcome"], intent["reasons"]) == ("revoked", ["quote_silence"])
+
+
+def test_another_pairs_book_proves_nothing_of_this_pairs_feed(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path)
+    ex.on_order_event(_accepted(client.last_order_id))
+
+    _advance_with_book(ex, client, clock, seconds=60, instrument_id="ETH/EUR.KRAKEN")
+
+    assert client.canceled == [client.submitted[0][0].client_order_id]
+    assert clock.now == NOW + timedelta(seconds=35)
 
 
 def test_the_resting_order_age_is_published_under_its_own_mode_and_returns_to_zero(tmp_path):

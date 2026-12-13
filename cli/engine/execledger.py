@@ -284,13 +284,15 @@ def ledgered_intent_keys(journal_dir: Path, now: datetime) -> frozenset[tuple[st
     return frozenset(keys)
 
 
-def pending_plan_intents(journal_dir: Path, now: datetime, since: datetime | None = None) -> list[tuple[datetime, str, int]]:
-    """Every (boundary, plan_id, index) whose intent still reads `pending`."""
-    out: list[tuple[datetime, str, int]] = []
+def pending_plan_intents(journal_dir: Path, now: datetime, since: datetime | None = None) -> list[tuple[datetime, str, int, str]]:
+    """Every (boundary, plan_id, index, symbol) whose intent still reads `pending`, the symbol the pair its journalled
+    intent names."""
+    out: list[tuple[datetime, str, int, str]] = []
     for doc in _exec_records_in_window(journal_dir, now, since):
         boundary = datetime.fromisoformat(doc["cycle_ts"])
         for entry in doc.get("plans", []):
-            out.extend((boundary, entry["plan_id"], i["index"]) for i in entry["intents"] if i["outcome"] == "pending")
+            pending = (i for i in entry["intents"] if i["outcome"] == "pending")
+            out.extend((boundary, entry["plan_id"], i["index"], i["intent"]["symbol"]) for i in pending)
     return out
 
 

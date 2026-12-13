@@ -18,6 +18,8 @@ from nautilus_trader.common import SocketState, SocketStateChanged
 from nautilus_trader.core import UUID4
 from nautilus_trader.model import (
     AccountId,
+    BookAction,
+    BookOrder,
     ClientId,
     ClientOrderId,
     Currency,
@@ -27,6 +29,8 @@ from nautilus_trader.model import (
     LiquiditySide,
     Money,
     OrderAccepted,
+    OrderBookDelta,
+    OrderBookDeltas,
     OrderCancelDenied,
     OrderCanceled,
     OrderCancelRejected,
@@ -386,6 +390,14 @@ def _quote(instrument_id="BTC/EUR.KRAKEN", bid=30000.0, ask=30001.0):
     )
 
 
+def _book_deltas(instrument_id="BTC/EUR.KRAKEN"):
+    """A REAL `OrderBookDeltas`, as the strategy's book topic delivers one frame of the pair's book: a single level's
+    update."""
+    instrument = InstrumentId.from_str(instrument_id)
+    level = BookOrder(OrderSide.BUY, Price(29990.0, 1), _QUOTE_SIZE, 0)
+    return OrderBookDeltas(instrument, [OrderBookDelta(instrument, BookAction.UPDATE, level, 0, 0, 0, 0)])
+
+
 # What each event kind carries beyond the identity fields every one of them has. These are what the
 # LIBRARY requires, not what a test happens to read: a real event refuses a missing field, so a
 # constructor that grows one fails here loudly instead of leaving a fabricated shape behind. The
@@ -618,7 +630,10 @@ def _pending_plan_entry(tmp_path, when, *, plan_id="p-before-the-restart", n_int
     """The plan entry a previous process journaled at pickup and never finished: every intent still
     `pending`, under the same boundary `_submitted_row` files that plan's rows; `settled` is one
     more intent, already terminal, that the sweep must leave as it is."""
-    intents = [{"index": i, "intent": {}, "outcome": "pending", "reasons": [], "filled_qty": 0.0} for i in range(n_intents)]
+    intents = [
+        {"index": i, "intent": {"symbol": "BTC/EUR"}, "outcome": "pending", "reasons": [], "filled_qty": 0.0}
+        for i in range(n_intents)
+    ]
     append_plan_entry(
         tmp_path / "journal",
         _boundary(when),

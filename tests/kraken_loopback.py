@@ -371,7 +371,8 @@ def client(venue: KrakenLoopback) -> KrakenSpotHttpClient:
 class WsPeer:
     """One WebSocket server on its own event-loop thread, bound to 127.0.0.1, for either socket:
     `send_execution` scripts frames onto the connection that subscribed `executions`; on the data
-    socket it sends nothing, since the harness hands the executor its quotes itself."""
+    socket it sends no quotes, which the harness hands the executor itself, and one empty snapshot
+    per symbol of a `book` subscribe, without which the adapter re-subscribes the book every 10 s."""
 
     def __init__(self, label: str):
         self.label = label
@@ -407,6 +408,12 @@ class WsPeer:
                     }
                     await conn.send(json.dumps(answer))
                     self.log.append(f"{time.time():.3f} {label} -> {json.dumps(answer)}")
+                    if channel == "book":
+                        for symbol in (message.get("params") or {}).get("symbol") or []:
+                            book = {"symbol": symbol, "bids": [], "asks": [], "timestamp": stamp}
+                            snapshot = json.dumps({"channel": "book", "type": "snapshot", "data": [book]})
+                            await conn.send(snapshot)
+                            self.log.append(f"{time.time():.3f} {label} -> {snapshot}")
                     if channel == "executions":
                         self.exec_conn = conn
                         self.subscribed.set()

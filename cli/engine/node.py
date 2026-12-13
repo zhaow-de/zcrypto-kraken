@@ -176,7 +176,7 @@ class ShadowStrategy(Strategy):
     invoking the cycle core. The logic lives in the pure module functions (on_start_logic /
     on_alert_logic); run_cycle_fn and clock are injectable for tests.
 
-    The five executor forwarders below are the ONLY inputs the order path has, and each carries
+    The executor forwarders below are the ONLY inputs the order path has, and each carries
     exactly what nautilus routes to this strategy. `on_socket_state` is the client's socket-state
     stream, opt-in through `subscribe_socket_state` in `on_start`, which the executor's re-read
     pass keys on. `on_order_event` in particular is the
@@ -323,7 +323,7 @@ class ShadowStrategy(Strategy):
             if self._executor is not None:
                 self._executor.on_boundary(boundary)
 
-    # --- the probe executor's four inputs ------------------------------------------------------
+    # --- the probe executor's inputs -----------------------------------------------------------
 
     def _on_exec_tick(self, event) -> None:
         if self._executor is not None:
@@ -332,6 +332,10 @@ class ShadowStrategy(Strategy):
     def on_quote(self, tick) -> None:
         if self._executor is not None:
             self._executor.on_quote(tick)
+
+    def on_book_deltas(self, deltas) -> None:
+        if self._executor is not None:
+            self._executor.on_book_deltas(deltas)
 
     def on_order_event(self, event) -> None:
         if self._executor is not None:

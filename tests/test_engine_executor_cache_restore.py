@@ -799,6 +799,20 @@ def test_a_terminal_on_a_restored_kept_reducer_writes_the_venues_state_and_its_i
     assert (entry["outcome"], entry["reasons"]) == (outcome, reasons)
 
 
+def test_a_restored_rows_intent_writes_its_end_to_the_log_as_a_running_plans_intent_does(tmp_path):
+    ex, client, earlier = _kept_reducer(tmp_path, _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED)))
+    canceled = _event(OrderCanceled, client_order_id="O-reducer", reconciliation=False)
+    client.cache.order(ClientOrderId("O-reducer")).apply(canceled)
+
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_order_event(canceled)
+
+    assert _intent_entry(tmp_path, 0, earlier)["outcome"] == "revoked"
+    assert [(r.levelname, r.getMessage()) for r in records] == [
+        ("WARNING", "intent 0 of plan p-before-the-restart (BTC/EUR) ended revoked ['the kept reducer ended without filling']")
+    ]
+
+
 @pytest.mark.parametrize("minted", [False, True], ids=["venue-ack", "minted-terminal"])
 @pytest.mark.parametrize("reduce_only", [True, False], ids=["kept-reducer", "cancelled-opener"])
 def test_a_fill_then_a_terminal_on_a_restored_row_before_the_next_tick_is_repaired_by_the_pass(tmp_path, reduce_only, minted):

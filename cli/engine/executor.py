@@ -36,6 +36,7 @@ from nautilus_trader.common import SocketState
 from nautilus_trader.model import (
     AccountId,
     AccountType,
+    BookType,
     ClientOrderId,
     InstrumentId,
     OrderSide,
@@ -117,6 +118,10 @@ _QUOTE_WAIT = timedelta(seconds=30)
 # `_MAX_REPRICES`, `_MAX_IOC_ATTEMPTS` and `_REST_CANCEL_OFFSET` bound the reprice/IOC ladder; the
 # two marker tuples classify the venue's own error text on an order event.
 _QUOTE_SILENCE = timedelta(seconds=30)
+# The depth `on_book_deltas`' book is subscribed at: one Kraken's `book` channel takes -- at any other the adapter logs
+# one WARN and subscribes nothing -- and the shallowest whose book a thin pair changes inside `_QUOTE_SILENCE` (spec
+# 00178 D2).
+_BOOK_DEPTH = 100
 _TIME_BOX = timedelta(minutes=15)
 # A liveness bound on this process's OWN bookkeeping: how long a cancel or
 # an IOC may sit without the venue answering either way. Past it the intent is ambiguous, because an
@@ -601,6 +606,20 @@ def _row_label(row: dict, venue_order_id: str | None) -> str:
     txid an operator finds it under on Kraken's own pages when the row recorded one."""
     own = row["client_order_id"]
     return own if venue_order_id is None else f"{own} (Kraken {venue_order_id})"
+
+
+# The ends `_log_intent_end` writes at INFO, each a completed intent and no fault. `filled`, whose fills the library's
+# own order events log, and `carried`, whose own INFO line in `_start_intent` names it, take none (spec 00178 D10).
+_PASSED_ENDS = frozenset({"rest_cancel_ok", "rest_hold_expired", "rest_hold_venue_canceled"})
+_UNLOGGED_ENDS = frozenset({"filled", "carried"})
+
+
+def _log_intent_end(index: int, plan_id: str, pair: str, outcome: str, reasons) -> None:
+    """An intent's end as its journal entry holds it, one line in the engine's log, written ahead of the entry."""
+    if outcome in _UNLOGGED_ENDS:
+        return
+    log = logger.info if outcome in _PASSED_ENDS else logger.warning
+    log("intent %d of plan %s (%s) ended %s %s", index, plan_id, pair, outcome, list(reasons))
 
 
 # --- the venue reads ------------------------------------------------------------------------------
@@ -1139,7 +1158,10 @@ class _ActiveIntent:
     started_at: datetime
     quote_deadline: datetime
     timebox_at: datetime
-    last_quote_at: datetime | None = None
+    # When the pair's feed last spoke: a stored quote or a message of its book. The quote-silence revoke reads this, not
+    # the quotes' own age, since the quotes tick only when the touch moves and a still touch over a live book is no dead
+    # feed (spec 00178 D1).
+    feed_at: datetime | None = None
     bid: float | None = None
     ask: float | None = None
     reprices: int = 0
@@ -1202,7 +1224,8 @@ class ProbeExecutor:
 
     `client` is the strategy handle (or a stub with the same surface): `.cache`,
     `.order_factory.limit(...)`, `.submit_order(order, params=...)`, `.cancel_order(client_order_id)`,
-    `.subscribe_quotes(id)`, `.unsubscribe_quotes(id)`.
+    `.subscribe_quotes(id)`, `.unsubscribe_quotes(id)`, `.subscribe_book_deltas(id, book_type, depth=...)`,
+    `.unsubscribe_book_deltas(id)`.
 
     `venue_orders` is `read_venue_orders`' signature, `venue_cancel` is `cancel_venue_order`'s,
     `venue_holdings` is `read_venue_book`', `venue_free_margin` is `read_free_margin`'s and
@@ -1994,7 +2017,7 @@ class ProbeExecutor:
                 self._restored_row(row) and row["client_order_id"] not in self._answered
             ):
                 left.add(key)
-        for boundary, plan_id, index in pending:
+        for boundary, plan_id, index, symbol in pending:
             key = (plan_id, index)
             if key in left:
                 continue
@@ -2004,6 +2027,7 @@ class ProbeExecutor:
                 outcome, reasons = "filled", ()
             else:
                 outcome, reasons = "revoked", ("the engine restarted while the intent was in flight",)
+            _log_intent_end(index, plan_id, symbol, outcome, reasons)
             try:
                 update_plan_intent(
                     self._journal_dir, boundary, plan_id, index, outcome=outcome, reasons=reasons, filled_qty=filled.get(key, 0.0)
@@ -2630,7 +2654,7 @@ class ProbeExecutor:
         try:
             pending = {
                 (plan_id, index)
-                for _, plan_id, index in pending_plan_intents(self._journal_dir, self._now(), since=self._frozen_at)
+                for _, plan_id, index, _ in pending_plan_intents(self._journal_dir, self._now(), since=self._frozen_at)
             }
         except Exception:
             logger.critical(
@@ -2648,6 +2672,7 @@ class ProbeExecutor:
             kind = "kept reducer" if isinstance(payload, dict) and payload.get("reduce_only") is True else "restored opener"
             how = "partly filled" if float(row["filled_qty"]) > _OVERFILL_TOLERANCE else "without filling"
             outcome, reasons = "revoked", (f"the {kind} ended {how}",)
+        _log_intent_end(key[1], key[0], row["intent"]["symbol"], outcome, reasons)
         try:
             update_plan_intent(
                 self._journal_dir, boundary, key[0], key[1], outcome=outcome, reasons=reasons, filled_qty=float(row["filled_qty"])
@@ -3155,7 +3180,7 @@ class ProbeExecutor:
             elif not _level_permits(verdict.level, active.intent):
                 active.revoke_reasons = tuple(verdict.reasons)
                 self._finish_revoked(active)
-            elif active.last_quote_at is not None and now - active.last_quote_at > _QUOTE_SILENCE:
+            elif active.feed_at is not None and now - active.feed_at > _QUOTE_SILENCE:
                 active.revoke_reasons = ("quote_silence",)
                 self._finish_revoked(active)
             elif now > active.timebox_at:
@@ -3201,8 +3226,8 @@ class ProbeExecutor:
         if not _level_permits(verdict.level, active.intent):
             self._revoke(active, verdict.reasons)
             return
-        if active.last_quote_at is not None and now - active.last_quote_at > _QUOTE_SILENCE:
-            # Repricing against a stale touch is worse than not repricing at all.
+        if active.feed_at is not None and now - active.feed_at > _QUOTE_SILENCE:
+            # The order rests at a touch nobody is updating.
             self._revoke(active, ("quote_silence",))
             return
         if now > active.timebox_at:
@@ -3295,6 +3320,7 @@ class ProbeExecutor:
             self._refuse_intent(index, ("no venue truth",))
             return
         self._client.subscribe_quotes(instrument_id)
+        self._client.subscribe_book_deltas(instrument_id, BookType.L2_MBP, depth=_BOOK_DEPTH)
         self._active = _ActiveIntent(
             index=index,
             intent=intent,
@@ -3346,7 +3372,7 @@ class ProbeExecutor:
                 # Both sides or neither: a reprice needs the near touch and the IOC fallback the
                 # far one, and half a book is not a book to price either against.
                 active.bid, active.ask = bid, ask
-                active.last_quote_at = self._now()
+                active.feed_at = self._now()
                 active.quote_seq += 1
             if active.phase == "awaiting_quote":
                 self._first_submission(active)
@@ -3358,6 +3384,13 @@ class ProbeExecutor:
                 # `filled` carried, `_submit`'s rule: a resubmission runs here, and a raise after
                 # earlier orders filled must not erase what was bought from the operator's summary.
                 self._finish_active("refused", ("quote handling failed",), self._active.filled)
+
+    def on_book_deltas(self, deltas) -> None:
+        """A message of the active pair's book proves its feed alive, and does nothing else: the touch is the quote's,
+        both sides or neither (`on_quote`), so a delta never prices an order."""
+        active = self._active
+        if active is not None and str(getattr(deltas, "instrument_id", "")) == str(active.instrument_id):
+            active.feed_at = self._now()
 
     def _limit_price(self, active: _ActiveIntent) -> float | None:
         """The resting price for this intent's side and mode, or None when no usable touch is known.
@@ -4290,10 +4323,7 @@ class ProbeExecutor:
         active = self._active
         self._cancel_resting(active)
         if active is not None:
-            try:
-                self._client.unsubscribe_quotes(active.instrument_id)
-            except Exception:
-                logger.warning("unsubscribe failed for %s -- continuing", active.instrument_id, exc_info=True)
+            self._unsubscribe_feed(active.instrument_id)
             # The intent was mid-flight, so nothing else will ever journal it: without this its line
             # in the operator's summary stays `pending` forever, next to a plan that plainly stopped.
             self._journal_intent(active.index, "revoked", (f"kill switch tripped -- {reason}",), active.filled)
@@ -5414,7 +5444,6 @@ class ProbeExecutor:
     def _refuse_intent(self, index: int, reasons) -> None:
         """Refuse an intent that never became active -- nothing is subscribed yet, so unlike
         `_finish_active` there is nothing to unsubscribe."""
-        logger.warning("intent %d of plan %s refused: %s", index, self._plan.plan_id, "; ".join(reasons))
         self._journal_intent(index, "refused", reasons)
         _inc_order("refused")
         self._index += 1
@@ -5422,6 +5451,7 @@ class ProbeExecutor:
     def _journal_intent(self, index: int, outcome: str, reasons, filled_qty: float = 0.0) -> bool:
         """Every terminal of an intent of the running plan passes through here, so it is where a cycle-plan intent
         re-sets its gap."""
+        _log_intent_end(index, self._plan.plan_id, self._plan.intents[index].symbol, outcome, reasons)
         self._set_cycle_gap(index, filled_qty)
         try:
             update_plan_intent(
@@ -5463,10 +5493,7 @@ class ProbeExecutor:
         """`outcome=None` means `_submit` already journaled and counted this one -- it knows whether the order
         was refused or left ambiguous, and this does not."""
         active = self._active
-        try:
-            self._client.unsubscribe_quotes(active.instrument_id)
-        except Exception:
-            logger.warning("unsubscribe failed for %s -- continuing", active.instrument_id, exc_info=True)
+        self._unsubscribe_feed(active.instrument_id)
         if outcome is not None:
             self._journal_intent(active.index, outcome, reasons, filled_qty)
             if outcome == "refused":
@@ -5478,6 +5505,16 @@ class ProbeExecutor:
         # intent it is ending -- by here `self._active` is None, and the plan pointer is all
         # `_trip_kill` still needs to refuse the rest.
         self._reconcile_terminal(active)
+
+    def _unsubscribe_feed(self, instrument_id) -> None:
+        try:
+            self._client.unsubscribe_quotes(instrument_id)
+        except Exception:
+            logger.warning("unsubscribe failed for %s -- continuing", instrument_id, exc_info=True)
+        try:
+            self._client.unsubscribe_book_deltas(instrument_id)
+        except Exception:
+            logger.warning("book unsubscribe failed for %s -- continuing", instrument_id, exc_info=True)
 
     def _finish_revoked(self, active: _ActiveIntent) -> None:
         """End a revoked intent and stop the plan -- whatever revoked this one applies to the rest."""
@@ -5512,10 +5549,7 @@ class ProbeExecutor:
         already journaled its own intent by the time it gets here, and each leaves the row in one of
         `execledger._OPEN_ORDER_STATES` so re-attach still sees the order.
         """
-        try:
-            self._client.unsubscribe_quotes(active.instrument_id)
-        except Exception:
-            logger.warning("unsubscribe failed for %s -- continuing", active.instrument_id, exc_info=True)
+        self._unsubscribe_feed(active.instrument_id)
         logger.critical(
             "plan %s dropped after intent %d ended ambiguous -- %d later intent(s) will not run",
             self._plan.plan_id,
