@@ -17,7 +17,7 @@ Environment=DISCOVER_PREFIXES=zcrypto
 # agentboard never rotates its own log file, so `LOG_FILE=` (empty) turns that file off and leaves the
 # journal, which journald rotates, as the only copy. Its level stays at the default, info, which is
 # where it audits session kills and hibernates; the filter drops only the line each 15-second
-# fallback transcript scan writes, and the scan's `log_poll_changed_error` warnings still pass.
+# fallback transcript scan writes; its closing quote lets the `log_poll_*` warnings pass.
 Environment=LOG_FILE=
 LogFilterPatterns=~"event":"log_poll"
 # KillMode=process is LOAD-BEARING, not tidiness. agentboard boots the operator's tmux server as a
