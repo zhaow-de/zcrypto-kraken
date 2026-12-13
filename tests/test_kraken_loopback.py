@@ -50,9 +50,6 @@ def test_serve_returns_only_after_a_handler_still_answering_has_finished():
 
 
 def test_the_data_peer_answers_a_book_subscribe_with_its_ack_then_an_empty_snapshot_per_symbol():
-    """The adapter waits 10 s after a `book` subscribe for the pair's snapshot and re-subscribes each 10 s until one
-    comes; an empty snapshot ends that loop, and an acknowledgement alone would leave it re-subscribing for as long as the
-    book stays subscribed."""
     peer = lb.WsPeer("data")
     try:
         with connect(peer.url) as ws:

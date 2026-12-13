@@ -176,11 +176,10 @@ class ShadowStrategy(Strategy):
     invoking the cycle core. The logic lives in the pure module functions (on_start_logic /
     on_alert_logic); run_cycle_fn and clock are injectable for tests.
 
-    The six executor forwarders below are the ONLY inputs the order path has, and each carries
-    exactly what nautilus routes to this strategy. `on_book_deltas` forwards the strategy's book
-    messages to the executor. `on_socket_state` is the client's socket-state stream, opt-in
-    through `subscribe_socket_state` in `on_start`, which the executor's re-read pass keys on.
-    `on_order_event` in particular is the
+    The executor forwarders below are the ONLY inputs the order path has, and each carries
+    exactly what nautilus routes to this strategy. `on_socket_state` is the client's socket-state
+    stream, opt-in through `subscribe_socket_state` in `on_start`, which the executor's re-read
+    pass keys on. `on_order_event` in particular is the
     `events.order.<this strategy's id>` subscription `Strategy.register` installs, and this class's
     `StrategyConfig` claims no instruments, so the strategy's external-order claim list stays
     empty: an order the engine did not submit -- the account owner settling a position by hand

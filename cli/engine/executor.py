@@ -118,10 +118,9 @@ _QUOTE_WAIT = timedelta(seconds=30)
 # `_MAX_REPRICES`, `_MAX_IOC_ATTEMPTS` and `_REST_CANCEL_OFFSET` bound the reprice/IOC ladder; the
 # two marker tuples classify the venue's own error text on an order event.
 _QUOTE_SILENCE = timedelta(seconds=30)
-# What keeps `_QUOTE_SILENCE` from revoking over a still touch: the pair's book, subscribed beside its quotes at this
-# depth, stamps the feed clock it reads (`_ActiveIntent.feed_at`). One of the depths Kraken's `book` channel takes -- at
-# any other the adapter logs one WARN and subscribes nothing -- and the shallowest whose book a thin pair changes inside
-# the bound (spec 00178 D2).
+# The depth `on_book_deltas`' book is subscribed at: one Kraken's `book` channel takes -- at any other the adapter logs
+# one WARN and subscribes nothing -- and the shallowest whose book a thin pair changes inside `_QUOTE_SILENCE` (spec
+# 00178 D2).
 _BOOK_DEPTH = 100
 _TIME_BOX = timedelta(minutes=15)
 # A liveness bound on this process's OWN bookkeeping: how long a cancel or
@@ -609,10 +608,8 @@ def _row_label(row: dict, venue_order_id: str | None) -> str:
     return own if venue_order_id is None else f"{own} (Kraken {venue_order_id})"
 
 
-# The ends `_log_intent_end` writes at INFO, each a completed intent and no fault: a rest-cancel drill's pass, a hold
-# that ran its course, a hold the venue or the operator ended. `filled`, whose fills the library's own order events
-# log, and `carried`, whose own INFO line in `_start_intent` names it, take no line; every other end is WARNING (spec
-# 00178 D10).
+# The ends `_log_intent_end` writes at INFO, each a completed intent and no fault. `filled`, whose fills the library's
+# own order events log, and `carried`, whose own INFO line in `_start_intent` names it, take none (spec 00178 D10).
 _PASSED_ENDS = frozenset({"rest_cancel_ok", "rest_hold_expired", "rest_hold_venue_canceled"})
 _UNLOGGED_ENDS = frozenset({"filled", "carried"})
 
@@ -3231,8 +3228,7 @@ class ProbeExecutor:
             self._revoke(active, verdict.reasons)
             return
         if active.feed_at is not None and now - active.feed_at > _QUOTE_SILENCE:
-            # Neither a quote nor a book message inside the bound: the feed is dead, and the order rests at a touch
-            # nobody is updating.
+            # The order rests at a touch nobody is updating.
             self._revoke(active, ("quote_silence",))
             return
         if now > active.timebox_at:
@@ -5512,8 +5508,6 @@ class ProbeExecutor:
         self._reconcile_terminal(active)
 
     def _unsubscribe_feed(self, instrument_id) -> None:
-        """The intent's two subscriptions, each released on its own: one that raises leaves the other's release
-        standing."""
         try:
             self._client.unsubscribe_quotes(instrument_id)
         except Exception:

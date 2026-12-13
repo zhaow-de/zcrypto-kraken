@@ -674,8 +674,6 @@ def test_no_quote_inside_the_wait_refuses_the_intent(tmp_path):
 
 
 def test_an_intent_subscribes_its_pairs_book_at_depth_100_beside_its_quotes_and_releases_both(tmp_path):
-    """Depth 100 is one Kraken's `book` channel takes; at a depth it does not, the adapter logs one WARN and subscribes
-    nothing."""
     client = StubClient()
     ex = _executor(tmp_path, client=client)
     _drop_plan(tmp_path, _plan_dict())

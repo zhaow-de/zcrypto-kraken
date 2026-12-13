@@ -371,9 +371,8 @@ def client(venue: KrakenLoopback) -> KrakenSpotHttpClient:
 class WsPeer:
     """One WebSocket server on its own event-loop thread, bound to 127.0.0.1, for either socket:
     `send_execution` scripts frames onto the connection that subscribed `executions`; on the data
-    socket it sends an empty snapshot for each `book` subscribe and nothing else, since the harness
-    hands the executor its quotes itself and the adapter re-subscribes a book every 10 s until its
-    snapshot comes."""
+    socket it sends no quotes, which the harness hands the executor itself, and one empty snapshot
+    per symbol of a `book` subscribe, without which the adapter re-subscribes the book every 10 s."""
 
     def __init__(self, label: str):
         self.label = label

@@ -815,8 +815,6 @@ def _advance_with_book(ex, client, clock, *, seconds, instrument_id="BTC/EUR.KRA
 
 
 def test_a_book_still_speaking_keeps_the_order_resting_past_the_bound_to_its_time_box(tmp_path):
-    """The quotes tick only when the touch moves, so a still touch over a live book revokes nothing: the order rests to
-    its box, which cancels and crosses as it does on live quotes."""
     ex, client, clock = _resting_executor(tmp_path)
     ex.on_order_event(_accepted(client.last_order_id))
     resting_order = client.submitted[0][0]
