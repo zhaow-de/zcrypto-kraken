@@ -16,9 +16,9 @@ Environment=TMUX_SESSION=agentboard
 Environment=DISCOVER_PREFIXES=zcrypto
 # agentboard never rotates its own log file, so `LOG_FILE=` (empty) turns that file off and leaves the
 # journal, which journald rotates, as the only copy. Its level stays at the default, info, which is
-# where it audits session kills and hibernates; the filter drops three periodic events by exact name,
-# the 15-second fallback transcript scan, the codex subagent index pass and each slow SQLite commit,
-# and its closing quote lets the `log_poll_*` warnings and `sync_db_slow_aggregate` pass. journald
+# where it audits session kills and hibernates; the filter drops three events by exact name, the
+# 15-second fallback transcript scan, the codex subagent index pass and each slow SQLite call, and
+# its closing quote lets the `log_poll_*` warnings and `sync_db_slow_aggregate` pass. journald
 # takes the patterns when the service starts, so a change here applies at the next restart.
 Environment=LOG_FILE=
 LogFilterPatterns=~"event":"(log_poll|codex_subagent_index|sync_db_slow)"
