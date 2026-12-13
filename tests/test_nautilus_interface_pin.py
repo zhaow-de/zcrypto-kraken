@@ -41,6 +41,7 @@ PINNED_SYMBOLS = [
     ("nautilus_trader.live", "SubmissionRecoveryPolicy"),
     ("nautilus_trader.model", "AccountId"),
     ("nautilus_trader.model", "AccountType"),
+    ("nautilus_trader.model", "BookType"),
     ("nautilus_trader.model", "ClientOrderId"),
     ("nautilus_trader.model", "Currency"),
     ("nautilus_trader.model", "CurrencyType"),

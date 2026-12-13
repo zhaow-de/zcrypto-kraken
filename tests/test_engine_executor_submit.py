@@ -14,7 +14,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
-from nautilus_trader.model import OrderAccepted, OrderSide, OrderStatus, Price, Quantity, TimeInForce
+from nautilus_trader.model import BookType, OrderAccepted, OrderSide, OrderStatus, Price, Quantity, TimeInForce
 from prometheus_client import CollectorRegistry
 from test_engine_executor import (
     NOW,
@@ -671,6 +671,62 @@ def test_no_quote_inside_the_wait_refuses_the_intent(tmp_path):
     intent = _intent_entry(tmp_path, 0)
     assert intent["outcome"] == "refused"
     assert any("no quote" in r for r in intent["reasons"])
+
+
+def test_an_intent_subscribes_its_pairs_book_at_depth_100_beside_its_quotes_and_releases_both(tmp_path):
+    """Depth 100 is one Kraken's `book` channel takes; at a depth it does not, the adapter logs one WARN and subscribes
+    nothing."""
+    client = StubClient()
+    ex = _executor(tmp_path, client=client)
+    _drop_plan(tmp_path, _plan_dict())
+
+    ex.on_timer(NOW)
+    assert (client.subscribed, client.book_subscribed) == (["BTC/EUR.KRAKEN"], [("BTC/EUR.KRAKEN", BookType.L2_MBP, 100)])
+    ex.on_timer(NOW + timedelta(seconds=31))
+
+    assert (client.unsubscribed, client.book_unsubscribed) == (["BTC/EUR.KRAKEN"], ["BTC/EUR.KRAKEN"])
+
+
+def test_a_quote_release_that_raises_leaves_the_books_release_standing(tmp_path, monkeypatch):
+    client = StubClient()
+
+    def refuse(instrument_id):
+        raise RuntimeError("the data engine refused the unsubscribe")
+
+    monkeypatch.setattr(client, "unsubscribe_quotes", refuse)
+    ex = _executor(tmp_path, client=client)
+    _drop_plan(tmp_path, _plan_dict())
+
+    ex.on_timer(NOW)
+    ex.on_timer(NOW + timedelta(seconds=31))
+
+    assert client.book_unsubscribed == ["BTC/EUR.KRAKEN"]
+    assert _intent_outcome(tmp_path) == "refused"
+
+
+def test_a_kill_trip_mid_intent_releases_the_pairs_book_with_its_quotes(tmp_path, kill_trip_expected):
+    ex, client, clock = _resting_executor(tmp_path)
+    ex.on_order_event(_event(OrderAccepted, client_order_id=client.last_order_id))
+    assert client.book_subscribed == [("BTC/EUR.KRAKEN", BookType.L2_MBP, 100)]
+
+    ex.on_order_event(_fill("O-unknown", 0.001))
+
+    assert "no open order record" in _kill_file(tmp_path).read_text()
+    assert (client.unsubscribed, client.book_unsubscribed) == (["BTC/EUR.KRAKEN"], ["BTC/EUR.KRAKEN"])
+
+
+def test_an_ambiguous_submit_releases_the_pairs_book_with_its_quotes(tmp_path):
+    client = StubClient(submit_raises=RuntimeError("connection reset"))
+    ex = _executor(tmp_path, client=client)
+    _drop_plan(tmp_path, _plan_dict())
+
+    ex.on_timer(NOW)
+    assert client.book_subscribed == [("BTC/EUR.KRAKEN", BookType.L2_MBP, 100)]
+    ex.on_quote(_quote())
+
+    intent = _intent_entry(tmp_path, 0)
+    assert (intent["outcome"], intent["reasons"]) == ("ambiguous", ["submit raised -- venue outcome unknown"])
+    assert (client.unsubscribed, client.book_unsubscribed) == (["BTC/EUR.KRAKEN"], ["BTC/EUR.KRAKEN"])
 
 
 # --- the telemetry hooks -------------------------------------------------------------------------

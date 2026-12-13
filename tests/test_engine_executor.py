@@ -430,6 +430,8 @@ class StubClient:
         self.canceled = []
         self.subscribed = []
         self.unsubscribed = []
+        self.book_subscribed = []
+        self.book_unsubscribed = []
         self._submit_raises = submit_raises
 
     @property
@@ -451,6 +453,12 @@ class StubClient:
 
     def unsubscribe_quotes(self, instrument_id):
         self.unsubscribed.append(str(instrument_id))
+
+    def subscribe_book_deltas(self, instrument_id, book_type, depth=None):
+        self.book_subscribed.append((str(instrument_id), book_type, depth))
+
+    def unsubscribe_book_deltas(self, instrument_id):
+        self.book_unsubscribed.append(str(instrument_id))
 
 
 class CountingGate:
@@ -627,9 +635,9 @@ def _venue_order_id(client_order_id) -> VenueOrderId:
 
 
 class _Clock:
-    """A movable clock. The executor timestamps `last_quote_at` off its own clock, so a fixed
-    `lambda: NOW` would make every advanced tick look like 30 s of quote silence and revoke the
-    order long before the 15-minute time-box could ever elapse."""
+    """A movable clock. The executor timestamps `feed_at`, the clock its quote-silence revoke reads,
+    off its own clock, so a fixed `lambda: NOW` would make every advanced tick look like 30 s of quote
+    silence and revoke the order long before the 15-minute time-box could ever elapse."""
 
     def __init__(self, start=NOW):
         self.now = start
@@ -895,6 +903,30 @@ def test_the_limit_call_the_executor_makes_binds_against_the_real_order_factory(
     inspect.signature(OrderFactory.limit).bind(None, *[None] * positional, **dict.fromkeys(names))
 
 
+def test_the_book_calls_the_executor_makes_bind_against_the_real_strategy():
+    """`StubClient`'s two book methods restate the library's signatures, so binding production's own calls against the
+    REAL ones is what checks them: a parameter a wheel renames or drops is red here."""
+    import inspect
+
+    from nautilus_trader.trading import Strategy
+
+    tree = ast.parse(Path(executor_module.__file__).read_text())
+    bound = []
+    for call in ast.walk(tree):
+        if (
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Attribute)
+            and call.func.attr in ("subscribe_book_deltas", "unsubscribe_book_deltas")
+            and isinstance(call.func.value, ast.Attribute)
+            and call.func.value.attr == "_client"
+        ):
+            keywords = dict.fromkeys(kw.arg for kw in call.keywords)
+            # A placeholder per argument: `bind` checks arity and keyword names, never the values.
+            inspect.signature(getattr(Strategy, call.func.attr)).bind(None, *[None] * len(call.args), **keywords)
+            bound.append(call.func.attr)
+    assert sorted(bound) == ["subscribe_book_deltas", "unsubscribe_book_deltas"], bound
+
+
 def test_a_real_money_answers_both_accessors_the_fill_row_reads():
     """The two accessors the fill path takes off a commission -- `float(...)` for the amount and
     `.currency.code` for its denomination -- pinned by VALUE rather than by a name-existence walk.
@@ -960,7 +992,18 @@ def _nautilus_standins():
             "StubClient",
             StubClient(),
             Strategy,
-            frozenset({"submitted", "canceled", "subscribed", "unsubscribed", "_submit_raises", "last_order_id"}),
+            frozenset(
+                {
+                    "submitted",
+                    "canceled",
+                    "subscribed",
+                    "unsubscribed",
+                    "book_subscribed",
+                    "book_unsubscribed",
+                    "_submit_raises",
+                    "last_order_id",
+                }
+            ),
         ),
         ("_held", _held(**{"BTC/EUR": 0.1})[INSTRUMENT_IDS["BTC/EUR"]][0], Position, frozenset()),
         ("_open_order", _open_order("O-1"), LimitOrder, frozenset()),

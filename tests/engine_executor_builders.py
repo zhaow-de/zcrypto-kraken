@@ -18,6 +18,8 @@ from nautilus_trader.common import SocketState, SocketStateChanged
 from nautilus_trader.core import UUID4
 from nautilus_trader.model import (
     AccountId,
+    BookAction,
+    BookOrder,
     ClientId,
     ClientOrderId,
     Currency,
@@ -27,6 +29,8 @@ from nautilus_trader.model import (
     LiquiditySide,
     Money,
     OrderAccepted,
+    OrderBookDelta,
+    OrderBookDeltas,
     OrderCancelDenied,
     OrderCanceled,
     OrderCancelRejected,
@@ -384,6 +388,14 @@ def _quote(instrument_id="BTC/EUR.KRAKEN", bid=30000.0, ask=30001.0):
     return QuoteTick(
         InstrumentId.from_str(instrument_id), Price(bid, precision), Price(ask, precision), _QUOTE_SIZE, _QUOTE_SIZE, 0, 0
     )
+
+
+def _book_deltas(instrument_id="BTC/EUR.KRAKEN"):
+    """A REAL `OrderBookDeltas`, as the strategy's book topic delivers one frame of the pair's book: a single level's
+    update."""
+    instrument = InstrumentId.from_str(instrument_id)
+    level = BookOrder(OrderSide.BUY, Price(29990.0, 1), _QUOTE_SIZE, 0)
+    return OrderBookDeltas(instrument, [OrderBookDelta(instrument, BookAction.UPDATE, level, 0, 0, 0, 0)])
 
 
 # What each event kind carries beyond the identity fields every one of them has. These are what the

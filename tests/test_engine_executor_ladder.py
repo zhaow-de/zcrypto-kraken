@@ -20,6 +20,7 @@ from tests.engine_executor_builders import (
     _accepted,
     _advance_ticks,
     _advance_with_quotes,
+    _book_deltas,
     _canceled,
     _deliver_fill,
     _drop_plan,
@@ -758,6 +759,81 @@ def test_quote_silence_still_revokes_a_resting_rest_hold_order(tmp_path):
     assert client.canceled == [client.submitted[0][0].client_order_id]
     ex.on_order_event(_canceled(client.last_order_id))
     assert _intent_entry(tmp_path, 0)["reasons"] == ["quote_silence"]
+
+
+# --- the feed's pulse: the pair's book keeps a still touch alive ----------------------------------
+
+
+def _advance_with_book(ex, client, clock, *, seconds, instrument_id="BTC/EUR.KRAKEN"):
+    """Ticks every 5 s, each after one message of a pair's book and none after a quote: a live feed whose touch stands
+    still. Stops the moment a cancel goes out, so each test delivers the venue's answer itself."""
+    end = clock.now + timedelta(seconds=seconds)
+    while clock.now < end:
+        clock.now += timedelta(seconds=5)
+        ex.on_book_deltas(_book_deltas(instrument_id))
+        ex.on_timer(clock.now)
+        if client.canceled:
+            return
+
+
+def test_a_book_still_speaking_keeps_the_order_resting_past_the_bound_to_its_time_box(tmp_path):
+    """The quotes tick only when the touch moves, so a still touch over a live book revokes nothing: the order rests to
+    its box, which cancels and crosses as it does on live quotes."""
+    ex, client, clock = _resting_executor(tmp_path)
+    ex.on_order_event(_accepted(client.last_order_id))
+    resting_order = client.submitted[0][0]
+
+    _advance_with_book(ex, client, clock, seconds=16 * 60)
+
+    assert client.canceled == [resting_order.client_order_id]
+    assert clock.now == NOW + _TIME_BOX + timedelta(seconds=5), "the cancel came before the box: the bound fired"
+    ex.on_order_event(_canceled(client.last_order_id))
+    ioc, _ = client.submitted[1]
+    assert (ioc.price, ioc.time_in_force, ioc.post_only) == (30001.0, TimeInForce.IOC, False)
+
+
+def test_the_book_falling_silent_too_revokes_the_resting_order_on_the_first_tick_past_the_bound(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path)
+    ex.on_order_event(_accepted(client.last_order_id))
+    _advance_with_book(ex, client, clock, seconds=60)
+    last_message = clock.now
+
+    clock.now = last_message + timedelta(seconds=30)
+    ex.on_timer(clock.now)
+    assert client.canceled == []
+    clock.now = last_message + timedelta(seconds=35)
+    ex.on_timer(clock.now)
+
+    assert client.canceled == [client.submitted[0][0].client_order_id]
+    ex.on_order_event(_canceled(client.last_order_id))
+    intent = _intent_entry(tmp_path, 0)
+    assert (intent["outcome"], intent["reasons"]) == ("revoked", ["quote_silence"])
+
+
+def test_a_book_still_speaking_keeps_a_waiting_reprice_and_its_falling_silent_revokes_it(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path)
+    ex.on_order_event(_accepted(client.last_order_id))
+    ex.on_order_event(_canceled(client.last_order_id))
+    assert ex._active.phase == "awaiting_reprice"
+
+    _advance_with_book(ex, client, clock, seconds=60)
+    assert ex._active is not None and ex._active.phase == "awaiting_reprice"
+    clock.now += timedelta(seconds=35)
+    ex.on_timer(clock.now)
+
+    assert client.canceled == [] and len(client.submitted) == 1
+    intent = _intent_entry(tmp_path, 0)
+    assert (intent["outcome"], intent["reasons"]) == ("revoked", ["quote_silence"])
+
+
+def test_another_pairs_book_proves_nothing_of_this_pairs_feed(tmp_path):
+    ex, client, clock = _resting_executor(tmp_path)
+    ex.on_order_event(_accepted(client.last_order_id))
+
+    _advance_with_book(ex, client, clock, seconds=60, instrument_id="ETH/EUR.KRAKEN")
+
+    assert client.canceled == [client.submitted[0][0].client_order_id]
+    assert clock.now == NOW + timedelta(seconds=35)
 
 
 def test_the_resting_order_age_is_published_under_its_own_mode_and_returns_to_zero(tmp_path):
