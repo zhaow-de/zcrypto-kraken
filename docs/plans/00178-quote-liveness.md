@@ -1,10 +1,10 @@
 # The quote-silence revoke measures the pair's feed, not its touch Implementation Plan
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-**Goal:** While an intent is in flight the executor subscribes its pair's book at depth 100 beside its quotes and releases both together; every book message and every stored quote stamps a feed clock, `_ActiveIntent.feed_at`, and the quote-silence revoke reads that clock where it read `last_quote_at`, so a still touch over a live book no longer revokes the resting order and a feed gone silent still revokes it `quote_silence` on the first tick past 30 s. The strategy hands the executor the book, the restart harness's data peer answers a book subscribe with an empty snapshot, the drill runbook says what the revoke now waits on, the decisions log carries the owner's ruling, and each end of an intent but a fill is one WARNING line in the engine's log.
+**Goal:** While an intent is in flight the executor subscribes its pair's book at depth 100 beside its quotes and releases both together; every book message and every stored quote stamps a feed clock, `_ActiveIntent.feed_at`, and the quote-silence revoke reads that clock where it read `last_quote_at`, so a still touch over a live book no longer revokes the resting order and a feed gone silent still revokes it `quote_silence` on the first tick past 30 s. The strategy hands the executor the book, the restart harness's data peer answers a book subscribe with an empty snapshot, the drill runbook says what the revoke now waits on, the decisions log carries the owner's ruling, and each end of an intent but a fill or a carry, of the running plan or of a restored row, is one line in the engine's log, at INFO for a rest-mode pass and at WARNING otherwise.
 **Architecture:** Task 1 is the restart harness's data peer, ahead of anything that subscribes a book. Task 2 is the executor: the feed clock, the book's subscription and its release, and the revoke reading the clock. Task 3 is `ShadowStrategy`'s forwarder, and the restart harness run whole. Tasks 4 and 5 are prose: the drill runbook's two sentences and the decisions log. Task 6 is the executor's line for an intent's end.
 **Tech Stack:** Python 3.15, nautilus-trader `2.0.0rc11.dev20261201`, pytest, `tests/kraken_loopback.py`, `infra/scripts/mutate-probe.sh`.
 **Spec:** `docs/specs/00178-quote-liveness-design.md`
-**Tier** — `uv run python infra/scripts/tier.py --paths <the 13 paths the tasks name>`, run on a detached scratch tree whose `cli/` and `tests/` are `bb1d2b458`'s, with this plan's Tasks 1 to 6 applied:
+**Tier** — `uv run python infra/scripts/tier.py --paths <the 14 paths the tasks name>`, run on a detached scratch tree whose `cli/` and `tests/` are `bb1d2b458`'s, with this plan's Tasks 1 to 6 applied:
 ```
 tier: full
 full cli/engine/executor.py — under cli/engine/, read as a non-prose change
@@ -15,6 +15,7 @@ full tests/test_engine_executor_ladder.py — a test importing cli.engine.execga
 full tests/test_engine_executor_submit.py — a test importing cli.engine.command, read as a non-prose change
 full tests/test_engine_node.py — a test importing cli.config, read as a non-prose change
 full tests/test_engine_executor_plan_walls.py — a test importing cli.engine.execgate, read as a non-prose change
+full tests/test_engine_executor_cache_restore.py — a test importing cli.engine.execgate, read as a non-prose change
 ```
 ## Global Constraints
 - The spec, `docs/specs/00178-quote-liveness-design.md`, is the authority, and a task that names one of its decisions reads it there; where it is silent this plan rules, in *Rulings where the spec is silent*.
@@ -27,14 +28,14 @@ full tests/test_engine_executor_plan_walls.py — a test importing cli.engine.ex
 - **A message** says what changed, then names the test command on one line, exactly as it was run, in a code span, followed in the same paragraph by the result line it printed, pasted: `` `<the command>` — <its result line> ``. The test command runs over the staged tree.
 - A comment or docstring stays where a reader would act differently without it, and is correct; the ones this plan adds or rewrites are in its fences, and a task adds no other. Each says what its own file does, or why; one that says what another file of this tree does, which goes false at that file's next change, stays only where the spec requires it (`_Clock`'s, spec D7) or where its text predates this plan (`WsPeer`'s "since the harness hands the executor its quotes itself", `ShadowStrategy`'s "which the executor's re-read pass keys on").
 - **Probes** (the tier is `full`): each arm a task lists runs as its own call on that task's committed tree, the script refusing a dirty one, exactly as the fence gives it. An arm's `--control` is a mutation its test must fail under, which proves the probe bites; its `--mutation` is the fault the guard exists to catch; the `-k` names the test that must kill it. After each arm, its own call, `cat >> .tmp/implementer/probes-task-<N>.txt <<'EOF'` appends three lines, pasted: the arm's id, its command as the fence gives it, and `printed: ` with the script's last line. An arm whose last line is not `mutate-probe: KILLED (control proven, tree restored byte-identically)` stops the task, and no verdict is committed. The verdicts ride an empty commit, `git -C <the worktree> commit --allow-empty -F .tmp/implementer/task<N>-probes-msg.txt`, its own call.
-- **Slow cases.** A per-commit test command runs under `-m "not slow"`. No case this plan adds is slow, and no arm runs through a slow case. CI runs `tests/test_cache_restart.py` in its own step, `uv run pytest tests/test_cache_restart.py -n 4 -m "not retired" --durations=30` (`.github/workflows/test-suite.yml:67`), the rest of the suite with `--ignore=tests/test_cache_restart.py` (`:69`). Task 3 runs that file whole once, with `ZCRYPTO_RERUN_SLOW=1` so the local slow ledger deselects nothing: from Task 2 on every harness intent subscribes its pair's book through the real adapter, and from Task 3 on the strategy hands its messages to the executor, so a red phase there is read against Task 2's commit as well as Task 3's. Task 6 runs it whole again, the same way: from it on each end of a harness intent writes a WARNING line into the log the harness reads.
+- **Slow cases.** A per-commit test command runs under `-m "not slow"`. No case this plan adds is slow, and no arm runs through a slow case. CI runs `tests/test_cache_restart.py` in its own step, `uv run pytest tests/test_cache_restart.py -n 4 -m "not retired" --durations=30` (`.github/workflows/test-suite.yml:67`), the rest of the suite with `--ignore=tests/test_cache_restart.py` (`:69`). Task 3 runs that file whole once, with `ZCRYPTO_RERUN_SLOW=1` so the local slow ledger deselects nothing: from Task 2 on every harness intent subscribes its pair's book through the real adapter, and from Task 3 on the strategy hands its messages to the executor, so a red phase there is read against Task 2's commit as well as Task 3's. Task 6 runs it whole again, the same way: from it on each end of a harness intent, a restored row's among them, writes a line into the log the harness reads.
 - **The owner's choice.** One, the ruling of 2026-12-13, option 1, which is the branch's subject (spec, *The owner's word*); no other is open (spec, *The owner's asks*). Task 5 writes its options and its answer verbatim.
 - **A skill that pins a model is read, not loaded.** `grep -n '^model:' .claude/skills/*/SKILL.md` prints one line, `.claude/skills/zcrypto-refine-rules/SKILL.md:4:model: fable`: Task 4 reads that file with the Read tool and never through the Skill tool, whose load would switch the session to the model its front matter pins. `iteration-closeout` (Task 5) pins none and is loaded.
 ## Rulings where the spec is silent
-- **The new cases live in the files that already hold their subject**: the feed's cases in `tests/test_engine_executor_ladder.py` beside the quote-silence cases, the subscription's in `tests/test_engine_executor_submit.py` beside `test_no_quote_inside_the_wait_refuses_the_intent`, the bind case in `tests/test_engine_executor.py` beside the limit call's, the forwarder's in `tests/test_engine_node.py`, the peer's in `tests/test_kraken_loopback.py`, Task 6's revoke case in the ladder file beside `test_quote_silence_past_the_window_cancels_and_halts_the_plan`, whose two-intent plan it shares. So `tests/conftest.py`'s `EXECUTOR_TESTS` and `tests/test_engine_stub_fidelity.py`'s table take no new row.
+- **The new cases live in the files that already hold their subject**: the feed's cases in `tests/test_engine_executor_ladder.py` beside the quote-silence cases, the subscription's in `tests/test_engine_executor_submit.py` beside `test_no_quote_inside_the_wait_refuses_the_intent`, the bind case in `tests/test_engine_executor.py` beside the limit call's, the forwarder's in `tests/test_engine_node.py`, the peer's in `tests/test_kraken_loopback.py`, Task 6's revoke case in the ladder file beside `test_quote_silence_past_the_window_cancels_and_halts_the_plan`, whose two-intent plan it shares, its pass case after it, beside the rest-mode cases, and its restored-row case in `tests/test_engine_executor_cache_restore.py` beside `test_a_terminal_on_a_restored_kept_reducer_writes_the_venues_state_and_its_intent`, whose kept reducer it reuses. So `tests/conftest.py`'s `EXECUTOR_TESTS` and `tests/test_engine_stub_fidelity.py`'s table take no new row.
 - **`_advance_with_book` stays in the ladder file**, the one file that reads it; `_book_deltas`, a real `OrderBookDeltas`, goes to `tests/engine_executor_builders.py` beside `_quote`.
 - **No existing case is rewritten but for one expected line.** The five cases that assert `quote_silence` (spec D7) feed quotes alone, which stamp `feed_at` as they stamped `last_quote_at`, and pass unchanged; `test_quote_and_order_event_forwarders_pass_the_object_through` and `test_bare_construction_wires_no_executor_and_the_forwarders_no_op` stay as they are, the book forwarder getting its own case. Outside the new cases the existing test files change only to serve them — `StubClient`'s two calls, the offers guard's plumbing list re-wrapped to hold their two names, `RecordingExecutor`'s book record, `BookType`'s pin row — in one rewritten docstring, `_Clock`'s, which names the clock the revoke reads, and in Task 6's one expected line of `test_a_free_margin_read_that_fails_refuses_the_margin_opens_naming_the_read_and_runs_a_close_or_a_spot_open`, where the outcome line takes the place of `_refuse_intent`'s (spec D10).
-- **Each arm's control is a fault its own case fails under**, chosen so the control and the mutation differ: `_TIME_BOX` at 20 minutes for the case whose order must rest to its 15-minute box, `_QUOTE_SILENCE` at 60 s for those that need the revoke to come at 35 s, the book type for the subscription's case, a dropped book release for the independence case, a fourth positional argument for the bind case, another pinned row for the pin's, the outcome line's verb for the refusal case of Task 6.
+- **Each arm's control is a fault its own case fails under**, chosen so the control and the mutation differ: `_TIME_BOX` at 20 minutes for the case whose order must rest to its 15-minute box, `_QUOTE_SILENCE` at 60 s for those that need the revoke to come at 35 s, the book type for the subscription's case, a dropped book release for the independence case, a fourth positional argument for the bind case, another pinned row for the pin's, the outcome line's verb for Task 6's refusal, pass and restored-row cases.
 - **A runbook task's test command names two more files**, `tests/test_internal_terms_not_operator_visible.py` and `tests/test_guidance_guard.py`, the guards over the operator-read surfaces; Task 4 reads `zcrypto-refine-rules`' `SKILL.md` first, by the Read tool (*Global Constraints*), since `infra/runbooks/drills-order-path.md` is a top-level runbook page. Its two sentences are paragraphs, which the universal test does not read.
 - **`docs/research/14.phase6-decisions.md` is read by walkers alone**, and `infra/scripts/prove-inert.py` refuses a Markdown file, so Tasks 4 and 5 name their test command and paste its line, and do not call the diff prose-only. The decisions-log entry goes at the file's end, after `[00176]`'s.
 - **No task writes `README.md`'s `## Usage`**: no CLI option changes. The `docs/reference/change-index.md` row is `open-pr`'s Step 4, the coordinator's.
@@ -44,7 +45,7 @@ full tests/test_engine_executor_plan_walls.py — a test importing cli.engine.ex
 - Task 3 modifies `cli/engine/node.py` and `tests/test_engine_node.py`.
 - Task 4 modifies `infra/runbooks/drills-order-path.md`.
 - Task 5 modifies `docs/research/14.phase6-decisions.md`.
-- Task 6 modifies `cli/engine/executor.py`, `tests/test_engine_executor_ladder.py` and `tests/test_engine_executor_plan_walls.py`.
+- Task 6 modifies `cli/engine/executor.py`, `tests/test_engine_executor_ladder.py`, `tests/test_engine_executor_plan_walls.py` and `tests/test_engine_executor_cache_restore.py`.
 ## Review Focus
 1. Both revoke checks read `feed_at` (spec D1): `git grep -n 'last_quote_at' -- cli` prints the field, its comment's mention and `on_quote`'s stamp, and no check; arms `2-resting` and `2-waiting` put each check back on `last_quote_at` and are killed.
 2. A book message proves only its own pair alive and never sets the touch (D1, D3): `on_book_deltas` stamps `feed_at` and nothing else, under the instrument check arm `2-pair` removes; `bid` and `ask` are set in `on_quote` alone.
@@ -54,7 +55,7 @@ full tests/test_engine_executor_plan_walls.py — a test importing cli.engine.ex
 6. The harness peer's empty snapshot (D8) is sent after the acknowledgement; arm `1-snapshot`.
 7. Task 4 adds no list item to a top-level runbook page; `tests/test_guidance_guard.py` is in its test command.
 8. Task 5's entry carries the options as sent and the ruling verbatim, from `.local/gonogo/spec00178/s178-asks.md` in the main checkout.
-9. Each end of an intent of the running plan but `filled` writes one WARNING line, from `_journal_intent` alone (D10): `git grep -n 'of plan %s refused' -- cli` prints nothing once `_refuse_intent`'s line is gone; arms `6-revoke` and `6-refuse` each take the line off one outcome and are killed; the line's format string is a literal `tests/test_internal_terms_not_operator_visible.py` scans, in Task 6's test command.
+9. Each end of an intent but `filled` and `carried`, of the running plan or of a restored row, writes one line, at INFO for the three rest-mode passes and at WARNING for every other outcome, from `_log_intent_end` alone, which `_journal_intent` and `_settle_restored_intent` call (D10): `git grep -n 'of plan %s refused' -- cli` prints nothing once `_refuse_intent`'s line is gone; arms `6-revoke` and `6-refuse` each take the line off one outcome, `6-pass` moves the passes to WARNING and `6-restored` takes the line off the restored writer, and each is killed; the line's format string is a literal `tests/test_internal_terms_not_operator_visible.py` scans, in Task 6's test command.
 ### Task 1: The restart harness's data peer answers a book subscribe with an empty snapshot (spec D8)
 **Files:** `tests/kraken_loopback.py`, `tests/test_kraken_loopback.py`.
 `WsPeer` sends, after a `book` subscribe's acknowledgement, one empty snapshot per symbol, logged as the peer logs every frame it sends; the case opens a real WebSocket client to the peer and reads both frames.
@@ -922,10 +923,10 @@ T="$(infra/scripts/consumers.sh --tests docs/research/14.phase6-decisions.md 2>.
 ```
 Expected: a result line with `passed` and no `failed` or `error`.
 - [ ] **Step 7: Commit.** The message, written to `.tmp/implementer/task5-msg.txt`: a subject `docs(research): the [00178] entry — the owner's ruling that the quote-silence revoke measures the feed`; a body naming the entry and that its options and answer are the owner's record, verbatim; then the Step 6 command with its file list from `.tmp/implementer/task5-tests.txt`, in a code span, and its result line; then the two trailers the session gives. Commit, its own call.
-### Task 6: Each end of an intent but a fill is a line in the engine's log (spec D10)
-**Files:** `cli/engine/executor.py`, `tests/test_engine_executor_ladder.py`, `tests/test_engine_executor_plan_walls.py`.
-`_journal_intent` writes one WARNING line for each outcome but `filled`, `intent <index> of plan <plan id> (<pair>) ended <outcome> <reasons>`, ahead of its journal write; `_refuse_intent`'s own WARNING, which said as much less the pair, goes. One new case: a quote-silence revoke on a two-intent plan writes the revoke's line and the halted intent's, and no other WARNING; the plan-walls case that read `_refuse_intent`'s line reads the outcome line in its place.
-- [ ] **Step 1: The tests** — two replacements in `tests/test_engine_executor_ladder.py` and one in `tests/test_engine_executor_plan_walls.py`, in this order.
+### Task 6: Each end of an intent but a fill or a carry is a line in the engine's log (spec D10)
+**Files:** `cli/engine/executor.py`, `tests/test_engine_executor_ladder.py`, `tests/test_engine_executor_plan_walls.py`, `tests/test_engine_executor_cache_restore.py`.
+`_log_intent_end`, a module function, writes one line for each outcome but the two `_UNLOGGED_ENDS` names, `filled` and `carried`: `intent <index> of plan <plan id> (<pair>) ended <outcome> <reasons>`, at INFO for the three `_PASSED_ENDS` names, `rest_cancel_ok`, `rest_hold_expired` and `rest_hold_venue_canceled`, and at WARNING for every other outcome. `_journal_intent` and `_settle_restored_intent` call it ahead of their journal writes; `_refuse_intent`'s own WARNING, which said as much less the pair, goes. Three new cases: a quote-silence revoke on a two-intent plan writes the revoke's line and the halted intent's, and no other WARNING; each rest-mode pass writes its line at INFO, and no other line at INFO or above; a restored row's revoke on the event path writes its line at WARNING, and no other WARNING. The plan-walls case that read `_refuse_intent`'s line reads the outcome line in its place.
+- [ ] **Step 1: The tests** — two replacements in `tests/test_engine_executor_ladder.py`, one in `tests/test_engine_executor_plan_walls.py` and one in `tests/test_engine_executor_cache_restore.py`, in this order.
 Replace in `tests/test_engine_executor_ladder.py`:
 ```python
 from __future__ import annotations
@@ -962,6 +963,28 @@ def test_a_quote_silence_revoke_and_the_intent_it_halts_each_write_one_warning_l
     ]
 
 
+@pytest.mark.parametrize(
+    ("intent", "minutes", "outcome"),
+    [
+        ({"mode": "rest-cancel"}, 0, "rest_cancel_ok"),
+        ({"mode": "rest-hold", "offset_pct": 5.0, "hold_minutes": 1}, 3, "rest_hold_expired"),
+        ({"mode": "rest-hold", "offset_pct": 5.0, "hold_minutes": 45}, 0, "rest_hold_venue_canceled"),
+    ],
+    ids=["drill-pass", "hold-expired", "venue-canceled"],
+)
+def test_a_rest_mode_pass_writes_its_line_at_info_and_nothing_at_warning(tmp_path, intent, minutes, outcome):
+    """An operator reading the log at WARNING for what went wrong reads no drill pass among the faults."""
+    ex, client, clock = _resting_executor(tmp_path, intents=[_intent(**intent)])
+
+    with _executor_errors(logging.INFO) as records:
+        ex.on_order_event(_accepted(client.last_order_id))
+        _advance_with_quotes(ex, client, clock, minutes=minutes)
+        ex.on_order_event(_canceled(client.last_order_id))
+
+    assert _intent_outcome(tmp_path) == outcome
+    assert [(r.levelname, r.getMessage()) for r in records] == [("INFO", f"intent 0 of plan p-1 (BTC/EUR) ended {outcome} []")]
+
+
 def test_rest_cancel_mode_rests_five_percent_passive_and_never_executes(tmp_path):
 ```
 Replace in `tests/test_engine_executor_plan_walls.py`:
@@ -972,12 +995,83 @@ with:
 ```python
         ("WARNING", f"intent 0 of plan p-1 (ETH/EUR) ended refused {[reason]}"),
 ```
+Replace in `tests/test_engine_executor_cache_restore.py`:
+```python
+    entry = _intent_entry(tmp_path, 0, earlier)
+    assert (entry["outcome"], entry["reasons"]) == (outcome, reasons)
+
+
+@pytest.mark.parametrize("minted", [False, True], ids=["venue-ack", "minted-terminal"])
+```
+with:
+```python
+    entry = _intent_entry(tmp_path, 0, earlier)
+    assert (entry["outcome"], entry["reasons"]) == (outcome, reasons)
+
+
+def test_a_restored_rows_intent_writes_its_end_to_the_log_as_a_running_plans_intent_does(tmp_path):
+    ex, client, earlier = _kept_reducer(tmp_path, _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED)))
+    canceled = _event(OrderCanceled, client_order_id="O-reducer", reconciliation=False)
+    client.cache.order(ClientOrderId("O-reducer")).apply(canceled)
+
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_order_event(canceled)
+
+    assert _intent_entry(tmp_path, 0, earlier)["outcome"] == "revoked"
+    assert [(r.levelname, r.getMessage()) for r in records] == [
+        ("WARNING", "intent 0 of plan p-before-the-restart (BTC/EUR) ended revoked ['the kept reducer ended without filling']")
+    ]
+
+
+@pytest.mark.parametrize("minted", [False, True], ids=["venue-ack", "minted-terminal"])
+```
 - [ ] **Step 2: Red.** Its own call:
 ```bash
-uv run pytest tests/test_engine_executor_ladder.py tests/test_engine_executor_plan_walls.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'quote_silence_revoke_and_the_intent_it_halts or test_a_free_margin_read_that_fails_refuses_the_margin_opens_naming_the_read_and_runs_a_close_or_a_spot_open'
+uv run pytest tests/test_engine_executor_ladder.py tests/test_engine_executor_plan_walls.py tests/test_engine_executor_cache_restore.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'quote_silence_revoke_and_the_intent_it_halts or rest_mode_pass or restored_rows_intent_writes_its_end or test_a_free_margin_read_that_fails_refuses_the_margin_opens_naming_the_read_and_runs_a_close_or_a_spot_open'
 ```
-Expected: `5 failed, 89 deselected, 30 warnings` and a time: the revoke case finds no WARNING line, and the plan-walls case's four parameters find `_refuse_intent`'s line where the outcome line goes.
-- [ ] **Step 3: `cli/engine/executor.py`** — two replacements, in this order.
+Expected: `9 failed, 149 deselected, 30 warnings` and a time: the revoke case, the pass case's three parameters and the restored-row case find no outcome line, and the plan-walls case's four parameters find `_refuse_intent`'s line where the outcome line goes.
+- [ ] **Step 3: `cli/engine/executor.py`** — four replacements, in this order.
+Replace in `cli/engine/executor.py`:
+```python
+    return own if venue_order_id is None else f"{own} (Kraken {venue_order_id})"
+
+
+# --- the venue reads ------------------------------------------------------------------------------
+```
+with:
+```python
+    return own if venue_order_id is None else f"{own} (Kraken {venue_order_id})"
+
+
+# The ends `_log_intent_end` writes at INFO, each a completed intent and no fault: a rest-cancel drill's pass, a hold
+# that ran its course, a hold the venue or the operator ended. `filled`, whose fills the library's own order events
+# log, and `carried`, whose own INFO line in `_start_intent` names it, take no line; every other end is WARNING (spec
+# 00178 D10).
+_PASSED_ENDS = frozenset({"rest_cancel_ok", "rest_hold_expired", "rest_hold_venue_canceled"})
+_UNLOGGED_ENDS = frozenset({"filled", "carried"})
+
+
+def _log_intent_end(index: int, plan_id: str, pair: str, outcome: str, reasons) -> None:
+    """An intent's end as its journal entry holds it, one line in the engine's log, written ahead of the entry."""
+    if outcome in _UNLOGGED_ENDS:
+        return
+    log = logger.info if outcome in _PASSED_ENDS else logger.warning
+    log("intent %d of plan %s (%s) ended %s %s", index, plan_id, pair, outcome, list(reasons))
+
+
+# --- the venue reads ------------------------------------------------------------------------------
+```
+Replace in `cli/engine/executor.py`:
+```python
+            outcome, reasons = "revoked", (f"the {kind} ended {how}",)
+        try:
+```
+with:
+```python
+            outcome, reasons = "revoked", (f"the {kind} ended {how}",)
+        _log_intent_end(key[1], key[0], row["intent"]["symbol"], outcome, reasons)
+        try:
+```
 Replace in `cli/engine/executor.py`:
 ```python
         `_finish_active` there is nothing to unsubscribe."""
@@ -998,28 +1092,19 @@ Replace in `cli/engine/executor.py`:
 with:
 ```python
         """Every terminal of an intent of the running plan passes through here, so it is where a cycle-plan intent
-        re-sets its gap, and where each outcome but `filled`, whose fills the library's own order events already log,
-        is written to the log as the journal holds it."""
-        if outcome != "filled":
-            logger.warning(
-                "intent %d of plan %s (%s) ended %s %s",
-                index,
-                self._plan.plan_id,
-                self._plan.intents[index].symbol,
-                outcome,
-                list(reasons),
-            )
+        re-sets its gap."""
+        _log_intent_end(index, self._plan.plan_id, self._plan.intents[index].symbol, outcome, reasons)
         self._set_cycle_gap(index, filled_qty)
 ```
-- [ ] **Step 4: Green.** Step 2's command again, its own call. Expected: `5 passed, 89 deselected, 30 warnings` and a time.
+- [ ] **Step 4: Green.** Step 2's command again, its own call. Expected: `9 passed, 149 deselected, 30 warnings` and a time.
 - [ ] **Step 5: Stage, then the gate.** Its own call:
 ```bash
-git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/quote-liveness add cli/engine/executor.py tests/test_engine_executor_ladder.py tests/test_engine_executor_plan_walls.py
+git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/quote-liveness add cli/engine/executor.py tests/test_engine_executor_ladder.py tests/test_engine_executor_plan_walls.py tests/test_engine_executor_cache_restore.py
 ```
 Then `uv run pre-commit run -a` until clean, and this `add` again where it rewrote a file.
 - [ ] **Step 6: The test command over the staged tree.** Its own call:
 ```bash
-T="$(infra/scripts/consumers.sh --tests cli/engine/executor.py tests/test_engine_executor_ladder.py tests/test_engine_executor_plan_walls.py 2>.tmp/implementer/consumers6.err | grep -v '^#' | grep -v '^$' | grep -v test_grafana_push_sh | sort -u | tr '\n' ' ' | sed 's/ *$//')"; [ -n "$T" ] || exit 1; echo "$T" > .tmp/implementer/task6-tests.txt; uv run pytest $T -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 8
+T="$(infra/scripts/consumers.sh --tests cli/engine/executor.py tests/test_engine_executor_ladder.py tests/test_engine_executor_plan_walls.py tests/test_engine_executor_cache_restore.py 2>.tmp/implementer/consumers6.err | grep -v '^#' | grep -v '^$' | grep -v test_grafana_push_sh | sort -u | tr '\n' ' ' | sed 's/ *$//')"; [ -n "$T" ] || exit 1; echo "$T" > .tmp/implementer/task6-tests.txt; uv run pytest $T -m "not slow" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -n 8
 ```
 Expected: a result line with `passed` and no `failed` or `error`.
 - [ ] **Step 7: The restart harness whole** (*Slow cases*), over the same staged tree. Its own call:
@@ -1027,26 +1112,38 @@ Expected: a result line with `passed` and no `failed` or `error`.
 ZCRYPTO_RERUN_SLOW=1 uv run pytest tests/test_cache_restart.py -n 4 -m "not retired" -q -p no:cacheprovider --basetemp=.tmp/implementer/pt
 ```
 Expected: `34 passed` and no `failed` or `error`, in a time inside one 600 s call.
-- [ ] **Step 8: Commit.** The message, written to `.tmp/implementer/task6-msg.txt`: a subject `feat(engine): each end of an intent but a fill is a WARNING line in the engine's log`; a body saying that `_journal_intent` writes one WARNING line for each outcome but `filled`, naming the intent, its plan, its pair, the outcome and the reasons as the journal stores them, that `_refuse_intent`'s own line, which said as much less the pair, is gone and the plan-walls case reads the outcome line in its place, and that its proof by `infra/scripts/mutate-probe.sh` is the next commit; then the Step 6 command with its file list from `.tmp/implementer/task6-tests.txt`, in a code span, and its result line, and the Step 7 command in a code span and its result line, each its own paragraph; then the two trailers the session gives. Commit, its own call.
+- [ ] **Step 8: Commit.** The message, written to `.tmp/implementer/task6-msg.txt`: a subject `feat(engine): each end of an intent but a fill or a carry is a line in the engine's log`; a body saying that `_log_intent_end` writes one line for each outcome but `filled` and `carried`, naming the intent, its plan, its pair, the outcome and the reasons as the journal stores them, at INFO for the three rest-mode passes and at WARNING for every other outcome, that `_journal_intent` and `_settle_restored_intent` call it ahead of their journal writes, that `_refuse_intent`'s own line, which said as much less the pair, is gone and the plan-walls case reads the outcome line in its place, and that its proof by `infra/scripts/mutate-probe.sh` is the next commit; then the Step 6 command with its file list from `.tmp/implementer/task6-tests.txt`, in a code span, and its result line, and the Step 7 command in a code span and its result line, each its own paragraph; then the two trailers the session gives. Commit, its own call.
 - [ ] **Step 9: The arms, on the committed tree** (*Probes*). First, its own call, the lines each control and each mutation changes:
 ```bash
 n() { sed "$2" "$1" | diff "$1" - | grep -c '^<'; }
 n cli/engine/executor.py 's/^_QUOTE_SILENCE = timedelta(seconds=30)$/_QUOTE_SILENCE = timedelta(seconds=60)/'
-n cli/engine/executor.py 's/^        if outcome != "filled":$/        if outcome not in ("filled", "revoked"):/'
-n cli/engine/executor.py 's/^                "intent %d of plan %s (%s) ended %s %s",$/                "intent %d of plan %s (%s) ends %s %s",/'
-n cli/engine/executor.py 's/^        if outcome != "filled":$/        if outcome not in ("filled", "refused"):/'
+n cli/engine/executor.py 's/^_UNLOGGED_ENDS = frozenset({"filled", "carried"})$/_UNLOGGED_ENDS = frozenset({"filled", "carried", "revoked"})/'
+n cli/engine/executor.py 's/(%s) ended %s %s"/(%s) ends %s %s"/'
+n cli/engine/executor.py 's/^_UNLOGGED_ENDS = frozenset({"filled", "carried"})$/_UNLOGGED_ENDS = frozenset({"filled", "carried", "refused"})/'
+n cli/engine/executor.py 's/(%s) ended %s %s"/(%s) ends %s %s"/'
+n cli/engine/executor.py 's/^_PASSED_ENDS = frozenset({"rest_cancel_ok", "rest_hold_expired", "rest_hold_venue_canceled"})$/_PASSED_ENDS = frozenset()/'
+n cli/engine/executor.py 's/(%s) ended %s %s"/(%s) ends %s %s"/'
+n cli/engine/executor.py '/^        _log_intent_end(key\[1\], key\[0\], row\["intent"\]\["symbol"\], outcome, reasons)$/d'
 ```
-Expected: four lines, each `1`, each arm's control then its mutation in the arms' order. Then `: > .tmp/implementer/probes-task-6.txt`, its own call, and the 2 arms, each its own call:
+Expected: eight lines, each `1`, each arm's control then its mutation in the arms' order. Then `: > .tmp/implementer/probes-task-6.txt`, its own call, and the 4 arms, each its own call:
 Arm `6-revoke`:
 ```bash
-infra/scripts/mutate-probe.sh --file cli/engine/executor.py --control 's/^_QUOTE_SILENCE = timedelta(seconds=30)$/_QUOTE_SILENCE = timedelta(seconds=60)/' --mutation 's/^        if outcome != "filled":$/        if outcome not in ("filled", "revoked"):/' -- uv run pytest tests/test_engine_executor_ladder.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_quote_silence_revoke_and_the_intent_it_halts_each_write_one_warning_line'
+infra/scripts/mutate-probe.sh --file cli/engine/executor.py --control 's/^_QUOTE_SILENCE = timedelta(seconds=30)$/_QUOTE_SILENCE = timedelta(seconds=60)/' --mutation 's/^_UNLOGGED_ENDS = frozenset({"filled", "carried"})$/_UNLOGGED_ENDS = frozenset({"filled", "carried", "revoked"})/' -- uv run pytest tests/test_engine_executor_ladder.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_quote_silence_revoke_and_the_intent_it_halts_each_write_one_warning_line'
 ```
 Arm `6-refuse`:
 ```bash
-infra/scripts/mutate-probe.sh --file cli/engine/executor.py --control 's/^                "intent %d of plan %s (%s) ended %s %s",$/                "intent %d of plan %s (%s) ends %s %s",/' --mutation 's/^        if outcome != "filled":$/        if outcome not in ("filled", "refused"):/' -- uv run pytest tests/test_engine_executor_plan_walls.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_free_margin_read_that_fails_refuses_the_margin_opens_naming_the_read_and_runs_a_close_or_a_spot_open'
+infra/scripts/mutate-probe.sh --file cli/engine/executor.py --control 's/(%s) ended %s %s"/(%s) ends %s %s"/' --mutation 's/^_UNLOGGED_ENDS = frozenset({"filled", "carried"})$/_UNLOGGED_ENDS = frozenset({"filled", "carried", "refused"})/' -- uv run pytest tests/test_engine_executor_plan_walls.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_free_margin_read_that_fails_refuses_the_margin_opens_naming_the_read_and_runs_a_close_or_a_spot_open'
+```
+Arm `6-pass`:
+```bash
+infra/scripts/mutate-probe.sh --file cli/engine/executor.py --control 's/(%s) ended %s %s"/(%s) ends %s %s"/' --mutation 's/^_PASSED_ENDS = frozenset({"rest_cancel_ok", "rest_hold_expired", "rest_hold_venue_canceled"})$/_PASSED_ENDS = frozenset()/' -- uv run pytest tests/test_engine_executor_ladder.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_rest_mode_pass_writes_its_line_at_info_and_nothing_at_warning'
+```
+Arm `6-restored`:
+```bash
+infra/scripts/mutate-probe.sh --file cli/engine/executor.py --control 's/(%s) ended %s %s"/(%s) ends %s %s"/' --mutation '/^        _log_intent_end(key\[1\], key\[0\], row\["intent"\]\["symbol"\], outcome, reasons)$/d' -- uv run pytest tests/test_engine_executor_cache_restore.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -k 'test_a_restored_rows_intent_writes_its_end_to_the_log_as_a_running_plans_intent_does'
 ```
 Expected of each: `mutate-probe: KILLED (control proven, tree restored byte-identically)`.
-- [ ] **Step 10: Commit the verdicts**, by *Probes*: the message, written to `.tmp/implementer/task6-probes-msg.txt`, a subject `test(engine): Task 6's 2 arm(s) proven by infra/scripts/mutate-probe.sh`, a body of `.tmp/implementer/probes-task-6.txt` whole, then the two trailers the session gives; then, its own call:
+- [ ] **Step 10: Commit the verdicts**, by *Probes*: the message, written to `.tmp/implementer/task6-probes-msg.txt`, a subject `test(engine): Task 6's 4 arm(s) proven by infra/scripts/mutate-probe.sh`, a body of `.tmp/implementer/probes-task-6.txt` whole, then the two trailers the session gives; then, its own call:
 ```bash
 git -C /home/zhaow/Projects/zcrypto-kraken/.claude/worktrees/quote-liveness commit --allow-empty -F .tmp/implementer/task6-probes-msg.txt
 ```
