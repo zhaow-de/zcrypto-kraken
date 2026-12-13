@@ -18,10 +18,10 @@ Environment=DISCOVER_PREFIXES=zcrypto
 # journal, which journald rotates, as the only copy. Its level stays at the default, info, which is
 # where it audits session kills and hibernates. The filter drops the 15-second fallback transcript scan
 # and the codex subagent index pass by exact name, and a slow SQLite call (`sync_db_slow`) only under
-# 1000 ms, read from the `durationMs` field the pinned version writes just before `event`: a stall of
-# a second or more, the `log_poll_*` warnings and `sync_db_slow_aggregate` pass, and a version that
-# reorders those two fields brings the slow-call lines back rather than hiding them. journald takes
-# the patterns when the service starts, so a change here applies at the next restart.
+# 1000 ms, read from the `durationMs` field the pinned version writes just before `event`; the
+# `log_poll_*` warnings and `sync_db_slow_aggregate` pass, and a version that reorders those two
+# fields brings the slow-call lines back. journald takes the patterns when the service starts, so a
+# change here applies at the next restart.
 Environment=LOG_FILE=
 LogFilterPatterns=~"event":"(log_poll|codex_subagent_index)"
 LogFilterPatterns=~"durationMs":[0-9]{1,3}([.][0-9]+)?,"event":"sync_db_slow"
