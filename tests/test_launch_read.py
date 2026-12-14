@@ -365,6 +365,8 @@ def _branch_changing(repo: Path, *paths: str) -> str:
         (("docs/reference/fleet-pins.md", "docs/reference/deploy-log.jsonl"), "docs/x-pins", "none"),
         (("docs/reference/fleet-pins.md", "docs/reference/fleet.md"), "docs/x-pins", "pre-review"),
         (("docs/research/notes.md",), "docs/notes", "pre-review"),
+        (("docs/reference/trial-registry.jsonl",), "feat/trial", "pre-review review"),
+        (("docs/research/notes.md", "docs/reference/trial-attempt-logs.txt"), "docs/notes", "pre-review review"),
         (("docs/research/notes.md", "infra/runbooks/engine.md"), "docs/notes", "pre-review review"),
         (("docs/research/notes.md", ".claude/skills/open-pr/SKILL.md"), "docs/notes", "pre-review review"),
         (("cli/x.py",), "feat/x", "pre-review review"),
