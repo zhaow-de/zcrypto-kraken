@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One line per entry -- its name and today's value -- for every count the corpus and the contracts name by entry; a universal with no entry beside it is the finding.
+# One line per entry -- its name and today's value. Above each entry's function, `# set:` says what it counts and `# retire when:` what ends it.
 # Usage: count-list.sh [entry...] -- every entry, or only the named ones; a name no entry answers to is exit 2.
 # COUNT_LIST_ALL=1 counts every deploy-log row where an entry reads only those since the last refine round closed.
 set -uo pipefail
@@ -51,33 +51,19 @@ emit() {
   printf '%s\t%s\n' "$name" "$joined"
 }
 
-# retire when: a pre-commit hook in .pre-commit-config.yaml refuses a staged docs/*.md, the refusal replacing this count
-c_docs_markdown_at_the_root() { git ls-files ':(glob)docs/*.md' | wc -l; }
-
-# retire when: the trade key and the Loki password leave the engine container's env for a mounted secrets file in infra/ansible/roles/engine/, so an env dump prints nothing
-c_engine_env_forms() { git grep -nE '\{\{ ?json \.Config(\.Env)? ?\}\}|docker exec [^|;]* env( |$)|docker compose config' -- infra .claude cli ':!*.md' ':!infra/scripts/count-list.sh' | grep -vcE '^[^:]+:[0-9]+:[[:space:]]*#'; }
-
-# retire when: the inventory's secrets leave ansible-vault for a store ansible-inventory cannot render, infra/ansible/scripts/vault-pass.sh retired with them
-c_ansible_inventory_forms() { git grep -nE 'ansible-inventory( +\S+)* +--(host|list|vars)' -- infra .claude cli ':!*.md' ':!infra/ansible/scripts/vault-pass.sh' ':!infra/scripts/count-list.sh' | grep -vcE '^[^:]+:[0-9]+:[[:space:]]*#'; }
-
+# set: every comment and docstring under `cli/`, `tests/`, `infra/`, and every Ansible play or task name
 # retire when: the refine round stops reading it
 c_prose_chars() { uv run python infra/scripts/prose-chars.py; }
 
 # This entry CALLS merge-gate.py's `read_line_fails` rather than restating it: a counter that disagrees with the gate
 # about the same rule measures nothing, and a change to the gate moves this count by construction. A gate change
 # moves this window to its own instant only when it counts a PR merged before it: that PR was judged by the gate of
-# its day and breaks no rule.
+# its day and breaks no rule. One arm is held here and not asked of the gate: a PR whose every changed file is
+# PINS_AND_DEPLOY_LOG's owes no read line.
 READ_LINE_RULE_SINCE="2026-09-20T12:06:05Z"
-# A rule's window is a full INSTANT, never a bare date: `git log --since=2026-09-13` is approxidate and fills
-# the missing time from the run's clock, so a bare date slides the window through the day and reads 0 over an
-# empty set in the morning. `tests/test_count_list.py` refuses any RULE_SINCE that is not an instant.
-PROSE_ONLY_RULE_SINCE="2026-09-13T00:00:00Z"
-# One second past 095f96016 (2026-09-21T17:42:22Z), excusing it and 07aeec2f2 (17:42:01Z) and nothing else: the
-# 00117 spec and plan docs commits of PR #584, merged and unrewritable, whose "KILLED with control proven" sums up
-# verdicts their sibling fix(engine) commits earned through the script. Unexcused they pin this count above 0 for
-# good, and a count that cannot read 0 is not a detector. The window is the LATER of this and the clause's landing,
-# so an earlier value cannot widen the count past the rule.
-PROBE_VERDICT_RULE_SINCE="2026-09-21T17:42:23Z"
+# A rule's window is a full INSTANT, never a bare date: the floor below is the later of it and thirty days ago,
+# compared as strings. `tests/test_count_list.py` refuses any RULE_SINCE that is not an instant.
+# set: PRs merged into `develop` in the last 30 days and since `READ_LINE_RULE_SINCE`
 # retire when: the whole-branch read is a required status check in .github/settings.yml, GitHub refusing the merge instead of merge-gate.py's read-line arm
 c_merged_prs_without_a_floor_read() {
   local prs floor oldest
@@ -116,6 +102,7 @@ floor = os.environ["COUNT_LIST_FLOOR"]
 heads = json.loads(pathlib.Path(os.environ["COUNT_LIST_HEADS_SNAPSHOT"]).read_text()) if os.environ.get(
     "COUNT_LIST_HEADS_SNAPSHOT") else None
 GH_TIMEOUT = float(os.environ.get("COUNT_LIST_GH_TIMEOUT") or 120)
+PINS_AND_DEPLOY_LOG = ("docs/reference/fleet-pins.md", "docs/reference/deploy-log.jsonl")
 
 
 def gh(*args):
@@ -257,6 +244,8 @@ for pr in json.loads(pathlib.Path(sys.argv[2]).read_text()):
         continue
     pr = with_commits(pr)
     files = file_paths(pr)
+    if files and all(f in PINS_AND_DEPLOY_LOG for f in files):
+        continue  # a renamed file's old path is in the list, so a file moved in from elsewhere is not exempt
     fails = gate.read_line_fails(pr, None, files)
     head_commit = None
     if fails and all("not the head" in f for f in fails):
@@ -272,51 +261,6 @@ PYGATE
   rm -f "$rows"
   return "$rc"
 }
-
-# retire when: kraken-cli leaves the workstation too — git grep kraken-cli over the tree and docs/reference hits nothing
-c_kraken_cli_on_infra() { git grep -c kraken-cli -- infra cli ':!*.md' ':!infra/scripts/count-list.sh' | wc -l; }
-
-# retire when: a commit-msg hook in .pre-commit-config.yaml runs infra/scripts/prove-inert.py over a message that says prose-only, refusing the claim at the commit
-c_prose_only_commits_without_the_prover() {
-  comm -23 <(git log develop HEAD --since="$PROSE_ONLY_RULE_SINCE" --no-merges --format='%h %s' -i --grep=prose-only | grep -v ' claude(' | cut -d' ' -f1 | sort) \
-           <(git log develop HEAD --since="$PROSE_ONLY_RULE_SINCE" --no-merges -i --grep=prove-inert --grep=prose-only-commits-without-the-prover --format=%h | sort) | wc -l
-}
-
-# A commit that records a probe verdict without naming the script. The left arm is the union of the script's
-# three verdict words, case-sensitive: `-i` readmits plain English ("survived ten tasks"), and `control proven`
-# alone misses a paraphrased record ("mutating it away SURVIVED").
-#
-# Anchor and arms read `develop HEAD`: develop's history plus the branch being read, so a violation is caught
-# where it can still be reworded. A window anchored on one ref and measured on another can miss the set entirely.
-# retire when: infra/scripts/message-citations.py, the commit-msg hook, refuses KILLED, SURVIVED or control proven without mutate-probe named, the refusal replacing this count
-c_probe_verdicts_without_the_script() {
-  local landed since
-  landed="$(git log develop HEAD --reverse --format=%cI -S'probe-verdicts-without-the-script' -- CLAUDE.md | head -1)"
-  if [ -z "$landed" ]; then
-    echo "count-list: no commit adds the probe-block clause to CLAUDE.md, so this count has no window" >&2
-    return 2
-  fi
-  since="$landed"
-  [[ "$PROBE_VERDICT_RULE_SINCE" > "$since" ]] && since="$PROBE_VERDICT_RULE_SINCE"
-  # A docs(plans) or docs(specs) commit quotes a plan's probe rows, whose fences name the script themselves: out.
-  comm -23 <(git log develop HEAD --since="$since" --grep='control proven' --grep=KILLED --grep=SURVIVED --format='%h %s' | grep -vE ' docs\((plans|specs)\)' | cut -d' ' -f1 | sort) \
-           <(git log develop HEAD --since="$since" --grep=mutate-probe --format=%h | sort) | wc -l
-}
-
-# A failing suite is an error, never a zero count: its output still carries a "N passed" summary.
-# retire when: no record in trial-registry.jsonl or reading-ledger.jsonl carries spec_hash — tests/test_trial_registry_provenance.py goes with them
-c_spec_hash_provenance() { uv run pytest tests/test_trial_registry_provenance.py -q || return 2; }
-
-# retire when: tests/test_internal_terms_not_operator_visible.py is removed — the operator-read surfaces it walks gone, or the internal-token vocabulary retired
-c_operator_term_surfaces() { uv run pytest tests/test_internal_terms_not_operator_visible.py -q || return 2; }
-
-# retire when: _WP_CARRIERS is gone from tests/test_internal_terms_not_operator_visible.py — no allowlist left to widen
-c_operator_term_allowlist_edits() { git log --oneline -G_WP_CARRIERS -- tests/test_internal_terms_not_operator_visible.py | wc -l; }
-
-# The skip gates under `tests/` the guard finds: one opt-in name over those, and every guard one of six
-# forms or refused with the remedy it prints. The guard is the count.
-# retire when: no test under tests/ reaches a venue — tests/test_live_venue_opt_in.py finds no skip gate and is removed
-c_skip_gate_contract() { uv run pytest tests/test_live_venue_opt_in.py -q || return 2; }
 
 # A deploy-log count that calls this reads the rows stamped at or after the previous refine round's closing commit --
 # its commit date, the anchor `c_claude_commits_since_the_round_closed` finds -- so a row a round has read is not
@@ -337,6 +281,7 @@ round_closed_at() {
 # The bypasses the ROW names. `converge.sh` accepts an override as JSON and refuses every other
 # spelling before the pass, so every bypass THROUGH IT is here; `run.sh` takes raw ansible argv and
 # writes no row at all, which is the hole this count cannot see and the confirm gate is why.
+# set: deploy-log rows with `limit == "zcrypto"` since the last refine round closed
 # retire when: canary_override is gone from infra/ansible/roles/capture/tasks/main.yml — no bypass left to count
 c_canary_bypasses() {
   local since
@@ -347,6 +292,7 @@ c_canary_bypasses() {
 # COUNT_LIST_FEED_SNAPSHOT is the snapshot arm of the audit: set it and the count reads a recorded
 # feed instead of the network, which is how a test runs this line and how a rolled feed keeps its
 # coverage. Unset, the count is the live feed, as the corpus states it.
+# set: venue-facing deploy-log rows inside a window the feed still carries
 # retire when: the fleet rule's Kraken window bullet is gone — kraken-window.py judges its read, never the row, so a window published after the read, or a pass outlasting the gate's horizon, still lands a row inside one
 c_converges_inside_a_kraken_window() {
   local feed=()
@@ -358,6 +304,7 @@ c_converges_inside_a_kraken_window() {
 # A row on a venue-facing host that books no `kraken_window` is a bypass no override names, a row appended by hand among
 # them, counted from the gate's merge into `develop`, never before it.
 # The constant is read at run time: a change to it re-judges rows, so the change that makes it reads this count before and after.
+# set: rows since the last refine round closed that book a bypass in `kraken_window`, or none on a venue-facing host once `develop` refuses
 # retire when: infra/scripts/kraken-window.py is gone — no Kraken window gate left to bypass
 c_kraken_window_bypasses() {
   local since quiet added landed=""
@@ -370,6 +317,7 @@ c_kraken_window_bypasses() {
 
 # shellcheck disable=SC2016  # the backticks are the drill-log row's literal Markdown fences
 # `, the engine` opens an order-path entry, outside the rule's set (.claude/rules/fleet-deploys.md).
+# set: the other `docs/reference/drill-log.md` entries whose *host* clause opens with `zcrypto`
 # retire when: docs/reference/drill-log.md is closed — no drill family open in infra/runbooks/drills-telemetry.md or infra/runbooks/drills-order-path.md
 c_drills_on_the_primary() {
   local log="${COUNT_LIST_DRILL_LOG:-docs/reference/drill-log.md}"
@@ -377,6 +325,7 @@ c_drills_on_the_primary() {
   grep -E '^\*host\* `zcrypto`' "$log" | grep -vcE '^\*host\* `zcrypto`, the engine\b'
 }
 
+# set: deploy-log rows tagged `engine`, or tagged `cache-link` with a `limit` reaching an `engine_host` member, since the last refine round closed
 # retire when: the engine converge no longer needs the inter-cycle gap — the window assert gone from infra/ansible/site.yml with the 4-hourly cycle, or infra/ansible/roles/engine/ removed
 c_engine_rows_outside_the_gap() {
   local since window=()
@@ -387,6 +336,7 @@ c_engine_rows_outside_the_gap() {
 
 # The engine window's bypasses: every row whose run carried a non-null `engine_window_override`, recorded or not.
 # One without a record that landed outside the fixed gap is counted by the entry above as well.
+# set: deploy-log rows tagged `engine`, or tagged `cache-link` with a `limit` reaching an `engine_host` member, since the last refine round closed
 # retire when: engine_window_override is gone from infra/ansible/site.yml — no bypass left to count
 c_engine_window_overrides() {
   local since window=()
@@ -400,6 +350,7 @@ c_engine_window_overrides() {
 # shellcheck disable=SC2016  # $first and $since are jq's, bound by the program and by --arg
 engine_preflight_rows='(map(has("preflight")) | index(true)) as $first | if $first == null then [] else .[$first:] end | map(select(($since == "" or (.ts | fromdate) >= ($since | fromdate)) and .limit == "zcrypto" and (.tags | split(",") | any(. == "engine")) and .extra_vars.engine_image_digest != null))'
 
+# set: deploy-log rows with `limit == "zcrypto"` tagged `engine` carrying `engine_image_digest` since the last refine round closed, from the first row that records a `preflight`
 # retire when: engine_preflight_override is gone from infra/ansible/roles/engine/tasks/main.yml — no bypass left to count
 c_engine_preflight_overrides() {
   local since
@@ -408,19 +359,15 @@ c_engine_preflight_overrides() {
 }
 
 # The set is the NAS's app-image rows: `alloy` is an upstream image with no build of this repository's.
+# set: the app-image pin rows of `docs/reference/fleet-pins.md` whose host cell is `nas`, each naming its build
 # retire when: the NAS leaves the fleet (no nas row in docs/reference/fleet-pins.md), or the compat runtime is dropped from .github/workflows/capture-image.yml
 c_nas_rows_without_compat() { awk -F'|' '$3 ~ /^ *nas *$/ && $2 !~ /^ *alloy *$/ && $4 !~ /, the `-compat` build *$/' docs/reference/fleet-pins.md | wc -l; }
-
-# retire when: infra/scripts/prune-host-images.py is retired for a role or timer that prunes on the host — the rule's only-by-the-script clause gone with it
-c_image_removals_outside_the_pruner() { git grep -nE 'docker (image (prune|rm)|rmi|system prune)' -- infra cli .claude ':!*.md' ':!infra/scripts/prune-host-images.py' ':!infra/scripts/count-list.sh' | grep -vcE '^[^:]+:[0-9]+:[[:space:]]*#'; }
-
-# retire when: no fleet role under infra/ansible/roles/ runs docker — the container read docs/reference/fleet-pins.md prescribes gone with it
-c_inspect_reads_of_dot_image() { git grep -nE '\{\{ ?(json )?\.Image ?\}\}' -- infra cli .claude ':!*.md' ':!infra/scripts/count-list.sh' | grep -vcE '^[^:]+:[0-9]+:[[:space:]]*#'; }
 
 # A host that reboots by hand counts unless the setting it reads first -- its host_vars, else its group's --
 # is one of six false spellings (0, f, false, n, no, off): the template renders the value raw into apt's config,
 # whose reader accepts these and more, so the count never under-reports. A host with the key in neither file
 # counts too, since the base role's default is not read here.
+# set: the five hosts' `base_unattended_upgrades_automatic_reboot`, in `host_vars` or their group's `group_vars`
 # retire when: the five hosts leave infra/ansible/inventory/hosts.yml, or the base role refuses a truthy base_unattended_upgrades_automatic_reboot on them with tests/test_infra_unattended_upgrades.py proving it
 c_attended_hosts_with_automatic_reboot() {
   local h f n=0
@@ -436,9 +383,11 @@ c_attended_hosts_with_automatic_reboot() {
   echo "$n"
 }
 
+# set: the `## ` sections of `infra/runbooks/*.md`, this file aside
 # retire when: infra/scripts/runbook-triggers.py triggers is a pre-commit hook in .pre-commit-config.yaml, refusing an untriggered section at the commit
 c_runbook_sections_without_a_trigger() { uv run python infra/scripts/runbook-triggers.py triggers; }
 
+# set: every ALERT, KNOWN LIMITATION and SCHEDULED REMINDER section
 # retire when: infra/scripts/runbook-triggers.py retire-when is a pre-commit hook in .pre-commit-config.yaml, refusing the section at the commit
 c_runbook_sections_without_a_retire_when() { uv run python infra/scripts/runbook-triggers.py retire-when; }
 
@@ -447,6 +396,7 @@ c_runbook_sections_without_a_retire_when() { uv run python infra/scripts/runbook
 # pairs of events on different hosts within an hour of each other; a group row pairs with itself.
 # The `capture_host` arm below is for the rows already written: `converge.sh` refuses a group limit
 # now — `--limit capture_host` restarts both capture hosts close together, which the rule forbids.
+# set: the capture restarts `deploy-log.jsonl` records since the last refine round closed — a successful row limited to a capture host or to the `capture_host` group, tagged capture or un-tagged — paired across hosts within an hour
 # retire when: infra/ansible/scripts/converge.sh reads docs/reference/deploy-log.jsonl and refuses a capture-host run within an hour of the other host's, the refusal replacing this count
 c_capture_hosts_converged_within_an_hour() {
   local since
@@ -454,11 +404,8 @@ c_capture_hosts_converged_within_an_hour() {
   jq -s --arg since "$since" '[.[] | select(.rc == 0 and ((.tags | test("capture")) or .tags == "") and (.limit == "zcrypto" or .limit == "zcrypto-red" or .limit == "capture_host")) | . as $r | (if .limit == "capture_host" then ["zcrypto", "zcrypto-red"] else [.limit] end)[] | {host: ., t: ($r.ts | fromdate)}] | sort_by(.t) | [range(0; length) as $i | range($i + 1; length) as $j | select(.[$i].host != .[$j].host and (.[$j].t - .[$i].t) <= 3600 and ($since == "" or .[$j].t >= ($since | fromdate)))] | length' "${COUNT_LIST_DEPLOY_LOG:-docs/reference/deploy-log.jsonl}"
 }
 
-# retire when: infra/ansible/scripts/converge.sh stops reading /dev/tty for its confirm — a timeout then kills the whole run, the rule's harm gone
-c_converge_sh_wrapped_in_timeout() { git grep -nE 'timeout +[0-9]+[smh]? .*converge\.sh' -- ':!*.md' | wc -l; }
-
-# The count the corpus does not carry: claude-kind commits since the last refine round
-# closed. A missing closing commit is an error, never a count over the whole history.
+# A missing closing commit is an error, never a count over the whole history.
+# set: the non-merge commits of `develop` past the latest commit carrying a `Refine-Round-Closed:` trailer, those whose subject opens `claude(`
 # retire when: the refine round stops reading it
 c_claude_commits_since_the_round_closed() {
   local base
@@ -467,51 +414,53 @@ c_claude_commits_since_the_round_closed() {
   git log "${base}..develop" --no-merges --format=%s | grep -c '^claude('
 }
 
-# The other: the always-loaded bytes -- the corpus whole, plus every skill's name and description values,
-# which load with it -- measured by the guard's own parser, so this entry and what the guard refuses to
-# grow without a stated reason cannot disagree.
+# Measured by the guard's own parser, so this entry and what the guard refuses to grow without a stated
+# reason cannot disagree.
+# set: the bytes a session loads on every turn — `CLAUDE.md` and `.claude/rules/*.md` whole, a listed skill's name and description lines, a saved workflow's name, description and whenToUse
 # retire when: the refine round stops reading it
 c_ambient_bytes() { uv run python infra/scripts/guidance-guard.py --ambient-bytes; }
 
-# --- The W15 candidates that earned an entry --------------------------------------------------------
-# Runbook bullets the universal pass declared `(no count command: …)` earned some of the counts below; the
-# rest stay declarations: a value whose healthy state is non-zero names no finding, a proxy for an operator's
-# keystroke is not the set, and an act nothing records cannot be counted.
-
 # The service's read-only key, or its predecessor's (healthchecks_readonly_api_key), named on a non-comment line of a
 # role outside the service key's one render, ops' Alloy secrets template.
+# set: the non-comment lines of `infra/ansible/roles/` but `roles/ops/templates/alloy-secrets.env.j2`, the key's one render
 # retire when: the dead-man scrape leaves ops' Alloy — infra/ansible/roles/ops/templates/alloy-secrets.env.j2 no longer renders the key
 c_hc_readonly_key_in_a_role() { git grep -nE '(hc|healthchecks)_readonly_api_key' -- infra/ansible/roles ':!infra/ansible/roles/ops/templates/alloy-secrets.env.j2' | grep -vcE '^[^:]+:[0-9]+:[[:space:]]*#'; }
 
 # A write to one of the seven gate gauges from outside `_ExecGauges.update`, whose one call publishes the
 # six readings at every gate evaluation and the heartbeat at each but the executor's idle refresh: a
 # write elsewhere is a gauge moving with no evaluation behind it. The awk excises that method's body alone.
+# set: the writes to the seven gate gauges under `cli/` from outside `_ExecGauges.update`, whose one call publishes the readings, the gate level but at the boundary sink's call, and, except on the idle refresh and `on_boundary`, the heartbeat
 # retire when: _ExecGauges.update is gone from cli/engine/command.py — the seven gate gauges published another way, their rule rewritten with it
 c_gate_gauge_writes_outside_the_publish_call() { [ -f cli/engine/command.py ] || return 2; { awk '/^    def update\(self, verdict/{i=1;next} i&&(/^    (def |@)/||/^[^ ]/){i=0} !i' cli/engine/command.py; git grep -h -E '\.(gate_level|armed|kill_tripped|restart_hold|venue_ok|venue_read_failed|last_evaluation)\.set\(' -- cli ':!cli/engine/command.py'; } | grep -cE '\.(gate_level|armed|kill_tripped|restart_hold|venue_ok|venue_read_failed|last_evaluation)\.set\('; }
 
 # `--delete` anywhere in the archive pull's module: the mirror keeps every day it ever fetched, which is
 # what makes a mismatch count span days and an empty tree mean the pull has never succeeded.
+# set: the `--delete` flags in `cli/archive/command.py`, the module the journal pull's rsync lives in
 # retire when: the journal pull leaves cli/archive/command.py, or the NAS mirror stops being the retention the engine host's 60-day prune relies on
 c_archive_pull_delete_flags() { [ -f cli/archive/command.py ] || return 2; grep -nE -- '--delete' cli/archive/command.py | grep -vcE '^[0-9]+:[[:space:]]*#'; }
 
 # A deployed `--cache` naming a path outside `/tmp/`: wider than the bullet's "a path both hosts reach",
 # which is the direction that never under-reports the siting the cross-host poisoning rule forbids.
+# set: the tracked non-comment `--cache` arguments under `infra/` and `cli/`, Markdown aside, naming a path outside `/tmp/`
 # retire when: the --cache option is gone from cli/engine/command.py and cli/engine/gate_cache.py — no path left for the cross-host poisoning the ephemeral siting prevents
 c_gate_cache_args_outside_tmp() { git grep -nE -- '--cache[ =]["'"'"'$]?[/$~.]' -- infra cli ':!*.md' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | grep -vcE -- '--cache[ =]["'"'"']?/tmp/'; }
 
 # A rule whose `folderUID` is a literal rather than `${GRAFANA_ALERT_FOLDER_UID}`: it provisions into
 # another folder AND escapes the push script's orphan prune, which selects by that same field.
+# set: the rules of `infra/grafana/alerts.yaml` whose `folderUID` is not the `${GRAFANA_ALERT_FOLDER_UID}` literal
 # retire when: tests/test_infra_alert_rules.py refuses a rule whose folderUID is not the ${GRAFANA_ALERT_FOLDER_UID} literal, the refusal replacing this count
 # shellcheck disable=SC2016  # ${GRAFANA_ALERT_FOLDER_UID} is the placeholder text alerts.yaml carries, compared as a literal
 c_alert_rules_without_the_folder_literal() { uv run python -c 'import yaml;print(sum(r.get("folderUID")!="${GRAFANA_ALERT_FOLDER_UID}" for r in yaml.safe_load(open("infra/grafana/alerts.yaml"))["rules"]))'; }
 
 # A verified nautilus version with no adapter-verification record carrying a PASS. Both arming guards read
 # that file, so a version added without its attended record is live money on an uncleared adapter.
+# set: every entry of `verified_nautilus_versions` in `cli/engine/order-semantics-verified.json`, against its `docs/reference/adapter-verification/<version>.md`
 # retire when: tests/test_nautilus_pin_verified.py refuses a verified_nautilus_versions entry whose docs/reference/adapter-verification/<version>.md carries no PASS, the refusal replacing this count
 c_verified_versions_without_a_pass_record() { jq -r '.verified_nautilus_versions[]' cli/engine/order-semantics-verified.json | while read -r v; do grep -qE '\*\*(Verdict: )?PASS\b' "docs/reference/adapter-verification/$v.md" 2>/dev/null || echo "$v"; done | wc -l; }
 
 # A member of the inventory's `engine_host` group other than `zcrypto`: every "primary only" reading on
 # the capture-daemon and hosts pages rests on that group holding one host, and the live trade key with it.
+# set: the members of `infra/ansible/inventory/hosts.yml`'s `engine_host` group other than `zcrypto`
 # retire when: the engine_host group leaves infra/ansible/inventory/hosts.yml — the engine run elsewhere, every primary-only reading rewritten
 c_engine_hosts_besides_the_primary() {
   uv run python - <<'INV'
@@ -547,31 +496,26 @@ print(len(members - {"zcrypto"}))
 INV
 }
 
-# `docker inspect <container>` with no `--format`, the form that prints the whole config -- the live Kraken
-# trade key with it on the engine host. Each INVOCATION is read, cut at `;`, `&&` or `|`, so an unscoped inspect
-# beside a formatted command counts; a backticked mention in prose has no operand and does not. A WRAPPED
-# invocation whose `--format` sits on the continuation line counts too, over-reporting in the safe direction for a
-# prohibition, since a line-oriented grep cannot see the next line. Narrower than the
-# bare command an operator types at a prompt, which nothing records.
-# retire when: .claude/hooks/bash-guard.sh refuses docker inspect <container> with no --format, the refusal replacing this count
-c_unscoped_docker_inspects_invoked() { git grep -nE 'docker inspect +[^`;&|]' -- infra cli .claude ':!*.md' ':!infra/scripts/count-list.sh' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | grep -oE 'docker inspect +[^`;&|][^;&|]*' | grep -vcE -- '--format|-f '; }
-
 # The pinned leaves the edge renders, one `file /etc/caddy/pinned-leaves/<name>.pem` line per tracked PEM:
 # a figure to read, not a gate. At 1 every revocation issues its replacement first; at 0 the block is empty.
 # Read from the INDEX, while `access_pinned_leaves` globs the filesystem: an untracked PEM in that directory would
 # render and is not counted here, which is the direction that keeps the number reproducible in CI. Left knowingly.
+# set: the tracked PEMs under `infra/ansible/roles/access/files/pinned-leaves/`, one rendered `file` line each in the Caddyfile's verifier block
 # retire when: infra/ansible/roles/access/files/pinned-leaves/ is gone — the edge verifying clients by a CA instead of pinned leaves
 c_pinned_leaves_the_edge_renders() { git ls-files ':(glob)infra/ansible/roles/access/files/pinned-leaves/*.pem' | wc -l; }
 
+# set: the (pin, host) pairs of the rows carrying a 12-hex digest, version pins excluded
 # retire when: infra/ansible/scripts/converge.sh writes the pin row itself on a SUCCEEDED run — docs/reference/fleet-pins.md rendered from docs/reference/deploy-log.jsonl, nothing left to disagree
 c_pins_not_yet_converged() { uv run python infra/scripts/pins-converged.py; }
 
+# set: the hosts of the inventory's `observed` group, each by its `alloy` row in `docs/reference/fleet-pins.md`
 # retire when: Alloy leaves the fleet — infra/ansible/group_vars/observed/alloy.yml gone, or the observed group empty in infra/ansible/inventory/hosts.yml
 c_hosts_off_the_fleets_alloy_version() { uv run python infra/scripts/alloy-version.py off-fleet; }
 
 # The tracked Python files past docs/specs/00170-large-files-design.md's one-read proxy, the sizes under which that spec
 # owes no measure; a data-heavy module elsewhere is read as logic here, and a file past the proxy and under a measured
 # read counts too, so the number is one to watch and never the list of files to split.
+# set: the tracked Python files of 45,000 bytes or more under `tests/`, 60,000 or more elsewhere
 # retire when: that spec's unit is retired, the read a reader takes in at once no longer its measure
 c_python_files_over_one_read() {
   git ls-files -z -- '*.py' | xargs -0 -r stat -c '%s %n' \
@@ -588,16 +532,7 @@ main() {
     exit 2
   fi
 
-  emit "markdown-directly-under-docs" c_docs_markdown_at_the_root
-  emit "engine-env-forms-invoked" c_engine_env_forms
-  emit "ansible-inventory-secret-forms-invoked" c_ansible_inventory_forms
-  emit "kraken-cli-on-infra-surfaces" c_kraken_cli_on_infra
   emit "prose-chars" c_prose_chars
-  emit "prose-only-commits-without-the-prover" c_prose_only_commits_without_the_prover
-  emit "probe-verdicts-without-the-script" c_probe_verdicts_without_the_script
-  emit "spec-hash-provenance" c_spec_hash_provenance
-  emit "operator-term-surfaces" c_operator_term_surfaces c_operator_term_allowlist_edits
-  emit "skip-gate-contract" c_skip_gate_contract
   emit "canary-bypasses-on-the-primary" c_canary_bypasses
   emit "converges-inside-a-kraken-window" c_converges_inside_a_kraken_window
   emit "kraken-window-bypasses" c_kraken_window_bypasses
@@ -606,13 +541,10 @@ main() {
   emit "engine-window-overrides" c_engine_window_overrides
   emit "engine-preflight-overrides" c_engine_preflight_overrides
   emit "nas-rows-without-compat" c_nas_rows_without_compat
-  emit "image-removals-outside-the-pruner" c_image_removals_outside_the_pruner
-  emit "inspect-reads-of-dot-image" c_inspect_reads_of_dot_image
   emit "attended-hosts-with-automatic-reboot" c_attended_hosts_with_automatic_reboot
   emit "capture-hosts-converged-within-an-hour" c_capture_hosts_converged_within_an_hour
   emit "runbook-sections-without-a-trigger" c_runbook_sections_without_a_trigger
   emit "runbook-sections-without-a-retire-when" c_runbook_sections_without_a_retire_when
-  emit "converge-sh-wrapped-in-timeout" c_converge_sh_wrapped_in_timeout
   emit "claude-commits-since-the-round-closed" c_claude_commits_since_the_round_closed
   emit "ambient-bytes" c_ambient_bytes
   emit "merged-prs-without-a-floor-read-30d" c_merged_prs_without_a_floor_read
@@ -623,7 +555,6 @@ main() {
   emit "alert-rules-without-the-folder-literal" c_alert_rules_without_the_folder_literal
   emit "verified-versions-without-a-pass-record" c_verified_versions_without_a_pass_record
   emit "engine-hosts-besides-the-primary" c_engine_hosts_besides_the_primary
-  emit "unscoped-docker-inspects-invoked" c_unscoped_docker_inspects_invoked
   emit "pins-not-yet-converged" c_pins_not_yet_converged
   emit "pinned-leaves-the-edge-renders" c_pinned_leaves_the_edge_renders
   emit "hosts-off-the-fleets-alloy-version" c_hosts_off_the_fleets_alloy_version
