@@ -1,15 +1,13 @@
-"""The merge-pr gate: every reason a pull request is not ready to merge, or GATE PASSED."""
+"""The merge-pr gate: every reason of its own a pull request is not ready to merge, or GATE PASSED. A pull request's
+state and draft flag, its merge state, its review decision and its CI rollup are left to GitHub and not read here."""
 
 # retire when:
-#  1. state and draft — GitHub's merge button is the only path to a merge, which a closed or draft PR has none of
-#  2. mergeable — GitHub refuses CONFLICTING and UNKNOWN on every merge path, the API's included
-#  3. mergeStateStatus — .github/settings.yml's branch protection is the one gate the repo trusts, this evaluator no longer defense in depth
-#  4. reviewDecision — reviews are required in .github/settings.yml, so a CHANGES_REQUESTED is BLOCKED under arm 3
-#  5. CI — GitHub's required `Full test suite` check is the only CI gate the repo trusts, a pending run refused by it alone
-#  7. read line — a reader's row lives in the PR's checks instead of its body
-#  8. records exemption — arm 7 goes, or RECORDS has no directory left whose README declares its PRs outside the pre-push read
-#  9. ambient growth — the commit-msg hook running infra/scripts/guidance-guard.py sees every rewrite, or the `Ambient grows by` line leaves the message
-# 10. change-index row — docs/reference/change-index.md is rendered from the merges and owes no hand-written row, or open-pr writes the row as a check
+#  mergeable — GitHub refuses CONFLICTING and UNKNOWN on every merge path, the API's included
+#  read line — a reader's row lives in the PR's checks instead of its body
+#  records exemption — the read-line arm goes, or RECORDS has no directory left whose README declares its PRs outside the pre-push read
+#  deploy-records exemption — the read-line arm goes, or neither file of DEPLOY_RECORDS is committed by hand
+#  ambient growth — the commit-msg hook running infra/scripts/guidance-guard.py sees every rewrite, or the `Ambient grows by` line leaves the message
+#  change-index row — docs/reference/change-index.md is rendered from the merges and owes no hand-written row, or open-pr writes the row as a check
 
 from __future__ import annotations
 
@@ -36,7 +34,7 @@ DEPLOY_RECORDS = ("docs/reference/fleet-pins.md", "docs/reference/deploy-log.jso
 DEPENDABOT = "dependabot[bot]"
 # `commits` is here because `read_line_fails`'s dependabot arm reads it: a field an arm reads and this
 # fetch omits is not a missing exemption, it is a refusal on every PR of that shape.
-FIELDS = "number,headRefName,baseRefName,state,mergeable,mergeStateStatus,reviewDecision,isDraft,statusCheckRollup,body,headRefOid,commits"
+FIELDS = "number,headRefName,baseRefName,mergeable,body,headRefOid,commits"
 READ_LINE = re.compile(r"^Read before push by: *(.+?) +at +([0-9a-f]{7,40}) *$", re.M)
 # The key grammar of `_keys` in tests/test_change_index.py, which decides whether a merge owes a row: only
 # its topic alternative case-folds, so a global re.I here would make `ITER-7` a key to the gate alone.
@@ -268,14 +266,6 @@ def _substitution_reason(body: str) -> str | None:
     return None
 
 
-_DONE = ("SUCCESS", "NEUTRAL", "SKIPPED")
-_BAD = ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "STARTUP_FAILURE")
-
-
-def _state(check: dict) -> str:
-    return (check.get("conclusion") or check.get("state") or "").upper()
-
-
 def _fable_paths_touched(files: list[str]) -> list[str]:
     return sorted(p for p in files if any(p == g or (g.endswith("/") and p.startswith(g)) for g in FABLE_PATHS))
 
@@ -385,31 +375,13 @@ def evaluate(
     behind and changed are is_behind's and changed_paths' answers, None where git did not answer."""
     fails: list[str] = []
     base = pr.get("baseRefName")
-    state = pr.get("state")
     mergeable = pr.get("mergeable")
-    rollup = pr.get("statusCheckRollup") or []
     if base != "develop":
         fails.append(f"base branch is {base!r}, not develop (feature PRs never merge to main)")
-    if state != "OPEN":
-        fails.append(f"state is {state!r}, expected OPEN")
-    if pr.get("isDraft"):
-        fails.append("PR is a draft")
     if mergeable == "CONFLICTING":
         fails.append("mergeable=CONFLICTING (conflicts) — update the branch and resolve first")
     elif mergeable != "MERGEABLE":
         fails.append(f"mergeable={mergeable!r} — GitHub is still computing; re-run in a moment, never merge on UNKNOWN")
-    if pr.get("mergeStateStatus") == "BLOCKED":
-        fails.append("mergeStateStatus=BLOCKED (branch protection: a required review or required check is unsatisfied)")
-    if pr.get("reviewDecision") == "CHANGES_REQUESTED":
-        fails.append("reviewDecision=CHANGES_REQUESTED (a reviewer requested changes)")
-    bad = [c for c in rollup if _state(c) in _BAD]
-    if bad:
-        fails.append(f"{len(bad)} CI check(s) failing")
-    pending = [c for c in rollup if _state(c) not in _DONE + _BAD]
-    if pending:
-        fails.append(f"{len(pending)} CI check(s) still running — wait; nothing else blocks a merge on pending")
-    if not rollup:
-        fails.append("no CI checks reported yet — wait for test-suite.yml to register")
     fails.extend(read_line_fails(pr, head_commit, files, kept))
     fails.extend(index_row_fails(pr))
     if branch_growth is None:

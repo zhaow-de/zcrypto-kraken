@@ -44,12 +44,7 @@ def _pr(**over) -> dict:
         "number": 1,
         "headRefName": "feat/x",
         "baseRefName": "develop",
-        "state": "OPEN",
-        "isDraft": False,
         "mergeable": "MERGEABLE",
-        "mergeStateStatus": "CLEAN",
-        "reviewDecision": "",
-        "statusCheckRollup": [{"conclusion": "SUCCESS"}],
         "body": f"## Summary\n\nRead before push by: Claude Fable 5.1 at {TIP}\n\n- [x] done\n",
         "headRefOid": TIP,
     }
@@ -1122,26 +1117,22 @@ def test_an_opus_read_with_no_file_list_fails():
     assert len(_eval(_pr(body=_read_by("Claude Opus 4.8")))) == 1
 
 
-def test_every_other_arm_still_fires():
-    pr = _pr(
-        baseRefName="main",
-        isDraft=True,
-        mergeable="UNKNOWN",
-        mergeStateStatus="BLOCKED",
-        reviewDecision="CHANGES_REQUESTED",
-        statusCheckRollup=[{"conclusion": "FAILURE"}, {"state": "PENDING"}],
-        body=f"Read before push by: Claude Fable 5.1 at {TIP}\n\n- [ ] not yet\n",
-    )
-    fails = _eval(pr)
-    assert [f.split(" ")[0] for f in fails] == [
-        "base",
-        "PR",
-        "mergeable='UNKNOWN'",
-        "mergeStateStatus=BLOCKED",
-        "reviewDecision=CHANGES_REQUESTED",
-        "1",
-        "1",
-    ]
+GITHUBS_OWN = {
+    "state": "CLOSED",
+    "isDraft": True,
+    "mergeStateStatus": "BLOCKED",
+    "reviewDecision": "CHANGES_REQUESTED",
+    "statusCheckRollup": [{"conclusion": "FAILURE"}, {"state": "PENDING"}],
+}
+
+
+def test_the_base_and_mergeable_arms_fire_and_what_github_decides_is_not_read():
+    """The fields of GITHUBS_OWN are GitHub's to refuse: the gate reads none of them, nor a task-list box, and fetches none."""
+    body = f"Read before push by: Claude Fable 5.1 at {TIP}\n\n- [ ] not yet\n"
+    fails = _eval(_pr(baseRefName="main", mergeable="UNKNOWN", body=body, **GITHUBS_OWN))
+    assert [f.split(" ")[0] for f in fails] == ["base", "mergeable='UNKNOWN'"], fails
+    assert _eval(_pr(**GITHUBS_OWN)) == []
+    assert not set(GITHUBS_OWN) & set(gate.FIELDS.split(","))
 
 
 def test_the_fable_paths_subcommand_prints_the_gate_s_own_list():
@@ -1238,9 +1229,7 @@ def test_a_branch_that_cannot_be_fetched_is_one_refusal_not_a_crash(monkeypatch)
     ids=["cli", "pyproject", "lock", "docker", "rename", "rename-reversed"],
 )
 def test_a_behind_pr_touching_an_image_path_is_refused(changed, touched):
-    pr = _pr()
-    assert pr["mergeStateStatus"] == "CLEAN"
-    fails = _eval(pr, behind=True, changed=changed)
+    fails = _eval(_pr(), behind=True, changed=changed)
     assert len(fails) == 1, fails
     assert f"the diff touches {touched}," in fails[0] and "merge develop into the branch" in fails[0], fails[0]
 
