@@ -5,7 +5,6 @@ export const meta = {
   phases: [
     { title: 'Read', detail: 'one read-only reader per lens, in parallel' },
     { title: 'Refute', detail: 'one skeptic per Critical and Important' },
-    { title: 'Ledger', detail: 'the row appended to ledger.jsonl by the read itself' },
   ],
 }
 
@@ -88,7 +87,7 @@ const sameSha = (a, b) => typeof a === 'string' && typeof b === 'string' && (a =
 const sameTip = (e) => sameSha(e.tip, tip)
 const readAtBase = (e) => typeof e.range === 'string' && /^[0-9a-f]{7,64}\.\.[0-9a-f]{7,64}$/.test(e.range) && ledger.some((p) => p.kind === 'pre-review' && sameSha(p.tip, e.range.split('..')[0]))
 if (ledger.some((e) => e.against !== undefined && !sameTip({ tip: e.against }))) throw new Error(`review refuses ${tip}: ${ledgerPath} was read against another tip — read it again with --tip ${tip}`)
-if (!ledger.some((e) => (e.kind === 'pre-review' && (sameTip(e) || e.sameTreeAndMessages === true)) || (e.kind === 'fold-check' && sameTip(e) && readAtBase(e)))) throw new Error(`review refuses ${tip}: ${ledgerPath} records no pre-review of this tip, nor a fold-check of it beside a pre-review of its base — run pre-review on it first, over the amended commit alone after a message-only amend, and append the row it returns; a fold of a pre-review's ship texts alone is checked by infra/scripts/fold-check.py instead`)
+if (!ledger.some((e) => (e.kind === 'pre-review' && (sameTip(e) || e.sameTreeAndMessages === true)) || (e.kind === 'fold-check' && sameTip(e) && readAtBase(e)))) throw new Error(`review refuses ${tip}: ${ledgerPath} records no pre-review of this tip, nor a fold-check of it beside a pre-review of its base — run pre-review on it first, over the amended commit alone after a message-only amend, and run the \`append\` command it returns; a fold of a pre-review's ship texts alone is checked by infra/scripts/fold-check.py instead`)
 
 // --- Read: one reader per lens; the union needs all of them, so the barrier is right ------------
 phase('Read')
@@ -136,7 +135,7 @@ const graded = (
 const standing = graded.filter((f) => !f.refuted)
 log(`after refutation: ${count('Critical', standing)} Critical / ${count('Important', standing)} Important / ${count('Minor', standing)} Minor standing, ${graded.length - standing.length} refuted`)
 
-// --- Refutation: the Ledger agent below appends it to each report ---------------------------------
+// --- Refutation: the `append` command below appends it to each report ----------------------------
 // The lenses write their reports before any skeptic runs, and a skeptic writes nothing to the repo, so without this block
 // each lens report heads every refuted finding by its first severity, and its next reader reports one this read answered.
 const oneLine = (t) => String(t == null ? '' : t).replace(/\s+/g, ' ').replace(/\|/g, '\\|').slice(0, 300)
@@ -147,21 +146,17 @@ const refutation = graded.length
   : '## Refutation\n\nNo finding was graded, so no skeptic ran.'
 for (const r of live) if (r.reportPath && r.reportPath !== lensPath(r.lens)) log(`lens ${r.lens} says it wrote ${r.reportPath}, not ${lensPath(r.lens)}: the refutation block goes to the path this workflow names`)
 
-// --- Ledger: the row this read owes, appended by the read itself (a controller forgot it once and fold-check refused) ---
-phase('Ledger')
 const refutationPath = `${reportDir}/refutation-${tip}.md`
-const ledgerOut = await agent(`From the directory ${repo}, two steps and nothing else. First write the text between the two lines reading REFUTATION below to ${refutationPath} byte for byte, through a quoted heredoc (cat > ${refutationPath} <<'REFUTATION' … REFUTATION). Then run exactly this one command and return its stdout and stderr verbatim: uv run python infra/scripts/review-ledger.py append ${reportDir} --kind review --range ${range} --tip ${tip} --refutation ${refutationPath} ${live.map((r) => `--report ${lensPath(r.lens)}`).join(' ')}
-
-REFUTATION
-${refutation}
-REFUTATION`, { label: 'ledger', phase: 'Ledger', effort: 'low', agentType: 'general-purpose', model: model || 'opus' })
-log(`ledger: ${String(ledgerOut || '').trim().slice(0, 240) || 'the append agent returned nothing, as a clean append prints nothing — read ledger.jsonl before appending by hand'}`)
+const append = `uv run python infra/scripts/review-ledger.py append ${reportDir} --kind review --range ${range} --tip ${tip} --refutation ${refutationPath} ${live.map((r) => `--report ${lensPath(r.lens)}`).join(' ')}`
+log('ROW: not appended by this read — write the returned `refutation` to `refutationPath`, then run the returned `append`')
 
 return {
   range,
   tip,
   row: { kind: 'review', range, tip },
   refutation,
+  refutationPath,
+  append,
   lenses: live.map((r) => ({ name: r.lens, verdict: r.verdict, reportPath: lensPath(r.lens), executed: r.executed })),
   droppedLenses: dropped,
   counts: { Critical: count('Critical', standing), Important: count('Important', standing), Minor: count('Minor', standing), refuted: graded.length - standing.length },

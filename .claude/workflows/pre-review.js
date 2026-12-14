@@ -4,7 +4,6 @@ export const meta = {
   whenToUse: 'Before every review or re-review. args: {repo, range, tip, reportDir, worktree?, ranges?, rulings?, model?}',
   phases: [
     { title: 'Pre-review', detail: 'a read-only grader per slice over the range’s prose and message claims' },
-    { title: 'Ledger', detail: 'the row appended to ledger.jsonl by the read itself' },
   ],
 }
 
@@ -142,8 +141,6 @@ const mute = report.prose.filter((p) => p.survives === 'keep' && saysNothing(p.s
 if (mute.length) log(`OWED: ${mute.length} \`keep\` row(s) name no reason a reader would act on — ${mute.join(', ')}`)
 log(`prose: ${report.graded} graded${FAN ? ' (summed over slices, so a site two slices graded counts twice)' : ''}, ${n(report.prose, (p) => p.survives === 'cut')} cut, ${n(report.prose, (p) => p.survives === 'trim')} trimmed, ${n(report.prose, (p) => p.survives === 'fix')} corrected, ${n(report.prose, (p) => p.survives === 'keep')} keep rows; claims: ${n(report.claims, (c) => c.disposition === 'does-not-reproduce')} do not reproduce; probes: ${n(report.probes, (p) => !p.mutationParses || !p.verdictReproduces)} void; class walk: ${n(report.classWalk, (w) => w.siblingsLeft.length)} fixes with siblings left; ready: ${report.ready}`)
 
-// --- Ledger: the row this read owes, appended by the read itself (a controller forgot it once and fold-check refused) ---
-phase('Ledger')
-const ledgerOut = await agent(`From the directory ${repo} run exactly this one command and return its stdout and stderr verbatim, nothing else, no other command: uv run python infra/scripts/review-ledger.py append ${reportDir} --kind pre-review --range ${range} --tip ${tip}`, { label: 'ledger', phase: 'Ledger', effort: 'low', agentType: 'general-purpose', model: model || 'opus' })
-log(`ledger: ${String(ledgerOut || '').trim().slice(0, 240) || 'the append agent returned nothing, as a clean append prints nothing — read ledger.jsonl before appending by hand'}`)
-return { ...report, row: { kind: 'pre-review', range, tip } }
+const append = `uv run python infra/scripts/review-ledger.py append ${reportDir} --kind pre-review --range ${range} --tip ${tip}`
+log('ROW: not appended by this read — run the returned `append`')
+return { ...report, row: { kind: 'pre-review', range, tip }, append }
