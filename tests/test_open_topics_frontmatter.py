@@ -1,4 +1,4 @@
-"""The open-topics invariants `.claude/skills/topic-ops/SKILL.md` and CLAUDE.md's topics line state --
+"""The open-topics invariants `.claude/skills/topic-ops/SKILL.md` states --
 frontmatter, file shape, the trigger and the rendered index -- checked mechanically."""
 
 import importlib.util
@@ -119,8 +119,8 @@ def test_done_so_far_marks_a_partial_and_nothing_else(path: Path):
     )
 
 
-# --- every live topic carries a trigger: the gate CLAUDE.md's topics line names -------------------
-# The rule and the six shapes a `ripe_when:` may take are CLAUDE.md's topics line. The shapes are
+# --- every live topic carries a trigger ---------------------------------------------------------
+# The rule and the six shapes a `ripe_when:` may take are `topic-ops`' opening paragraph. The shapes are
 # semantic -- nothing mechanical separates a milestone from an activity, and a grammar tight enough to
 # try would refuse ordinary triggers -- so the shape is read by hand in `zcrypto-daily-ops` §5b and
 # this decides presence alone.
