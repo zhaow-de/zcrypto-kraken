@@ -8,15 +8,9 @@ errors=()
 wanted=()
 seen=()
 
-# The count a command printed: pytest's own summary line, else the last line it wrote.
+# The count a command printed: the last line it wrote.
 value_of() {
-  local raw="$1" summary
-  summary="$(printf '%s\n' "$raw" | grep -oE '[0-9]+ passed' | tail -n 1)"
-  if [ -n "$summary" ]; then
-    printf '%s' "$summary"
-    return 0
-  fi
-  printf '%s\n' "$raw" | tail -n 1 | tr -d '[:space:]'
+  printf '%s\n' "$1" | tail -n 1 | tr -d '[:space:]'
 }
 
 # emit <name> <count-command function>... — one output line, the values joined by "; ".
@@ -41,7 +35,7 @@ emit() {
       return 0
     fi
     value="$(value_of "$raw")"
-    if ! printf '%s' "$value" | grep -qE '^[0-9]+( passed)?$'; then
+    if ! printf '%s' "$value" | grep -qE '^[0-9]+$'; then
       errors+=("${name} (unreadable output)")
       printf '%s\tERROR\n' "$name"
       return 0
@@ -58,8 +52,7 @@ c_prose_chars() { uv run python infra/scripts/prose-chars.py; }
 # This entry CALLS merge-gate.py's `read_line_fails` rather than restating it: a counter that disagrees with the gate
 # about the same rule measures nothing, and a change to the gate moves this count by construction. A gate change
 # moves this window to its own instant only when it counts a PR merged before it: that PR was judged by the gate of
-# its day and breaks no rule. One arm is held here and not asked of the gate: a PR whose every changed file is
-# PINS_AND_DEPLOY_LOG's owes no read line.
+# its day and breaks no rule.
 READ_LINE_RULE_SINCE="2026-09-20T12:06:05Z"
 # A rule's window is a full INSTANT, never a bare date: the floor below is the later of it and thirty days ago,
 # compared as strings. `tests/test_count_list.py` refuses any RULE_SINCE that is not an instant.
@@ -102,7 +95,6 @@ floor = os.environ["COUNT_LIST_FLOOR"]
 heads = json.loads(pathlib.Path(os.environ["COUNT_LIST_HEADS_SNAPSHOT"]).read_text()) if os.environ.get(
     "COUNT_LIST_HEADS_SNAPSHOT") else None
 GH_TIMEOUT = float(os.environ.get("COUNT_LIST_GH_TIMEOUT") or 120)
-PINS_AND_DEPLOY_LOG = ("docs/reference/fleet-pins.md", "docs/reference/deploy-log.jsonl")
 
 
 def gh(*args):
@@ -244,8 +236,6 @@ for pr in json.loads(pathlib.Path(sys.argv[2]).read_text()):
         continue
     pr = with_commits(pr)
     files = file_paths(pr)
-    if files and all(f in PINS_AND_DEPLOY_LOG for f in files):
-        continue  # a renamed file's old path is in the list, so a file moved in from elsewhere is not exempt
     fails = gate.read_line_fails(pr, None, files)
     head_commit = None
     if fails and all("not the head" in f for f in fails):
