@@ -2,9 +2,11 @@
 """The arguments a pre-review, review or re-review is launched with, the reads a range owes, and a dispatch brief's standing lines.
 
 `args` prints the JSON object the workflow takes: each rev resolved by git to its full sha, `ledger` read by
-`review-ledger.py read` against that same tip, and some of the workflow's refusals made before the launch.
+`review-ledger.py read` against that same tip, `standing` the standing-lines file's text with its length, and some of
+the workflow's refusals made before the launch.
 `reads` prints the reads a range owes before its push, by the files it changes: `none`, `pre-review` or `pre-review review`.
-`brief` appends the standing-lines file to a brief unless the brief already carries it, and prints the brief's path.
+`brief` appends the standing-lines file to a brief, below the implementer contract under `--contract`, each unless the
+brief already carries it, and prints the brief's path.
 rc: 0 printed, 2 refused with the rule named on stderr.
 """
 
@@ -26,7 +28,9 @@ _gate_spec = importlib.util.spec_from_file_location("merge_gate", _HERE / "merge
 merge_gate = importlib.util.module_from_spec(_gate_spec)
 _gate_spec.loader.exec_module(merge_gate)
 
-STANDING_LINES = _HERE.parents[1] / ".claude/skills/zcrypto-plan-review/references/standing-lines.md"
+_REFERENCES = _HERE.parents[1] / ".claude/skills/zcrypto-plan-review/references"
+STANDING_LINES = _REFERENCES / "standing-lines.md"
+CONTRACT = _REFERENCES / "implementer-contract.md"
 DRIVE_CAP = 400
 LABEL = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 SEVERITIES = ("Critical", "Important")
@@ -108,6 +112,22 @@ def slices(specs: list[str], base: str, tip: str, repo: pathlib.Path) -> list[di
     return out
 
 
+def block(path: pathlib.Path, what: str) -> str:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise Refused(f"the {what} file {path} is not readable ({exc.strerror})") from exc
+    if not text.strip():
+        raise Refused(f"the {what} file {path} is empty")
+    return text.strip()
+
+
+def standing() -> dict:
+    """`units` is `text.length` as the workflow measures it, so a text that lost a line on its way is refused there."""
+    text = block(STANDING_LINES, "standing-lines")
+    return {"text": text, "units": js_length(text)}
+
+
 def build(a: argparse.Namespace) -> dict:
     given = ("prior", "reported", "drive", "rulings", "ranges", "left", "worktree", "lenses")
     stray = [n for n in given if getattr(a, n) is not None and n not in TAKES[a.kind]]
@@ -144,6 +164,7 @@ def build(a: argparse.Namespace) -> dict:
     if a.ranges is not None:
         out["ranges"] = slices(a.ranges, base, tip, repo)
     out["model"] = a.model
+    out["standing"] = standing()
     return out
 
 
@@ -164,20 +185,15 @@ def reads_owed(repo: pathlib.Path, base: str, tip: str, branch: str) -> str:
     return "pre-review" if all(f.startswith("docs/") for f in files) else "pre-review review"
 
 
-def append_lines(brief: pathlib.Path, lines: pathlib.Path) -> pathlib.Path:
-    try:
-        standing = lines.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise Refused(f"the standing-lines file {lines} is not readable ({exc.strerror})") from exc
+def append_blocks(brief: pathlib.Path, blocks: list[str]) -> pathlib.Path:
     try:
         text = brief.read_text(encoding="utf-8")
     except OSError as exc:
         raise Refused(f"the brief {brief} is not readable ({exc.strerror})") from exc
-    if not standing.strip():
-        raise Refused(f"the standing-lines file {lines} is empty")
-    if standing.strip() not in text:
+    owed = [b for b in blocks if b not in text]
+    if owed:
         with brief.open("a", encoding="utf-8") as fh:
-            fh.write(("" if not text or text.endswith("\n") else "\n") + standing.rstrip("\n") + "\n")
+            fh.write(("" if not text or text.endswith("\n") else "\n") + "\n\n".join(owed) + "\n")
     return brief.resolve()
 
 
@@ -209,6 +225,9 @@ def run(argv: list[str]) -> int:
     brief = sub.add_parser("brief")
     brief.add_argument("brief", type=pathlib.Path)
     brief.add_argument("--lines", type=pathlib.Path, default=STANDING_LINES)
+    brief.add_argument(
+        "--contract", action="store_true", help="an implementer's brief: the implementer contract goes above the lines"
+    )
     args = parser.parse_args(argv)
     try:
         if args.command == "args":
@@ -216,7 +235,8 @@ def run(argv: list[str]) -> int:
         elif args.command == "reads":
             print(reads_owed(args.repo, args.base, args.tip, args.branch))
         else:
-            print(append_lines(args.brief, args.lines))
+            blocks = [block(CONTRACT, "implementer-contract")] if args.contract else []
+            print(append_blocks(args.brief, [*blocks, block(args.lines, "standing-lines")]))
     except Refused as exc:
         print(f"launch-read: {exc}", file=sys.stderr)
         return 2
