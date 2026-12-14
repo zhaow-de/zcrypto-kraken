@@ -1522,6 +1522,13 @@ STATE_CHANGERS = [
     "git checkout develop",
     "git merge claude/x",
     "git reset --hard HEAD",
+    "git rebase develop",
+    "git revert abc1234",
+    "git am 0001.patch",
+    "git switch develop",
+    "git stash push -m x",
+    "git mv a b",
+    "git rm a",
     # the counted neighbour of each command the gap leaves out
     "git pull --ff-only",
     "git branch -m claude/x claude/y",
@@ -1537,6 +1544,8 @@ STATE_UNCOUNTED = [
     "git branch --delete --force claude/x",
     "git worktree add --detach .tmp/w HEAD",
     "git worktree remove .tmp/w",
+    "git stash list",
+    "git stash show",
 ]
 
 
