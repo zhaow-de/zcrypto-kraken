@@ -299,7 +299,7 @@ def main(argv: list[str]) -> int:
             return 1
         print(f"guidance-guard: every commit of {argv[2]} states its ambient growth")
         return 0
-    if len(argv) != 2:
+    if len(argv) != 2 or argv[1].startswith("--"):
         print("usage: guidance-guard.py <commit-message-file> | --ambient-bytes | --range <base>..<head>", file=sys.stderr)
         return 2
     merge_head = _git("rev-parse", "--git-path", "MERGE_HEAD").stdout.strip()

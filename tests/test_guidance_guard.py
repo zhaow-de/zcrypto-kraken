@@ -436,6 +436,8 @@ def test_the_range_mode_judges_every_commit_against_its_parent_and_skips_merges(
     assert stored.returncode == 1 and "does not say so" in stored.stdout, stored.stdout + stored.stderr
     three_dot = _run(repo, "", "--range", f"{base}...HEAD")
     assert three_dot.returncode == 2 and "usage" in three_dot.stderr, three_dot.stdout + three_dot.stderr
+    retired = _run(repo, "", "--uncounted")
+    assert retired.returncode == 2 and "usage" in retired.stderr, retired.stdout + retired.stderr
 
 
 def test_the_ambient_bytes_subcommand_refuses_a_tree_with_an_unreadable_workflow(tmp_path):
