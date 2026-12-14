@@ -147,9 +147,9 @@ print("success" if run["c"] in ("success", "neutral", "skipped") else f"failed (
 # squashes onto a tree no suite ran. `rc 0` merges; `rc 1` goes back to §2a — a PR carrying a 2c fix
 # commit takes its read again over the rebased range, its `Read before push by:` line updated, before
 # the second push — and a second `rc 1` on the same PR stops and asks the user (escalation trigger
-# #6); any other answer stops, a failed fetch's among them — the `&&` prints its rc in place of a read
-# over a stale ref. Unscoped on purpose: the paths whose push builds the engine image stay
-# in the one list the merge gate's test holds.
+# #6); any other answer stops. The `&&` keeps a failed fetch from printing `rc 0` over a stale ref.
+# Unscoped on purpose: the paths whose push builds the engine image stay in the one list the merge
+# gate's test holds.
 git fetch origin develop && git merge-base --is-ancestor origin/develop HEAD; echo "rc $?"
 
 # Merge ONLY after the poll above printed `success` and the read above printed `rc 0` — re-read both,
