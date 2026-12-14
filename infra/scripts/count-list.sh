@@ -383,7 +383,7 @@ c_attended_hosts_with_automatic_reboot() {
   echo "$n"
 }
 
-# set: the `## ` sections of `infra/runbooks/*.md`, this file aside
+# set: the `## ` sections of `infra/runbooks/*.md`, `README.md` aside
 # retire when: infra/scripts/runbook-triggers.py triggers is a pre-commit hook in .pre-commit-config.yaml, refusing an untriggered section at the commit
 c_runbook_sections_without_a_trigger() { uv run python infra/scripts/runbook-triggers.py triggers; }
 
@@ -504,7 +504,7 @@ INV
 # retire when: infra/ansible/roles/access/files/pinned-leaves/ is gone — the edge verifying clients by a CA instead of pinned leaves
 c_pinned_leaves_the_edge_renders() { git ls-files ':(glob)infra/ansible/roles/access/files/pinned-leaves/*.pem' | wc -l; }
 
-# set: the (pin, host) pairs of the rows carrying a 12-hex digest, version pins excluded
+# set: the (pin, host) pairs of `docs/reference/fleet-pins.md`'s rows carrying a 12-hex digest, version pins excluded
 # retire when: infra/ansible/scripts/converge.sh writes the pin row itself on a SUCCEEDED run — docs/reference/fleet-pins.md rendered from docs/reference/deploy-log.jsonl, nothing left to disagree
 c_pins_not_yet_converged() { uv run python infra/scripts/pins-converged.py; }
 
