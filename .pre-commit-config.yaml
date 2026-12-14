@@ -107,7 +107,7 @@ repos:
         language: system
         # `.ansible-lint` is in the pattern so a skip_list/config edit re-lints; without it a
         # config-only commit would never re-run the hook.
-        files: '^(infra/|\.ansible-lint$)'
+        files: '^(infra/ansible/|\.ansible-lint$)'
         pass_filenames: false
 
   # Enforcement for the one-kind-per-commit rule (violated five times while
