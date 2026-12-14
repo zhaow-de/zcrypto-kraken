@@ -3,6 +3,7 @@ cannot import another."""
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import pathlib
 import re
@@ -15,6 +16,9 @@ import pytest
 
 _ROOT = pathlib.Path(__file__).resolve().parents[1]
 _FLOWS = _ROOT / ".claude" / "workflows"
+_spec = importlib.util.spec_from_file_location("launch_read", _ROOT / "infra" / "scripts" / "launch-read.py")
+launch_read = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(launch_read)
 
 
 def _constant(name: str, text: str) -> str:
@@ -285,7 +289,14 @@ def _drive_pre_review(args: dict) -> dict:
     return _drive("pre-review", args, _GRADERS)
 
 
-_BRANCH = {"repo": "/r", "range": "develop..tip9abcde", "tip": "tip9abcde", "reportDir": "/r/.tmp/reads/x"}
+# `standing` as `launch-read.py args` builds it for every launch.
+_BRANCH = {
+    "repo": "/r",
+    "range": "develop..tip9abcde",
+    "tip": "tip9abcde",
+    "reportDir": "/r/.tmp/reads/x",
+    "standing": launch_read.standing(),
+}
 
 
 def test_the_graders_run_on_opus_unless_a_caller_names_another_which_is_refused():
