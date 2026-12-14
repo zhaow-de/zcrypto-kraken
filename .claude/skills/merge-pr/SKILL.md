@@ -35,7 +35,7 @@ Run the evaluator from the branch's checkout — its change-index arm reads the 
 uv run python infra/scripts/merge-gate.py <number>
 ```
 
-It holds what GitHub does not: the base is `develop`, never `main`; the merge is conflict-free (`UNKNOWN` is GitHub still computing — wait a few seconds and re-run); the body's `Read before push by:` line names a model at the floor and the PR head, with the exemptions and the later heads the gate admits (`open-pr`'s Body item 3 writes the line); every commit of the branch states its ambient growth and none mixes claude-kind files with another kind; a keyed branch has its change-index row; and a head lacking `develop`'s tip whose diff touches a path whose push builds the engine image is refused, GitHub reporting it clean. GitHub's branch protection holds the rest — a draft, a missing required review, a red or unfinished `Full test suite` (`.github/settings.yml`) — so `GATE PASSED` can print while CI is still running, and `gh pr merge` is then what refuses.
+GitHub's branch protection holds what the gate does not read — a draft and a red or unfinished `Full test suite` (`.github/settings.yml`) — so `GATE PASSED` can print while CI is still running, and `gh pr merge` is then what refuses.
 
 **If a gate fails:** report which one and why, ask the user to resolve it, then **STOP**. Do not merge.
 

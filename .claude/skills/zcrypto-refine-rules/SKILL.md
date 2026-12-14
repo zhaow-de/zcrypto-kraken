@@ -57,7 +57,7 @@ A graduated standing item's file is **staged** — moved to `graduated/<round-da
 
 ### Step 3 — Count list
 
-Run `infra/scripts/count-list.sh`. It prints one line per entry — the entry's name and today's value; the `# set:` line above an entry's `emit` in the script says what it counts, and the `c_` function behind it is the command. Keep the output as `.local/refine-round-<N>/count-list.txt` in the main checkout: the next rounds read it.
+Run `infra/scripts/count-list.sh`. It prints one line per entry — the entry's name and today's value; the `# set:` line above an entry's `c_` function says what it counts, and the function is the command. Keep the output as `.local/refine-round-<N>/count-list.txt` in the main checkout: the next rounds read it.
 
 - **A non-zero count is a finding**, except where zero is not the healthy value: `prose-chars`, `ambient-bytes` and `python-files-over-one-read`, numbers to watch; `pinned-leaves-the-edge-renders`, the client PEMs the edge renders, healthy at 1; and `claude-commits-since-the-round-closed`, a state of the moment rather than a violation. Resolve a finding in the round: fix the practice, narrow the rule, or delete the rule.
 - **An `ERROR` line is its own finding** — the script exits 2 and names the entries that errored on stderr; a count that cannot run is not a count of 0.

@@ -66,7 +66,7 @@ Then remove `{EXEC_WT}` (the floor's command) and hand off to `superpowers:subag
 - The dispatch prompt is two lines: the rendered prompt's path, "read it first — it is your complete instructions", and the output path. Everything else lives in the file.
 - Every dispatch is announced to the owner with its model and the clock's stamp — "the pre-review fold is with its fixer on Opus from 21:08Z" — and so is its return; a dispatch that runs an hour is read against that line.
 - A prompt is rendered from its `references/` template with its own pair's tokens, never derived from a sibling prompt by substitution, which carries the sibling's paragraphs and decisions along.
-- Every rendered prompt carries the standing lines — plain blocking commands, nothing backgrounded, no subagents, no agent tools — and a writer's ends with: do not end the turn before the commit exists. A writer whose final message says it is *waiting* is stranded: check `git status`, then resume the same agent — a fresh twin re-does the work — with numbered foreground steps ending at the commit.
+- Every rendered prompt carries the standing lines, and a writer's ends with: do not end the turn before the commit exists. A writer whose final message says it is *waiting* is stranded: check `git status`, then resume the same agent — a fresh twin re-does the work — with numbered foreground steps ending at the commit.
 - **Re-count every number in a dispatch prompt, a registration, or a ledger line against its list before sending** — orchestrator text is the one artefact no reviewer reads.
 
 ## Failure modes — catch yourself
