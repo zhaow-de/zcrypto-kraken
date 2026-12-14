@@ -297,6 +297,23 @@ def test_the_graders_run_on_opus_unless_a_caller_names_another_which_is_refused(
         assert "floor and cap" in ran.get("error", ""), (below_or_above, ran)
 
 
+_CLAIM_KINDS = (
+    *_GRADERS[:-2],
+    "const agent = async (prompt, opts) => {",
+    "  CALLS.push({ label: opts.label, prompt, kinds: opts.schema.properties.claims.items.properties.disposition.enum })",
+    "  return part(opts.label) }",
+)
+
+
+def test_the_grader_lists_a_claim_only_as_reproducing_or_not():
+    [call] = _drive("pre-review", _BRANCH, _CLAIM_KINDS)["calls"]
+    assert call["kinds"] == ["reproduces", "does-not-reproduce"]
+    arm = call["prompt"].split("\n2. CLAIMS. ")[1].split("\n\n3. PROBES. ")[0]
+    assert "A pytest result line is not listed: the `message-result-line` commit-msg hook checks it" in arm
+    assert "a claim beyond them is not listed and not re-derived" in arm
+    assert "re-derived with the grep or read the message quotes (or the obvious one when it quotes none)" in arm
+
+
 _SLICES = [{"label": "head", "range": "develop..aaa1111"}, {"label": "tail", "range": "aaa1111..tip9abcde"}]
 
 
