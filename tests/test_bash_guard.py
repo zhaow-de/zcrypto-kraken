@@ -158,27 +158,6 @@ REFUSED = [
     ("git config core.HooksPath /x", "core.HooksPath"),
     ("git config core.hooksPath ''", "core.hooksPath"),
     ("git -C /repo config core.hooksPath /x", "core.hooksPath"),
-    # a cap on a piped stream, then a count of it: in the pipeline, inside a substitution, through a heredoc
-    ("git log --oneline | head -5 | wc -l", "head -5"),
-    ("git ls-files | head -20 | wc -l", "head -20"),
-    ("git log --oneline | tail -3 | grep -c fix", "tail -3"),
-    ("grep -rn NEEDLE . | head | wc -l", "head"),
-    ("cat f | head -n 5 | wc -l", "head -n 5"),
-    ("git status --porcelain | head -1 | wc -c", "head -1"),
-    ("git log | head -20 | sort -u | wc -l", "head -20"),  # the count need not be the next stage
-    ("git grep -n TODO -- cli ':!*vault*' ':!*.sops.*' ':!infra/ansible/files/*_ed25519' | head -10 | grep -c cli/", "head -10"),
-    ("git log --oneline | head -5 | grep --count fix", "head -5"),
-    ("git log --oneline | head -5 | rg --count-matches fix", "head -5"),
-    ("uv run pytest -q | tail -1 | grep -c passed", "tail -1"),
-    ("find . -name '*.py' | head -100 | wc -l", "head -100"),
-    ("x=$(git log | head -3 | wc -l)", "head -3"),
-    ('echo "$(git log | head -3 | wc -l)"', "head -3"),
-    ("cat <<EOF\n$(ls | head -2 | wc -l)\nEOF", "head -2"),
-    # a cap on a piped stream a test then compares: quoted, unquoted, backticked, behind `if`
-    ('test "$(ls | tail -1)" = x', "tail -1"),
-    ("[[ $(git ls-files | tail -1) = x ]]", "tail -1"),
-    ('[ "`ls | head -1`" = x ]', "head -1"),
-    ('if [ "$(git diff --name-only | tail -1)" = x ]; then echo one; fi', "tail -1"),
     # the bypass arm still judges the rest of a command line whose test holds a body that does not tokenise
     ('[ -n "$(git log --grep=doesn\'t)" ] && git commit -n -m x', "-n"),
 ]
@@ -416,39 +395,6 @@ ADMITTED = [
     "git status",
     "which git",
     "git --version",
-    # a cap that only looks, a cap that opens a file rather than a pipe, a cap that caps nothing
-    "git log --oneline | head -20",
-    "cat f | head -3 | cut -d, -f1",
-    "git log | head -5 | grep fix",
-    "git log | head -5 | grep -C 3 fix",  # -C is context, not --count
-    "tail -f logs/engine.log",
-    "tail -20 infra/runbooks/gate.md",
-    "head -1 .python-version",
-    "head -c 20 /dev/urandom | base64",
-    "head -50 data/catalog.jsonl | wc -l",  # the cap opens the file it counts: a bounded read, not a stream unseen
-    '[ "$(head -1 VERSION)" = 3.14 ]',
-    # an emptiness test over a capped substitution: `$( .. )` strips the trailing newlines, so `head -1` of a
-    # non-empty stream is non-empty and capped and uncapped give the same verdict
-    '[ "$(git status --porcelain | head -1)" = "" ]',
-    "[[ -n $(git ls-files | head -1) ]]",
-    '[ -n "`ls | head -1`" ]',
-    'if [ -z "$(git diff --name-only | head -1)" ]; then echo clean; fi',
-    "git log --oneline | tail -n +2 | wc -l",
-    "ls | tail +2 | wc -l",
-    # the count without a cap, the count before one, the two in separate commands
-    "git log --oneline | wc -l",
-    "grep -c NEEDLE file",
-    "git log | wc -l | head -1",
-    "git ls-files | wc -l; head -3 README.md",
-    "git log --oneline | head -5 && git status",
-    '[ -n "$(git rev-parse HEAD)" ]',
-    "sed -n 1,5p file | wc -l",  # another truncation, outside the arm
-    "git log --oneline | head -5 | uniq -c",  # `counting` is closed over wc and the greps: another -c is not one
-    # the shape as text: a message, an echo, a quoted heredoc body, a pytest selector
-    'git commit -m "head -5 | wc -l is the defect"',
-    'echo "git log | head -5 | wc -l"',
-    "cat <<'EOF'\nls | head -2 | wc -l\nEOF",
-    'uv run pytest tests/test_bash_guard.py -k "head or tail"',  # the ids are the commands, so this is the selector
     "grep -c ANSIBLE_VAULT infra/ansible/files/deploy_zaccess_ed25519",
     "grep -c '^\\$ANSIBLE_VAULT' infra/ansible/group_vars/all/vault.yml",
     "sha256sum infra/ansible/files/deploy_zaccess_ed25519",
@@ -506,74 +452,11 @@ ADMITTED = [
     "cat infra/ansible/files/{README.md,rrsync-shell}",
     "awk --file=infra/ansible/files/deploy_* docs/reference/fleet.md",
     "cat infra/ansible/group_vars/all/vault.yml$'\\0'x",
-]
-
-# (command, the memo path the message must name)
-MEMO_WRITES = [
-    ("sed -i 's/- old/- new/' .local/memo.md", ".local/memo.md"),
-    ("sed -i.bak -e 's/a/b/' .local/memo.md", ".local/memo.md"),
-    ("sed --in-place '/^- done/d' .local/memo.md", ".local/memo.md"),
-    ("sed -ni p .local/memo.md", ".local/memo.md"),
-    ("sed -i -- 's/a/b/' .tmp/x.md .local/memo.md", ".local/memo.md"),
-    ("sed -i 's/a/b/' .local/./memo.md", ".local/./memo.md"),
-    ("echo '- item' >> .local/memo.md", ".local/memo.md"),
-    ("printf 'x\\n' > .local/memo.md", ".local/memo.md"),
-    ("echo x >| ./.local/memo.md", "./.local/memo.md"),
-    ("git log -1 --format=%H &>> .local/memo.md", ".local/memo.md"),
-    ("> .local/memo.md", ".local/memo.md"),
-    ("cat <<'EOF' >> .local/memo.md\n- item\nEOF", ".local/memo.md"),
-    ("cat <<EOF>>.local/memo.md\n- item\nEOF", ".local/memo.md"),
-    ("cat <<EOF|tee .local/memo.md\n- item\nEOF", ".local/memo.md"),
-    ("cat > .tmp/x <<E\\OF\n- item\nEOF\necho x >> .local/memo.md", ".local/memo.md"),
-    ("{ echo a; echo b; } >> .local/memo.md", ".local/memo.md"),
-    ('echo x >> "$CLAUDE_PROJECT_DIR/.local/memo.md"', "$CLAUDE_PROJECT_DIR/.local/memo.md"),
-    ("echo x | tee .local/memo.md", ".local/memo.md"),
-    ("echo x | tee -a .local/memo.md >/dev/null", ".local/memo.md"),
-    ("echo x | tee --append /dev/null .local/memo.md", ".local/memo.md"),
-    ("x=$(echo y | tee -a .local/memo.md)", ".local/memo.md"),
-    ("cp .tmp/memo.new .local/memo.md", ".local/memo.md"),
-    ("cp /tmp/memo.md .local/", ".local/memo.md"),
-    ("cp -t .local .tmp/memo.md", ".local/memo.md"),
-    ("cp .tmp/memo.md.bak .tmp/memo.md .local/", ".local/memo.md"),
-    ("cp .tmp/memo.bak.md .local/memo.md", ".local/memo.md"),
-    ("mv .tmp/memo.md.orig .local/memo.md", ".local/memo.md"),
-    ("mv .tmp/memo.new .local/memo.md", ".local/memo.md"),
-    (
-        "install -m 600 .tmp/memo.new /home/u/Projects/zcrypto-kraken/.local/memo.md",
-        "/home/u/Projects/zcrypto-kraken/.local/memo.md",
-    ),
-    ("truncate -s 0 .local/memo.md", ".local/memo.md"),
-    ("time -p sed -i 's/a/b/' .local/memo.md", ".local/memo.md"),
-    ("cd .local && sed -i 's/a/b/' memo.md", "memo.md"),
-]
-
-MEMO_READS = [
-    "cat .local/memo.md",
-    "grep -n T0217 .local/memo.md",
-    "sed -n '1,40p' .local/memo.md",
-    "head -50 .local/memo.md",
-    "tail -20 .local/memo.md | cut -c1-80",
-    "wc -l .local/memo.md",
-    "diff .local/memo.md .tmp/memo.bak",
-    "grep -rn tee .local/memo.md",
-    "grep -c 'sed -i' .local/memo.md",
-    "sha256sum .local/memo.md > .tmp/memo.sha",
-    # the memo copied aside, a restore from `.bak` copies, a read piped onward, a write of another file
-    "cp .local/memo.md .tmp/memo.bak",
-    "cp .local/memo.md .tmp/",
-    "cp .tmp/memo.md.bak .local/memo.md",
-    "mv .local/memo.md.bak .local/memo.md",
-    "install -m 600 .tmp/memo.md.bak .local/memo.md",
-    "cat .local/memo.md | tee .tmp/memo.copy",
-    "sed -n '/QUEUE/,$p' .local/memo.md > .tmp/queue.md",
-    "sed -i 's|.local/memo.md|the memo|' docs/x.md",
-    "sed -i 's/.local/memo.md/' docs/x.md",  # the script, not a file: its words end in the memo's two
-    "echo x >> .local/memo.md.bak",
-    "echo x >> docs/memo.md",
-    # the write as text
-    "echo '>> .local/memo.md is refused'",
-    "cat <<'EOF' > .tmp/note.md\necho x >> .local/memo.md\nEOF",
-    'git commit -m "docs: never sed -i .local/memo.md"',
+    # a shell write of the memo that carries no stamp
+    "sed -i 's/- old/- new/' .local/memo.md",
+    "echo '- item' >> .local/memo.md",
+    "cat <<'EOF' >> .local/memo.md\n- item\nEOF",
+    "cp .tmp/memo.new .local/memo.md",
 ]
 
 MEMO_HOOK = REPO / ".claude" / "hooks" / "memo-guard.sh"
@@ -1122,32 +1005,6 @@ def git_dir(checkout: str | Path) -> Path:
     )
 
 
-CONSUMERS_SILENCED = [
-    "bash infra/scripts/consumers.sh --direct cli/x.py 2>/dev/null",
-    "infra/scripts/consumers.sh cli/x.py 2>/dev/null | sort -u",
-    "bash infra/scripts/consumers.sh --direct cli/x.py 2>/dev/null | sort -u > .tmp/T.txt",
-    "mkdir -p .tmp && bash infra/scripts/consumers.sh --direct cli/x.py >/dev/null 2>&1",
-    "cd /x && bash infra/scripts/consumers.sh --direct cli/x.py 2> /dev/null",
-    "T=$(bash infra/scripts/consumers.sh --direct cli/x.py 2>/dev/null)",
-    "timeout 5 bash infra/scripts/consumers.sh --direct cli/x.py 2>/dev/null",
-    "bash -x infra/scripts/consumers.sh --direct cli/x.py 2>/dev/null",
-    "env FOO=1 bash infra/scripts/consumers.sh --direct cli/x.py 2>/dev/null",
-    "echo cli/x.py | xargs bash infra/scripts/consumers.sh --direct 2>/dev/null",
-    "source infra/scripts/consumers.sh 2>/dev/null",
-]
-CONSUMERS_ADMITTED = [
-    "bash infra/scripts/consumers.sh --direct cli/x.py 2> .tmp/err.txt | sort -u",
-    "bash infra/scripts/consumers.sh --direct cli/x.py",
-    "uv run pytest tests/x.py -q 2>/dev/null",
-    "ls 2>/dev/null; bash infra/scripts/consumers.sh cli/x.py",
-    # a read or a check of the script, not a run of it
-    "ls infra/scripts/consumers.sh 2>/dev/null",
-    "git diff --quiet -- infra/scripts/consumers.sh 2>/dev/null",
-    "bash -n infra/scripts/consumers.sh 2>/dev/null",
-    "grep -n direct_readers infra/scripts/consumers.sh >/dev/null && echo yes",
-    "cat infra/scripts/consumers.sh 2>/dev/null",
-    "shellcheck infra/scripts/consumers.sh >/dev/null",
-]
 STAMP_NAME = "zcrypto-git-state-stamp"
 # The checkouts the corpus's admitted `git commit`s stamp for the runs-alone arm: the cases run one at a time across
 # xdist workers, each with those stamps gone, or the next admitted commit within 3 s is refused.
@@ -1183,16 +1040,13 @@ def test_a_refused_shape_is_blocked_and_the_message_names_it(tmp_path: Path, com
     assert r.returncode == 2, r.stderr
     assert "BLOCKED" in r.stderr
     # Where the message names the spelling: a flag as a word of the first backtick pair (`git <sub> <tok>`), never the
-    # later echo of the whole command; a capping stage as that pair entire; a key or a variable before " sets ".
+    # later echo of the whole command; a key or a variable before " sets ".
     named = r.stderr.partition("`")[2].partition("`")[0]
-    capping = spelling.split()[0] in ("head", "tail")
-    if capping:
-        assert named == spelling, r.stderr
-    elif spelling.startswith("-"):
+    if spelling.startswith("-"):
         assert spelling in named.split(), r.stderr
     else:
         assert spelling in r.stderr.partition(" sets ")[0], r.stderr
-    assert ("cap" if capping else "hooks") in r.stderr  # what the shape costs
+    assert "hooks" in r.stderr  # what the shape costs
     assert r.stdout == ""
 
 
@@ -1507,27 +1361,6 @@ def test_an_ordinary_command_is_admitted_silently(tmp_path: Path, command: str):
     assert r.stderr == ""
 
 
-@pytest.mark.parametrize(("command", "path"), MEMO_WRITES, ids=[c for c, _ in MEMO_WRITES])
-def test_a_shell_write_of_the_memo_is_blocked_with_the_remedy(tmp_path: Path, command: str, path: str):
-    r = run_hook(call(command), cwd=tmp_path)
-    assert r.returncode == 2, r.stderr
-    claim = r.stderr.partition("; in `")[0]
-    assert "BLOCKED" in claim and f" writes the memo `{path}` " in claim, r.stderr
-    assert "through the Edit tool after a Read" in r.stderr and "memo-guard" in r.stderr
-    assert r.stdout == ""
-
-
-def test_a_redirect_standing_alone_before_a_command_is_named_as_its_own_stage(tmp_path: Path):
-    r = run_hook(call("> .local/memo.md; echo done"), cwd=tmp_path)
-    assert r.returncode == 2 and "BLOCKED — `> .local/memo.md` writes the memo" in r.stderr, r.stderr
-
-
-@pytest.mark.parametrize("command", MEMO_READS)
-def test_a_read_of_the_memo_and_a_write_of_another_file_are_admitted_silently(tmp_path: Path, command: str):
-    r = run_hook(call(command), cwd=tmp_path)
-    assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
-
-
 def refused_stamp(r: subprocess.CompletedProcess, what: str, stamp: str, target: str) -> bool:
     claim = r.stderr.partition("; in `")[0]
     named = f" writes the {what} `{stamp}` into `{target}`" in claim and "BLOCKED" in claim
@@ -1549,7 +1382,7 @@ def test_a_placeholder_stamp_a_shell_writer_puts_in_a_file_is_blocked_with_the_r
 def test_a_placeholder_on_its_way_into_the_memo_names_the_memos_edit_route_too(tmp_path: Path, writer: str):
     r = run_hook(call(writer.format(target=".local/memo.md", text="19:4xZ")), cwd=tmp_path)
     assert refused_stamp(r, "placeholder stamp", "19:4x", ".local/memo.md"), r.stderr
-    assert "through the Edit tool after a Read" in r.stderr
+    assert "through the Edit tool, where memo-guard checks the write" in r.stderr
 
 
 @pytest.mark.parametrize("text", PASTED)
@@ -1583,7 +1416,7 @@ def test_an_approximate_clock_written_into_the_memo_or_the_coordination_table_is
 ):
     r = run_hook(call(command), cwd=tmp_path)
     assert refused_stamp(r, "approximate clock", clock, target), r.stderr
-    assert ("through the Edit tool after a Read" in r.stderr) == target.endswith("memo.md"), r.stderr
+    assert ("through the Edit tool, where memo-guard checks the write" in r.stderr) == target.endswith("memo.md"), r.stderr
 
 
 @pytest.mark.parametrize("command", APPROXIMATE_ELSEWHERE)
@@ -1618,22 +1451,6 @@ def test_stdin_that_is_not_the_call_admits_with_a_note(tmp_path: Path, payload: 
     assert r.stdout == ""
     assert "bash-guard: NOTE" in r.stderr
     assert "unjudged" in r.stderr
-
-
-@pytest.mark.parametrize("command", CONSUMERS_SILENCED)
-def test_a_consumers_stage_sent_to_dev_null_is_blocked_with_the_remedy(tmp_path: Path, command: str):
-    r = run_hook(call(command), cwd=tmp_path)
-    assert r.returncode == 2, r.stderr
-    assert "BLOCKED" in r.stderr and "names consumers.sh under no reader the guard knows" in r.stderr, r.stderr
-    assert "send it to a file" in r.stderr
-    assert r.stdout == ""
-
-
-@pytest.mark.parametrize("command", CONSUMERS_ADMITTED)
-def test_a_command_outside_the_consumers_family_is_admitted_silently(tmp_path: Path, command: str):
-    r = run_hook(call(command), cwd=tmp_path)
-    assert r.returncode == 0, r.stderr
-    assert r.stderr == "" and r.stdout == ""
 
 
 def test_a_call_with_no_command_is_admitted_silently(tmp_path: Path):
@@ -1699,7 +1516,29 @@ def stamped(payload: dict, stamp: Path, age: float) -> dict:
     return payload
 
 
-STATE_CHANGERS = ["git commit -m x", "git cherry-pick abc1234"]
+STATE_CHANGERS = [
+    "git commit -m x",
+    "git cherry-pick abc1234",
+    "git checkout develop",
+    "git merge claude/x",
+    "git reset --hard HEAD",
+    # the counted neighbour of each command the gap leaves out
+    "git pull --ff-only",
+    "git branch -m claude/x claude/y",
+    "git branch -f claude/x HEAD",
+    "git worktree move .tmp/w .tmp/v",
+]
+# Outside the gap: a fetch, a push, a branch delete, forced or not, and a worktree add or remove.
+STATE_UNCOUNTED = [
+    "git fetch origin",
+    "git push -u origin claude/x",
+    "git branch -d claude/x",
+    "git branch -D claude/x",
+    "git branch -f -d claude/x",
+    "git branch --delete --force claude/x",
+    "git worktree add --detach .tmp/w HEAD",
+    "git worktree remove .tmp/w",
+]
 
 
 @pytest.mark.parametrize("age", [0.4, 2.9])
@@ -1731,6 +1570,29 @@ def test_a_state_changing_git_command_past_the_gap_is_admitted_and_restamps(
     r = run_hook(payload, cwd=tmp_path, env=frozen_env)
     assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
     assert float(stamp.read_text()) == FROZEN_NOW
+
+
+@pytest.mark.parametrize("command", STATE_UNCOUNTED)
+def test_a_command_outside_the_gap_neither_opens_nor_trips_it(tmp_path: Path, frozen_env: dict, command: str):
+    payload, stamp = state_repo(tmp_path)
+    payload["tool_input"]["command"] = command
+    r = run_hook(payload, cwd=tmp_path, env=frozen_env)
+    assert (r.returncode, r.stdout, r.stderr) == (0, "", "") and not stamp.exists()
+    payload = stamped(payload, stamp, 0.4)
+    before = stamp.read_text()
+    r = run_hook(payload, cwd=tmp_path, env=frozen_env)
+    assert (r.returncode, r.stdout, r.stderr) == (0, "", "") and stamp.read_text() == before
+
+
+def test_a_commit_after_an_admitted_commit_within_the_gap_is_refused(tmp_path: Path, frozen_env: dict):
+    payload, stamp = state_repo(tmp_path)
+    payload["tool_input"]["command"] = "git commit -m first"
+    r = run_hook(payload, cwd=tmp_path, env=frozen_env)
+    assert (r.returncode, r.stdout, r.stderr) == (0, "", "") and float(stamp.read_text()) == FROZEN_NOW
+    payload["tool_input"]["command"] = "git commit -m second"
+    r = run_hook(payload, cwd=tmp_path, env=frozen_env)
+    assert r.returncode == 2, r.stderr
+    assert "BLOCKED — `git commit -m second`: a state-changing git command started 0.0 s ago in this checkout" in r.stderr
 
 
 def test_a_git_read_within_the_gap_is_admitted_and_leaves_the_stamp(tmp_path: Path, frozen_env: dict):

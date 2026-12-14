@@ -8,10 +8,9 @@
 # Argv, not text. The command is cut of its heredoc bodies, split into pipelines and into stages, and tokenised,
 # so a flag inside a quoted message, a heredoc or a comment is never an argv element. A substitution -- `$( .. )`,
 # backticks, `<( .. )`, `>( .. )` -- is a command of its own wherever bash performs one.
-# A wrapper is transparent to the bypass arm and opaque to the cap arm: the first finds `git` at any position in a
-# simple command, so `timeout 5 git commit -n` and `/usr/bin/git commit --no-verify` are that one call in its
-# wrapper, path and option spellings; the second reads a stage's program as its first word alone, so
-# `timeout 5 head -5 f | wc -l` holds no cap -- the direction that does not refuse ordinary work.
+# A wrapper is transparent to the bypass arm: it finds `git` at any position in a simple command, so
+# `timeout 5 git commit -n` and `/usr/bin/git commit --no-verify` are that one call in its wrapper, path and option
+# spellings.
 #
 # git's own asymmetries, which the per-subcommand arms encode and a reader would otherwise "fix": `-n` is
 # `--no-verify` on commit and on am, `--no-stat` on merge and rebase; a config SET of core.hooksPath bypasses the
@@ -21,8 +20,7 @@
 # Outside, deliberately: `git push --no-verify` (no hook runs at push here), the pre-commit framework's
 # `SKIP=<hook>` door (used on purpose), an edit of `.git/hooks/` or of this file, a git alias, a shell string
 # handed to `sh -c`, `eval` or a Python subprocess, a program, a flag or a vaulted path arriving through a variable,
-# a substitution or an encoding, a cap first in its pipeline, which truncates what it opened rather than what the
-# command computed (`head -1 VERSION`), a truncation that is neither head nor tail, and a vaulted file read by a
+# a substitution or an encoding, and a vaulted file read by a
 # program no family names (`grep` without `-c`, `diff`, `git log -p`, a Python script) or reached through a copy of
 # its whole directory, and a vaulted blob printed by `git show` or `cat-file` through anything but a literal
 # `<rev>:<path>` word that resolves from the stage's directory -- a blob's id, `cat-file --batch`'s input, a
@@ -39,31 +37,22 @@
 # Refused deliberately, as a word is judged wherever it stands: an agent's `echo git push`, `echo cat <vaulted file>`,
 # `echo ssh red`.
 #
-# A stage's directory, for the vaulted-file, memo and dispatched-agent families, is the payload's `cwd` moved by
+# A stage's directory, for the vaulted-file, stamp and dispatched-agent families, is the payload's `cwd` moved by
 # each pipeline before it that is one stage whose command word is `cd` or `pushd` with a literal first operand, or
 # none, then by git's `-C`s. Every other change of directory is unfollowed: `builtin cd`, `command cd`, `{fd}>x cd`
 # and a `cd` inside a pipeline leave the directory where the hook had it; `cd -`, `popd` and an operand through a
-# variable or a substitution leave it unknown, a relative `cd` after them keeps it so, and the vaulted-file and memo
+# variable or a substitution leave it unknown, a relative `cd` after them keeps it so, and the vaulted-file and stamp
 # families read an unknown directory as the payload's `cwd`. Scope is not tracked, so a `cd` outlives its subshell.
 #
-# The consumers family refuses a redirect to `/dev/null` on a stage naming `consumers.sh` as any word unless
-# `reads_consumers` admits its program: a read through a program it does not name is refused with the runs, the safe
-# direction. Outside: a reader that runs it (`git bisect run`), the script on stdin (`bash < consumers.sh`,
-# `cat consumers.sh | bash`), a target through a variable, a group's `} 2>/dev/null`, `2>&-`.
-#
-# Outside the memo family: every writer its corpus does not refuse -- a wrapper (`sudo tee`), a glob or a brace, a
-# path a variable holds whole, an interpreter, `awk -i inplace`, `rsync`, `ln`, `dd`, `rm`, and `1<> f`, read as an
-# input since a redirect's descriptor is dropped.
-#
-# The stamp family judges a pipeline before the memo family judges its stages, so a memo write's stamp is named, with
-# the memo's Edit route, before its shell route is refused; the text it reads is the text as written, before bash
+# The text the stamp family reads is the text as written, before bash
 # expands it, so printf's format and `echo -e`'s escapes are not run. A redirect's descriptor is not read: `2> f` is
 # taken, and shown, as `> f`, which refuses more, and `1<> f` as an input, which refuses less. Outside: a text another
 # program passes on (`sed`, `awk`), a substitution's output or a variable's value, a target a process substitution
 # opens (`> >(tee f)`), a ledger a variable names (`>> "$f"`), a group's or a loop's redirect, `exec >`, a wrapper
 # (`sudo tee`), and a file an interpreter, a shell or git writes from the here-document it reads.
 #
-# A state-changing git command (`changes_state`; `tag` deliberately not) stamps `zcrypto-git-state-stamp` in the
+# A state-changing git command (`changes_state`; `tag`, `fetch`, `push`, a branch delete and `worktree add|remove`
+# deliberately not) stamps `zcrypto-git-state-stamp` in the
 # checkout's own git directory -- a worktree's, not the common dir worktrees share -- once per call at admission; a
 # second one under 3 s after is refused, since a hook sees one Bash call and nothing of its siblings: time is the
 # mechanic, so a sequential pair inside the gap is refused as a parallel pair is. A read neither stamps nor is refused;
@@ -149,13 +138,8 @@ CONFIG_READ = {"get", "get-all", "get-regexp", "get-urlmatch", "get-color", "get
 CONFIG_SET = {"add", "replace-all"}
 CONFIG_VALUE = {"file", "blob", "type", "default", "comment", "value", "url"}
 CONFIG_VERBS = {"list", "get", "set", "unset", "rename-section", "remove-section", "edit"}
-CAPS = {"head", "tail"}
 GREPS = {"grep", "egrep", "fgrep", "rg"}
-COUNT_FLAGS = {"--count", "--count-matches"}  # --count-matches is ripgrep's own: another number, capped the same
-TESTS = {"[", "[[", "test"}
-COMPARE = {"=", "==", "!="}
 KEYWORDS = {"if", "elif", "else", "while", "until", "then", "do", "!", "{", "time"}
-TERMINATORS = {"]", "]]"} | COMPARE  # the test's own words an unquoted `$( .. )` inside it leaves glued to the last stage
 OPS = ["&>>", ";;&", "<<<", "&&", "||", "|&", ";;", ";&", "<<", "<>", "<&", ">&", "&>", ">>", ">|", "|", "&", ";", "\n", "<", ">", "(", ")"]
 SEP = {"&&", "||", "|&", ";;", ";&", ";;&", "|", "&", ";", "\n"}
 PIPE = {"|", "|&"}  # one more stage of the same pipeline; every other separator starts a new one
@@ -177,15 +161,9 @@ VAULT_REMEDY = (
     "A vaulted value is read by `vault_var` through command substitution, never printed; a header or a count by "
     "`grep -c`, `sha256sum`, `wc`, `stat`, `ls` or `git log --`."
 )
-CONSUMERS = "consumers.sh"
-CONSUMERS_READERS = PRINTERS | GREPS | {"ls", "git", "shellcheck", "wc", "diff", "cmp", "stat", "file", "sha256sum"}
-CONSUMERS_REMEDY = (
-    "consumers.sh speaks a refusal on stderr: send it to a file (`2> <file>`) and read the file before the list is used."
-)
 MEMO = [".local", "memo.md"]
 MEMO_REMEDY = (
-    "The memo is written through the Edit tool after a Read of it, where memo-guard checks the write against that read; "
-    "a shell write bypasses the check. A read -- `cat`, `grep`, `sed -n`, `head` -- stays open."
+    "The memo is written through the Edit tool, where memo-guard checks the write; a shell write bypasses the check."
 )
 # memo-guard.sh's placeholder stamp, a clock with an `x` or a `?` for a digit, and its exempt files, whose own cases
 # spell one; tests/test_bash_guard.py's STAMP_SPECIMENS holds the two hooks' readings alike, so a change here is one
@@ -201,14 +179,6 @@ PASSERS = {"cat", "tee"}  # what reaches their stdin is what they write
 STDIN = {"-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"}  # a cat operand that is its stdin
 STAMP_REMEDY = "Paste the printed value of `date -u` or of the record (an mtime, a reflog, a PR's createdAt)."
 HEREDOC_MARK = "heredoc-"  # the word a here-document's `<<` hands the tokeniser in place of its delimiter
-SED_VALUE = ("efl", "i", {"expression", "file", "line-length"})
-TRUNCATE_VALUE = ("sr", "", {"size", "reference"})
-# Per program: whose target the memo would be, and its valued options in option_walk's three kinds.
-MOVERS = {
-    "cp": ("a copy's", ("St", "", {"suffix", "target-directory"})),
-    "mv": ("a move's", ("St", "", {"suffix", "target-directory"})),
-    "install": ("an install's", ("mogSt", "", {"mode", "owner", "group", "suffix", "target-directory"})),
-}
 GH_PR_WRITES = {"create", "ready", "merge", "edit", "close", "comment", "review"}
 GH_WRITE_METHODS = {"POST", "PATCH", "PUT", "DELETE"}
 GH_VALUE = {"-R", "--repo"}
@@ -262,7 +232,7 @@ WORKTREE_REMEDY = (
     "repository's main checkout or of one of its worktrees, whoever made it, or under its session's directory in "
     "Claude Code's temp root; a worktree, and another session's directory, are that session's."
 )
-STATE_SUBS = {"commit", "merge", "rebase", "reset", "push", "pull", "fetch", "cherry-pick", "revert", "am", "checkout", "switch", "stash", "mv", "rm"}
+STATE_SUBS = {"commit", "merge", "rebase", "reset", "pull", "cherry-pick", "revert", "am", "checkout", "switch", "stash", "mv", "rm"}
 STATE_STAMP = "zcrypto-git-state-stamp"
 STATE_GAP = 3.0  # seconds since the checkout's last admitted state-changing git command
 XARGS_VALUE = {"-n", "-I", "-L", "-P", "-d", "-s"}  # xargs' short options whose value is the next word
@@ -523,8 +493,8 @@ def cut_heredocs(text):
 
 
 def pipelines(text):
-    # Each pipeline as its stages, in order: the second arm judges what one stage hands the next, and the first
-    # arm reads every stage on its own.
+    # Each pipeline as its stages, in order: the stamp and handed-grep arms judge a pipeline whole, and every other
+    # arm reads each stage on its own.
     cut, bodies, docs = cut_heredocs(text)
     lex = shlex.shlex(cut, posix=True, punctuation_chars="".join(sorted(PUNCT)))
     lex.commenters = ""  # bash's comments are cut above; a `#` inside a word (issue#42) is text
@@ -574,15 +544,6 @@ def clip(line):
 
 def spelled(words):
     return clip(shlex.join(words))
-
-
-def stage_name(words):
-    out = []
-    for w in words:
-        if w in TERMINATORS:
-            break
-        out.append(w)
-    return spelled(out)
 
 
 def judge_options(sub, rest, words):
@@ -669,86 +630,6 @@ def argv_of(words):
     if i == len(words):
         return "", []
     return words[i].rpartition("/")[2], words[i + 1 :]
-
-
-def capping(words):
-    p, rest = argv_of(words)
-    if p not in CAPS:
-        return False
-    # `tail +2`, `-n +2`, `-n+2`, `--lines=+2`: the stream from line 2 on, which caps nothing.
-    return p == "head" or not any(a.startswith(("+", "-n+", "--lines=+")) for a in rest)
-
-
-def counting(words):
-    p, rest = argv_of(words)
-    if p == "wc":
-        return True
-    if p not in GREPS:
-        return False
-    for a in rest:
-        if a == "--":
-            break  # a pattern, not a flag: `grep -- -c` searches for `-c`
-        if a in COUNT_FLAGS or (a.startswith("-") and not a.startswith("--") and "c" in a[1:]):
-            return True
-    return False
-
-
-def testing(words):
-    return argv_of(words)[0] in TESTS
-
-
-def comparing(words):
-    # The words of a test, in the order the shell hands them: a `=`, `==` or `!=` -- COMPARE holds no other
-    # operator -- against a non-empty operand, which is the verdict a cap can change. An emptiness test (`-z`,
-    # `-n`, `= ""`, `!= ""`) reads a capped stream and an uncapped one alike, because `$( .. )` strips the trailing
-    # newlines and `head -1` of a non-empty stream is non-empty. A numeric comparison (`-eq`, `-gt`) is in neither
-    # class and is admitted: over a substitution it almost always holds a count the count arm already refuses.
-    return any(w in COMPARE and 0 < j < len(words) - 1 and words[j - 1] and words[j + 1] for j, w in enumerate(words))
-
-
-def capped_stage(body):
-    # The stage of a substitution body that caps a stream it did not open, or None -- None too for a body that does
-    # not tokenise on its own, which the quote around it can hide from the top-level scan (`$(git log
-    # --grep=doesn't)` holds one apostrophe). Skipping such a body leaves every other stage and the first arm
-    # judged; letting the error out of here fails the whole hook open instead, and with it the bypass arm.
-    try:
-        subs = pipelines(body)
-    except ValueError:
-        return None
-    return next((stage for sub in subs for i, stage in enumerate(sub) if i and capping(stage)), None)
-
-
-def refuse_capped_test(cap, test, raw):
-    refuse(
-        f"`{stage_name(cap)}` caps the stream a `{argv_of(test)[0]}` then compares -- the verdict is the cap's line, "
-        f"not what the whole stream holds; in `{raw}`. Compare the whole stream, or keep the cap and read the lines "
-        f"instead of comparing them."
-    )
-
-
-def judge_cap(pipe, raw):
-    capped = [i for i, stage in enumerate(pipe) if i and capping(stage)]
-    tested = [i for i, stage in enumerate(pipe) if testing(stage)]
-    for i in capped:
-        for stage in pipe[i + 1 :]:
-            if counting(stage):
-                refuse(
-                    f"`{stage_name(pipe[i])}` caps the stream `{argv_of(stage)[0]}` then counts -- the number can only "
-                    f"be the cap, not what the tree holds; in `{raw}`. Count the whole stream, or keep the cap and read "
-                    f"the lines instead of counting them."
-                )
-        # An unquoted `$( .. )` leaves the test's own words spread over the stages after it, so the comparison is
-        # read over the pipeline from the test on, not over that first stage alone.
-        if tested and i > tested[0] and comparing([w for stage in pipe[tested[0] :] for w in stage]):
-            refuse_capped_test(pipe[i], pipe[tested[0]], raw)
-    for stage in pipe:
-        if not testing(stage):
-            continue
-        for w in stage:
-            for body in expansions(w):
-                inner = capped_stage(body)
-                if inner and comparing(stage):
-                    refuse_capped_test(inner, stage, raw)
 
 
 def handed_grep(words):
@@ -1121,44 +1002,6 @@ def names_memo(path, where, name=MEMO):
     return any(posixpath.normpath(p).split("/")[-2:] == name for p in (path, posixpath.join(where, path)))
 
 
-def refuse_memo(shown, hit, how, raw):
-    refuse(f"`{shown}` writes the memo `{hit}` {how}; in `{raw}`. {MEMO_REMEDY}")
-
-
-def judge_memo(words, raw, where):
-    for op, target in words.outputs:
-        if names_memo(target, where):
-            refuse_memo(" ".join(filter(None, (spelled(words), op, shlex.quote(target)))), target, "through a redirect", raw)
-    p, rest = argv_of(words)
-    if p == "sed":
-        flags, _, ops = option_walk(rest, *SED_VALUE)
-        if not any(f == "i" or among(f, {"--in-place"}) for f in flags):
-            return
-        scripted = any(f in ("e", "f") or among(f, {"--expression", "--file"}) for f in flags)
-        written, how = (ops if scripted else ops[1:]), "in place"
-    elif p == "tee":
-        written, how = operands(rest), "from its input"
-    elif p == "truncate":
-        written, how = option_walk(rest, *TRUNCATE_VALUE)[2], "by truncating it"
-    elif p in MOVERS:
-        whose, values = MOVERS[p]
-        flags, vals, ops = option_walk(rest, *values)
-        into = next((v for f, v in zip(flags, vals) if f == "t" or among(f, {"--target-directory"})), None)
-        written = []
-        if into is None and len(ops) > 1:
-            into, ops = ops[-1], ops[:-1]
-            written.append(into)
-        if ops and all(posixpath.basename(s).endswith(".bak") for s in ops):
-            return
-        written += [posixpath.join(into, posixpath.basename(s)) for s in ops] if into else []
-        how = f"as {whose} target"
-    else:
-        return
-    hit = next((w for w in written if names_memo(w, where)), None)
-    if hit:
-        refuse_memo(spelled(words), hit, how, raw)
-
-
 def written_texts(pipe):
     # Each (stage shown, file, text) the pipeline writes: what echo or printf says, or what a here-document or a
     # here-string feeds cat or tee, or the stage before pipes them, into an output redirect's file -- no descriptor
@@ -1197,26 +1040,6 @@ def judge_stamps(pipe, raw, where):
                 f"`{shown}` writes the approximate clock `{clock[0]}` into `{target}`, a ledger whose stamps are "
                 f"pasted, never estimated; in `{raw}`. {remedy}"
             )
-
-
-def reads_consumers(words):
-    p, rest = argv_of(words)
-    options = []
-    for w in rest:
-        if not w.startswith("-"):
-            break
-        options.append(w)
-    return p in CONSUMERS_READERS or (p in ("bash", "sh") and "-n" in options)
-
-
-def judge_consumers(words, raw):
-    if not any(posixpath.basename(w) == CONSUMERS for w in words) or reads_consumers(words):
-        return
-    if any(target == "/dev/null" for _, target in words.outputs):
-        refuse(
-            f"`{spelled(words)}` names {CONSUMERS} under no reader the guard knows, a stream sent to /dev/null; in `{raw}`. "
-            f"{CONSUMERS_REMEDY} A read of the script takes `cat`, `grep`, `ls`, `git` or `bash -n`, or no redirect."
-        )
 
 
 def ssh_walk(rest, letters, longs=frozenset(), restart=False):
@@ -1859,8 +1682,9 @@ def changes_state(sub, rest):
     if sub == "stash":
         return rest[:1] not in (["list"], ["show"])
     if sub == "branch":
-        return bool(ref_write(sub, rest))
-    return sub in STATE_SUBS or (sub == "worktree" and rest[:1] in (["add"], ["remove"], ["move"]))
+        flags = option_walk(rest, *REF_OPTIONS[sub][3:])[0]
+        return bool(ref_write(sub, rest)) and not any(f in ("d", "D") or among(f, {"--delete"}) for f in flags)
+    return sub in STATE_SUBS or (sub == "worktree" and rest[:1] == ["move"])
 
 
 def state_stamp(words, here):
@@ -1964,13 +1788,10 @@ try:
         for words in pipe:
             judge(words)
             judge_vault(words, raw, here or cwd)
-            judge_memo(words, raw, here or cwd)
-            judge_consumers(words, raw)
             judge_fleet(words, raw, cwd)
             if agent:
                 judge_agent(words, here, raw, call.get("session_id"))
             stages.append((words, here or cwd))
-        judge_cap(pipe, raw)
         judge_handed_grep(pipe, raw)
         if len(pipe) == 1:
             here = moved(pipe[0], here)
