@@ -6,7 +6,7 @@ disable-model-invocation: false
 
 # topic-ops
 
-The file mechanics for `docs/open-topics/` — the HOW, loaded at the moment of the operation. Whether a follow-up becomes a topic at all is *Before the file exists*; the six shapes its `ripe_when:` may take are CLAUDE.md's topics line. A topic that is created here but not inserted into `.local/memo.md`'s queue is invisible at pick time — registration and queue insertion travel together: the memo has one writer, so the creating session sends `zcrypto-marco` the item text and its milestone (`.claude/skills/zcrypto-grooming/references/memo-protocol.md`), and marco applies `/zcrypto-grooming T<NNNN> registered — insert into queue`; the registration is not complete until the queue line exists.
+The file mechanics for `docs/open-topics/` — the HOW, loaded at the moment of the operation. Whether a follow-up becomes a topic at all is *Before the file exists*; its `ripe_when:` is one of six shapes — a date, another topic's resolution, an alert, an evaluation statement, a milestone, an activity. A topic that is created here but not inserted into `.local/memo.md`'s queue is invisible at pick time — registration and queue insertion travel together: the memo has one writer, so the creating session sends `zcrypto-marco` the item text and its milestone (`.claude/skills/zcrypto-grooming/references/memo-protocol.md`), and marco applies `/zcrypto-grooming T<NNNN> registered — insert into queue`; the registration is not complete until the queue line exists.
 
 ## Before the file exists
 
@@ -63,7 +63,7 @@ A partially completed topic later closes the normal way (see below).
 
 **"Resolve" means the underlying issue is SOLVED. It is never a status change.** Flipping `status: resolved` and moving the file to `archive/` is the bookkeeping that *records* a resolution — never the act of resolving one. Read every instruction to "resolve T\<NNNN\>" as *fix the thing, then archive it*. When the fix is out of scope, unwanted, or blocked, say so and leave the topic open: **never archive to shorten the list.** Archiving an unsolved topic destroys it — archived files are never reviewed again.
 
-A topic may be closed only when **all three** hold:
+A topic is `resolved` in the PR that delivers its solution; a converge that solution still needs is the fleet's concern, not the topic's. A topic may be closed only when **all three** hold:
 
 - **Its issue is genuinely disposed of** — *fixed*, *shown to be a non-issue* (a measured refutation is a valid resolution), or *consciously dropped with the reason recorded in the file*;
 - **the file itself records HOW** — a `## Resolution` section naming the commits / PR / spec / measurement that disposed of it; a `partial` topic's `## Done so far` is renamed to it and no `## Suggested next steps` survives (`tests/test_open_topics_frontmatter.py` refuses either heading in `archive/`); **and**

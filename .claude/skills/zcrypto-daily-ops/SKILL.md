@@ -1,7 +1,7 @@
 ---
 name: zcrypto-daily-ops
 description: Run the daily proactive operations pass. Human-triggered, once a day.
-disable-model-invocation: false
+disable-model-invocation: true
 ---
 
 # zcrypto-daily-ops
