@@ -118,6 +118,16 @@ def test_append_refuses_a_report_dir_that_does_not_exist(tmp_path: Path):
     assert done.returncode == 1 and "not a directory" in done.stderr
 
 
+def test_append_refuses_a_refutation_file_nobody_wrote_and_writes_nothing(tmp_path: Path):
+    (tmp_path / "behaviour.md").write_text("## Verdict\n")
+    args = ["--kind", "review", "--range", "a..b", "--tip", "abcdef0", "--refutation", str(tmp_path / "refutation.md")]
+    done = _ledger("append", str(tmp_path), *args, "--report", str(tmp_path / "behaviour.md"))
+    assert done.returncode == 1 and done.stdout == "", done
+    remedy = "does not exist: write the `refutation` the read returned to it first"
+    assert done.stderr == f"review-ledger: {tmp_path / 'refutation.md'} {remedy}\n"
+    assert not (tmp_path / "ledger.jsonl").exists() and (tmp_path / "behaviour.md").read_text() == "## Verdict\n"
+
+
 def test_a_review_s_refutation_follows_each_report_after_a_blank_line(tmp_path: Path):
     block = "## Refutation\n\n| # | severity | site | verdict |\n| --- | --- | --- | --- |\n| 1 | Important | `a.py:1` | REFUTED — `x` \\| y |\n"
     (tmp_path / "refutation.md").write_text(block)

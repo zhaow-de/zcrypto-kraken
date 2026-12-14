@@ -502,7 +502,10 @@ def unread(report_dir: pathlib.Path, base: str) -> list[str]:
     entries = ledger.read(report_dir, base, pathlib.Path("."))
     if any(e.get("kind") == "pre-review" and ledger.SHA.match(str(e.get("tip"))) and base.startswith(e["tip"]) for e in entries):
         return []
-    return [f"{report_dir / 'ledger.jsonl'} holds no pre-review row at {base[:9]}, the tip the rows were read at"]
+    return [
+        f"{report_dir / 'ledger.jsonl'} holds no pre-review row at {base[:9]}, the tip the rows were read at: "
+        "a pre-review of it is recorded by the `append` command it returned"
+    ]
 
 
 def run(argv: list[str]) -> int:

@@ -6,12 +6,15 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+import shlex
 import shutil
 import subprocess
+import sys
 
 import pytest
 
-_FLOWS = pathlib.Path(__file__).resolve().parents[1] / ".claude" / "workflows"
+_ROOT = pathlib.Path(__file__).resolve().parents[1]
+_FLOWS = _ROOT / ".claude" / "workflows"
 
 
 def _constant(name: str, text: str) -> str:
@@ -93,11 +96,10 @@ def test_the_grading_grades_prose_by_consequence():
     assert "prose that, acted on as written, breaks something no test stops" in text
 
 
-def test_each_read_ends_in_its_own_ledger_phase_and_the_first_read_reads_none():
+def test_no_read_keeps_a_retired_phase_and_the_first_read_reads_no_ledger():
     for name in ("pre-review", "review", "re-review"):
         text = (_FLOWS / f"{name}.js").read_text()
-        assert "Bookkeeping" not in text and "phase('Record')" not in text and text.count("phase('Ledger')") == 1, name
-        assert text.rfind("phase(") == text.rfind("phase('Ledger')"), f"{name}: the ledger phase is the last"
+        assert "Bookkeeping" not in text and "phase('Record')" not in text and "phase('Ledger')" not in text, name
     before_the_grader = (_FLOWS / "pre-review.js").read_text().split("phase('Pre-review')")[0]
     after_meta = re.split(r"^}\n", before_the_grader, maxsplit=1, flags=re.M)[1]
     assert not re.search(r"\bledger\b", after_meta.replace("ledger.md", ""))
@@ -232,6 +234,9 @@ def test_the_two_reads_refuse_in_order_by_what_the_ledger_holds():
                 assert f"{flow} refuses abcdef012" in got and ("LEDGER records" in got or not expect.startswith("records")), (
                     f"{flow}: a refusal names the tip it refuses and the ledger it read: {got}"
                 )
+                assert "`append` command it return" in got or not expect.startswith("records"), (
+                    f"{flow}: a refusal over a missing row names the command that appends it: {got}"
+                )
 
 
 def _drive(flow: str, args: dict, answers: tuple[str, ...]) -> dict:
@@ -286,10 +291,27 @@ _BRANCH = {"repo": "/r", "range": "develop..tip9abcde", "tip": "tip9abcde", "rep
 def test_the_graders_run_on_opus_unless_a_caller_names_another_which_is_refused():
     for args in (_BRANCH, {**_BRANCH, "model": "opus"}):
         ran = _drive_pre_review(args)
-        assert [(c["label"], c["model"]) for c in ran["calls"]] == [("pre-review", "opus"), ("ledger", "opus")]
+        assert [(c["label"], c["model"]) for c in ran["calls"]] == [("pre-review", "opus")]
     for below_or_above in ("sonnet", "fable"):
         ran = _drive_pre_review({**_BRANCH, "model": below_or_above})
         assert "floor and cap" in ran.get("error", ""), (below_or_above, ran)
+
+
+_CLAIM_KINDS = (
+    *_GRADERS[:-2],
+    "const agent = async (prompt, opts) => {",
+    "  CALLS.push({ label: opts.label, prompt, kinds: opts.schema.properties.claims.items.properties.disposition.enum })",
+    "  return part(opts.label) }",
+)
+
+
+def test_the_grader_lists_a_claim_only_as_reproducing_or_not():
+    [call] = _drive("pre-review", _BRANCH, _CLAIM_KINDS)["calls"]
+    assert call["kinds"] == ["reproduces", "does-not-reproduce"]
+    arm = call["prompt"].split("\n2. CLAIMS. ")[1].split("\n\n3. PROBES. ")[0]
+    assert "A pytest result line is not listed: the `message-result-line` commit-msg hook checks it" in arm
+    assert "a claim beyond them is not listed and not re-derived" in arm
+    assert "re-derived with the grep or read the message quotes (or the obvious one when it quotes none)" in arm
 
 
 _SLICES = [{"label": "head", "range": "develop..aaa1111"}, {"label": "tail", "range": "aaa1111..tip9abcde"}]
@@ -300,8 +322,8 @@ def test_a_fanned_pre_review_runs_one_grader_per_slice_and_returns_one_row_at_th
     a row at a slice's own end, would either pass a review over a tip nobody read whole or refuse one that was."""
     ran = _drive_pre_review({**_BRANCH, "ranges": _SLICES, "rulings": "/r/.tmp/sdd/progress.md", "worktree": "/r/.tmp/wt"})
     assert "error" not in ran, ran
-    assert [c["label"] for c in ran["calls"]] == ["pre-review:head", "pre-review:tail", "ledger"]
-    first, last = (c["prompt"] for c in ran["calls"][:2])
+    assert [c["label"] for c in ran["calls"]] == ["pre-review:head", "pre-review:tail"]
+    first, last = (c["prompt"] for c in ran["calls"])
     for prompt, slice_ in ((first, _SLICES[0]), (last, _SLICES[1])):
         assert (
             f"`git log {slice_['range']}`" in prompt
@@ -313,10 +335,7 @@ def test_a_fanned_pre_review_runs_one_grader_per_slice_and_returns_one_row_at_th
     assert "/r/.tmp/sdd/progress.md" in last and "/r/.tmp/sdd/progress.md" not in first, "the rulings go to the last slice alone"
     out = ran["out"]
     assert out["row"] == {"kind": "pre-review", "range": "develop..tip9abcde", "tip": "tip9abcde"} and "recorded" not in out
-    assert (
-        "review-ledger.py append /r/.tmp/reads/x --kind pre-review --range develop..tip9abcde --tip tip9abcde"
-        in ran["calls"][-1]["prompt"]
-    )
+    assert out["append"].endswith(" --kind pre-review --range develop..tip9abcde --tip tip9abcde"), out["append"]
     assert out["graded"] == 7 and out["ready"] is False
     assert out["verdict"] == "[head] v-head [tail] v-tail"
     rows = sorted((row["site"], row["survives"], row["ship"]) for row in out["prose"])
@@ -337,7 +356,7 @@ def test_a_fanned_pre_review_runs_one_grader_per_slice_and_returns_one_row_at_th
 @pytest.mark.parametrize("absent", [{}, {"ranges": None}], ids=["left out", "null"])
 def test_a_pre_review_given_no_slices_is_the_one_grader_it_was(absent):
     ran = _drive_pre_review({**_BRANCH, "worktree": "/r/.tmp/wt", "rulings": "/r/.tmp/sdd/progress.md", **absent})
-    assert [c["label"] for c in ran["calls"]] == ["pre-review", "ledger"]
+    assert [c["label"] for c in ran["calls"]] == ["pre-review"]
     prompt = ran["calls"][0]["prompt"]
     assert "/r/.tmp/reads/x/pre-review-tip9abcde.md" in prompt and "the slice" not in prompt
     assert "you are its only user" in prompt and "/r/.tmp/sdd/progress.md" in prompt
@@ -378,14 +397,14 @@ def test_a_malformed_fan_out_is_refused_with_the_args_rule(ranges):
 
 def test_the_longest_label_and_a_one_slice_cover_are_admitted():
     ran = _drive_pre_review({**_BRANCH, "ranges": _whole("t" * 32)})
-    assert [c["label"] for c in ran.get("calls", [])] == ["pre-review:" + "t" * 32, "ledger"], ran
+    assert [c["label"] for c in ran.get("calls", [])] == ["pre-review:" + "t" * 32], ran
 
 
 _PRE_REVIEWED = {"kind": "pre-review", "range": "develop..tip9abcde", "tip": "tip9abcde", "ts": "t"}
 _READS = {
     "review": (
         {**_BRANCH, "ledger": [_PRE_REVIEWED]},
-        ["read:behaviour", "read:guards", "refute:1", "ledger"],
+        ["read:behaviour", "read:guards", "refute:1"],
         ["behaviour", "guards"],
     ),
     "re-review": (
@@ -394,28 +413,60 @@ _READS = {
             "prior": [{"id": 1, "severity": "Important", "path": "a.py", "line": 1, "claim": "c"}],
             "ledger": [{**_PRE_REVIEWED, "kind": "review"}, _PRE_REVIEWED],
         },
-        ["re-read", "refute:1", "ledger"],
+        ["re-read", "refute:1"],
         ["re-review"],
     ),
 }
 
 
 @pytest.mark.parametrize("flow", sorted(_READS))
-def test_a_read_appends_its_own_row_and_refutation_through_one_ledger_agent_after_its_readers(flow):
-    args, labels, reports = _READS[flow]
+def test_a_read_returns_its_row_and_its_refutation_after_its_readers_and_skeptics(flow):
+    args, labels, _ = _READS[flow]
     ran = _drive(flow, args, _READERS)
     assert "error" not in ran, ran
-    assert [c["label"] for c in ran["calls"]] == labels, "every agent is a reader or a skeptic, then the one ledger agent"
-    assert not any("ledger" in c["prompt"] for c in ran["calls"] if c["label"] != "ledger"), "no reader is told of the ledger"
-    ledger_prompt = ran["calls"][-1]["prompt"]
+    assert [c["label"] for c in ran["calls"]] == labels, "every agent is a reader or a skeptic"
+    assert not any("ledger" in c["prompt"] for c in ran["calls"]), "no reader is told of the ledger"
     out = ran["out"]
     assert out["row"] == {"kind": flow, "range": "develop..tip9abcde", "tip": "tip9abcde"} and "recorded" not in out
     assert out["refutation"].startswith("## Refutation\n") and "| REFUTED — r \\| why |" in out["refutation"]
-    append = f"review-ledger.py append /r/.tmp/reads/x --kind {flow} --range develop..tip9abcde --tip tip9abcde --refutation /r/.tmp/reads/x/refutation-tip9abcde.md "
-    assert append in ledger_prompt and ledger_prompt.count("\nREFUTATION") == 2, ledger_prompt
-    assert out["refutation"] in ledger_prompt, "the block the read returns is the block the agent writes"
+
+
+def _driven(flow: str, branch: dict) -> dict:
+    if flow == "pre-review":
+        return _drive_pre_review(branch)
+    ledger = [{**entry, "tip": branch["tip"]} for entry in _READS[flow][0]["ledger"]]
+    return _drive(flow, {**_READS[flow][0], **branch, "ledger": ledger}, _READERS)
+
+
+@pytest.mark.parametrize("flow", ["pre-review", *sorted(_READS)])
+def test_no_read_dispatches_an_agent_that_appends_its_row(flow):
+    ran = _driven(flow, _BRANCH)
+    assert "error" not in ran and ran["calls"], ran
+    assert not [c["label"] for c in ran["calls"] if "review-ledger.py append" in c["prompt"]], "the controller runs it"
+    assert len([line for line in ran["logs"] if line.startswith("ROW: not appended by this read")]) == 1, ran["logs"]
+
+
+@pytest.mark.parametrize("flow", ["pre-review", *sorted(_READS)])
+def test_the_append_command_a_read_returns_is_taken_by_review_ledger_as_pasted(flow, tmp_path):
+    """Run as returned, `uv run python` standing for this interpreter, after the one write the controller makes."""
+    tip = "abcdef0123"
+    out = _driven(flow, {**_BRANCH, "range": f"develop..{tip}", "tip": tip, "reportDir": str(tmp_path)})["out"]
+    command = shlex.split(out["append"])
+    assert command[:4] == ["uv", "run", "python", "infra/scripts/review-ledger.py"], out["append"]
+    reports = [] if flow == "pre-review" else [tmp_path / f"{name}-{tip}.md" for name in _READS[flow][2]]
+    if flow == "pre-review":
+        assert "refutationPath" not in out and "refutation" not in out
+    else:
+        assert out["refutationPath"] == str(tmp_path / f"refutation-{tip}.md")
+        pathlib.Path(out["refutationPath"]).write_text(out["refutation"])
     for report in reports:
-        assert f"--report /r/.tmp/reads/x/{report}-tip9abcde.md" in ledger_prompt, (report, ledger_prompt)
+        report.write_text("## Verdict\n")
+    done = subprocess.run([sys.executable, *command[3:]], cwd=_ROOT, capture_output=True, text=True)
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", ""), done
+    [row] = [json.loads(line) for line in (tmp_path / "ledger.jsonl").read_text().splitlines()]
+    assert {k: row[k] for k in ("kind", "range", "tip")} == out["row"], "the row appended is the row the read returns"
+    for report in reports:
+        assert report.read_text() == "## Verdict\n\n" + out["refutation"] + "\n", report
 
 
 @pytest.mark.parametrize("flow", sorted(_READS))
