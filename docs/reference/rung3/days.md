@@ -653,3 +653,7 @@
 ## 2026-12-14 — a correction to the 2026-12-10 reboot entry's boot bullet
 
 - The 2026-12-10 entry on the engine's restart by the host's reboot reads `126 lines since the start at 22:18:45Z` in its boot bullet. The container started at 2026-12-10T22:15:36.328020979Z, the `StartedAt` its stops-and-reboot bullet records; 22:18:45Z is when its log was read, so the 126 lines run from 22:15:36Z to 22:18:45Z. The rest of that bullet stands.
+
+## 2026-12-14 — the line cites of the 2026-12-07, 12-09 and 12-10 entries, named by their place
+
+- Each cite below was the line at the commit that wrote it, and points elsewhere on `develop`. The 2026-12-07 deposit entry's `engine-procedures.md:681`, in its deposit bullet and its new-equity-series bullet, is the `engine-rung-3` procedure's step 1 item 5, *The Sunday sitting opens*, the sentence the deposit bullet quotes. The 2026-12-09 and 2026-12-10 daily reads' `executor.py` line 4141 is the trip's WARNING whose text each of those bullets quotes, `the most recently closed week is not scored`.
