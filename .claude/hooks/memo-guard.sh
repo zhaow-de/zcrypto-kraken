@@ -3,7 +3,7 @@
 # Write-guard for .local/memo.md (hand-edited outside sessions, not version-controlled), and the placeholder-stamp
 # refusal.
 # An Edit needs no Read of its own: it replaces an exact string, so a stale one fails instead of clobbering.
-# Shell writes bypass Edit/Write, which is why the grooming/auto-exec skills require memo edits to go through those tools.
+# Shell writes bypass the hook, which is why the grooming/auto-exec skills require memo edits through the Edit tool.
 # The line cap: pre-write refuses an Edit that leaves a line over it the file did not already hold; post-read
 # names every line over it, for the shell writes above.
 set -euo pipefail
