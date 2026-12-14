@@ -282,7 +282,7 @@ def _branch_changing(repo: Path, *paths: str) -> str:
         (("docs/reference/fleet-pins.md", "docs/reference/fleet.md"), "docs/x-pins", "pre-review"),
         (("docs/research/notes.md",), "docs/notes", "pre-review"),
         (("docs/research/notes.md", "infra/runbooks/engine.md"), "docs/notes", "pre-review review"),
-        (("docs/research/notes.md", ".claude/skills/x/SKILL.md"), "docs/notes", "pre-review review"),
+        (("docs/research/notes.md", ".claude/skills/open-pr/SKILL.md"), "docs/notes", "pre-review review"),
         (("cli/x.py",), "feat/x", "pre-review review"),
         (("docs/reference/rung3/days.md",), "records/rung3-week-9", "none"),
         (("docs/reference/rung3/days.md",), "", "pre-review"),
