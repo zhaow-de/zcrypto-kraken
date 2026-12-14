@@ -16,9 +16,3 @@ Common ones: ## Changes · ## Test plan · ## Migration / compatibility · ## Ri
 commits when it has any. A trivial fix may need only Summary + Spec/Plan;
 a large feature warrants several. This is a menu, not a checklist — pick what fits.
 -->
-
-## Checklist
-
-- [ ] This PR's row is in `docs/reference/change-index.md` (the `open-pr` skill writes it at PR-open)
-- [ ] README `## Usage` updated if CLI options changed
-- [ ] Tests pass (`uv run pytest`)
