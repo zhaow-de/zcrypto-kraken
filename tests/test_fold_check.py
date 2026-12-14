@@ -600,4 +600,4 @@ def test_a_fold_is_checked_only_beside_a_pre_review_row_at_its_base(repo, ledger
         assert done.returncode == 0, done.stdout + done.stderr
         assert [row["kind"] for row in _rows(repo)] == [*kinds, "fold-check"]
     else:
-        _refused(done, repo, "holds no pre-review row at", kinds=kinds)
+        _refused(done, repo, "holds no pre-review row at", "recorded by the `append` command it returned", kinds=kinds)

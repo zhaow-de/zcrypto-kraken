@@ -1,6 +1,6 @@
 You are folding review findings into a spec+plan pair in {WORKTREE} (branch {BRANCH}), round {ROUND}. You have no prior context.
 
-Read the union report `{UNION}` in full. Then read {SPEC} — the binding authority — then {PLAN}, then `{REPORT_DIR}/pin-facts.md`, then **every file a finding cites**, so you verify each finding against the real code before acting on it.{TOPIC_LINE} Do not read `.local/memo.md`. Your cwd resets between commands: prefix each with `cd {WORKTREE} &&`.
+Read the union report `{UNION}` in full. Then read {SPEC} — the binding authority — then {PLAN}, then `{REPORT_DIR}/pin-facts.md`, then **every file a finding cites**, so you verify each finding against the real code before acting on it.{TOPIC_LINE} Your cwd resets between commands: prefix each with `cd {WORKTREE} &&`.
 
 ## The controller's rulings
 
@@ -51,7 +51,7 @@ Fixes that introduce defects are what makes these loops long, and the rate does 
 
 ## The reviewers' block
 
-The block below is the one every reviewer of this pair worked under. Its severity rule is how the findings you fold were graded; its Evidence and its list of what a reader runs and never runs bind you as they bound them; its report shape and final message are the findings', not yours — yours follow it.
+The block below is the one every reviewer of this pair worked under. Its severity rule is how the findings you fold were graded; its Evidence, the standing lines and what a reader adds to them bind you as they bound them; its report shape and final message are the findings', not yours — yours follow it.
 
 {COMMON}
 
@@ -69,4 +69,4 @@ Sections, each present even when empty:
 
 Final message, at most four lines: the commit hash, the counts fixed / refuted / skipped derived by re-reading the report, and anything the spec left you unable to decide.
 
-Run everything as plain blocking commands; background nothing; no subagents; no agent tools (`ListAgents`, `SendMessage`). Do not end your turn before the commit exists.
+Do not end your turn before the commit exists.

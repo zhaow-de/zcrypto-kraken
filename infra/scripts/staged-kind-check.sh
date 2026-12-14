@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # retire when: .cz.toml's bump_pattern drops the `claude` type, a CLAUDE.md or .claude/ change then free to share a commit with any file.
-# claude-kind files (.claude/, CLAUDE.md) never share a commit with another kind
+# claude-kind files (.claude/ but .claude/hooks/, and CLAUDE.md) never share a commit with another kind;
+# a hook is program code and rides with its tests.
 # Stage by explicit path, one kind per commit.
 set -euo pipefail
 staged=$(git diff --cached --name-only)
@@ -23,8 +24,8 @@ if [ -f "$mergehead" ]; then
     staged="$(comm -23 <(printf '%s\n' "$staged" | sort -u) <(printf '%s\n' "$candidates"))"
     [ -z "$staged" ] && exit 0
 fi
-claude=$(grep -cE '^(\.claude/|CLAUDE\.md$)' <<<"$staged" || true)
-other=$(grep -cvE '^(\.claude/|CLAUDE\.md$)' <<<"$staged" || true)
+claude=$(grep -E '^(\.claude/|CLAUDE\.md$)' <<<"$staged" | grep -cvE '^\.claude/hooks/' || true)
+other=$(($(grep -c '' <<<"$staged") - claude))
 if [ "$claude" -gt 0 ] && [ "$other" -gt 0 ]; then
     printf 'claude-kind files mixed with another kind — split the commit (one kind per commit):\n'
     while IFS= read -r path; do printf '  %s\n' "$path"; done <<<"$staged"

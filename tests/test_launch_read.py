@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -11,6 +12,19 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parents[1] / "infra" / "scripts"
 SCRIPT = SCRIPTS / "launch-read.py"
 LEDGER = SCRIPTS / "review-ledger.py"
+REFERENCES = SCRIPTS.parents[1] / ".claude" / "skills" / "zcrypto-plan-review" / "references"
+
+
+def _module():
+    spec = importlib.util.spec_from_file_location("launch_read", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _standing() -> dict:
+    text = (REFERENCES / "standing-lines.md").read_text(encoding="utf-8").strip()
+    return {"text": text, "units": len(text.encode("utf-16-le")) // 2}
 
 
 def _run(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
@@ -78,6 +92,7 @@ def test_args_resolves_every_rev_to_its_full_sha(repo: Path, shas: list[str]):
         "tip": shas[3],
         "reportDir": str((repo.parent / "reads").resolve()),
         "model": "opus",
+        "standing": _standing(),
     }
 
 
@@ -103,7 +118,7 @@ def test_review_takes_the_ledger_review_ledger_reads(repo: Path, shas: list[str]
     assert [e["against"] for e in ledger] == [shas[3], shas[3]]
     out = _ok(_args("review", repo, tip="HEAD"))
     assert out["ledger"] == ledger
-    assert list(out) == ["repo", "range", "tip", "reportDir", "ledger", "model"]
+    assert list(out) == ["repo", "range", "tip", "reportDir", "ledger", "model", "standing"]
 
 
 def test_re_review_carries_its_priors_and_the_ledger(repo: Path):
@@ -237,6 +252,39 @@ def test_re_review_without_priors_is_refused(repo: Path):
     _refused(_args("re-review", repo), "re-review takes --prior")
 
 
+@pytest.mark.parametrize("kind", ["pre-review", "review", "re-review"])
+def test_args_carries_the_standing_lines_file_whole(repo: Path, kind: str):
+    prior = ("--prior", _prior(repo, "Important")) if kind == "re-review" else ()
+    standing = _ok(_args(kind, repo, *prior))["standing"]
+    assert standing == _standing()
+    assert standing["text"].startswith("## Standing lines\n") and standing["text"].count("\n- ") >= 2
+
+
+def test_the_lines_are_measured_in_utf16_units_as_the_workflow_counts_them(repo: Path, tmp_path: Path, monkeypatch, capsys):
+    module = _module()
+    lines = tmp_path / "lines.md"
+    lines.write_text("\n## Standing lines\n\n- One \U0001f600.\n\n", encoding="utf-8")
+    monkeypatch.setattr(module, "STANDING_LINES", lines)
+    argv = ["args", "pre-review", "--repo", str(repo), "--base", "HEAD~3", "--tip", "HEAD", "--report-dir", str(tmp_path / "reads")]
+    assert module.run(argv) == 0
+    text = "## Standing lines\n\n- One \U0001f600."
+    assert json.loads(capsys.readouterr().out)["standing"] == {"text": text, "units": len(text) + 1}
+
+
+@pytest.mark.parametrize("which", ["missing", "empty"])
+def test_args_refuses_a_launch_with_no_standing_lines_to_carry(repo: Path, tmp_path: Path, monkeypatch, capsys, which: str):
+    module = _module()
+    lines = tmp_path / "lines.md"
+    if which == "empty":
+        lines.write_text(" \n")
+    monkeypatch.setattr(module, "STANDING_LINES", lines)
+    argv = ["args", "review", "--repo", str(repo), "--base", "HEAD~3", "--tip", "HEAD", "--report-dir", str(tmp_path / "reads")]
+    assert module.run(argv) == 2
+    said = capsys.readouterr()
+    assert said.out == "" and f"the standing-lines file {lines} is " in said.err
+    assert ("is empty" if which == "empty" else "is not readable") in said.err
+
+
 def test_brief_appends_the_standing_lines_once(tmp_path: Path):
     brief, lines = tmp_path / "brief.md", tmp_path / "lines.md"
     brief.write_text("# Brief\n\nBuild the thing.")
@@ -263,3 +311,86 @@ def test_brief_refuses_a_brief_it_cannot_read(tmp_path: Path):
     lines.write_text("- One.\n")
     _refused(_run("brief", str(brief), "--lines", str(lines)), f"the brief {brief} is not readable")
     assert not brief.exists()
+
+
+def test_an_implementers_brief_takes_the_contract_then_the_lines_each_once(tmp_path: Path, monkeypatch, capsys):
+    module = _module()
+    brief, lines, contract = tmp_path / "brief.md", tmp_path / "lines.md", tmp_path / "contract.md"
+    lines.write_text("## Standing lines\n\n- One.\n")
+    contract.write_text("# Implementer contract\n\n- Commit.\n")
+    monkeypatch.setattr(module, "CONTRACT", contract)
+    both = "# Implementer contract\n\n- Commit.\n\n## Standing lines\n\n- One.\n"
+    pasted = "# Brief\n\n# Implementer contract\n\n- Commit.\n"
+    for start, end in (("# Brief\n", "# Brief\n" + both), (pasted, pasted + "## Standing lines\n\n- One.\n")):
+        brief.write_text(start)
+        for _ in range(2):
+            assert module.run(["brief", str(brief), "--contract", "--lines", str(lines)]) == 0
+            assert capsys.readouterr().out == f"{brief.resolve()}\n"
+            assert brief.read_text() == end
+    brief.write_text("# Brief\n")
+    assert module.run(["brief", str(brief), "--lines", str(lines)]) == 0
+    assert brief.read_text() == "# Brief\n## Standing lines\n\n- One.\n", "the contract rides only under --contract"
+
+
+def test_an_implementers_brief_is_refused_without_a_contract_to_carry(tmp_path: Path, monkeypatch, capsys):
+    module = _module()
+    brief, lines, contract = tmp_path / "brief.md", tmp_path / "lines.md", tmp_path / "contract.md"
+    brief.write_text("# Brief\n")
+    lines.write_text("- One.\n")
+    monkeypatch.setattr(module, "CONTRACT", contract)
+    assert module.run(["brief", str(brief), "--contract", "--lines", str(lines)]) == 2
+    assert f"the implementer-contract file {contract} is not readable" in capsys.readouterr().err
+    assert brief.read_text() == "# Brief\n"
+
+
+def test_the_contract_and_the_lines_a_brief_takes_are_the_skills_own_files():
+    module = _module()
+    assert (module.CONTRACT, module.STANDING_LINES) == (REFERENCES / "implementer-contract.md", REFERENCES / "standing-lines.md")
+    assert module.CONTRACT.is_file() and module.STANDING_LINES.is_file()
+
+
+def _branch_changing(repo: Path, *paths: str) -> str:
+    _git(repo, "checkout", "-q", "-b", "work")
+    for path in paths:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text("x\n")
+        _git(repo, "add", path)
+    _git(repo, "commit", "-q", "-m", "work")
+    return _git(repo, "rev-parse", "HEAD")
+
+
+@pytest.mark.parametrize(
+    ("paths", "branch", "owed"),
+    [
+        (("docs/reference/fleet-pins.md", "docs/reference/deploy-log.jsonl"), "docs/x-pins", "none"),
+        (("docs/reference/fleet-pins.md", "docs/reference/fleet.md"), "docs/x-pins", "pre-review"),
+        (("docs/research/notes.md",), "docs/notes", "pre-review"),
+        (("docs/reference/trial-registry.jsonl",), "feat/trial", "pre-review review"),
+        (("docs/research/notes.md", "docs/reference/trial-attempt-logs.txt"), "docs/notes", "pre-review review"),
+        (("docs/research/notes.md", "infra/runbooks/engine.md"), "docs/notes", "pre-review review"),
+        (("docs/research/notes.md", ".claude/skills/open-pr/SKILL.md"), "docs/notes", "pre-review review"),
+        (("cli/x.py",), "feat/x", "pre-review review"),
+        (("docs/reference/rung3/days.md",), "records/rung3-week-9", "none"),
+        (("docs/reference/rung3/days.md",), "", "pre-review"),
+        (("docs/reference/rung3/README.md",), "records/rung3-week-9", "pre-review"),
+    ],
+)
+def test_the_reads_a_range_owes_follow_the_files_it_changes(repo, paths, branch, owed):
+    tip = _branch_changing(repo, *paths)
+    done = _run("reads", "--repo", str(repo), "--base", "main", "--tip", tip, "--branch", branch)
+    assert (done.returncode, done.stdout.strip()) == (0, owed), done.stderr
+
+
+def test_a_file_renamed_into_docs_is_judged_by_both_names(repo):
+    _branch_changing(repo, "notes.md")
+    (repo / "docs/research").mkdir(parents=True)
+    _git(repo, "mv", "notes.md", "docs/research/notes.md")
+    _git(repo, "commit", "-q", "-m", "moved")
+    base = _git(repo, "rev-parse", "HEAD~1")
+    done = _run("reads", "--repo", str(repo), "--base", base, "--tip", "HEAD")
+    assert (done.returncode, done.stdout.strip()) == (0, "pre-review review"), done.stderr
+
+
+def test_a_range_that_changes_no_file_is_refused(repo):
+    done = _run("reads", "--repo", str(repo), "--base", "HEAD", "--tip", "HEAD")
+    assert done.returncode == 2 and "changes no file" in done.stderr

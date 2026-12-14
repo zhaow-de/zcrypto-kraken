@@ -1,6 +1,6 @@
 You are running the contract pin for a spec+plan pair in {WORKTREE} (branch {BRANCH}). You have no prior context.
 
-Read {SPEC} — the binding authority — then {PLAN}.{TOPIC_LINE} Do not read `.local/memo.md`. Your cwd resets between commands: prefix each with `cd {WORKTREE} &&`.
+Read {SPEC} — the binding authority — then {PLAN}.{TOPIC_LINE} Your cwd resets between commands: prefix each with `cd {WORKTREE} &&`.
 
 ## The task
 
@@ -18,7 +18,7 @@ The minimum, for every instance the pair contains:
 - every config key, host path, unit name, metric name, alert uid, runbook anchor — present where the plan says, in the current tree;
 - every threshold — against the structural range of the metric it compares to.
 
-A claim about a fleet host — a unit, a mount, a running container, a host's config — cannot be checked from here: you reach no host — no `ssh`, no `infra/scripts/host-run.sh`, which is the main loop's. **This is about where the COMMAND runs, not what it reports on**: a repo script you can run here that queries a monitoring API is yours to run and grade, however much its subject is a host; only a command that must execute ON the host is a `HOST` line. A container on this workstation (`zcrypto-ops` runs containers too) is one, its alias `hp`: the main loop runs `HOST` lines through `infra/scripts/host-run.sh <alias>` as the deploy user, `sudo` included.
+A claim about a fleet host — a unit, a mount, a running container, a host's config — cannot be checked from here: you reach no host — no `ssh`, no `infra/scripts/host-run.sh`, which is the main loop's. **This is about where the COMMAND runs, not what it reports on**: a repo script you can run here that queries a monitoring API is yours to run and grade, however much its subject is a host — a read-only query through a repo script is the one exception the pin has to the standing lines' Grafana clause, never a push and never an endpoint called by hand; only a command that must execute ON the host is a `HOST` line. A container on this workstation (`zcrypto-ops` runs containers too) is one, its alias `hp`: the main loop runs `HOST` lines through `infra/scripts/host-run.sh <alias>` as the deploy user, `sudo` included.
 
 **Every path, unit name, container name and host alias inside a `HOST` command is RESOLVED FROM THE REPO before you write it** — `docs/reference/fleet.md` is the register, and you search it for the THING (the container, the dataset, the mount), never for the spelling you expect. A guessed path is worse than no line: it runs, returns nothing, and scores the premise unverifiable when the premise was true. If you cannot resolve one, write the line as `UNVERIFIABLE · <claim> · could not resolve <the path/unit/alias> from the repo — <where you looked>` and let it be a finding; never write a command carrying a value you could not confirm, and never delegate the confirming to whoever runs it.
 
@@ -30,4 +30,4 @@ Every REFUTED claim is a finding in `{OUT}` in the shape below; the Scenario is 
 
 {COMMON}
 
-Read-only: change nothing in the tree; a scratch interpreter and `--collect-only` are the only execution you perform. Run everything as plain blocking commands; background nothing; no subagents; no agent tools (`ListAgents`, `SendMessage`). Do not end your turn before both files exist.
+Read-only: change nothing in the tree; a scratch interpreter and `--collect-only` are the only execution you perform. Do not end your turn before both files exist.

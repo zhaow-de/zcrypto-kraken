@@ -1706,18 +1706,11 @@ def test_a_worktree_records_in_the_main_checkouts_log(fresh):
     assert not (tree / ".local").exists()
 
 
-# ---------------------------------------------------------------- one definition of the engine env forms
-
-
-def _count_list_engine_env_pattern() -> str:
-    text = (REPO / "infra" / "scripts" / "count-list.sh").read_text()
-    m = re.search(r"^c_engine_env_forms\(\) \{ git grep -nE '([^']+)'", text, re.M)
-    assert m, "count-list.sh's engine-env-forms-invoked entry no longer opens with a quoted git grep -nE pattern"
-    return m.group(1)
+# ---------------------------------------------------------------- the engine env forms
 
 
 @pytest.mark.parametrize(
-    ("block", "counted"),
+    ("block", "refused"),
     [
         pytest.param("sudo docker inspect --format '{{json .Config.Env}}' zcrypto-engine", True, id="secrets-count-config-env"),
         pytest.param("sudo docker inspect --format '{{json .Config}}' zcrypto-engine", True, id="secrets-count-config"),
@@ -1728,11 +1721,9 @@ def _count_list_engine_env_pattern() -> str:
         pytest.param("sudo docker exec zcrypto-engine zcrypto engine exec-status", False, id="secrets-count-exec-status"),
     ],
 )
-def test_the_count_lists_engine_env_forms_are_refused_by_the_judge(door, block, counted):
-    hit = subprocess.run(["grep", "-qE", _count_list_engine_env_pattern()], input=block.encode()).returncode == 0
-    assert hit is counted, block
+def test_the_engine_env_forms_are_refused_by_the_judge(door, block, refused):
     done = door.judge("zcrypto", block + "\n")
-    if counted:
+    if refused:
         assert done.returncode == 65 and _rule(done) == "secrets", done.stderr.decode()
     else:
         assert done.returncode == 0, done.stderr.decode()

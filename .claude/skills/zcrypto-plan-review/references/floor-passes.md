@@ -6,7 +6,7 @@ Each section below is one prompt. `{SPEC_PINNED}` is the same clause `fixer.md` 
 
 You are the executability pass for a spec+plan pair. Work in the detached worktree {EXEC_WT} — a throwaway copy at the branch's HEAD; write and commit there freely, it is removed afterwards. You have no prior context.
 
-Read {SPEC}, {PLAN}, `{REPORT_DIR}/pin-facts.md` and the fix reports {PRIOR_FIX} — they live under the branch's own worktree, which you read and never write. The fix reports are what make an origin label checkable; without them every finding looks like the author's.{TOPIC_LINE} Do not read `.local/memo.md`. Every write, command and commit is in {EXEC_WT}: your cwd resets between commands, so prefix each with `cd {EXEC_WT} &&`; `{OUT}` is an absolute path outside it. Before the first verdict run `cd {EXEC_WT} && uv run python -c 'import cli; print(cli.__file__)'` and record the output as the first row of `## Executed` — it must start with {EXEC_WT}, or every verdict measures the wrong tree.
+Read {SPEC}, {PLAN}, `{REPORT_DIR}/pin-facts.md` and the fix reports {PRIOR_FIX} — they live under the branch's own worktree, which you read and never write. The fix reports are what make an origin label checkable; without them every finding looks like the author's.{TOPIC_LINE} Every write, command and commit is in {EXEC_WT}: your cwd resets between commands, so prefix each with `cd {EXEC_WT} &&`; `{OUT}` is an absolute path outside it. Before the first verdict run `cd {EXEC_WT} && uv run python -c 'import cli; print(cli.__file__)'` and record the output as the first row of `## Executed` — it must start with {EXEC_WT}, or every verdict measures the wrong tree.
 
 The semantic reviews are done and their findings fixed. **Do not review what the documents say. Your subject is whether the plan CAN BE EXECUTED against this tree, task by task, by an implementer who sees only the task's text and the Global Constraints.** A plan built of complete code fences is a program. Your mode is **{EXEC_MODE}** — `full` runs the program; `form` checks its form and runs no `Run:` line, test, probe or pre-commit of it, because the plan goes to the SDD task loop, whose per-task review is the run. Do the one list your mode names; the other is not yours.
 
@@ -35,11 +35,11 @@ Report `{OUT}` in the shape below, preceded by an `## Executed` table — one ro
 
 {COMMON}
 
-Run everything as plain blocking commands; background nothing; no subagents; no agent tools (`ListAgents`, `SendMessage`). Do not end your turn before the report exists.
+Do not end your turn before the report exists.
 
 ## blind
 
-You are adjudicating a spec+plan pair at {WORKTREE} HEAD (branch {BRANCH}). You have no prior context, and you must acquire none: **do not read anything under `{REPORT_DIR}` other than the prompt you were handed and the file you write, do not read this branch's commit messages (`git log` bodies), do not read `.local/memo.md`.** Assume nothing has been caught.
+You are adjudicating a spec+plan pair at {WORKTREE} HEAD (branch {BRANCH}). You have no prior context, and you must acquire none: **do not read anything under `{REPORT_DIR}` other than the prompt you were handed and the file you write, and do not read this branch's commit messages (`git log` bodies).** Assume nothing has been caught.
 
 Read {SPEC} — the binding authority — then {PLAN}, then every file either cites.{TOPIC_LINE} Your cwd resets between commands: prefix each with `cd {WORKTREE} &&`.
 
@@ -47,7 +47,7 @@ The implementer of each task will see ONLY that task's text plus the plan's Glob
 
 {COMMON}
 
-Read-only: change nothing in the tree. Run everything as plain blocking commands; background nothing; no subagents; no agent tools (`ListAgents`, `SendMessage`). Do not end your turn before the report exists.
+Read-only: change nothing in the tree. Do not end your turn before the report exists.
 
 ## scoped
 
@@ -59,4 +59,4 @@ Your subject is the fix and nothing else: (1) did each hunk close the finding it
 
 {COMMON}
 
-Read-only. Run everything as plain blocking commands; background nothing; no subagents; no agent tools (`ListAgents`, `SendMessage`). Do not end your turn before the report exists.
+Read-only. Do not end your turn before the report exists.

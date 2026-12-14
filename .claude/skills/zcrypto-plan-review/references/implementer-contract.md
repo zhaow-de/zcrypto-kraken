@@ -1,14 +1,9 @@
 # Implementer contract
 
-No subagents, no agent tools; everything runs as plain blocking commands, nothing backgrounded.
+`infra/scripts/launch-read.py brief <brief> --contract` appends this contract and the standing lines together: a brief that carries the contract and no `## Standing lines` block is incomplete — stop and report that. What follows is what an implementer adds to those lines.
 
 ## The tree
 
-- Nothing under a vault-shaped path — a pathspec of `VAULT_EXCLUDES` in `infra/scripts/consumers.sh` — is read, printed, grepped, diffed, shown at any revision, archived or copied; a file name printed by `-l` is a read. Every search is `git grep -l <pattern> -- <paths>` with those pathspecs; a recursive `grep -r` over `infra/`, a `git archive` or a `cp -r` of `infra/ansible` opens every vault file. A scratch tree is a detached worktree (`git worktree add --detach <dir> <rev>`), never a copy or an archive of the repository.
-- A host-side block pasted into a page is never called in a plain shell to check its syntax: the block's own function shells out to `sudo` and `docker`, and the call is live. `bash -n` reads it.
-- No `ansible-playbook` run that executes tasks or connects to a host, `--check` included: this workstation is the fleet host `zcrypto-ops`, and `localhost` is a live venue-facing node. A role is proven through the test helpers' renders; the commit gate's ansible-lint syntax check parses only and is allowed.
-- A script's options are read from its argparse with `sed -n` or `python -c`, never by running it with `--help` when its argv is a query or a run.
-- The dispatch's scratch lives under the worktree's `.tmp/<role>/`, its own directory, pytest's through `--basetemp=.tmp/<role>/pt`, never the session's shared scratchpad, and the dispatch removes only what it created there before the report; a process the dispatch starts is stopped before the report, by its PID read from the process tree — never by a pattern the stopping command's own argv carries — and the report names the `pgrep` read before and after.
 - No network call: no `git fetch` or `git pull` (a `--dry-run` fetch contacts the remote all the same), no `gh`, no endpoint. The merge base is the local `origin/develop`; a check that wants a fresher ref reports that instead.
 
 ## The tests
@@ -29,6 +24,6 @@ No subagents, no agent tools; everything runs as plain blocking commands, nothin
 
 ## The record
 
-- Never an amend: a fix is a new commit. A hash, a sha or a trailer in a message is pasted from the command that printed it in the same call, never typed or completed by hand.
+- Never an amend: a fix is a new commit.
 - One state-changing git command per Bash call in the branch's worktree, nothing beside it — an `add`, a `commit`, a `worktree` or `branch` operation each its own call, its result read before the next; a command run inside a scratch tree of the dispatch's own is outside this line, the `worktree add` and `remove` that make and unmake it are not; bash-guard admits a batch inside one call, so this line is its only stop.
-- The report is written whole at the path the dispatch names, or, for an implementer in its own worktree, returned as the text; the return is status, commits, one test line and concerns.
+- The return is status, commits, one test line and concerns.

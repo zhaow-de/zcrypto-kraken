@@ -107,7 +107,7 @@ repos:
         language: system
         # `.ansible-lint` is in the pattern so a skip_list/config edit re-lints; without it a
         # config-only commit would never re-run the hook.
-        files: '^(infra/|\.ansible-lint$)'
+        files: '^(infra/ansible/|\.ansible-lint$)'
         pass_filenames: false
 
   # Enforcement for the one-kind-per-commit rule (violated five times while
@@ -122,10 +122,10 @@ repos:
         pass_filenames: false
         always_run: true
       # The always-loaded guidance -- CLAUDE.md, .claude/rules/*.md, every skill's name and description
-      # lines -- grows only with a stated reason in the message, and a corpus bullet with a universal
-      # names its count entry. Runs at commit-msg, the stage that receives the message file.
+      # lines -- grows only with a stated reason in the message. Runs at commit-msg, the stage that
+      # receives the message file.
       - id: guidance-guard
-        name: guidance growth is stated, universals are counted
+        name: guidance growth is stated
         entry: uv run python infra/scripts/guidance-guard.py
         language: system
         stages: [commit-msg]

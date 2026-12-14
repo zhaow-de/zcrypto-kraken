@@ -1,15 +1,14 @@
 export const meta = {
   name: 'pre-review',
   description: 'The author’s prose and message claims graded by a different agent before any review',
-  whenToUse: 'Before every review or re-review. args: {repo, range, tip, reportDir, worktree?, ranges?, rulings?, model?}',
+  whenToUse: 'Before every review or re-review. args: what `infra/scripts/launch-read.py args pre-review` prints',
   phases: [
     { title: 'Pre-review', detail: 'a read-only grader per slice over the range’s prose and message claims' },
-    { title: 'Ledger', detail: 'the row appended to ledger.jsonl by the read itself' },
   ],
 }
 
 // --- inputs ------------------------------------------------------------------------------------
-const { repo, range, tip, reportDir, worktree, model, ranges, rulings } = args || {}
+const { repo, range, tip, reportDir, worktree, model, ranges, rulings, standing: lines } = args || {}
 // `ranges` fans the read out: one grader per entry, each inside its own budget, over one slice of `range`.
 const FAN = Array.isArray(ranges) && ranges.length ? ranges : null
 const LABEL = /^[a-z0-9][a-z0-9-]{0,31}$/
@@ -18,12 +17,15 @@ const ends = (r) => String((r && r.range) || r || '').split('..')
 const chained = FAN && FAN.every((r, i) => ends(r).length === 2 && ends(r)[0] !== ends(r)[1] && ends(r)[0] === (i ? ends(FAN[i - 1])[1] : ends(range)[0])) && ends(FAN[FAN.length - 1])[1] === ends(range)[1]
 const badRanges = ranges != null && (!chained || FAN.some((r) => !LABEL.test(r.label || '')) || new Set(FAN.map((r) => r.label)).size !== FAN.length)
 const badModel = model != null && model !== 'opus' // Fable is for the reads, never the graders
-if (!repo || !range || !tip || !reportDir || badRanges || badModel) throw new Error('args: {repo, range, tip, reportDir, worktree?, model?: opus, the graders\' floor and cap, ranges?: [{label, range}] — labels unique, 1 to 32 of lowercase, digits and dashes, none opening with a dash; ranges `a..b` chained from the opening of `range` to its close, none empty —, rulings?}')
+// A script reads no file: `launch-read.py args` hands the lines' text and `units`, its length, so a text cut on the way is refused.
+const LINES = lines && typeof lines.text === 'string' && lines.text.startsWith('## Standing lines\n') && lines.text.length === lines.units ? lines.text : null
+const NO_LINES = 'refused before any agent: `standing` is not the standing lines whole — pass the {text, units} object `uv run python infra/scripts/launch-read.py args` prints from .claude/skills/zcrypto-plan-review/references/standing-lines.md as printed, never a path and never a text retyped or cut'
+if (!repo || !range || !tip || !reportDir || badRanges || badModel || !LINES) throw new Error(!LINES ? NO_LINES : 'args: {repo, range, tip, reportDir, standing, worktree?, model?: opus, the graders\' floor and cap, ranges?: [{label, range}] — labels unique, 1 to 32 of lowercase, digits and dashes, none opening with a dash; ranges `a..b` chained from the opening of `range` to its close, none empty —, rulings?}')
 
 // --- shared with review.js and re-review.js; tests/test_review_workflows.py holds GRADING and RULES equal across the three ---
 const GRADING = `Critical = a defect that reaches the operator as a traceback, silently degrades a report, refuses something legitimate, instructs the operator to destroy or invalidate data, or changes live-trade-path behaviour no test drives; a count that reads 0 over a set that misses the violation's usual shape; a guard that passes when it should refuse. Important = a claim a commit message makes that does not reproduce with the command it quotes, a probe verdict earned by something other than the guard it names, a number typed rather than pasted from the run it describes, a test that can pass vacuously, prose that, acted on as written, breaks something no test stops, or a change that alters behaviour or a guard's reach whatever its size. Minor = everything else in prose: wrong, dead, self-contradictory, naming a site a reader cannot find, or a comment or docstring a reader would not act on.`
 const SCOPE = `Run no pytest and no mutate-probe: this read reads, the review's lenses run; re-derive a number only where the range's correctness rests on it, by grep, read or a scratch interpreter over the text; never run the full suite, prose-chars or the whole count list — they are CI's and the author's. About 40 tool calls: when the range is graded, stop and write.`
-const RULES = `READ-ONLY in the repo checkout, \`.local/\` included — gitignored is not outside it: no edits, no commits, no checkout, no stash. Plain blocking commands only, no background jobs, no subagents, and no agent tools (\`ListAgents\`, \`SendMessage\`): you read a range, you do not coordinate. Never run \`docker inspect\`, \`ansible-inventory\`, ssh, or \`infra/scripts/host-run.sh\` without \`--judge\`; the data root under data/ is unversioned and read-only for you. Never run \`ansible-playbook\` in any form, against localhost or any inventory: this workstation is the fleet host zcrypto-ops, a live venue-facing node, and a play rendered against it is a play run on it.`
+const RULES = `The standing lines below this paragraph bind you, "the brief" in them being this prompt; what a reader adds to them: READ-ONLY in the repo checkout, \`.local/\` included — gitignored is not outside it: no edits, no commits, no checkout, no stash; the data root under data/ is unversioned and read-only for you. You read a range, you do not coordinate. Never run \`ansible-playbook\` in any form, against localhost or any inventory, the commit gate's syntax check the lines allow included: a play rendered against this workstation is a play run on it.`
 const OWN_CHECKOUT = (label) => `Run every git command with \`-C ${repo}\` and read files at the tip with \`git -C ${repo} show ${tip}:<path>\`. Other graders read sibling ranges of this branch at the same time, so a probe or a drive that must execute the range's code runs in a detached worktree of your own — \`git -C ${repo} worktree add --detach ${reportDir}/wt-pre-${label} ${tip}\`, removed with \`git worktree remove --force\` before you return — never in the checkout and never in another grader's worktree, and never for reading: a worktree costs a venv sync, and a docs range needs none.`
 const CHECKOUT = worktree
   ? `Run every git command with \`-C ${repo}\`. A detached worktree at the tip, already synced, is at ${worktree}: run probes and drives there — you are its only user — and never create, remove or check out a worktree.`
@@ -46,8 +48,8 @@ const CLAIM = {
   properties: {
     commit: { type: 'string' },
     claim: { type: 'string', description: 'one claim the message makes, in its words' },
-    disposition: { type: 'string', enum: ['reproduces', 'does-not-reproduce', 'not-checkable', 'beyond-the-message-rule'] },
-    by: { type: 'string', description: 'the command re-run and what it printed, or why it cannot be run' },
+    disposition: { type: 'string', enum: ['reproduces', 'does-not-reproduce'] },
+    by: { type: 'string', description: 'the command re-run and what it printed' },
   },
   required: ['commit', 'claim', 'disposition', 'by'],
 }
@@ -88,6 +90,8 @@ const REPORT = {
 // --- the grader --------------------------------------------------------------------------------
 const promptFor = (slice) => `You are the pre-reviewer of \`git log ${slice ? slice.range : range}\` at tip \`${tip}\` in ${repo}, a different agent from the author, run before any review.${slice ? ` That range is the slice \`${slice.label}\` of the branch range \`${range}\`; other graders read its other slices now, so grade what THIS slice's commits add or change and leave a site only another slice touches to its grader.` : ''} ${RULES} ${slice ? OWN_CHECKOUT(slice.label) : CHECKOUT} ${SCOPE} Grading: ${GRADING}
 
+${LINES}
+
 Four things, each against the tree at the tip, none on trust:
 
 1. PROSE. Every comment, docstring, topic sentence and operator-facing string the range adds or changes — graded as it stands at the tip in the whole docstring or comment block a hunk lands in, plus the module docstring or header of each touched file, not the added lines alone, because a phrase per commit accretes into repetition. Three questions: would a reader do something differently without it (name what)? Is every claim in it correct against the code and data? Does the same claim already stand elsewhere — in the code the prose describes, in a test that drives it, in an error string, in the rule or topic it cites, or in the range's commit messages (quote the sibling with path:line)? A durable file holds STATE and DECISIONS; an EVENT — what was measured, read, found or corrected — goes to the PR body, never into the code; an operator-facing string may carry an instruction and the one reason that stops the wrong move. A fenced block of a \`docs/plans/\` file is what a task wrote, graded once in the range whose commits landed that task's code, and never again against the code a later range changed: it is a row only where it was false when written.
@@ -96,7 +100,7 @@ The first question is asked of every PARAGRAPH of every site the range touches, 
 
 Return a row for a site that needs a change — \`trim\`, \`cut\`, or \`fix\` when the length stands and a claim in it does not — with the text to ship, verbatim — the WHOLE site as it should read, never a fragment with the rest declared unchanged, because the author replaces the site with it, and for a site inside a one-line table row that is the whole line, its other cells as they stand, since \`infra/scripts/fold-check.py\` matches a ship text to whole lines and a cell's fragment fails the fold — and never longer than what stands: a fix that lengthens a site is a \`cut\` you have not found yet; and a \`keep\` row for every paragraph of a site longer than eight lines that stands — a \`keep\` whose \`ship\` names no reason a reader would act on is not a keep, and the run reports it as a row you owe. A shorter site that stands as written is counted in \`graded\` and not listed, so the report is the exceptions and \`graded\` is the census.
 
-2. CLAIMS. Every claim a commit message in the range makes that a read can check — a count, a grep verdict, a citation, a "none left" — re-derived with the grep or read the message quotes (or the obvious one when it quotes none) and compared. A pytest result line was checked by the \`message-result-line\` commit-msg hook against the logged runs over its tree unless its commit predates or bypassed the hook, which no message shows, so it is disposition not-checkable either way, its \`by\` saying whether a command stands beside it (none beside it is the Minor; a stale line under a rebase is never Important). A claim that does not reproduce is disposition does-not-reproduce with what the read printed. A message carries what changed and its test command's result line: read those; a claim beyond them is reported as disposition beyond-the-message-rule, Minor, without re-deriving it, and it alone does not make the range unready — its remedy is the next message's discipline, never an amend.${rulings && (!slice || slice === FAN[FAN.length - 1]) ? ` The task loop's rulings are claims too: every line of ${rulings} carrying \`Ruling:\` or \`minor (deferred)\` is re-run like a message's claim, its commit the one it names or \`task-loop\`.` : ''}
+2. CLAIMS. Every claim a commit message in the range makes that a read can re-derive — a count, a grep verdict, a citation, a "none left" — re-derived with the grep or read the message quotes (or the obvious one when it quotes none) and compared: one that reproduces is disposition reproduces, one that does not is disposition does-not-reproduce with what the read printed. A pytest result line is not listed: the \`message-result-line\` commit-msg hook checks it against the logged runs over its tree. A message carries what changed and its test command's result line: a claim beyond them is not listed and not re-derived.${rulings && (!slice || slice === FAN[FAN.length - 1]) ? ` The task loop's rulings are claims too: every line of ${rulings} carrying \`Ruling:\` or \`minor (deferred)\` is re-run like a message's claim, its commit the one it names or \`task-loop\`.` : ''}
 
 3. PROBES. Every mutate-probe verdict a message records: apply the quoted mutation to a copy of the file and compile it (python -m py_compile, bash -n, node --check as the file demands) — a mutation that does not parse voids the verdict whatever the script printed. The probe itself is not re-run here: the review's guards lens re-runs every recorded verdict through its case.
 
@@ -142,8 +146,6 @@ const mute = report.prose.filter((p) => p.survives === 'keep' && saysNothing(p.s
 if (mute.length) log(`OWED: ${mute.length} \`keep\` row(s) name no reason a reader would act on — ${mute.join(', ')}`)
 log(`prose: ${report.graded} graded${FAN ? ' (summed over slices, so a site two slices graded counts twice)' : ''}, ${n(report.prose, (p) => p.survives === 'cut')} cut, ${n(report.prose, (p) => p.survives === 'trim')} trimmed, ${n(report.prose, (p) => p.survives === 'fix')} corrected, ${n(report.prose, (p) => p.survives === 'keep')} keep rows; claims: ${n(report.claims, (c) => c.disposition === 'does-not-reproduce')} do not reproduce; probes: ${n(report.probes, (p) => !p.mutationParses || !p.verdictReproduces)} void; class walk: ${n(report.classWalk, (w) => w.siblingsLeft.length)} fixes with siblings left; ready: ${report.ready}`)
 
-// --- Ledger: the row this read owes, appended by the read itself (a controller forgot it once and fold-check refused) ---
-phase('Ledger')
-const ledgerOut = await agent(`From the directory ${repo} run exactly this one command and return its stdout and stderr verbatim, nothing else, no other command: uv run python infra/scripts/review-ledger.py append ${reportDir} --kind pre-review --range ${range} --tip ${tip}`, { label: 'ledger', phase: 'Ledger', effort: 'low', agentType: 'general-purpose', model: model || 'opus' })
-log(`ledger: ${String(ledgerOut || '').trim().slice(0, 240) || 'the append agent returned nothing, as a clean append prints nothing — read ledger.jsonl before appending by hand'}`)
-return { ...report, row: { kind: 'pre-review', range, tip } }
+const append = `uv run python infra/scripts/review-ledger.py append ${reportDir} --kind pre-review --range ${range} --tip ${tip}`
+log('ROW: not appended by this read — run the returned `append`')
+return { ...report, row: { kind: 'pre-review', range, tip }, append }

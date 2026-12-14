@@ -44,12 +44,7 @@ def _pr(**over) -> dict:
         "number": 1,
         "headRefName": "feat/x",
         "baseRefName": "develop",
-        "state": "OPEN",
-        "isDraft": False,
         "mergeable": "MERGEABLE",
-        "mergeStateStatus": "CLEAN",
-        "reviewDecision": "",
-        "statusCheckRollup": [{"conclusion": "SUCCESS"}],
         "body": f"## Summary\n\nRead before push by: Claude Fable 5.1 at {TIP}\n\n- [x] done\n",
         "headRefOid": TIP,
     }
@@ -730,6 +725,71 @@ def test_a_records_branch_pr_is_judged_through_main_like_the_journals(monkeypatc
     assert expected in out, out
 
 
+PINS = "docs/reference/fleet-pins.md"
+DEPLOY_LOG = "docs/reference/deploy-log.jsonl"
+PINS_PR = {"headRefName": "chore/pins-after-the-converge", "body": "## Summary\n\nThe rows the converge booked.\n"}
+NO_READ = "no 'Read before push by:"
+
+
+@pytest.mark.parametrize("head_ref", [PINS_PR["headRefName"], "ops-journal", "records/pins", "dependabot/docker/alloy-1.9"])
+def test_a_pr_of_the_two_deploy_records_needs_no_read_line_on_any_branch(head_ref):
+    for files in ([PINS], [DEPLOY_LOG], [PINS, DEPLOY_LOG]):
+        assert _eval(_pr(body=PINS_PR["body"], headRefName=head_ref), files=files) == [], files
+
+
+@pytest.mark.parametrize("body", [_stale_body(), f"Read before push by: Claude Haiku 4.5 at {TIP}\n"], ids=["stale", "below-floor"])
+def test_a_deploy_records_pr_skips_the_read_line_arm_whole(body):
+    """The floor and the head check go with the line: the same body beside one other file is refused by each."""
+    assert _eval(_pr(body=body), files=[PINS, DEPLOY_LOG]) == []
+    assert len(_eval(_pr(body=body), files=[PINS, DEPLOY_LOG, "docs/reference/fleet.md"])) == 1
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        "docs/reference/fleet.md",
+        "docs/reference/fleet-pins.md.orig",
+        "archive/docs/reference/fleet-pins.md",
+        "docs/reference/deploy-log.jsonl/2026-12",
+        "docs/reference/ops-journal/2026-12.md",
+        "infra/ansible/group_vars/observed/alloy.yml",
+    ],
+)
+def test_a_deploy_records_pr_carrying_one_other_file_takes_every_arm(other):
+    fails = _eval(_pr(**PINS_PR), files=[PINS, DEPLOY_LOG, other])
+    assert len(fails) == 1 and fails[0].startswith(NO_READ), fails
+
+
+@pytest.mark.parametrize("files", [[], None], ids=["empty", "unfetched"])
+def test_a_pr_with_no_file_list_is_no_deploy_records_pr(files):
+    fails = _eval(_pr(**PINS_PR), files=files)
+    assert len(fails) == 1 and fails[0].startswith(NO_READ), fails
+
+
+PINS_ENTRY = {"filename": PINS, "status": "modified"}
+LOG_ENTRY = {"filename": DEPLOY_LOG, "status": "modified"}
+
+
+@pytest.mark.parametrize(
+    ("entries", "changed", "expected"),
+    [
+        ([PINS_ENTRY, LOG_ENTRY], [PINS, DEPLOY_LOG], "GATE PASSED"),
+        ([], [DEPLOY_LOG], "GATE PASSED"),
+        ([{"filename": "docs/reference/pins-2026.md", "previous_filename": PINS, "status": "renamed"}], [], NO_READ),
+        ([{"filename": PINS, "previous_filename": "docs/reference/pins-2026.md", "status": "renamed"}], [], NO_READ),
+        ([PINS_ENTRY], [PINS, "cli/x.py"], NO_READ),
+        ([], [], NO_READ),
+        ([], None, NO_READ),
+    ],
+    ids=["both", "clone-only", "renamed-out", "renamed-in", "clone-foreign-file", "both-empty", "empty-no-clone"],
+)
+def test_a_deploy_records_pr_is_judged_through_main_by_every_name_it_changed(monkeypatch, capsys, entries, changed, expected):
+    """The arm is reachable only if `main()` fetches the file list for a head of any name whose body has no read line."""
+    _main_over_files(monkeypatch, PINS_PR["body"], entries, changed=changed, headRefName=PINS_PR["headRefName"])
+    out = capsys.readouterr().out
+    assert expected in out, out
+
+
 def test_an_opus_read_on_an_empty_endpoint_answer_with_no_clone_list_is_an_unfetched_list(monkeypatch, capsys):
     assert _main_over_files(monkeypatch, _read_by("Claude Opus 4.8"), [], changed=None) == 1
     out = capsys.readouterr().out
@@ -1057,27 +1117,22 @@ def test_an_opus_read_with_no_file_list_fails():
     assert len(_eval(_pr(body=_read_by("Claude Opus 4.8")))) == 1
 
 
-def test_every_other_arm_still_fires():
-    pr = _pr(
-        baseRefName="main",
-        isDraft=True,
-        mergeable="UNKNOWN",
-        mergeStateStatus="BLOCKED",
-        reviewDecision="CHANGES_REQUESTED",
-        statusCheckRollup=[{"conclusion": "FAILURE"}, {"state": "PENDING"}],
-        body=f"Read before push by: Claude Fable 5.1 at {TIP}\n\n- [ ] not yet\n",
-    )
-    fails = _eval(pr)
-    assert [f.split(" ")[0] for f in fails] == [
-        "base",
-        "PR",
-        "mergeable='UNKNOWN'",
-        "mergeStateStatus=BLOCKED",
-        "reviewDecision=CHANGES_REQUESTED",
-        "1",
-        "1",
-        "PR",
-    ]
+GITHUBS_OWN = {
+    "state": "CLOSED",
+    "isDraft": True,
+    "mergeStateStatus": "BLOCKED",
+    "reviewDecision": "CHANGES_REQUESTED",
+    "statusCheckRollup": [{"conclusion": "FAILURE"}, {"state": "PENDING"}],
+}
+
+
+def test_the_base_and_mergeable_arms_fire_and_what_github_decides_is_not_read():
+    """The fields of GITHUBS_OWN are GitHub's to refuse: the gate reads none of them, nor a task-list box, and fetches none."""
+    body = f"Read before push by: Claude Fable 5.1 at {TIP}\n\n- [ ] not yet\n"
+    fails = _eval(_pr(baseRefName="main", mergeable="UNKNOWN", body=body, **GITHUBS_OWN))
+    assert [f.split(" ")[0] for f in fails] == ["base", "mergeable='UNKNOWN'"], fails
+    assert _eval(_pr(**GITHUBS_OWN)) == []
+    assert not set(GITHUBS_OWN) & set(gate.FIELDS.split(","))
 
 
 def test_the_fable_paths_subcommand_prints_the_gate_s_own_list():
@@ -1174,9 +1229,7 @@ def test_a_branch_that_cannot_be_fetched_is_one_refusal_not_a_crash(monkeypatch)
     ids=["cli", "pyproject", "lock", "docker", "rename", "rename-reversed"],
 )
 def test_a_behind_pr_touching_an_image_path_is_refused(changed, touched):
-    pr = _pr()
-    assert pr["mergeStateStatus"] == "CLEAN"
-    fails = _eval(pr, behind=True, changed=changed)
+    fails = _eval(_pr(), behind=True, changed=changed)
     assert len(fails) == 1, fails
     assert f"the diff touches {touched}," in fails[0] and "merge develop into the branch" in fails[0], fails[0]
 
@@ -1297,180 +1350,6 @@ def test_evaluate_carries_the_index_row_arm() -> None:
     """Wired into `evaluate`, not merely defined: unwiring it leaves every other case in this file green."""
     fails = _eval(_pr(number=99999, headRefName="docs/t0210-register-the-thing"))
     assert any("change-index" in f for f in fails), fails
-
-
-def test_an_unchecked_box_quoted_in_a_code_span_is_not_a_box() -> None:
-    """The marker inside a code span renders as text; the old substring test read it as an open item."""
-    body = f"## Summary\n\nRead before push by: Claude Fable 5.1 at {TIP}\n\nthe gate parses `- [ ]` items\n\n- [x] done\n"
-    assert not [f for f in _eval(_pr(body=body)) if "checklist" in f]
-
-
-def test_an_unchecked_box_in_a_fenced_block_is_not_a_box() -> None:
-    """A fenced block is code to a reader, so a list marker inside it is not a checklist item."""
-    body = f"## Summary\n\nRead before push by: Claude Fable 5.1 at {TIP}\n\n```\n- [ ] not a box\n```\n\n- [x] done\n"
-    assert not [f for f in _eval(_pr(body=body)) if "checklist" in f]
-
-
-def test_a_real_unchecked_box_still_fails() -> None:
-    """The two exemptions above must not have widened into ignoring the box the arm exists to catch."""
-    body = f"## Summary\n\nRead before push by: Claude Fable 5.1 at {TIP}\n\n- [ ] not done\n"
-    assert [f for f in _eval(_pr(body=body)) if "checklist" in f]
-
-
-def _boxed(body: str) -> bool:
-    return any(
-        "checklist" in f for f in _eval(_pr(body=f"## Summary\n\nRead before push by: Claude Fable 5.1 at {TIP}\n\n{body}\n"))
-    )
-
-
-def test_a_real_box_inside_details_is_still_a_box() -> None:
-    """GitHub renders a task list inside `<details>`; hiding it was the read-line rule leaking into gate 6."""
-    assert _boxed("<details>\n<summary>later</summary>\n\n- [ ] real\n\n</details>")
-
-
-def test_a_real_box_on_a_quoted_line_is_still_a_box() -> None:
-    """A blockquote is visible on the page, so a box inside it counts, its marker stripped before the match."""
-    assert _boxed("> - [ ] real") and _boxed("> > - [ ] nested quote")
-
-
-def test_the_star_and_numbered_spellings_are_boxes() -> None:
-    """The arm widened past `- [ ]` to every list marker CommonMark renders; nothing pinned the widening."""
-    assert _boxed("* [ ] real") and _boxed("+ [ ] real") and _boxed("1. [ ] real") and _boxed("1) [ ] real")
-
-
-def test_a_nested_box_is_a_box() -> None:
-    assert _boxed("- outer\n  - [ ] inner")
-
-
-def test_a_marker_that_is_only_text_is_not_a_box() -> None:
-    """A code span at the line's start, and a list item whose content is a code span, both render as text."""
-    assert not _boxed("`- [ ]` is the marker") and not _boxed("- `[ ]` is the marker's text")
-
-
-def test_a_box_inside_a_details_html_block_is_literal_text() -> None:
-    """With no blank line after `<summary>`, CommonMark keeps the HTML block open, and GitHub draws no box there."""
-    assert not _boxed("<details>\n<summary>later</summary>\n- [ ] literal\n</details>")
-    assert _boxed("<details>\n<summary>later</summary>\n\n- [ ] real\n\n</details>")
-
-
-def test_a_box_right_after_a_closing_details_tag_is_literal_text() -> None:
-    """The closing tag opens an HTML block of its own, to the next blank line."""
-    assert not _boxed("<details>\n\n- [x] done\n\n</details>\n- [ ] literal") and _boxed(
-        "<details>\n\n- [x] done\n\n</details>\n\n- [ ] real"
-    )
-
-
-def test_a_quoted_fence_or_comment_is_still_code() -> None:
-    """A fenced block or an HTML comment inside a blockquote renders as code or nothing, never as a task item --
-    while a plain quoted box in the same body is still a box, so this case fails in both directions."""
-    assert (
-        not _boxed("> ```\n> - [ ] in quoted code\n> ```")
-        and not _boxed("> <!--\n> - [ ] in quoted comment\n> -->")
-        and not _boxed("> > ```\n> > - [ ] nested\n> > ```")
-    )
-    assert _boxed("> ```\n> - [ ] in quoted code\n> ```\n\n> - [ ] real")
-
-
-def test_a_quoted_fence_inside_a_fence_does_not_close_it() -> None:
-    """Fence content is literal: a `> ```` line inside an open fence is code, not a quoted fence closing the block."""
-    assert not _boxed("```\n> ```\n- [ ] still inside the fence\n```")
-
-
-def test_a_quoted_fence_or_comment_ends_with_its_blockquote() -> None:
-    """Neither takes lazy continuation, so the blockquote's end closes it and a box after it is a rendered box."""
-    assert (
-        _boxed("> ```\n> code\n\n- [ ] real") and _boxed("> <!--\n> hidden\n\n- [ ] real") and _boxed("> ```\n> code\n- [ ] real")
-    )
-    assert not _boxed("> ```\n> - [ ] in quoted code\n\n> more quote")
-
-
-def test_a_quoted_fence_closed_by_an_unquoted_fence_line_opens_a_new_fence() -> None:
-    """The unquoted line ends the blockquote and starts a top-level fence that runs on, so nothing after it is a box."""
-    assert not _boxed("> ```\n```\n- [ ] after")
-
-
-def test_a_quoted_html_block_ends_with_its_blockquote() -> None:
-    """An HTML block takes no lazy continuation either, so the blockquote's end closes it and a box after it counts."""
-    assert _boxed("> <details>\n- [ ] real") and not _boxed("> <details>\n> - [ ] literal")
-
-
-def test_a_construct_two_quotes_deep_is_closed_by_a_line_one_quote_deep() -> None:
-    """A blockquote ends at the first line with fewer markers than it opened with, not only at an unquoted line."""
-    assert _boxed("> > ```\n> - [ ] real") and _boxed("> > <!--\n> - [ ] real")
-    assert not _boxed("> > ```\n> > - [ ] in code\n> more") and _boxed("> > ```\n> > - [ ] in code\n> > ```\n> > - [ ] later")
-
-
-def test_a_quote_marker_alone_is_content_to_an_unquoted_html_block() -> None:
-    """A `>`-only line is blank inside a quoted block and content inside an unquoted one, so each is measured at its own depth."""
-    assert (
-        not _boxed("<details>\n>\n- [ ] box") and _boxed("> <details>\n>\n> - [ ] x") and not _boxed("> <details>\n> >\n> - [ ] x")
-    )
-
-
-def test_a_deeper_quoted_fence_line_inside_a_quoted_fence_is_content() -> None:
-    """A fence opened one quote deep is closed by a one-quote line, not by a two-quote one, which is code to it."""
-    assert not _boxed("> ```\n> > ```\n> - [ ] after") and _boxed("> ```\n> ```\n> - [ ] after")
-
-
-def test_the_tail_of_a_block_comments_closing_line_is_not_a_box() -> None:
-    """The line carrying `-->` is the HTML block's last line, so a marker after it is raw text on the page, not a task
-    item; on the next line it is a box again."""
-    assert (
-        not _boxed("<!--\nhidden\n--> - [ ] box")
-        and not _boxed("> <!--\n> hidden\n> --> - [ ] box")
-        and _boxed("<!--\nhidden\n-->\n- [ ] box")
-    )
-
-
-def test_an_html_block_or_comment_admits_at_most_three_columns_of_indent() -> None:
-    """Four spaces, or a tab at the line's start, before the opener is an indented code block on the page, and a box
-    after it is drawn."""
-    assert not _boxed("## Checklist\n\n   <details>\n- [ ] unchecked")
-    assert _boxed("## Checklist\n\n    <details>\n- [ ] unchecked") and _boxed("## Checklist\n\n\t<details>\n- [ ] unchecked")
-    assert _boxed("## Checklist\n\n    <!--\n- [ ] unchecked") and _boxed("- notes\n    <details>\n- [ ] unchecked")
-
-
-def test_an_openers_indent_is_measured_as_the_page_measures_it() -> None:
-    """A tab after a quote marker expands from the line's start, so it stops two columns past the marker and opens a
-    block; a non-breaking space is content, not indent, so it opens nothing and the box after it is drawn."""
-    assert not _boxed("## C\n\n> \t<details>\n> - [ ] x") and not _boxed("## C\n\n>\t<details>\n> - [ ] x")
-    assert _boxed("## C\n\n\u00a0<details>\n- [ ] x")
-
-
-def test_a_quote_marker_is_indented_at_most_three_spaces() -> None:
-    """Four spaces, a tab or a non-breaking space before `>` make the line code or a paragraph, not a quote, so a
-    `<details>` there opens nothing and the quoted box on the next line is drawn; three spaces still quote."""
-    assert _boxed("    > <details>\n> - [ ] x") and _boxed("\t> <details>\n> - [ ] x") and _boxed("\u00a0> <details>\n> - [ ] x")
-    assert not _boxed("   > <details>\n> - [ ] x") and _boxed("   > - [ ] x")
-
-
-def test_a_tab_after_a_quote_marker_before_a_fence_is_a_fence() -> None:
-    """A tab expands from the line's start, so after a quote marker it stops two columns in and opens a fence; at
-    the line's own start it reaches column four, which is an indented code block, and the box after it is drawn."""
-    assert not _boxed("> \t```\n> - [ ] x\n> ```") and _boxed("\t```\n- [ ] x\n```")
-
-
-def test_a_box_behind_an_over_indented_quote_marker_still_counts() -> None:
-    """Four spaces before `>` is a list item's nested content or indented code, and the walk tracks no list; the marker
-    opens nothing and the box behind it counts, so the gate is loud where the page shows code and never silent
-    where it draws the box."""
-    assert _boxed("- item\n    > - [ ] x") and _boxed("- item\n    > > - [ ] x")
-
-
-def test_an_unknown_tag_hides_nothing_under_gate_6() -> None:
-    """`<detailsx>` is a spelling the block regex declines, and the closer-terminated `<details` arm is the read line's
-    alone, so under gate 6 the tag is content and the box past the blank line is counted, as the page draws it."""
-    assert _boxed("## C\n\n<detailsx>\n\n- [ ] real")
-
-
-def test_a_tag_condition_6_does_not_open_hides_nothing_under_gate_6() -> None:
-    """`<details-foo> text` is a paragraph on the page -- condition 6 wants a space, a tab, `>`, `/>` or the line's
-    end after the tag name -- and the box on the next line interrupts it, so gate 6 counts it; `<details>` and
-    `<details open>` still open the block that hides theirs."""
-    assert _boxed("## C\n\n<details-foo> text\n- [ ] real")
-    assert _boxed("<summary-x> text\n- [ ] real")
-    assert not _boxed("<details>\n- [ ] literal\n</details>")
-    assert not _boxed("<details open>\n- [ ] literal\n</details>")
 
 
 def test_a_commit_with_no_author_entries_withdraws_the_dependabot_exemption():
