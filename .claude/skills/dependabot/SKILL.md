@@ -68,7 +68,11 @@ uv run ruff format --check
 
 (We do not have a separate type-checker.)
 
-**The full suite does not run per PR**: each PR merges on its own CI green (§2d). After the last merge and Phase 3's sync, one local full run — at most two — goes on `develop`'s tip, from a scratch worktree with the main checkout's `data/` linked in and `TMPDIR` off `/tmp`: a lockfile change reaches the data-gated tests CI cannot run.
+**The full suite does not run per PR**: each PR merges on its own CI green (§2d). After the last merge and Phase 3's sync, a batch that moved the runtime package set takes one local full run — at most two — on `develop`'s tip, from a scratch worktree with the main checkout's `data/` linked in and `TMPDIR` off `/tmp`: a runtime package's move reaches the data-gated tests CI cannot run, and a batch that moved none leaves them to the nightly `zcrypto-data-gated-tests.timer`. Whether the set moved is read from the lock, never from the bumped package's group — a `dev` bump can move a shared transitive pin — with `<first>` the squash `gh pr view <the batch's first merged number> --json mergeCommit -q .mergeCommit.oid` prints; `runtime set moved` takes the run:
+
+```bash
+if git fetch -q origin develop; then D=.tmp/dependabot-runtime-set; i=0; for r in <first>^ origin/develop; do i=$((i+1)); mkdir -p "$D/$i"; git show "$r:pyproject.toml" > "$D/$i/pyproject.toml"; git show "$r:uv.lock" > "$D/$i/uv.lock"; uv export --frozen --no-dev --no-hashes --no-emit-project --no-header --project "$D/$i" -o "$D/$i.txt" > /dev/null || { echo "export failed at $r"; echo "export failed at $r" > "$D/$i.txt"; }; done; cmp -s "$D/1.txt" "$D/2.txt" && echo "runtime set unchanged" || echo "runtime set moved"; else echo "fetch failed: no reading, re-run"; fi
+```
 
 #### 2c. Auto-fix (if validation fails)
 
@@ -138,15 +142,15 @@ if run["s"] != "completed":
 print("success" if run["c"] in ("success", "neutral", "skipped") else f"failed ({run["c"]})")
 '
 
-# After the poll printed `success`, immediately before the squash, each its own command: the squash
+# After the poll printed `success`, immediately before the squash, its own command: the squash
 # bypasses infra/scripts/merge-gate.py, so it reads behind itself — a head lacking develop's tip
 # squashes onto a tree no suite ran. `rc 0` merges; `rc 1` goes back to §2a — a PR carrying a 2c fix
 # commit takes its read again over the rebased range, its `Read before push by:` line updated, before
 # the second push — and a second `rc 1` on the same PR stops and asks the user (escalation trigger
-# #6); any other answer stops. Unscoped on purpose: the paths whose push builds the engine image stay
-# in the one list the merge gate's test holds.
-git fetch origin develop
-git merge-base --is-ancestor origin/develop HEAD; echo "rc $?"
+# #6); any other answer stops. The `&&` keeps a failed fetch from printing `rc 0` over a stale ref.
+# Unscoped on purpose: the paths whose push builds the engine image stay in the one list the merge
+# gate's test holds.
+git fetch origin develop && git merge-base --is-ancestor origin/develop HEAD; echo "rc $?"
 
 # Merge ONLY after the poll above printed `success` and the read above printed `rc 0` — re-read both,
 # never infer them; an empty check list is pending, not green. No shell conditional here on purpose:
