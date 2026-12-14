@@ -47,6 +47,17 @@ def test_a_write_of_the_existing_memo_is_refused_even_after_a_read(hook, memo: P
     assert "use Edit" in r.stderr
 
 
+def test_a_write_of_an_existing_memo_the_hook_cannot_read_is_refused(hook, memo: Path):
+    memo.write_text("# memo\n")
+    memo.chmod(0)
+    try:
+        r = hook("pre-write", call("Write", memo))
+    finally:
+        memo.chmod(0o644)
+    assert r.returncode == 2
+    assert "use Edit" in r.stderr
+
+
 def test_an_edit_of_the_memo_needs_no_read(hook, memo: Path):
     memo.write_text("# memo\n")
     r = hook("pre-write", call("Edit", memo))
