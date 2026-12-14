@@ -295,9 +295,10 @@ def test_the_reads_a_range_owes_follow_the_files_it_changes(repo, paths, branch,
     assert (done.returncode, done.stdout.strip()) == (0, owed), done.stderr
 
 
-def test_a_file_renamed_out_of_docs_is_judged_by_both_names(repo):
-    _branch_changing(repo, "docs/research/notes.md")
-    _git(repo, "mv", "docs/research/notes.md", "notes.md")
+def test_a_file_renamed_into_docs_is_judged_by_both_names(repo):
+    _branch_changing(repo, "notes.md")
+    (repo / "docs/research").mkdir(parents=True)
+    _git(repo, "mv", "notes.md", "docs/research/notes.md")
     _git(repo, "commit", "-q", "-m", "moved")
     base = _git(repo, "rev-parse", "HEAD~1")
     done = _run("reads", "--repo", str(repo), "--base", base, "--tip", "HEAD")
