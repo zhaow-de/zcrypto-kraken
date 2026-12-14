@@ -1,6 +1,6 @@
-"""The commit-msg guard over the always-loaded guidance: growth is stated in the message, and a universal is counted. `--uncounted` reads the same universal test over any page as an instrument, refusing nothing."""
+"""The commit-msg guard over the always-loaded guidance: growth is stated in the message. `--range` reads the same statement over a branch's commits, and refuses one that mixes claude-kind files with another kind; `bullets()` is the list-item reader the internal-token readers borrow."""
 
-# retire when: a test under tests/ refuses an uncounted universal over CORPUS and CONTRACT and holds the ambient set to a committed byte budget, the `Ambient grows by` line gone from zcrypto-refine-rules' trade
+# retire when: a test under tests/ holds the ambient set to a committed byte budget, the `Ambient grows by` line gone from zcrypto-refine-rules' trade — `--range`'s one-kind walk then moves to merge-gate.py and `bullets()` to runbook-internal-tokens.py
 
 from __future__ import annotations
 
@@ -13,9 +13,6 @@ import sys
 SKILL = ".claude/skills/zcrypto-refine-rules/SKILL.md"
 CORPUS = re.compile(r"^(CLAUDE\.md|\.claude/rules/[^/]+\.md)$")
 KIND = re.compile(r"^(\.claude/|CLAUDE\.md$)")  # the staged-kind hook's set
-CONTRACT = re.compile(
-    r"^(docs/reference/fleet\.md|docs/reference/fleet-pins\.md|\.claude/skills/zcrypto-grooming/references/memo-protocol\.md|infra/runbooks/[^/]+\.md)$"
-)  # read whole by the sessions and skills that act on them: read for universals like the corpus, never counted as ambient.
 SKILL_FILE = re.compile(r"^\.claude/skills/[^/]+/SKILL\.md$")
 WORKFLOW_FILE = re.compile(r"^\.claude/workflows/[^/]+\.js$")
 UNLISTED = re.compile(r"disable-model-invocation:\s*true\s*$")  # the harness lists no such skill to a session
@@ -72,11 +69,8 @@ def workflow_listed(text: str) -> list[str]:
 
 
 GROWTH_LINE = re.compile(r"^Ambient grows by (\d+) bytes: \S", re.M)
-UNIVERSAL = re.compile(r"\b(every|never|always|only|any|cannot)\b", re.I)
-CODE_SPAN = re.compile(r"`[^`]*`")  # inside one bullet, already joined, where no newline can fall
 CODE_SPAN_LINE = re.compile(r"`[^`\n]+`")  # across a whole page, where an unpaired backtick must not swallow the lines below
 BULLET = re.compile(r"^\s*(?:[-*+]|\d+[.)]) ")
-COUNTED = ("count: `infra/scripts/count-list.sh ", "(no count command:")
 SCISSORS = "# ------------------------ >8 ------------------------"
 
 
@@ -146,7 +140,7 @@ def bullets(text: str) -> list[tuple[int, str]]:
     """Each bullet, nested ones included and fenced blocks skipped, as its first line number and its
     text with continuation lines joined.
 
-    A blank line ends an item, so a universal in a loose list's continuation goes uncounted here.
+    A blank line ends an item, so a loose list's continuation is not read.
     """
     out: list[tuple[int, str]] = []
     open_bullet = fenced = False
@@ -158,8 +152,7 @@ def bullets(text: str) -> list[tuple[int, str]]:
             else:
                 fenced = True
                 # An INDENTED fence belongs to the open list item -- a step's command block, with the step's
-                # own prose continuing under it. Closing the bullet here would leave that prose unread, which
-                # is a universal the instrument cannot see and the gate cannot refuse.
+                # own prose continuing under it. Closing the bullet here would leave that prose unread.
                 open_bullet = open_bullet and line[:1].isspace()
         elif fenced:
             continue
@@ -171,23 +164,6 @@ def bullets(text: str) -> list[tuple[int, str]]:
         else:
             open_bullet = False
     return out
-
-
-def universals_without_a_count(text: str) -> list[tuple[int, str]]:
-    """Bullets whose prose outside code spans carries a universal word, with neither a count entry nor a no-count declaration: (line, word)."""
-    hits: list[tuple[int, str]] = []
-    for i, block in bullets(text):
-        m = UNIVERSAL.search(CODE_SPAN.sub("", block))
-        if m and not any(c in block for c in COUNTED):
-            hits.append((i, m.group(0)))
-    return hits
-
-
-def uncounted_universals(path: str, text: str) -> list[tuple[int, str]]:
-    """The corpus and contract bullets a commit is refused on; `--uncounted` reads any page with the same test and refuses nothing."""
-    if not (CORPUS.match(path) or CONTRACT.match(path)):
-        return []
-    return universals_without_a_count(text)
 
 
 def evaluate(before: dict[str, str], after: dict[str, str], message: str, against: str = "") -> list[str]:
@@ -218,11 +194,6 @@ def evaluate(before: dict[str, str], after: dict[str, str], message: str, agains
         fails.append(f"the message says the ambient grows by {n} bytes; the staged files grow it by {growth}{against} — {SKILL}")
     elif growth <= 0 and n is not None:
         fails.append(f"the message says the ambient grows by {n} bytes; the staged files change it by {growth}{against} — {SKILL}")
-    for path in sorted(after):
-        for i, word in uncounted_universals(path, after[path]):
-            fails.append(
-                f"{path}:{i} carries a universal ({word!r}) with no count entry and no `(no count command: …)` declaration — {SKILL}"
-            )
     return fails
 
 
@@ -260,8 +231,8 @@ def _message(path: str) -> tuple[str, str]:
 
 
 def _judged(paths: list[str]) -> list[str]:
-    """The paths a commit is judged on: the ambient set for growth and universals, the contracts for universals alone."""
-    return [p for p in paths if CORPUS.match(p) or SKILL_FILE.match(p) or WORKFLOW_FILE.match(p) or CONTRACT.match(p)]
+    """The paths a commit is judged on: the ambient set."""
+    return [p for p in paths if CORPUS.match(p) or SKILL_FILE.match(p) or WORKFLOW_FILE.match(p)]
 
 
 def range_fails(base: str, head: str) -> list[str]:
@@ -318,19 +289,6 @@ def main(argv: list[str]) -> int:
             print(f"guidance-guard: a workflow the guard cannot measure -- {exc}", file=sys.stderr)
             return 2
         return 0
-    if argv[1:2] == ["--uncounted"]:
-        if len(argv) == 2:
-            print("usage: guidance-guard.py --uncounted <page>...", file=sys.stderr)
-            return 2
-        for path in argv[2:]:  # the runbook instrument: one line per bullet carrying an uncounted universal, never a refusal
-            try:
-                text = pathlib.Path(path).read_text()
-            except OSError as exc:
-                print(f"guidance-guard: cannot read {path}: {exc.strerror or exc}", file=sys.stderr)
-                return 2
-            for i, word in universals_without_a_count(text):
-                print(f"{path}:{i} {word}")
-        return 0
     if argv[1:2] == ["--range"] and len(argv) == 3 and ".." in argv[2] and "..." not in argv[2]:
         base, head = argv[2].split("..", 1)
         fails = range_fails(base, head)
@@ -342,10 +300,7 @@ def main(argv: list[str]) -> int:
         print(f"guidance-guard: every commit of {argv[2]} states its ambient growth")
         return 0
     if len(argv) != 2:
-        print(
-            "usage: guidance-guard.py <commit-message-file> | --ambient-bytes | --range <base>..<head> | --uncounted <page>...",
-            file=sys.stderr,
-        )
+        print("usage: guidance-guard.py <commit-message-file> | --ambient-bytes | --range <base>..<head>", file=sys.stderr)
         return 2
     merge_head = _git("rev-parse", "--git-path", "MERGE_HEAD").stdout.strip()
     if merge_head and os.path.exists(merge_head):

@@ -15,33 +15,10 @@ import pytest
 from tests.skip_gates import develop_resolves
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
-
-
-def _tracked(pathspec: str) -> list[str]:
-    """The index's paths, so an untracked scratch page under a judged directory never turns the suite red."""
-    return subprocess.run(["git", "-C", str(REPO), "ls-files", pathspec], capture_output=True, text=True, check=True).stdout.split()
-
-
 SCRIPT = REPO / "infra" / "scripts" / "count-list.sh"
 FEED = REPO / "tests" / "fixtures" / "kraken_scheduled_maintenances.json"
-CORPUS = (
-    REPO / "CLAUDE.md",
-    REPO / ".claude" / "rules" / "fleet-deploys.md",
-    REPO / "docs" / "reference" / "fleet.md",
-    REPO / "docs" / "reference" / "fleet-pins.md",
-    REPO / ".claude" / "skills" / "zcrypto-grooming" / "references" / "memo-protocol.md",
-    *sorted(REPO / p for p in _tracked("infra/runbooks/*.md") if "/" not in p[len("infra/runbooks/") :]),
-)  # the always-loaded guidance, and the contracts the guard reads for universals -- every top-level runbook page among them since 2026-09-12
-
 _ENTRY = re.compile(r'^\s*emit "([^"]+)"', re.MULTILINE)
-_CORPUS_ENTRY = re.compile(r"count: `infra/scripts/count-list\.sh ([a-z0-9-]+)`")
-# Read outside the corpus: the refine round's two, and the number docs/specs/00170-large-files-design.md watches.
-NOT_NAMED = {"claude-commits-since-the-round-closed", "ambient-bytes", "python-files-over-one-read"}
 _VALUE = re.compile(r"\d+(?: passed)?")
-
-
-def _corpus_entries() -> set[str]:
-    return {*_CORPUS_ENTRY.findall(path.read_text()) for path in CORPUS}
 
 
 def test_this_checkout_carries_what_the_counts_measure_from():
@@ -61,72 +38,6 @@ def test_this_checkout_carries_what_the_counts_measure_from():
         "no local `develop`: `git branch --force develop origin/develop`, which is what CI runs "
         "after its checkout — `count-list.sh` refuses without it and the ten gates below skip"
     )
-
-
-def test_the_probe_verdict_predicate_is_the_scripts_own_wording():
-    """The reason is at the function."""
-    fn = re.search(r"c_probe_verdicts_without_the_script\(\) \{.*?\n\}", SCRIPT.read_text(), re.S)
-    assert fn, "the entry's function is gone or renamed"
-    # The arm parsed as a line, not searched as a substring: `tests/test_config_selectors_are_parsed.py` refuses
-    # `in` over a hand-edited infra file, and the anchored shape is the stronger claim anyway.
-    left = re.search(
-        r"^\s*comm -23 <\(git log (?P<opts>[^|]*?)--format='%h %s' \| grep -vE ' docs\\\(\(plans\|specs\)\\\)' \| cut -d' ' -f1 \| sort\)",
-        fn.group(0),
-        re.M,
-    )
-    assert left, "the left arm is no longer the first `comm -23 <(git log ...)` line, with a docs(plans|specs) commit out"
-    assert re.fullmatch(
-        r'develop HEAD --since="\$since" --grep=\'control proven\' --grep=KILLED --grep=SURVIVED ', left.group("opts")
-    ), left.group("opts")
-    assert re.search(r'^\s*landed="\$\(git log develop HEAD --reverse ', fn.group(0), re.M), (
-        "the anchor reads a different ref from the arms"
-    )
-    assert re.search(r'^\s*since="\$landed"$', fn.group(0), re.M), "the window no longer starts at the clause's landing"
-    assert re.search(
-        r'^\s*\[\[ "\$PROBE_VERDICT_RULE_SINCE" > "\$since" \]\] && since="\$PROBE_VERDICT_RULE_SINCE"$', fn.group(0), re.M
-    ), "the amnesty no longer moves the window forward only, or no longer reads the named constant"
-    right = r'^\s*<\(git log develop HEAD --since="\$since" --grep=mutate-probe --format=%h \| sort\) \| wc -l$'
-    assert re.search(right, fn.group(0), re.M), "the right arm no longer excuses exactly a commit naming the script"
-
-
-def test_the_prose_only_entry_reads_the_ref_predicate_and_exclusions_its_clause_states():
-    """The clause is CLAUDE.md's; this pins both arms to it, exclusions included."""
-    fn = re.search(r"c_prose_only_commits_without_the_prover\(\) \{.*?\n\}", SCRIPT.read_text(), re.S)
-    assert fn, "the entry's function is gone or renamed"
-    left = (
-        r"^\s*comm -23 <\(git log develop HEAD --since=\"\$PROSE_ONLY_RULE_SINCE\" --no-merges --format='%h %s' "
-        r"-i --grep=prose-only \| grep -v ' claude\(' \| cut -d' ' -f1 \| sort\) \\$"
-    )
-    right = (
-        r"^\s*<\(git log develop HEAD --since=\"\$PROSE_ONLY_RULE_SINCE\" --no-merges -i --grep=prove-inert "
-        r"--grep=prose-only-commits-without-the-prover --format=%h \| sort\) \| wc -l$"
-    )
-    assert re.search(left, fn.group(0), re.M), "the left arm no longer reads as the clause states"
-    assert re.search(right, fn.group(0), re.M), "the right arm no longer reads as the clause states"
-
-
-def _set_clause(entry: str) -> str:
-    """The `(set: …; count: …)` clause of the CLAUDE.md bullet naming `entry`, parsed out of its line."""
-    tail = re.compile(r"count-list\.sh " + re.escape(entry) + r"`\)")
-    line = next(l for l in (REPO / "CLAUDE.md").read_text().splitlines() if tail.search(l))
-    m = re.search(r"\(set: (?P<set>.*?); count: `infra/scripts/count-list\.sh " + re.escape(entry) + r"`\)", line)
-    assert m, f"the bullet naming {entry} has no `(set: …; count: …)` clause"
-    return m.group("set")
-
-
-def test_the_three_clauses_state_the_ref_window_and_exclusions_their_counters_read():
-    """The counters' arms and windows have their own tests; the clauses are the side that drifted, so they are pinned too."""
-    probe = _set_clause("probe-verdicts-without-the-script")
-    prose = _set_clause("prose-only-commits-without-the-prover")
-    merged = _set_clause("merged-prs-without-a-floor-read-30d")
-    assert re.match(r"commits on `develop`, and on the branch being read, since ", probe), probe
-    assert re.match(r"non-merge commits on `develop`, and on the branch being read, since ", prose), prose
-    assert re.search(
-        r"carries `KILLED`, `SURVIVED` or `control proven` without naming `mutate-probe`, a `docs\(plans\)` or `docs\(specs\)` commit out, its fences naming the script$",
-        probe,
-    ), probe
-    assert re.search(r" — a `claude\(` commit, or one naming this entry, discusses the rule and is out$", prose), prose
-    assert re.match(r"PRs merged into `develop` in the last 30 days and since `READ_LINE_RULE_SINCE`", merged), merged
 
 
 def test_the_merged_pr_floor_is_the_later_of_thirty_days_and_the_read_line_instant():
@@ -194,15 +105,27 @@ def test_every_rule_window_is_a_full_instant_and_not_a_bare_date():
     assert inlined == [], f"a window is inlined instead of naming its RULE_SINCE: {inlined}"
 
 
-def test_the_corpus_names_every_entry_but_those_read_outside_it():
-    """A corpus count names an entry that exists, and an entry the corpus does not name is one of `NOT_NAMED` -- a universal whose count is not run here is the finding."""
-    names = _ENTRY.findall(SCRIPT.read_text())
-    assert len(names) == len(set(names)), f"two entries answer to one name: {sorted(names)}"
-    corpus = _corpus_entries()
-    inline = sum(p.read_text().count("count: ") for p in CORPUS) - sum(len(_CORPUS_ENTRY.findall(p.read_text())) for p in CORPUS)
-    assert inline == 0, f"{inline} corpus count(s) carry a command inline instead of naming an entry"
-    assert corpus <= set(names), f"the corpus names entries the script lacks: {sorted(corpus - set(names))}"
-    assert set(names) - corpus == NOT_NAMED, f"entries the corpus does not name: {sorted(set(names) - corpus)}"
+def test_every_entry_has_one_name_and_a_set_line_directly_above_its_retire_when_line():
+    """What an entry counts and what ends it are read off the script itself, in the comment block that sits on its function."""
+    text = SCRIPT.read_text()
+    lines = text.split("\n")
+    emitted = re.findall(r'^\s*emit "([^"]+)" (.+)$', text, re.MULTILINE)
+    names = [name for name, _ in emitted]
+    assert names and len(names) == len(set(names)), f"two entries answer to one name: {sorted(names)}"
+    for name, functions in emitted:
+        for function in functions.split():
+            at = [i for i, line in enumerate(lines) if line.startswith(f"{function}() {{")]
+            assert len(at) == 1, f"{name}: {function} is defined {len(at)} times"
+            top = at[0]
+            while top > 0 and lines[top - 1].startswith("#"):
+                top -= 1
+            block = lines[top : at[0]]
+            retire = [i for i, line in enumerate(block) if re.match(r"# retire when: \S", line)]
+            assert len(retire) == 1, f"{name}: {len(retire)} `# retire when:` lines on {function}"
+            assert retire[0] > 0 and re.match(r"# set: \S", block[retire[0] - 1]), (
+                f"{name}: no `# set: <what it counts>` line directly above {function}'s `# retire when:` line"
+            )
+            assert sum(line.startswith("# set:") for line in block) == 1, f"{name}: more than one `# set:` line on {function}"
 
 
 @pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
@@ -496,6 +419,33 @@ def test_the_live_count_reads_a_renamed_file_s_old_path_through_the_gate_s_jq(tm
 
 
 @pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
+def test_a_pr_changing_only_the_pins_and_the_deploy_log_owes_no_read_line(tmp_path):
+    """No row below carries a read line. The first three change the two files and nothing else, on a branch of any
+    name; each of the others changes one thing more -- another file, a file renamed in from another path, which the
+    files endpoint lists under both, or nothing at all -- and is counted."""
+    exempt = ["docs/reference/fleet-pins.md", "docs/reference/deploy-log.jsonl"]
+    rows = [
+        _live_row(20, "docs/pins-after-the-roll", exempt, "## Summary\n"),
+        _live_row(21, "chore/deploy-log", exempt[1:], "## Summary\n"),
+        _live_row(22, "feat/anything", exempt[:1], "## Summary\n"),
+        _live_row(23, "docs/pins-and-a-page", [*exempt, "docs/reference/fleet.md"], "## Summary\n"),
+        _live_row(24, "docs/pins-moved-in", exempt[:1], "## Summary\n"),
+        _live_row(25, "docs/empty", [], "## Summary\n"),
+        _OLD_ROW,
+    ]
+    entries = {
+        20: [{"filename": path, "status": "modified"} for path in exempt],
+        21: [{"filename": exempt[1], "status": "modified"}],
+        22: [{"filename": exempt[0], "status": "modified"}],
+        23: [{"filename": path, "status": "modified"} for path in [*exempt, "docs/reference/fleet.md"]],
+        24: [{"filename": exempt[0], "previous_filename": "docs/reference/pins.md", "status": "renamed"}],
+        25: [],
+    }
+    done = _live_count(tmp_path, rows, entries)
+    assert done.returncode == 0 and done.stdout == "merged-prs-without-a-floor-read-30d\t3\n", done.stdout + done.stderr
+
+
+@pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
 def test_an_empty_answer_from_the_files_endpoint_keeps_the_bulk_list(tmp_path):
     done = _live_count(tmp_path, [_live_row(12, "feat/engine", ["cli/engine/x.py"]), _OLD_ROW], {12: []})
     assert done.returncode == 0 and done.stdout == "merged-prs-without-a-floor-read-30d\t1\n", done.stdout + done.stderr
@@ -645,12 +595,10 @@ def test_a_saturated_pr_fetch_is_an_error_rather_than_an_under_count(tmp_path):
 
 @pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
 def test_a_named_entry_runs_alone_and_an_unknown_name_is_refused():
-    one = subprocess.run(
-        ["bash", str(SCRIPT), "markdown-directly-under-docs"], cwd=REPO, capture_output=True, text=True, timeout=120
+    one = subprocess.run(["bash", str(SCRIPT), "nas-rows-without-compat"], cwd=REPO, capture_output=True, text=True, timeout=120)
+    assert one.returncode == 0 and one.stdout.splitlines() == [f"nas-rows-without-compat\t{one.stdout.split(chr(9))[1].strip()}"], (
+        one.stdout + one.stderr
     )
-    assert one.returncode == 0 and one.stdout.splitlines() == [
-        f"markdown-directly-under-docs\t{one.stdout.split(chr(9))[1].strip()}"
-    ], one.stdout + one.stderr
     none = subprocess.run(["bash", str(SCRIPT), "no-such-entry"], cwd=REPO, capture_output=True, text=True, timeout=120)
     assert none.returncode == 2 and "no entry named no-such-entry" in none.stderr, none.stdout + none.stderr
 

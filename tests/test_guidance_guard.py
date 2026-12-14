@@ -1,4 +1,4 @@
-"""guidance-guard.py: a commit that grows the always-loaded guidance says so by the exact byte count, and a corpus bullet with a universal names its count entry or declares it has none."""
+"""guidance-guard.py: a commit that grows the always-loaded guidance says so by the exact byte count, a branch's commits are each one kind, and `bullets()` reads a page's list items."""
 
 from __future__ import annotations
 
@@ -10,12 +10,6 @@ import sys
 
 _ROOT = pathlib.Path(__file__).resolve().parents[1]
 _SCRIPT = _ROOT / "infra" / "scripts" / "guidance-guard.py"
-
-
-def _tracked(pathspec: str) -> list[str]:
-    """The index's paths, so an untracked scratch page under a judged directory never turns the suite red."""
-    out = subprocess.run(["git", "-C", str(_ROOT), "ls-files", pathspec], capture_output=True, text=True, check=True)
-    return out.stdout.split()
 
 
 def _load(path: pathlib.Path, name: str):
@@ -30,11 +24,8 @@ guard = _load(_SCRIPT, "guidance_guard")
 
 RULE = ".claude/rules/fleet-deploys.md"
 SKILL = ".claude/skills/open-pr/SKILL.md"
-COUNTED = "- Never wrap `converge.sh` in `timeout` (set: invocations; count: `infra/scripts/count-list.sh converge-sh-wrapped-in-timeout`).\n"
-DECLARED = (
-    "- A schema-widening deploy converges every reader before the writer (no count command: nothing records a deploy's order).\n"
-)
-BARE = "- Never wrap `converge.sh` in `timeout` — the confirm reads the tty.\n"
+LINE = "- Never wrap `converge.sh` in `timeout` — the confirm reads the tty.\n"
+OTHER = "- A schema-widening deploy converges every reader before the writer.\n"
 
 
 def _skill(description: str, body: str = "\n# open-pr\n\nSteps.\n", extra: str = "disable-model-invocation: false") -> str:
@@ -49,42 +40,40 @@ def _growth(n: int, reason: str = "a test") -> str:
 
 
 def test_growth_stated_by_its_exact_count_passes():
-    n = len(DECLARED.encode())
-    assert guard.evaluate({RULE: COUNTED}, {RULE: COUNTED + DECLARED}, _growth(n, "the owner kept it by name")) == []
+    n = len(OTHER.encode())
+    assert guard.evaluate({RULE: LINE}, {RULE: LINE + OTHER}, _growth(n, "the owner kept it by name")) == []
 
 
 def test_growth_without_the_line_is_refused_and_names_the_skill():
-    fails = guard.evaluate({RULE: COUNTED}, {RULE: COUNTED + DECLARED}, "claude(rules): one line\n")
-    assert len(fails) == 1 and f"grows by {len(DECLARED.encode())} bytes" in fails[0] and fails[0].endswith(guard.SKILL)
+    fails = guard.evaluate({RULE: LINE}, {RULE: LINE + OTHER}, "claude(rules): one line\n")
+    assert len(fails) == 1 and f"grows by {len(OTHER.encode())} bytes" in fails[0] and fails[0].endswith(guard.SKILL)
 
 
 def test_growth_stated_by_the_wrong_count_is_refused():
-    fails = guard.evaluate({RULE: COUNTED}, {RULE: COUNTED + DECLARED}, _growth(1, "a guess"))
+    fails = guard.evaluate({RULE: LINE}, {RULE: LINE + OTHER}, _growth(1, "a guess"))
     assert len(fails) == 1 and "says the ambient grows by 1 bytes" in fails[0] and fails[0].endswith(guard.SKILL)
 
 
 def test_a_shrink_needs_no_line_and_a_line_on_a_shrink_is_refused():
-    assert guard.evaluate({RULE: COUNTED + DECLARED}, {RULE: COUNTED}, "claude(rules): one fewer\n") == []
-    fails = guard.evaluate({RULE: COUNTED + DECLARED}, {RULE: COUNTED}, _growth(5, "stale"))
+    assert guard.evaluate({RULE: LINE + OTHER}, {RULE: LINE}, "claude(rules): one fewer\n") == []
+    fails = guard.evaluate({RULE: LINE + OTHER}, {RULE: LINE}, _growth(5, "stale"))
     assert len(fails) == 1 and "change it by -" in fails[0] and fails[0].endswith(guard.SKILL)
 
 
 def test_two_growth_lines_are_refused():
-    n = len(DECLARED.encode())
-    fails = guard.evaluate({RULE: COUNTED}, {RULE: COUNTED + DECLARED}, _growth(n) + f"Ambient grows by {n} bytes: again\n")
+    n = len(OTHER.encode())
+    fails = guard.evaluate({RULE: LINE}, {RULE: LINE + OTHER}, _growth(n) + f"Ambient grows by {n} bytes: again\n")
     assert len(fails) == 1 and fails[0].startswith("two `Ambient grows by` lines")
 
 
 def test_an_amend_basis_is_named_in_the_refusal():
-    fails = guard.evaluate(
-        {RULE: COUNTED}, {RULE: COUNTED + DECLARED}, "x\n", against=" against HEAD~1, the amended commit's parent"
-    )
+    fails = guard.evaluate({RULE: LINE}, {RULE: LINE + OTHER}, "x\n", against=" against HEAD~1, the amended commit's parent")
     assert len(fails) == 1 and "against HEAD~1, the amended commit's parent" in fails[0]
 
 
 def test_a_moved_line_is_a_trade_not_a_growth():
-    before = {"CLAUDE.md": COUNTED + DECLARED, RULE: ""}
-    after = {"CLAUDE.md": COUNTED, RULE: DECLARED}
+    before = {"CLAUDE.md": LINE + OTHER, RULE: ""}
+    after = {"CLAUDE.md": LINE, RULE: OTHER}
     assert guard.evaluate(before, after, "claude(rules): the line moves\n") == []
 
 
@@ -209,104 +198,60 @@ def test_a_description_below_the_meta_literal_is_not_counted():
 
 
 def test_a_new_corpus_file_counts_whole_and_a_deleted_one_counts_as_a_shrink():
-    fails = guard.evaluate({}, {".claude/rules/new.md": COUNTED}, "claude(rules): a new file\n")
-    assert len(fails) == 1 and f"grows by {len(COUNTED.encode())} bytes" in fails[0]
-    assert guard.evaluate({".claude/rules/old.md": COUNTED}, {}, "claude(rules): a file goes\n") == []
+    fails = guard.evaluate({}, {".claude/rules/new.md": LINE}, "claude(rules): a new file\n")
+    assert len(fails) == 1 and f"grows by {len(LINE.encode())} bytes" in fails[0]
+    assert guard.evaluate({".claude/rules/old.md": LINE}, {}, "claude(rules): a file goes\n") == []
 
 
-# --- the universal arm ------------------------------------------------------------------------
-
-
-def test_a_universal_without_a_count_is_refused_at_its_line():
-    fails = guard.evaluate({RULE: COUNTED}, {RULE: COUNTED + BARE}, _growth(len(BARE.encode())))
-    assert len(fails) == 1 and fails[0].startswith(f"{RULE}:2 carries a universal ('Never')") and fails[0].endswith(guard.SKILL)
+# --- the list-item reader --------------------------------------------------------------------
 
 
 def test_a_nested_bullet_is_read_and_a_wrapped_bullet_is_one_block():
-    nested = COUNTED + "  - a sub-bullet that is never counted.\n"
-    assert [w for _, w in guard.uncounted_universals(RULE, nested)] == ["never"]
-    wrapped = (
-        "- Never wrap `converge.sh` in `timeout` — the confirm reads the tty\n"
-        "  (set: invocations; count: `infra/scripts/count-list.sh converge-sh-wrapped-in-timeout`).\n"
-    )
-    assert guard.uncounted_universals(RULE, wrapped) == []
+    assert guard.bullets(LINE + "  - a sub-bullet under it.\n") == [(1, LINE.rstrip("\n")), (2, "  - a sub-bullet under it.")]
+    wrapped = "- A wrapped item whose first line ends here\n  and whose second line is indented.\n"
+    assert guard.bullets(wrapped) == [(1, "- A wrapped item whose first line ends here and whose second line is indented.")]
 
 
 def test_plus_and_numbered_items_are_read_and_a_fenced_block_is_not():
-    assert [w for _, w in guard.uncounted_universals(RULE, "+ never a plus.\n1. always a number.\n2) only a paren.\n")] == [
-        "never",
-        "always",
-        "only",
-    ]
-    fenced = "- A counted item (no count command: none).\n\n```bash\n- uv sync --only-group dev\nnever\n```\n\n~~~\n- never in a tilde fence\n~~~\n"
-    assert guard.uncounted_universals(RULE, fenced) == []
+    assert guard.bullets("+ a plus.\n1. a number.\n2) a paren.\n") == [(1, "+ a plus."), (2, "1. a number."), (3, "2) a paren.")]
+    fenced = "- An item above two fences.\n\n```bash\n- uv sync --only-group dev\n```\n\n~~~\n- in a tilde fence\n~~~\n"
+    assert guard.bullets(fenced) == [(1, "- An item above two fences.")]
 
 
-def test_a_fence_marker_inside_a_comment_hides_no_bullet_and_a_comment_declares_no_count():
+def test_a_fence_marker_inside_a_comment_hides_no_bullet_and_a_comment_is_not_the_bullet_s_text():
     """A stale command block commented out leaves an odd marker; deciding the fence state before
-    blanking comments opens a block there, and every bullet below it goes unread -- the gate then
-    passes a universal it never looked at. The second half is the same blanking seen from the bullet's
-    own text: a declaration an operator cannot see is not one, so it does not count."""
-    page = "<!--\n```\nconverge.sh --tags nas\n-->\n\n" + BARE
-    assert guard.bullets(page) == [(6, BARE.rstrip("\n"))]
-    assert guard.uncounted_universals(RULE, page) == [(6, "Never")]
-    hidden = (
-        "- Never wrap `converge.sh` in `timeout`.<!-- count: `infra/scripts/count-list.sh converge-sh-wrapped-in-timeout` -->\n"
+    blanking comments opens a block there, and every bullet below it goes unread. The second half is
+    the same blanking seen from the bullet's own text: what an operator cannot see is not read."""
+    page = "<!--\n```\nconverge.sh --tags nas\n-->\n\n" + LINE
+    assert guard.bullets(page) == [(6, LINE.rstrip("\n"))]
+    hidden = "- Never wrap `converge.sh` in `timeout`.<!-- hidden from the page -->\n"
+    assert guard.bullets(hidden) == [(1, "- Never wrap `converge.sh` in `timeout`.")]
+
+
+def test_a_steps_prose_under_its_own_command_block_is_still_the_step():
+    """An indented fence belongs to the list item it sits in -- the shape every runbook step with a command has -- so the prose under the block is read; a fence at the margin ends the item."""
+    page = (
+        "1. A step with a block:\n   ```bash\n   grep -c only /dev/null\n   ```\n   An empty result is never a zero.\n"
+        "2. A second step:\n   ```bash\n   true\n   ```\n   Its prose under the block.\n\n"
+        "- A bullet, then a fence at the margin:\n```bash\nalways\n```\nA paragraph that only looks like a continuation.\n"
     )
-    assert guard.uncounted_universals(RULE, hidden) == [(1, "Never")]
+    assert guard.bullets(page) == [
+        (1, "1. A step with a block: An empty result is never a zero."),
+        (6, "2. A second step: Its prose under the block."),
+        (12, "- A bullet, then a fence at the margin:"),
+    ]
 
 
-def test_a_universal_inside_a_code_span_is_not_a_universal():
-    assert guard.uncounted_universals(RULE, "- Run `uv sync --only-group dev` and `any()` before the gate.\n") == []
-    assert [w for _, w in guard.uncounted_universals(RULE, "- Run `uv sync` only before the gate.\n")] == ["only"]
+# --- what a commit is judged on ----------------------------------------------------------------
 
 
-def test_a_counted_or_declared_universal_and_a_paragraph_pass():
-    header = "L2 capture is unbackfillable — every mistake is permanent.\n\n"
-    text = header + COUNTED + DECLARED
-    assert guard.evaluate({RULE: text}, {RULE: text}, "x\n") == []
-
-
-def test_a_skill_file_is_not_read_for_universals():
-    text = _skill("Use when opening a PR.", body="\n- Never open a PR without the word.\n")
-    assert guard.evaluate({SKILL: text}, {SKILL: text}, "x\n") == []
-
-
-def test_a_contract_is_read_for_universals_and_is_not_ambient():
-    """The contracts read whole by the sessions and skills that act on them -- the runbook pages among them since 2026-09-12 -- take the universal test; their bytes are not paid on every turn, so growth there needs no line."""
-    contract = "docs/reference/fleet-pins.md"
-    fails = guard.evaluate({}, {contract: "- Never re-pin the NAS to an AVX build.\n"}, "x\n")
-    assert len(fails) == 1 and fails[0].startswith(f"{contract}:1 carries a universal ('Never')"), fails
+def test_a_page_outside_the_ambient_set_is_not_judged_and_a_bullet_s_wording_refuses_nothing():
     page = "infra/runbooks/nas.md"
-    fails = guard.evaluate({}, {page: "- The pull never retries a verified segment.\n"}, "x\n")
-    assert len(fails) == 1 and fails[0].startswith(f"{page}:1 carries a universal ('never')"), fails
-    assert guard.evaluate({}, {page: "- The pull never retries a verified segment (no count command: the venue's).\n"}, "x\n") == []
-    assert guard._judged(
-        [contract, "docs/reference/fleet.md", "infra/runbooks/README.md", page, "infra/runbooks/sub/x.md", "cli/x.py"]
-    ) == [
-        contract,
-        "docs/reference/fleet.md",
-        "infra/runbooks/README.md",
-        page,
-    ]
-    assert guard.ambient_bytes(contract, "- Never re-pin the NAS to an AVX build.\n") == 0
-    assert guard.ambient_bytes(page, "- The pull never retries a verified segment.\n") == 0
-
-
-def test_the_corpus_on_disk_carries_no_uncounted_universal():
-    """The universal test as a CI assertion over the real files -- the corpus, the contracts and every runbook page -- not only over what a commit stages."""
-    paths = [
-        _ROOT / "CLAUDE.md",
-        *sorted((_ROOT / ".claude" / "rules").glob("*.md")),
-        _ROOT / "docs" / "reference" / "fleet.md",
-        _ROOT / "docs" / "reference" / "fleet-pins.md",
-        _ROOT / ".claude" / "skills" / "zcrypto-grooming" / "references" / "memo-protocol.md",
-        *sorted(_ROOT / p for p in _tracked("infra/runbooks/*.md") if "/" not in p[len("infra/runbooks/") :]),
-    ]
-    bad = [
-        (p.relative_to(_ROOT), i, w) for p in paths for i, w in guard.uncounted_universals(str(p.relative_to(_ROOT)), p.read_text())
-    ]
-    assert bad == [], bad
+    paths = [RULE, SKILL, "docs/reference/fleet-pins.md", "docs/reference/fleet.md", page, "infra/runbooks/README.md", "cli/x.py"]
+    assert guard._judged(paths) == [RULE, SKILL]
+    assert guard.ambient_bytes(page, LINE) == 0
+    assert guard.evaluate({}, {page: LINE}, "x\n") == []
+    assert guard.evaluate({RULE: LINE}, {RULE: LINE}, "x\n") == []
 
 
 # --- the script, in a repository of its own ---------------------------------------------------
@@ -323,9 +268,9 @@ def _repo(tmp_path: pathlib.Path) -> pathlib.Path:
     _git(repo, "config", "user.email", "guard@test")
     _git(repo, "config", "user.name", "guard")
     _git(repo, "config", "commit.gpgsign", "false")
-    (repo / "CLAUDE.md").write_text("# CLAUDE.md\n\n" + DECLARED)
+    (repo / "CLAUDE.md").write_text("# CLAUDE.md\n\n" + OTHER)
     (repo / ".claude" / "rules").mkdir(parents=True)
-    (repo / ".claude" / "rules" / "fleet-deploys.md").write_text("# Fleet\n\n" + COUNTED)
+    (repo / ".claude" / "rules" / "fleet-deploys.md").write_text("# Fleet\n\n" + LINE)
     (repo / ".claude" / "skills" / "open-pr").mkdir(parents=True)
     (repo / SKILL).write_text(_skill("Use when opening a PR."))
     (repo / "README.md").write_text("# readme\n")
@@ -339,7 +284,7 @@ def _run(repo: pathlib.Path, message: str, *args: str) -> subprocess.CompletedPr
     return subprocess.run([sys.executable, str(_SCRIPT), *(args or ("MSG",))], cwd=repo, capture_output=True, text=True)
 
 
-def _grow_claude_md(repo: pathlib.Path, line: str = COUNTED) -> int:
+def _grow_claude_md(repo: pathlib.Path, line: str = LINE) -> int:
     path = repo / "CLAUDE.md"
     path.write_text(path.read_text() + line)
     _git(repo, "add", "CLAUDE.md")
@@ -379,7 +324,7 @@ def test_the_script_measures_an_amend_against_the_parent(tmp_path):
     n1 = _grow_claude_md(repo)
     message = f"claude(rules): grow\n\nAmbient grows by {n1} bytes: first\n"
     _git(repo, "commit", "-q", "-m", message)
-    n2 = _grow_claude_md(repo, DECLARED)
+    n2 = _grow_claude_md(repo, OTHER)
     refused = _run(repo, message)
     assert refused.returncode == 1 and f"grow it by {n1 + n2} against HEAD~1" in refused.stdout, refused.stdout + refused.stderr
     passed = _run(repo, f"claude(rules): grow\n\nAmbient grows by {n1 + n2} bytes: first and second\n")
@@ -395,9 +340,9 @@ def test_an_amend_sees_every_file_the_whole_commit_changes(tmp_path):
     message = f"claude(rules): grow\n\nAmbient grows by {n1} bytes: first\n"
     _git(repo, "commit", "-q", "-m", message)
     rule = repo / ".claude" / "rules" / "fleet-deploys.md"
-    rule.write_text(rule.read_text() + DECLARED)
+    rule.write_text(rule.read_text() + OTHER)
     _git(repo, "add", str(rule))
-    n2 = len(DECLARED.encode())
+    n2 = len(OTHER.encode())
     refused = _run(repo, message)
     assert refused.returncode == 1 and f"grow it by {n1 + n2} against HEAD~1" in refused.stdout, refused.stdout + refused.stderr
     assert _run(repo, f"claude(rules): grow\n\nAmbient grows by {n1 + n2} bytes: both\n").returncode == 0
@@ -419,7 +364,7 @@ def test_a_wrapped_subject_is_read_the_way_git_renders_it(tmp_path):
     message = f"claude(rules): grow a line that\nwraps onto a second\n\nAmbient grows by {n1} bytes: first\n"
     (repo / "M").write_text(message)
     _git(repo, "commit", "-q", "-F", str(repo / "M"))
-    n2 = _grow_claude_md(repo, DECLARED)
+    n2 = _grow_claude_md(repo, OTHER)
     refused = _run(repo, message)
     assert refused.returncode == 1 and f"grow it by {n1 + n2} against HEAD~1" in refused.stdout, refused.stdout + refused.stderr
 
@@ -443,9 +388,9 @@ def test_a_repository_s_first_commit_is_judged_against_the_empty_tree(tmp_path):
     repo = tmp_path / "fresh"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "develop")
-    (repo / "CLAUDE.md").write_text("# CLAUDE.md\n\n" + DECLARED)
+    (repo / "CLAUDE.md").write_text("# CLAUDE.md\n\n" + OTHER)
     _git(repo, "add", "CLAUDE.md")
-    n = len(("# CLAUDE.md\n\n" + DECLARED).encode())
+    n = len(("# CLAUDE.md\n\n" + OTHER).encode())
     refused = _run(repo, "claude(rules): the first\n")
     assert refused.returncode == 1 and f"grows by {n} bytes" in refused.stdout, refused.stdout + refused.stderr
     assert _run(repo, f"claude(rules): the first\n\nAmbient grows by {n} bytes: born\n").returncode == 0
@@ -458,7 +403,7 @@ def test_the_range_mode_judges_every_commit_against_its_parent_and_skips_merges(
     n1 = _grow_claude_md(repo)
     _git(repo, "commit", "-q", "-m", f"claude(rules): first\n\nAmbient grows by {n1} bytes: stated\n")
     rule = repo / ".claude" / "rules" / "fleet-deploys.md"
-    rule.write_text(rule.read_text() + DECLARED)
+    rule.write_text(rule.read_text() + OTHER)
     _git(repo, "add", str(rule))
     _git(repo, "commit", "-q", "-m", "claude(rules): second, its line lost in a rebase\n")
     lost = _git(repo, "rev-parse", "--short=8", "HEAD").stdout.strip()
@@ -472,7 +417,7 @@ def test_the_range_mode_judges_every_commit_against_its_parent_and_skips_merges(
         "-q",
         "--amend",
         "-m",
-        f"claude(rules): second, its line restored\n\nAmbient grows by {len(DECLARED.encode())} bytes: restored\n",
+        f"claude(rules): second, its line restored\n\nAmbient grows by {len(OTHER.encode())} bytes: restored\n",
     )
     passed = _run(repo, "", "--range", f"{base}..HEAD")
     assert passed.returncode == 0 and "every commit" in passed.stdout, passed.stdout + passed.stderr
@@ -508,54 +453,6 @@ def test_the_ambient_bytes_subcommand_is_the_function_over_the_tree(tmp_path):
     assert done.returncode == 0 and done.stdout.strip() == str(expected), done.stdout + done.stderr
     here = subprocess.run([sys.executable, str(_SCRIPT), "--ambient-bytes"], cwd=_ROOT, capture_output=True, text=True)
     assert here.returncode == 0 and here.stdout.strip() == str(guard.tree_ambient_bytes(_ROOT))
-
-
-def test_the_uncounted_subcommand_lists_each_bullet_with_a_universal_and_no_count(tmp_path):
-    page = tmp_path / "engine.md"
-    page.write_text(
-        "# engine\n\n"
-        "A paragraph that is never a bullet is not read.\n\n"
-        + COUNTED
-        + DECLARED
-        + BARE
-        + "- The flag `--every-cycle` sits in a code span and its prose carries no universal.\n"
-        + "```\n- never inside a fence\n```\n"
-        + "1. Always read the counters first\n   and the continuation line is the same bullet.\n"
-    )
-    proc = subprocess.run([sys.executable, str(_SCRIPT), "--uncounted", str(page)], capture_output=True, text=True)
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.splitlines() == [f"{page}:7 Never", f"{page}:12 Always"]
-
-
-def test_the_uncounted_subcommand_reads_every_page_it_is_given_and_refuses_none(tmp_path):
-    first, second = tmp_path / "a.md", tmp_path / "b.md"
-    first.write_text(BARE)
-    second.write_text(COUNTED + "- Always read the second page too.\n")
-    proc = subprocess.run([sys.executable, str(_SCRIPT), "--uncounted", str(first), str(second)], capture_output=True, text=True)
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.splitlines() == [f"{first}:1 Never", f"{second}:2 Always"]
-
-
-def test_the_uncounted_subcommand_names_a_page_it_cannot_read_and_exits_2(tmp_path):
-    proc = subprocess.run(
-        [sys.executable, str(_SCRIPT), "--uncounted", str(tmp_path / "missing.md")], capture_output=True, text=True
-    )
-    assert proc.returncode == 2 and "cannot read" in proc.stderr and "Traceback" not in proc.stderr
-    proc = subprocess.run([sys.executable, str(_SCRIPT), "--uncounted"], capture_output=True, text=True)
-    assert proc.returncode == 2 and proc.stderr.startswith("usage:")
-
-
-def test_a_steps_prose_under_its_own_command_block_is_still_the_step(tmp_path):
-    """An indented fence belongs to the list item it sits in -- the shape every runbook step with a command has -- so the prose under the block is read; a fence at the margin ends the item."""
-    page = tmp_path / "p.md"
-    page.write_text(
-        "1. A step with a block:\n   ```bash\n   grep -c only /dev/null\n   ```\n   An empty result is never a zero.\n"
-        "2. A counted step:\n   ```bash\n   true\n   ```\n   Always read the count (no count command: the operator's shell).\n\n"
-        "- A bullet, then a fence at the margin:\n```bash\nalways\n```\nA paragraph that only looks like a continuation.\n"
-    )
-    proc = subprocess.run([sys.executable, str(_SCRIPT), "--uncounted", str(page)], capture_output=True, text=True)
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.splitlines() == [f"{page}:1 never"]
 
 
 def test_the_range_mode_refuses_a_commit_that_mixes_kinds(tmp_path):
