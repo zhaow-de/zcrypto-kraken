@@ -348,6 +348,14 @@ c_engine_preflight_overrides() {
   jq -s --arg since "$since" "$engine_preflight_rows"' | map(select(.extra_vars.engine_preflight_override != null)) | length' "${COUNT_LIST_DEPLOY_LOG:-docs/reference/deploy-log.jsonl}"
 }
 
+# set: the tracked Markdown files `docs/` itself holds
+# retire when: a pre-commit hook in .pre-commit-config.yaml refuses a staged docs/*.md, the refusal replacing this count
+c_docs_markdown_at_the_root() { git ls-files ':(glob)docs/*.md' | wc -l; }
+
+# set: the tracked non-Markdown lines that run `converge.sh` under `timeout`
+# retire when: infra/ansible/scripts/converge.sh stops reading /dev/tty for its confirm — a timeout then kills the whole run, the rule's harm gone
+c_converge_sh_wrapped_in_timeout() { git grep -nE 'timeout +[0-9]+[smh]? .*converge\.sh' -- ':!*.md' | wc -l; }
+
 # The set is the NAS's app-image rows: `alloy` is an upstream image with no build of this repository's.
 # set: the app-image pin rows of `docs/reference/fleet-pins.md` whose host cell is `nas`, each naming its build
 # retire when: the NAS leaves the fleet (no nas row in docs/reference/fleet-pins.md), or the compat runtime is dropped from .github/workflows/capture-image.yml
@@ -530,6 +538,8 @@ main() {
   emit "engine-rows-outside-the-gap" c_engine_rows_outside_the_gap
   emit "engine-window-overrides" c_engine_window_overrides
   emit "engine-preflight-overrides" c_engine_preflight_overrides
+  emit "markdown-directly-under-docs" c_docs_markdown_at_the_root
+  emit "converge-sh-wrapped-in-timeout" c_converge_sh_wrapped_in_timeout
   emit "nas-rows-without-compat" c_nas_rows_without_compat
   emit "attended-hosts-with-automatic-reboot" c_attended_hosts_with_automatic_reboot
   emit "capture-hosts-converged-within-an-hour" c_capture_hosts_converged_within_an_hour
