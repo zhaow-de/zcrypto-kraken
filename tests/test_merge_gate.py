@@ -730,6 +730,71 @@ def test_a_records_branch_pr_is_judged_through_main_like_the_journals(monkeypatc
     assert expected in out, out
 
 
+PINS = "docs/reference/fleet-pins.md"
+DEPLOY_LOG = "docs/reference/deploy-log.jsonl"
+PINS_PR = {"headRefName": "chore/pins-after-the-converge", "body": "## Summary\n\nThe rows the converge booked.\n"}
+NO_READ = "no 'Read before push by:"
+
+
+@pytest.mark.parametrize("head_ref", [PINS_PR["headRefName"], "ops-journal", "records/pins", "dependabot/docker/alloy-1.9"])
+def test_a_pr_of_the_two_deploy_records_needs_no_read_line_on_any_branch(head_ref):
+    for files in ([PINS], [DEPLOY_LOG], [PINS, DEPLOY_LOG]):
+        assert _eval(_pr(body=PINS_PR["body"], headRefName=head_ref), files=files) == [], files
+
+
+@pytest.mark.parametrize("body", [_stale_body(), f"Read before push by: Claude Haiku 4.5 at {TIP}\n"], ids=["stale", "below-floor"])
+def test_a_deploy_records_pr_skips_the_read_line_arm_whole(body):
+    """The floor and the head check go with the line: the same body beside one other file is refused by each."""
+    assert _eval(_pr(body=body), files=[PINS, DEPLOY_LOG]) == []
+    assert len(_eval(_pr(body=body), files=[PINS, DEPLOY_LOG, "docs/reference/fleet.md"])) == 1
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        "docs/reference/fleet.md",
+        "docs/reference/fleet-pins.md.orig",
+        "archive/docs/reference/fleet-pins.md",
+        "docs/reference/deploy-log.jsonl/2026-12",
+        "docs/reference/ops-journal/2026-12.md",
+        "infra/ansible/group_vars/observed/alloy.yml",
+    ],
+)
+def test_a_deploy_records_pr_carrying_one_other_file_takes_every_arm(other):
+    fails = _eval(_pr(**PINS_PR), files=[PINS, DEPLOY_LOG, other])
+    assert len(fails) == 1 and fails[0].startswith(NO_READ), fails
+
+
+@pytest.mark.parametrize("files", [[], None], ids=["empty", "unfetched"])
+def test_a_pr_with_no_file_list_is_no_deploy_records_pr(files):
+    fails = _eval(_pr(**PINS_PR), files=files)
+    assert len(fails) == 1 and fails[0].startswith(NO_READ), fails
+
+
+PINS_ENTRY = {"filename": PINS, "status": "modified"}
+LOG_ENTRY = {"filename": DEPLOY_LOG, "status": "modified"}
+
+
+@pytest.mark.parametrize(
+    ("entries", "changed", "expected"),
+    [
+        ([PINS_ENTRY, LOG_ENTRY], [PINS, DEPLOY_LOG], "GATE PASSED"),
+        ([], [DEPLOY_LOG], "GATE PASSED"),
+        ([{"filename": "docs/reference/pins-2026.md", "previous_filename": PINS, "status": "renamed"}], [], NO_READ),
+        ([{"filename": PINS, "previous_filename": "docs/reference/pins-2026.md", "status": "renamed"}], [], NO_READ),
+        ([PINS_ENTRY], [PINS, "cli/x.py"], NO_READ),
+        ([], [], NO_READ),
+        ([], None, NO_READ),
+    ],
+    ids=["both", "clone-only", "renamed-out", "renamed-in", "clone-foreign-file", "both-empty", "empty-no-clone"],
+)
+def test_a_deploy_records_pr_is_judged_through_main_by_every_name_it_changed(monkeypatch, capsys, entries, changed, expected):
+    """The arm is reachable only if `main()` fetches the file list for a head of any name whose body has no read line."""
+    _main_over_files(monkeypatch, PINS_PR["body"], entries, changed=changed, headRefName=PINS_PR["headRefName"])
+    out = capsys.readouterr().out
+    assert expected in out, out
+
+
 def test_an_opus_read_on_an_empty_endpoint_answer_with_no_clone_list_is_an_unfetched_list(monkeypatch, capsys):
     assert _main_over_files(monkeypatch, _read_by("Claude Opus 4.8"), [], changed=None) == 1
     out = capsys.readouterr().out

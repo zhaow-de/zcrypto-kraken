@@ -32,6 +32,8 @@ JOURNAL = "docs/reference/ops-journal/"
 # The records family: directories whose README declares an append-only record; a PR carrying only their records
 # has nothing for a reviewer to re-true, and the README that declares them is not a record.
 RECORDS = (JOURNAL, "docs/reference/rung2-box/", "docs/reference/rung3/")
+# The fleet's two deploy records: a PR whose every file is one of them takes no read, whatever its branch is named.
+DEPLOY_RECORDS = ("docs/reference/fleet-pins.md", "docs/reference/deploy-log.jsonl")
 DEPENDABOT = "dependabot[bot]"
 # `commits` is here because `read_line_fails`'s dependabot arm reads it: a field an arm reads and this
 # fetch omits is not a missing exemption, it is a refusal on every PR of that shape.
@@ -367,6 +369,8 @@ def _fable_paths_touched(files: list[str]) -> list[str]:
 def read_line_fails(pr: dict, head_commit: dict | None, files: list[str] | None, kept: bool | str | None = None) -> list[str]:
     """The read is at the floor and names the head, unless one of the arms below exempts the PR; `kept` is
     `head_is_the_read`'s answer for the read's tip against the head, None when it was not asked."""
+    if files and all(f in DEPLOY_RECORDS for f in files):
+        return []
     if (pr.get("headRefName") or "").startswith("dependabot/"):
         commits = pr.get("commits")
         if commits is None:
@@ -677,13 +681,12 @@ def main(argv: list[str]) -> int:
     head_commit = files = None
     m = READ_LINE.search(_as_a_reader_sees_it(pr.get("body") or ""))
     head = pr.get("headRefOid") or ""
-    head_ref = pr.get("headRefName") or ""
-    if m or head_ref == "ops-journal" or head_ref.startswith("records/"):
-        try:
-            out = _gh("api", "--paginate", f"repos/{REPO}/pulls/{pr['number']}/files", "--jq", PR_FILES_JQ)
-            files = [line for line in out.splitlines() if line.strip()]
-        except subprocess.CalledProcessError, subprocess.TimeoutExpired:
-            pass  # a failed or hung fetch leaves the list unfetched, which the arms that read it refuse
+    # Fetched for every PR: the deploy-records exemption is decided by the file list alone, on any branch name.
+    try:
+        out = _gh("api", "--paginate", f"repos/{REPO}/pulls/{pr['number']}/files", "--jq", PR_FILES_JQ)
+        files = [line for line in out.splitlines() if line.strip()]
+    except subprocess.CalledProcessError, subprocess.TimeoutExpired:
+        pass  # a failed or hung fetch leaves the list unfetched, which the arms that read it refuse
     growth = branch_growth(pr["baseRefName"], pr["headRefName"], head)
     behind = is_behind(pr["baseRefName"], head)
     changed = changed_paths(pr["baseRefName"], head)
