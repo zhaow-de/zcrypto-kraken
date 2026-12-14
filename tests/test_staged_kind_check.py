@@ -41,6 +41,9 @@ def _run(repo: Path) -> subprocess.CompletedProcess:
         ((".claude/fixture.txt", "cli/thing.py"), 1),  # the defect the hook is for
         (("CLAUDE.md", "tests/test_thing.py"), 1),  # CLAUDE.md is claude-kind by name, not by directory
         ((".claude/settings.json", "CLAUDE.md"), 0),  # both claude-kind
+        ((".claude/hooks/bash-guard.sh", "tests/test_thing.py"), 0),  # a hook is program code and rides with its tests
+        ((".claude/hooks/bash-guard.sh", "CLAUDE.md"), 1),  # and so does not share a commit with guidance
+        ((".claude/hooks/bash-guard.sh",), 0),
         (("cli/thing.py", "tests/test_thing.py", "docs/x.md"), 0),  # a feat/fix commit legitimately mixes these
     ],
 )

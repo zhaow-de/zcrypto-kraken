@@ -12,7 +12,8 @@ import sys
 
 SKILL = ".claude/skills/zcrypto-refine-rules/SKILL.md"
 CORPUS = re.compile(r"^(CLAUDE\.md|\.claude/rules/[^/]+\.md)$")
-KIND = re.compile(r"^(\.claude/|CLAUDE\.md$)")  # the staged-kind hook's set
+KIND = re.compile(r"^(\.claude/|CLAUDE\.md$)")  # the staged-kind hook's set, less NOT_KIND
+NOT_KIND = re.compile(r"^\.claude/hooks/")
 SKILL_FILE = re.compile(r"^\.claude/skills/[^/]+/SKILL\.md$")
 WORKFLOW_FILE = re.compile(r"^\.claude/workflows/[^/]+\.js$")
 UNLISTED = re.compile(r"disable-model-invocation:\s*true\s*$")  # the harness lists no such skill to a session
@@ -244,7 +245,7 @@ def range_fails(base: str, head: str) -> list[str]:
     for commit in listed.stdout.split():
         changed = _git("diff-tree", "--no-commit-id", "--name-only", "-r", "--no-renames", "--root", commit).stdout.split("\n")
         message, subject = _clean(_git("log", "-1", "--format=%B", commit).stdout)
-        if len({bool(KIND.match(p)) for p in changed if p}) == 2:
+        if len({bool(KIND.match(p)) and not NOT_KIND.match(p) for p in changed if p}) == 2:
             out.append(
                 f"{commit[:8]} {subject}: mixes claude-kind files with another kind (one kind per commit; an amend lands the mix past the staged-kind hook)"
             )
