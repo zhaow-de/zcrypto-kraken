@@ -8,7 +8,7 @@ export const meta = {
 }
 
 // --- inputs ------------------------------------------------------------------------------------
-const { repo, range, tip, reportDir, worktree, model, ranges, rulings } = args || {}
+const { repo, range, tip, reportDir, worktree, model, ranges, rulings, standing: lines } = args || {}
 // `ranges` fans the read out: one grader per entry, each inside its own budget, over one slice of `range`.
 const FAN = Array.isArray(ranges) && ranges.length ? ranges : null
 const LABEL = /^[a-z0-9][a-z0-9-]{0,31}$/
@@ -17,12 +17,15 @@ const ends = (r) => String((r && r.range) || r || '').split('..')
 const chained = FAN && FAN.every((r, i) => ends(r).length === 2 && ends(r)[0] !== ends(r)[1] && ends(r)[0] === (i ? ends(FAN[i - 1])[1] : ends(range)[0])) && ends(FAN[FAN.length - 1])[1] === ends(range)[1]
 const badRanges = ranges != null && (!chained || FAN.some((r) => !LABEL.test(r.label || '')) || new Set(FAN.map((r) => r.label)).size !== FAN.length)
 const badModel = model != null && model !== 'opus' // Fable is for the reads, never the graders
-if (!repo || !range || !tip || !reportDir || badRanges || badModel) throw new Error('args: {repo, range, tip, reportDir, worktree?, model?: opus, the graders\' floor and cap, ranges?: [{label, range}] — labels unique, 1 to 32 of lowercase, digits and dashes, none opening with a dash; ranges `a..b` chained from the opening of `range` to its close, none empty —, rulings?}')
+// A script reads no file: `launch-read.py args` hands the lines' text and `units`, its length, so a text cut on the way is refused.
+const LINES = lines && typeof lines.text === 'string' && lines.text.startsWith('## Standing lines\n') && lines.text.length === lines.units ? lines.text : null
+const NO_LINES = 'refused before any agent: `standing` is not the standing lines whole — pass the {text, units} object `uv run python infra/scripts/launch-read.py args` prints from .claude/skills/zcrypto-plan-review/references/standing-lines.md as printed, never a path and never a text retyped or cut'
+if (!repo || !range || !tip || !reportDir || badRanges || badModel || !LINES) throw new Error(!LINES ? NO_LINES : 'args: {repo, range, tip, reportDir, standing, worktree?, model?: opus, the graders\' floor and cap, ranges?: [{label, range}] — labels unique, 1 to 32 of lowercase, digits and dashes, none opening with a dash; ranges `a..b` chained from the opening of `range` to its close, none empty —, rulings?}')
 
 // --- shared with review.js and re-review.js; tests/test_review_workflows.py holds GRADING and RULES equal across the three ---
 const GRADING = `Critical = a defect that reaches the operator as a traceback, silently degrades a report, refuses something legitimate, instructs the operator to destroy or invalidate data, or changes live-trade-path behaviour no test drives; a count that reads 0 over a set that misses the violation's usual shape; a guard that passes when it should refuse. Important = a claim a commit message makes that does not reproduce with the command it quotes, a probe verdict earned by something other than the guard it names, a number typed rather than pasted from the run it describes, a test that can pass vacuously, prose that, acted on as written, breaks something no test stops, or a change that alters behaviour or a guard's reach whatever its size. Minor = everything else in prose: wrong, dead, self-contradictory, naming a site a reader cannot find, or a comment or docstring a reader would not act on.`
 const SCOPE = `Run no pytest and no mutate-probe: this read reads, the review's lenses run; re-derive a number only where the range's correctness rests on it, by grep, read or a scratch interpreter over the text; never run the full suite, prose-chars or the whole count list — they are CI's and the author's. About 40 tool calls: when the range is graded, stop and write.`
-const RULES = `READ-ONLY in the repo checkout, \`.local/\` included — gitignored is not outside it: no edits, no commits, no checkout, no stash. Plain blocking commands only, no background jobs, no subagents, and no agent tools (\`ListAgents\`, \`SendMessage\`): you read a range, you do not coordinate. Never run \`docker inspect\`, \`ansible-inventory\`, ssh, or \`infra/scripts/host-run.sh\` without \`--judge\`; the data root under data/ is unversioned and read-only for you. Never run \`ansible-playbook\` in any form, against localhost or any inventory: this workstation is the fleet host zcrypto-ops, a live venue-facing node, and a play rendered against it is a play run on it.`
+const RULES = `The standing lines below this paragraph bind you, "the brief" in them being this prompt; what a reader adds to them: READ-ONLY in the repo checkout, \`.local/\` included — gitignored is not outside it: no edits, no commits, no checkout, no stash; the data root under data/ is unversioned and read-only for you. You read a range, you do not coordinate. Never run \`ansible-playbook\` in any form, against localhost or any inventory, the commit gate's syntax check the lines allow included: a play rendered against this workstation is a play run on it.`
 const OWN_CHECKOUT = (label) => `Run every git command with \`-C ${repo}\` and read files at the tip with \`git -C ${repo} show ${tip}:<path>\`. Other graders read sibling ranges of this branch at the same time, so a probe or a drive that must execute the range's code runs in a detached worktree of your own — \`git -C ${repo} worktree add --detach ${reportDir}/wt-pre-${label} ${tip}\`, removed with \`git worktree remove --force\` before you return — never in the checkout and never in another grader's worktree, and never for reading: a worktree costs a venv sync, and a docs range needs none.`
 const CHECKOUT = worktree
   ? `Run every git command with \`-C ${repo}\`. A detached worktree at the tip, already synced, is at ${worktree}: run probes and drives there — you are its only user — and never create, remove or check out a worktree.`
@@ -86,6 +89,8 @@ const REPORT = {
 
 // --- the grader --------------------------------------------------------------------------------
 const promptFor = (slice) => `You are the pre-reviewer of \`git log ${slice ? slice.range : range}\` at tip \`${tip}\` in ${repo}, a different agent from the author, run before any review.${slice ? ` That range is the slice \`${slice.label}\` of the branch range \`${range}\`; other graders read its other slices now, so grade what THIS slice's commits add or change and leave a site only another slice touches to its grader.` : ''} ${RULES} ${slice ? OWN_CHECKOUT(slice.label) : CHECKOUT} ${SCOPE} Grading: ${GRADING}
+
+${LINES}
 
 Four things, each against the tree at the tip, none on trust:
 
