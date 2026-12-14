@@ -4,7 +4,7 @@
 `args` prints the JSON object the workflow takes: each rev resolved by git to its full sha, `ledger` read by
 `review-ledger.py read` against that same tip, `standing` the standing-lines file's text with its length, and some of
 the workflow's refusals made before the launch.
-`reads` prints the reads a range owes before its push, by the files it changes: `none`, `pre-review` (Markdown under docs/ alone) or `pre-review review`.
+`reads` prints the reads a range owes before its push, by the files it changes: `none`, `pre-review` or `pre-review review`.
 `brief` appends the standing-lines file to a brief, below the implementer contract under `--contract`, each unless the
 brief already carries it, and prints the brief's path.
 rc: 0 printed, 2 refused with the rule named on stderr.
@@ -182,7 +182,7 @@ def reads_owed(repo: pathlib.Path, base: str, tip: str, branch: str) -> str:
     # A body with no read line passes the gate's read-line arm only where the gate exempts the PR from it.
     if not merge_gate.read_line_fails({"headRefName": branch, "body": ""}, None, files):
         return "none"
-    # A record under docs/ that is not Markdown is a program's input: cli/ loads the registry, the vouched hashes, the attempt logs.
+    # A record under docs/ that is not Markdown may be a program's input, so it owes the review as code does.
     return "pre-review" if all(f.startswith("docs/") and f.endswith(".md") for f in files) else "pre-review review"
 
 
