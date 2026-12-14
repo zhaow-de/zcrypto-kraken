@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""The arguments a pre-review, review or re-review is launched with, and a dispatch brief's standing lines.
+"""The arguments a pre-review, review or re-review is launched with, the reads a range owes, and a dispatch brief's standing lines.
 
 `args` prints the JSON object the workflow takes: each rev resolved by git to its full sha, `ledger` read by
 `review-ledger.py read` against that same tip, and some of the workflow's refusals made before the launch.
+`reads` prints the reads a range owes before its push, by the files it changes: `none`, `pre-review` or `pre-review review`.
 `brief` appends the standing-lines file to a brief unless the brief already carries it, and prints the brief's path.
 rc: 0 printed, 2 refused with the rule named on stderr.
 """
@@ -21,6 +22,9 @@ _HERE = pathlib.Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location("review_ledger", _HERE / "review-ledger.py")
 review_ledger = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(review_ledger)
+_gate_spec = importlib.util.spec_from_file_location("merge_gate", _HERE / "merge-gate.py")
+merge_gate = importlib.util.module_from_spec(_gate_spec)
+_gate_spec.loader.exec_module(merge_gate)
 
 STANDING_LINES = _HERE.parents[1] / ".claude/skills/zcrypto-plan-review/references/standing-lines.md"
 DRIVE_CAP = 400
@@ -143,6 +147,23 @@ def build(a: argparse.Namespace) -> dict:
     return out
 
 
+def reads_owed(repo: pathlib.Path, base: str, tip: str, branch: str) -> str:
+    done = subprocess.run(
+        ["git", "-C", str(repo), "diff", "--name-only", "--no-renames", f"{resolve(repo, base)}...{resolve(repo, tip)}"],
+        capture_output=True,
+        text=True,
+    )
+    if done.returncode:
+        raise Refused(f"git could not list the files {base}...{tip} changes: {done.stderr.strip()}")
+    files = done.stdout.split("\n")[:-1]
+    if not files:
+        raise Refused(f"{base}...{tip} changes no file: nothing to read")
+    # A body with no read line passes the gate's read-line arm only where the gate exempts the PR from it.
+    if not merge_gate.read_line_fails({"headRefName": branch, "body": ""}, None, files):
+        return "none"
+    return "pre-review" if all(f.startswith("docs/") for f in files) else "pre-review review"
+
+
 def append_lines(brief: pathlib.Path, lines: pathlib.Path) -> pathlib.Path:
     try:
         standing = lines.read_text(encoding="utf-8")
@@ -180,6 +201,11 @@ def run(argv: list[str]) -> int:
     read.add_argument("--ranges", nargs="+", action="extend", metavar="LABEL=BASE..TIP")
     read.add_argument("--worktree", type=pathlib.Path, help="a detached worktree at the tip, already synced, the graders run in")
     read.add_argument("--model", choices=("opus", "fable"), default="opus")
+    owed = sub.add_parser("reads")
+    owed.add_argument("--repo", type=pathlib.Path, required=True)
+    owed.add_argument("--base", required=True)
+    owed.add_argument("--tip", required=True)
+    owed.add_argument("--branch", default="", help="the head branch's name, which the gate's records exemption reads")
     brief = sub.add_parser("brief")
     brief.add_argument("brief", type=pathlib.Path)
     brief.add_argument("--lines", type=pathlib.Path, default=STANDING_LINES)
@@ -187,6 +213,8 @@ def run(argv: list[str]) -> int:
     try:
         if args.command == "args":
             print(json.dumps(build(args), ensure_ascii=False))
+        elif args.command == "reads":
+            print(reads_owed(args.repo, args.base, args.tip, args.branch))
         else:
             print(append_lines(args.brief, args.lines))
     except Refused as exc:

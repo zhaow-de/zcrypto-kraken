@@ -263,3 +263,47 @@ def test_brief_refuses_a_brief_it_cannot_read(tmp_path: Path):
     lines.write_text("- One.\n")
     _refused(_run("brief", str(brief), "--lines", str(lines)), f"the brief {brief} is not readable")
     assert not brief.exists()
+
+
+def _branch_changing(repo: Path, *paths: str) -> str:
+    _git(repo, "checkout", "-q", "-b", "work")
+    for path in paths:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text("x\n")
+        _git(repo, "add", path)
+    _git(repo, "commit", "-q", "-m", "work")
+    return _git(repo, "rev-parse", "HEAD")
+
+
+@pytest.mark.parametrize(
+    ("paths", "branch", "owed"),
+    [
+        (("docs/reference/fleet-pins.md", "docs/reference/deploy-log.jsonl"), "docs/x-pins", "none"),
+        (("docs/reference/fleet-pins.md", "docs/reference/fleet.md"), "docs/x-pins", "pre-review"),
+        (("docs/research/notes.md",), "docs/notes", "pre-review"),
+        (("docs/research/notes.md", "infra/runbooks/engine.md"), "docs/notes", "pre-review review"),
+        (("docs/research/notes.md", ".claude/skills/x/SKILL.md"), "docs/notes", "pre-review review"),
+        (("cli/x.py",), "feat/x", "pre-review review"),
+        (("docs/reference/rung3/days.md",), "records/rung3-week-9", "none"),
+        (("docs/reference/rung3/days.md",), "", "pre-review"),
+        (("docs/reference/rung3/README.md",), "records/rung3-week-9", "pre-review"),
+    ],
+)
+def test_the_reads_a_range_owes_follow_the_files_it_changes(repo, paths, branch, owed):
+    tip = _branch_changing(repo, *paths)
+    done = _run("reads", "--repo", str(repo), "--base", "main", "--tip", tip, "--branch", branch)
+    assert (done.returncode, done.stdout.strip()) == (0, owed), done.stderr
+
+
+def test_a_file_renamed_out_of_docs_is_judged_by_both_names(repo):
+    _branch_changing(repo, "docs/research/notes.md")
+    _git(repo, "mv", "docs/research/notes.md", "notes.md")
+    _git(repo, "commit", "-q", "-m", "moved")
+    base = _git(repo, "rev-parse", "HEAD~1")
+    done = _run("reads", "--repo", str(repo), "--base", base, "--tip", "HEAD")
+    assert (done.returncode, done.stdout.strip()) == (0, "pre-review review"), done.stderr
+
+
+def test_a_range_that_changes_no_file_is_refused(repo):
+    done = _run("reads", "--repo", str(repo), "--base", "HEAD", "--tip", "HEAD")
+    assert done.returncode == 2 and "changes no file" in done.stderr
