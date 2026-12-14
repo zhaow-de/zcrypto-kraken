@@ -1,7 +1,7 @@
 export const meta = {
   name: 'pre-review',
   description: 'The author’s prose and message claims graded by a different agent before any review',
-  whenToUse: 'Before every review or re-review. args: {repo, range, tip, reportDir, worktree?, ranges?, rulings?, model?}',
+  whenToUse: 'Before every review or re-review. args: what `infra/scripts/launch-read.py args pre-review` prints',
   phases: [
     { title: 'Pre-review', detail: 'a read-only grader per slice over the range’s prose and message claims' },
   ],

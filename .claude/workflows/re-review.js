@@ -1,7 +1,7 @@
 export const meta = {
   name: 're-review',
   description: 'The single-lens review of a fix range',
-  whenToUse: 'After the fixes of a review that left a Critical or Important standing, each its own commit, never an amend; at most two per branch — one still open after the second goes to the owner. args: {repo, range, tip, prior: [{id, severity, path, line, claim}], reportDir, ledger, left?, reported?, drive?, model?}',
+  whenToUse: 'After the fixes of a review that left a Critical or Important standing, each its own commit, never an amend; at most two per branch — one still open after the second goes to the owner. args: what `infra/scripts/launch-read.py args re-review` prints',
   phases: [
     { title: 'Re-read', detail: 'one reader over the fix range with the open priors' },
     { title: 'Refute', detail: 'one skeptic per Critical and Important, new or reopened' },
