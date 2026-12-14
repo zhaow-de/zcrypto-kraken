@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""The review ledger, `<reportDir>/ledger.jsonl`, kept by this script and never by a workflow agent.
+"""The review ledger, `<reportDir>/ledger.jsonl`, kept by this script: a read's controller runs the `append` it returns.
 
 `append` writes the row a pre-review, review or re-review returns, and for a review or re-review appends the
-refutation block it returns to each report it names; with `--row` it appends any one-object row as given, a
-controller's task rows among them; `fold-check.py` writes its row through `append`. `read` prints the entries a
-review or re-review takes as its `ledger` argument, each pre-review or fold-check entry at another tip carrying
-`sameTreeAndMessages` and the tip it was compared against, which the workflows refuse when it is not their own.
+refutation block, written by the controller to the `refutationPath` the read returns, to each report it names; with
+`--row` it appends any one-object row as given, a controller's task rows among them; `fold-check.py` writes its row
+through `append`. `read` prints the entries a review or re-review takes as its `ledger` argument, each pre-review or
+fold-check entry at another tip carrying `sameTreeAndMessages` and the tip it was compared against, which the
+workflows refuse when it is not their own.
 """
 
 from __future__ import annotations
@@ -109,7 +110,10 @@ def append(report_dir: pathlib.Path, row: dict, refutation: pathlib.Path | None,
         raise LedgerError(f"{report_dir} is not a directory: the reportDir the workflow was given")
     notes = []
     if refutation is not None:
-        block = refutation.read_text(encoding="utf-8")
+        try:
+            block = refutation.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            raise LedgerError(f"{refutation} does not exist: write the `refutation` the read returned to it first") from None
         if not block.strip():
             raise LedgerError(f"{refutation} is empty: it holds the `refutation` the workflow returned")
         notes = [note for report in reports if (note := annotate(report, block))]
@@ -129,7 +133,7 @@ def run(argv: list[str]) -> int:
     add.add_argument("--range", type=_range)
     add.add_argument("--tip", type=_sha)
     add.add_argument("--row", type=_row, help="a one-object JSON row, appended as given in place of the three above")
-    add.add_argument("--refutation", type=pathlib.Path, help="a file holding the `refutation` a review returned")
+    add.add_argument("--refutation", type=pathlib.Path, help="the `refutationPath` a read returned, holding its `refutation`")
     add.add_argument("--report", action="append", default=[], type=pathlib.Path, help="a report it is appended to")
     get = sub.add_parser("read")
     get.add_argument("report_dir", type=pathlib.Path)
