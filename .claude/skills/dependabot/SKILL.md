@@ -68,7 +68,11 @@ uv run ruff format --check
 
 (We do not have a separate type-checker.)
 
-**The full suite does not run per PR**: each PR merges on its own CI green (§2d). After the last merge and Phase 3's sync, one local full run — at most two — goes on `develop`'s tip, from a scratch worktree with the main checkout's `data/` linked in and `TMPDIR` off `/tmp`: a lockfile change reaches the data-gated tests CI cannot run.
+**The full suite does not run per PR**: each PR merges on its own CI green (§2d). After the last merge and Phase 3's sync, a batch that moved the runtime package set takes one local full run — at most two — on `develop`'s tip, from a scratch worktree with the main checkout's `data/` linked in and `TMPDIR` off `/tmp`: a runtime package's move reaches the data-gated tests CI cannot run. A batch of `dev`-group, `github_actions` or `docker` bumps alone moves none and takes no run (the owner's word of 2026-12-14, verbatim "those bumps on dependency group `dev` do not need the full suite run"); the nightly `zcrypto-data-gated-tests.timer` runs its whole suite at the main checkout's HEAD, the first run of the data-gated family on a bump of the suite's own runner (`pytest`, `pytest-xdist`, `pytest-cov`). Whether the set moved is read from the lock, never from the bumped package's group — a `dev` bump can move a shared transitive pin — with `<first>` the squash `gh pr view <the batch's first merged number> --json mergeCommit -q .mergeCommit.oid` prints; `runtime set moved` takes the run, and so does an `export failed` line:
+
+```bash
+D=$(mktemp -d); i=0; for r in <first>^ develop; do i=$((i+1)); mkdir "$D/$i"; git show "$r:pyproject.toml" > "$D/$i/pyproject.toml"; git show "$r:uv.lock" > "$D/$i/uv.lock"; uv export --frozen --no-dev --no-hashes --no-emit-project --no-header --project "$D/$i" -o "$D/$i.txt" > /dev/null || echo "export failed at $r"; done; cmp -s "$D/1.txt" "$D/2.txt" && echo "runtime set unchanged" || echo "runtime set moved"
+```
 
 #### 2c. Auto-fix (if validation fails)
 
