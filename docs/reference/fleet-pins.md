@@ -40,7 +40,7 @@ Every host's Alloy runs the fleet's version outside a wave (set: the hosts of th
 
 | package | host | version | since (UTC) | notes |
 | --- | --- | --- | --- | --- |
-| agentboard | zcrypto-ops | `0.49.4` (`@gbasin/agentboard`, npm global as `zhaow`) | 2026-12-13 | restarted by a tunnel-conf converge (`Requires=wg-quick@zaccess0`), not by a role task; re-pins attended, no bake; read-back and upgrade: `infra/runbooks/ops-node.md`'s `agentboard-node-upgrade` |
+| agentboard | zcrypto-ops | `0.49.4` (`@gbasin/agentboard`, npm global as `zhaow`) | 2026-12-14 | restarted by a tunnel-conf converge (`Requires=wg-quick@zaccess0`), not by a role task; re-pins attended, no bake; read-back and upgrade: `infra/runbooks/ops-node.md`'s `agentboard-node-upgrade` |
 | alloy | zaccess | `1.22.0-1` | 2026-11-26 | dpkg hold; pinned at 1001 |
 | alloy | zcrypto-mon | `1.22.0-1` | 2026-11-26 | dpkg hold; pinned at 1001 |
 | alloy | zcrypto-hc | `1.22.0-1` | 2026-11-26 | dpkg hold; pinned at 1001 |
