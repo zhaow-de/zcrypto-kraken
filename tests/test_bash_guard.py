@@ -1528,7 +1528,6 @@ STATE_CHANGERS = [
     "git branch -f claude/x HEAD",
     "git worktree move .tmp/w .tmp/v",
 ]
-# Outside the gap: a fetch, a push, a branch delete, forced or not, and a worktree add or remove.
 STATE_UNCOUNTED = [
     "git fetch origin",
     "git push -u origin claude/x",

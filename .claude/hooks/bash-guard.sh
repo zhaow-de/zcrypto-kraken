@@ -8,9 +8,6 @@
 # Argv, not text. The command is cut of its heredoc bodies, split into pipelines and into stages, and tokenised,
 # so a flag inside a quoted message, a heredoc or a comment is never an argv element. A substitution -- `$( .. )`,
 # backticks, `<( .. )`, `>( .. )` -- is a command of its own wherever bash performs one.
-# A wrapper is transparent to the bypass arm: it finds `git` at any position in a simple command, so
-# `timeout 5 git commit -n` and `/usr/bin/git commit --no-verify` are that one call in its wrapper, path and option
-# spellings.
 #
 # git's own asymmetries, which the per-subcommand arms encode and a reader would otherwise "fix": `-n` is
 # `--no-verify` on commit and on am, `--no-stat` on merge and rebase; a config SET of core.hooksPath bypasses the

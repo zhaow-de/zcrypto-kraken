@@ -2,11 +2,8 @@
 # retire when: .local/memo.md is no longer the session's hand-edited queue, and no stamp is pasted by hand.
 # Write-guard for .local/memo.md (hand-edited outside sessions, not version-controlled), and the placeholder-stamp
 # refusal.
-# A Write of the existing file is refused outright -- it drops whatever the rewrite forgot, and
-# there is no history to recover from; only the Write that creates an absent memo is admitted.
 # An Edit needs no Read of its own: it replaces an exact string, so a stale one fails instead of clobbering.
-# Wired in .claude/settings.json: pre-write on Edit|Write (blocks), post-read on Read (reports). Shell writes
-# bypass Edit/Write, which is why the grooming/auto-exec skills require memo edits to go through those tools.
+# Shell writes bypass Edit/Write, which is why the grooming/auto-exec skills require memo edits to go through those tools.
 # The line cap: pre-write refuses an Edit that leaves a line over it the file did not already hold; post-read
 # names every line over it, for the shell writes above.
 set -euo pipefail
