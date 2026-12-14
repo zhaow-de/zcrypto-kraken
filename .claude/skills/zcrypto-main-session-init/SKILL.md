@@ -13,7 +13,7 @@ Run this at the start of every `zcrypto-marco` session (the coordinator session)
 1. Read `docs/reference/multi-agent-protocol.md`, then `.local/memo.md` (the backlog authority — `.claude/skills/zcrypto-grooming/references/memo-protocol.md` governs its edits), then `.local/coordination.md` (the session table; create it from the template below if absent).
 2. `ListAgents`. Reconcile the table against what is actually alive: names, busy/idle, and any rename the owner reported. Then `CronList`, reconciled against the table's `tick installed:` line — the job lives only in the session that created it and is gone when that process exits, so a resume can carry a table that names a job the listing no longer holds: correct that line to `NONE (lost at <event>)` in the same edit, and re-install only through step 3, on the owner's word.
 3. Install the tick only on the owner's word — it is off by default, and the coordination table's `tick installed` line records which: `CronCreate` with `cron: "7 * * * *"`, `recurring: true`, and the prompt below verbatim. A cron field is in the PROCESS's zone — UTC on this workstation (`date -u` and `date` agree), whatever zone the owner reads — so a one-shot read is written in UTC and never converted; every spoken time keeps its `Z`. Record the job id in the coordination table. It expires after seven days and does not outlive the session that created it — the table's `tick installed` line is the reminder, and step 2's `CronList` reconcile is what catches the loss.
-4. Report the reconciled table to the owner in one message, and wait for an instruction. Main assigns nothing on its own initiative at startup.
+4. Report the reconciled table to the owner in one message, and wait for an instruction. `zcrypto-marco` assigns nothing on its own initiative at startup.
 
 ## The tick prompt
 
@@ -22,7 +22,7 @@ Run this at the start of every `zcrypto-marco` session (the coordinator session)
 ## Coordination table template
 
 ```markdown
-# Coordination — session table (gitignored, main writes only)
+# Coordination — session table (gitignored, marco writes only)
 
 Live state only: a row is the session's current state and a block below the table lives while its assignment is in flight; history is the memo's.
 
@@ -38,7 +38,7 @@ last tick: —
 | zcrypto-bravo | idle | — | — | — | — | — |
 | zcrypto-zebra | owner's — assigned only when the owner names it in | — | — | — | — | — |
 
-Memo chain carried by main: <sha256> · <lines> · <bytes> (<ISO-8601 UTC> — <coverage>)
+Memo chain carried by marco: <sha256> · <lines> · <bytes> (<ISO-8601 UTC> — <coverage>)
 ```
 
 `tick installed:` is `NONE` — `NONE (lost at <event>)` after step 2 finds the id gone — until step 3 installs the job, and then `<ISO-8601 UTC> · job id: <id> · expires: <ISO-8601 UTC>`. The chain line is filled from the memo as read — `sha256sum .local/memo.md | cut -c1-64`, `wc -l`, `wc -c` — and rewritten after every memo write; the protocol's count over it is 1 when they match.

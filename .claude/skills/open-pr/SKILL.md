@@ -65,7 +65,7 @@ N=$(printf '%s' "$TITLE" | wc -m); [ "$N" -le 72 ] || { echo "REFUSE: title is $
 
 ```bash
 TITLE='feat(<scope>): iter-<N> — <short description>'   # Step 1's title again: a fresh shell per call
-HIGHEST=$(awk -F'|' '/^\| #/ {print $5}' docs/reference/change-index.md | grep -oE 'iter-[0-9]{3}' | sort -u | tail -1)
+HIGHEST=$(grep '^[|] #' docs/reference/change-index.md | cut -d'|' -f5 | grep -oE 'iter-[0-9]{3}' | sort -u | tail -1)
 NEXT=$(printf 'iter-%03d' $((10#${HIGHEST#iter-} + 1)))
 MINE=$(printf '%s\n%s' "$(git branch --show-current)" "$TITLE" | grep -oE '\biter-[0-9]{1,3}\b' | head -1)
 [ -z "$MINE" ] || [ "$(printf 'iter-%03d' $((10#${MINE#iter-})))" = "$NEXT" ] || grep -q "^| #<PR number> " docs/reference/change-index.md \
