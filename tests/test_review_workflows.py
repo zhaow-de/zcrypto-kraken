@@ -1,5 +1,5 @@
-"""The three review workflows carry one grading and one set of rules, copied because a workflow script
-cannot import another."""
+"""The three review workflows carry one grading and one reader's rule, copied because a workflow script
+cannot import another, and take the standing lines as an argument because it cannot read a file."""
 
 from __future__ import annotations
 
@@ -35,6 +35,14 @@ def test_the_three_workflows_share_their_grading_scope_and_checkout_contract():
     scopes = {f: _constant("SCOPE", t) for f, t in texts.items()}
     assert scopes["review"] == scopes["re-review"], "the two reads share their scope"
     assert scopes["pre-review"].startswith("Run no pytest and no mutate-probe"), "the pre-review reads and runs nothing"
+
+
+@pytest.mark.parametrize("flow", ["pre-review", "re-review", "review"])
+def test_the_readers_rule_defers_to_the_standing_lines_and_restates_none_of_them(flow):
+    rules = _constant("RULES", (_FLOWS / f"{flow}.js").read_text())
+    assert rules.startswith("The standing lines below this paragraph bind you")
+    restated = [w for w in ("ssh", "docker", "ansible-inventory", "host-run", "rafana", "background", "subagent") if w in rules]
+    assert restated == [], "a clause every dispatch works under is written in standing-lines.md alone"
 
 
 def test_a_keep_row_that_says_nothing_is_reported_as_owed():
@@ -488,6 +496,48 @@ def test_a_read_runs_on_opus_unless_a_caller_names_fable_and_any_other_is_refuse
         assert [(c["label"], c["model"]) for c in ran.get("calls", [])] == [(label, ran_on) for label in labels], ran
     ran = _drive(flow, {**args, "model": "sonnet"}, _READERS)
     assert "model?: opus or fable" in ran.get("error", "") and ran["calls"] == [], ran
+
+
+_LINES = (_ROOT / ".claude" / "skills" / "zcrypto-plan-review" / "references" / "standing-lines.md").read_text().strip()
+_CUT = _LINES.rsplit("\n- ", 1)[0]
+
+
+def _launched(flow: str) -> dict:
+    return _BRANCH if flow == "pre-review" else _READS[flow][0]
+
+
+@pytest.mark.parametrize("flow", ["pre-review", *sorted(_READS)])
+def test_every_agent_of_a_read_is_handed_the_standing_lines_whole(flow):
+    assert _BRANCH["standing"] == {"text": _LINES, "units": len(_LINES.encode("utf-16-le")) // 2}
+    fanned = {"ranges": _SLICES} if flow == "pre-review" else {}
+    ran = _drive(flow, {**_launched(flow), **fanned}, _GRADERS if flow == "pre-review" else _READERS)
+    labels = ["pre-review:head", "pre-review:tail"] if flow == "pre-review" else _READS[flow][1]
+    assert "error" not in ran and [c["label"] for c in ran["calls"]] == labels, ran
+    for call in ran["calls"]:
+        assert call["prompt"].count(f"\n\n{_LINES}\n\n") == 1, f"{call['label']} was not handed the lines whole, once"
+        assert 0 < call["prompt"].find("The standing lines below this paragraph bind you") < call["prompt"].find(_LINES)
+
+
+@pytest.mark.parametrize("flow", ["pre-review", *sorted(_READS)])
+@pytest.mark.parametrize(
+    "standing",
+    [
+        {},
+        {"standing": None},
+        {"standing": ".claude/skills/zcrypto-plan-review/references/standing-lines.md"},
+        {"standing": _LINES},
+        {"standing": {"text": _LINES}},
+        {"standing": {"text": _CUT, "units": _BRANCH["standing"]["units"]}},
+        {"standing": {"text": "Read the standing lines first.", "units": 30}},
+    ],
+    ids=["left out", "null", "the file's path", "the text alone", "no length", "a bullet cut", "a pointer"],
+)
+def test_a_read_launched_without_the_standing_lines_whole_is_refused_before_any_agent(flow, standing):
+    assert _CUT != _LINES and _LINES.startswith(_CUT) and len("Read the standing lines first.") == 30
+    args = {k: v for k, v in _launched(flow).items() if k != "standing"} | standing
+    ran = _drive(flow, args, _GRADERS if flow == "pre-review" else _READERS)
+    assert ran.get("error", "").startswith("refused before any agent: `standing` is not the standing lines whole"), ran
+    assert "`uv run python infra/scripts/launch-read.py args` prints" in ran["error"] and ran["calls"] == []
 
 
 @pytest.mark.parametrize("flow", sorted(_READS))
