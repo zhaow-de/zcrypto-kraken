@@ -1,5 +1,6 @@
-"""The short side's first trial's compute (docs/specs/00177-short-side-trial-design.md D3-D5): the adopted A2 arms' own short
-direction on the core tier while A1's confirmed-bear state holds on BTC, record 47's book carrying it, and its pricings.
+"""The short side's compute: trial 1's short (docs/specs/00177-short-side-trial-design.md D3-D5), the adopted A2 arms' own short
+direction on the core tier while A1's confirmed-bear state holds on BTC, record 47's book carrying it, and its pricings; and
+beside it the held short (docs/specs/00179-short-side-hold-design.md D1), that short held through a bear until one of its exits.
 
 A position is a fraction of NAV in EUR notional held over return index k, from close k to close k + 1."""
 
@@ -8,6 +9,8 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
+from itertools import accumulate
+from typing import NamedTuple
 
 from cli.alpha.b4 import _check_lengths, shortfall_carry
 from cli.alpha.errors import AlphaError
@@ -133,3 +136,55 @@ def worst_rally(closes: list[float | None], short: list[float]) -> float:
                 worst = max(worst, c / low - 1) if low is not None else worst
                 low = c if low is None else min(low, c)
     return worst
+
+
+class Hold(NamedTuple):
+    """One asset's held short, from close `opened` to close `covered`, where it is flat again."""
+
+    asset: str
+    opened: int
+    covered: int
+    exit: str  # "bear", "hard" or "time"; "open" for a short still held at the series' end
+
+
+def bears(state: list[bool], *, quiet: int) -> list[tuple[int, int]]:
+    """Each bear as (first close, the close it ends at): the close completing `quiet` consecutive closes without the state,
+    or the series' length for a bear still open there."""
+    merged: list[list[int]] = []
+    for start, lapse in spells(state):
+        if merged and start - merged[-1][1] < quiet:
+            merged[-1][1] = lapse
+        else:
+            merged.append([start, lapse])
+    return [(start, min(len(state), lapse + quiet - 1)) for start, lapse in merged]
+
+
+def held_short(
+    sleeve: Mapping[str, list[float]], closes: Mapping[str, list[float | None]], spans: list[tuple[int, int]], *, horizon: int
+) -> tuple[dict[str, list[float]], list[Hold]]:
+    """`sleeve` held from its first negative close in each bear of `spans` at its deepest value since, until the bear ends,
+    a close above the highest of the `horizon` closes before it, or a `horizon`-th close not below the opening close, read
+    in that order; and the holds. An absent close reads as the last present one."""
+    n = _check_lengths(sleeve)
+    held = {a: [0.0] * n for a in sleeve}
+    holds = []
+    for a, depths in sleeve.items():
+        seen = list(accumulate(closes[a], lambda last, c: last if c is None else c))
+        for first, end in spans:
+            opened = next((k for k in range(first, end) if depths[k] < 0), None)
+            if opened is None:
+                continue
+            k, depth, why = opened, 0.0, None
+            while why is None:
+                if k == end:
+                    why = "bear" if end < n else "open"
+                elif k > opened and seen[k] > max(c for c in seen[max(0, k - horizon) : k] if c is not None):
+                    why = "hard"
+                elif k == opened + horizon and seen[k] >= seen[opened]:
+                    why = "time"
+                else:
+                    depth = min(depth, depths[k])
+                    held[a][k] = depth
+                    k += 1
+            holds.append(Hold(a, opened, k, why))
+    return held, holds

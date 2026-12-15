@@ -487,3 +487,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #966 | 2026-12-11 | feat(research): iter-218 — the short side's first trial | iter-218 | 00177 | — |
 | #971 | 2026-12-13 | fix(engine): 00178 — the quote-silence revoke measures the pair's feed | — | 00178 | — |
 | #973 | 2026-12-13 | docs(specs): 00092 D2 — the EUR.HOLD reading lands, the narrowing stays | — | 00092 | — |
+| #990 | 2026-12-15 | feat(research): iter-219 — S1 trial 2, the held short: reject | iter-219 | 00179 | — |

@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-from pytest import approx, raises
+from pytest import approx, mark, param, raises
 
 from cli.alpha import AlphaError, short_side
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
@@ -89,3 +89,69 @@ def test_each_part_pays_its_own_cost_and_stress_multiplies_every_charge_and_no_r
     assert net(**futures, stress=1.5) == approx(
         [0.004 - 1.5 * (0.2 * 0.006 + 0.1 * 0.0025) + 0.1 * 0.001, -0.0005 - 1.5 * 0.05 * 0.0045]
     )
+
+
+def test_a_bear_ends_at_the_close_that_completes_thirty_without_the_state():
+    state = [False] * 2 + [True] * 3 + [False] * 29 + [True] + [False] * 30 + [True] * 2
+
+    assert short_side.bears(state, quiet=30) == [(2, 64), (65, 67)]
+    assert short_side.bears(state, quiet=1) == short_side.spells(state) == [(2, 5), (34, 35), (65, 67)]
+
+
+def test_the_hold_deepens_through_the_lapses_never_shrinks_and_is_flat_at_the_bears_end():
+    sleeve = {
+        "BTC": [0.0] * 3 + [-0.1, -0.3, -0.2] + [0.0] * 36,
+        "ETH": [0.0] * 10 + [-0.2] + [0.0] * 31,
+        "SOL": [0.0] * 42,
+    }
+    closes = {a: [100.0 - 0.1 * k for k in range(43)] for a in sleeve}
+
+    held, holds = short_side.held_short(sleeve, closes, [(2, 40)], horizon=120)
+
+    assert held == {
+        "BTC": [0.0] * 3 + [-0.1] + [-0.3] * 36 + [0.0] * 2,
+        "ETH": [0.0] * 10 + [-0.2] * 30 + [0.0] * 2,
+        "SOL": [0.0] * 42,
+    }
+    assert holds == [("BTC", 3, 40, "bear"), ("ETH", 10, 40, "bear")]
+
+
+@mark.parametrize("value", [param(101.0, id="present"), param(None, id="absent")])
+def test_the_hard_stop_is_the_first_later_close_above_the_120_before_it(value):
+    closes = {"BTC": [100.0] * 125 + [101.0, value] + [90.0] * 119 + [90.5, 90.6] + [90.0] * 13}
+    sleeve = {"BTC": [0.0] * 125 + [-0.1] * 135}
+
+    held, holds = short_side.held_short(sleeve, closes, [(120, 255)], horizon=120)
+
+    assert holds == [("BTC", 125, 247, "hard")]
+    assert held == {"BTC": [0.0] * 125 + [-0.1] * 122 + [0.0] * 13}
+
+
+@mark.parametrize(
+    ("value", "end", "covered", "why"),
+    [
+        param(100.0, 150, 125, "time", id="level-with-the-opening"),
+        param(None, 150, 125, "time", id="absent-there"),
+        param(99.9, 150, 150, "bear", id="ahead-there-and-never-read-again"),
+        param(160.0, 150, 125, "hard", id="the-hard-stop-before-the-time-stop"),
+        param(160.0, 125, 125, "bear", id="the-bears-end-before-both"),
+    ],
+)
+def test_the_time_stop_is_read_once_and_last(value, end, covered, why):
+    closes = {"BTC": [200.0] * 5 + [100.0] + [90.0] * 54 + [150.0] + [90.0] * 63 + [110.0, value, 120.0] + [90.0] * 34}
+    sleeve = {"BTC": [0.0] * 5 + [-0.1] * 155}
+
+    held, holds = short_side.held_short(sleeve, closes, [(0, end)], horizon=120)
+
+    assert holds == [("BTC", 5, covered, why)]
+    assert held == {"BTC": [0.0] * 5 + [-0.1] * (covered - 5) + [0.0] * (160 - covered)}
+
+
+def test_a_stopped_asset_stays_flat_until_the_next_bear_and_a_bear_may_outlast_the_series():
+    closes = {"BTC": [None] * 3 + [100.0, 99.0, 99.5, 101.0] + [98.0] * 24}
+    sleeve = {"BTC": [0.0] * 4 + [-0.2] * 11 + [0.0] * 5 + [-0.05] * 10}
+
+    held, holds = short_side.held_short(sleeve, closes, [(0, 15), (20, 30)], horizon=120)
+
+    assert holds == [("BTC", 4, 6, "hard"), ("BTC", 20, 30, "open")]
+    assert held == {"BTC": [0.0] * 4 + [-0.2] * 2 + [0.0] * 14 + [-0.05] * 10}
