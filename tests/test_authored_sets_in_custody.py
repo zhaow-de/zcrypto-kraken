@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,9 @@ REPO = Path(__file__).resolve().parents[1]
 CONFIG = load_config(REPO / CONFIG_FILENAME)
 DATA = REPO / "data"
 HUB = CONFIG.nfs_mount_dir / "hot"
+# A re-birth's push waits past its birth's boundary, hours after its export wrote the directory: a file written
+# within a day is not yet owed.
+OWED_AFTER_S = 24 * 60 * 60
 
 
 @pytest.mark.parametrize("set_name", CONFIG.data.authored_sets)
@@ -27,12 +31,13 @@ def test_every_file_of_an_authored_set_has_its_copy_on_the_hub(set_name):
     assert os.path.ismount(CONFIG.nfs_mount_dir), (
         f"the NAS is not mounted at {CONFIG.nfs_mount_dir}, so {set_name}'s custody copy cannot be read"
     )
-    absent, differing = custody_gaps(local, HUB / set_name)
+    absent, differing = custody_gaps(local, HUB / set_name, owed_before=time.time() - OWED_AFTER_S)
     assert not absent and not differing, (
         f"{set_name} is not whole in custody ({HUB / set_name}):\n"
         + "".join(f"  absent: {rel}\n" for rel in absent)
         + "".join(f"  differs: {rel}\n" for rel in differing)
-        + "an absent file: once the procedure that wrote it has finished, run `uv run zcrypto data push` from the main "
-        "checkout; a rung-3 `<stamp>.aside-*` is its sitting's to delete, not to push. A differing file was changed "
-        "after its push, and the hub keeps the first copy of a path: write the change under a new name and push that."
+        + "an absent file was written over a day ago: once the procedure that wrote it has finished, run "
+        "`uv run zcrypto data push` from the main checkout; a rung-3 `<stamp>.aside-*` is its sitting's to delete, "
+        "not to push. A differing file was changed after its push, and the hub keeps the first copy of a path: write "
+        "the change under a new name and push that."
     )

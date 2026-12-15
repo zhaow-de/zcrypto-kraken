@@ -360,6 +360,21 @@ def test_a_file_the_hub_lacks_is_named_absent(tmp_path):
     assert custody_gaps(local, hub) == (("weekly/2026-W51/ledgers.csv",), ())
 
 
+def test_a_file_the_hub_lacks_is_owed_only_once_written_before_the_cut(tmp_path):
+    local, hub = tmp_path / "data" / "rung3", tmp_path / "hot" / "rung3"
+    os.utime(_mk(local, "2026-12-08T20Z/balance.json", b"row\n"), (1_000, 1_000))
+    _mk(local, "2026-12-15T04Z/balance.json", b"row\n")
+    assert custody_gaps(local, hub, owed_before=2_000) == (("2026-12-08T20Z/balance.json",), ())
+
+
+def test_a_differing_file_is_named_whenever_it_was_written(tmp_path):
+    local, hub = tmp_path / "data" / "rung3", tmp_path / "hot" / "rung3"
+    sized = _mk(local, "a/balance.json", b"v1\n")
+    _copied(sized, hub / "a/balance.json")
+    sized.write_bytes(b"v2, longer\n")
+    assert custody_gaps(local, hub, owed_before=0) == ((), ("a/balance.json",))
+
+
 def test_a_file_rewritten_after_its_push_is_named_differing(tmp_path):
     local, hub = tmp_path / "data" / "rung3", tmp_path / "hot" / "rung3"
     sized = _mk(local, "a/balance.json", b"v1\n")

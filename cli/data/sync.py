@@ -310,8 +310,11 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def custody_gaps(set_dir: Path, hub_set_dir: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
+def custody_gaps(set_dir: Path, hub_set_dir: Path, owed_before: float | None = None) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """The files of a local set the hub lacks, and those whose hub copy holds other bytes.
+
+    A file the hub lacks is owed only when its mtime is before `owed_before`: one written since may belong to a
+    procedure that has not reached its push.
 
     Size and whole-second mtime agreeing is taken as the same file, rsync's own quick check; a copy whose mtime
     alone differs is hashed on both sides, since a manifest rewritten to the same bytes moves its mtime.
@@ -324,7 +327,8 @@ def custody_gaps(set_dir: Path, hub_set_dir: Path) -> tuple[tuple[str, ...], tup
         try:
             remote = (hub_set_dir / rel).stat()
         except FileNotFoundError:
-            absent.append(rel)
+            if owed_before is None or local.st_mtime < owed_before:
+                absent.append(rel)
             continue
         if remote.st_size != local.st_size:
             differing.append(rel)
