@@ -9,20 +9,21 @@ import pytest
 
 from cli.config import CONFIG_FILENAME, load_config
 from cli.data.sync import custody_gaps
+from tests.skip_gates import nothing_found_under
 
 pytestmark = pytest.mark.data
 
 REPO = Path(__file__).resolve().parents[1]
 CONFIG = load_config(REPO / CONFIG_FILENAME)
-DATA = REPO / CONFIG.data_dir
+DATA = REPO / "data"
 HUB = CONFIG.nfs_mount_dir / "hot"
 
 
 @pytest.mark.parametrize("set_name", CONFIG.data.authored_sets)
 def test_every_file_of_an_authored_set_has_its_copy_on_the_hub(set_name):
+    if nothing_found_under(DATA, set_name):
+        pytest.skip(f"data/{set_name} is absent: this node holds no copy of the dataset")
     local = DATA / set_name
-    if not local.is_dir():
-        pytest.skip(f"{local} is absent: this node holds no copy of {set_name}")
     assert os.path.ismount(CONFIG.nfs_mount_dir), (
         f"the NAS is not mounted at {CONFIG.nfs_mount_dir}, so {set_name}'s custody copy cannot be read"
     )
