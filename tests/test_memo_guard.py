@@ -1,6 +1,5 @@
 """The write-guard over `.local/memo.md`, driven with synthetic stdin JSON on a scratch memo -- never
-the real one -- with TMPDIR pointed at the scratch directory, so a read-stamp an earlier memo-guard left
-in the run's own TMPDIR admits no Edit."""
+the real one."""
 
 import json
 import os

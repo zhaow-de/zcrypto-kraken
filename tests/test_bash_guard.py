@@ -1529,7 +1529,7 @@ STATE_CHANGERS = [
     "git stash push -m x",
     "git mv a b",
     "git rm a",
-    # the counted neighbour of each command the gap leaves out
+    # the counted neighbour of a command the gap leaves out
     "git pull --ff-only",
     "git branch -m claude/x claude/y",
     "git branch -f claude/x HEAD",
