@@ -1605,12 +1605,14 @@ def test_a_gate_that_kept_nothing_leaves_converge_sh_nothing_to_push(tmp_path):
     assert not [line for line in invocations(harness) if line.startswith("uv|")], invocations(harness)
 
 
-def test_a_push_that_fails_changes_no_rc_and_names_the_push_that_sends_the_read(tmp_path):
-    main, harness = _a_clone(tmp_path)
+@pytest.mark.parametrize("where", ["main checkout", "worktree"])
+def test_a_push_that_fails_changes_no_rc_and_names_the_push_that_sends_the_read(tmp_path, where):
+    main, harness = _a_clone(tmp_path, where)
     env = {**_a_gate_that_keeps(tmp_path, harness), "FAKE_UV_RC": "3"}
     rc, out, _log = run_recording(harness, ["site.yml", "--limit", "zcrypto-red"], env=env)
     assert rc == 0, out
-    assert "not on the NAS" in out and f"`uv run zcrypto data push --set kraken-maintenance-feed` from {main.resolve()}" in out, out
+    m = main.resolve()
+    assert f"kept in {m}, not on the NAS: `uv run zcrypto data push --set kraken-maintenance-feed` from {m} sends it" in out, out
 
 
 def test_a_gate_that_cannot_run_refuses_before_the_confirm(tmp_path):
