@@ -1,5 +1,5 @@
-"""The read-guard over `.local/memo.md`, driven with synthetic stdin JSON on a scratch memo -- never
-the real one -- with TMPDIR pointed at the scratch directory so the read-stamp lands there too."""
+"""The write-guard over `.local/memo.md`, driven with synthetic stdin JSON on a scratch memo -- never
+the real one."""
 
 import json
 import os
@@ -37,7 +37,7 @@ def call(tool: str, path: Path) -> dict:
     return {"tool_name": tool, "tool_input": {"file_path": str(path)}}
 
 
-def test_a_write_of_the_existing_memo_is_refused_even_after_a_fresh_read(hook, memo: Path):
+def test_a_write_of_the_existing_memo_is_refused_even_after_a_read(hook, memo: Path):
     memo.write_text("# memo\n")
     hook("post-read", call("Read", memo))
     r = hook("pre-write", call("Write", memo))
@@ -46,38 +46,21 @@ def test_a_write_of_the_existing_memo_is_refused_even_after_a_fresh_read(hook, m
     assert "use Edit" in r.stderr
 
 
-def test_an_edit_after_a_fresh_read_is_admitted(hook, memo: Path):
+def test_a_write_of_an_existing_memo_the_hook_cannot_read_is_refused(hook, memo: Path):
     memo.write_text("# memo\n")
-    hook("post-read", call("Read", memo))
-    r = hook("pre-write", call("Edit", memo))
-    assert r.returncode == 0
-    assert r.stderr == ""
-
-
-def test_an_edit_without_a_fresh_read_is_refused(hook, memo: Path):
-    memo.write_text("# memo\n")
-    r = hook("pre-write", call("Edit", memo))
+    memo.chmod(0)
+    try:
+        r = hook("pre-write", call("Write", memo))
+    finally:
+        memo.chmod(0o644)
     assert r.returncode == 2
-    assert "Read" in r.stderr
+    assert "use Edit" in r.stderr
 
 
-def test_a_write_invalidates_the_read_so_the_next_edit_needs_another(hook, memo: Path):
+def test_an_edit_of_the_memo_needs_no_read(hook, memo: Path):
     memo.write_text("# memo\n")
-    hook("post-read", call("Read", memo))
-    assert hook("pre-write", call("Edit", memo)).returncode == 0
-    landed = hook("post-write", call("Edit", memo))
-    assert landed.returncode == 0
-    assert "additionalContext" in landed.stdout
-    assert hook("pre-write", call("Edit", memo)).returncode == 2
-
-
-def test_a_hand_edit_after_the_read_stales_the_stamp(hook, memo: Path):
-    # The stamp is the content hash, not a time: a file changed outside the session since the read
-    # is refused exactly like one never read.
-    memo.write_text("# memo\n")
-    hook("post-read", call("Read", memo))
-    memo.write_text("# memo\n- a line the user typed\n")
-    assert hook("pre-write", call("Edit", memo)).returncode == 2
+    r = hook("pre-write", call("Edit", memo))
+    assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
 
 
 def test_the_write_that_creates_an_absent_memo_is_admitted(hook, memo: Path):
@@ -112,7 +95,6 @@ def test_a_read_names_each_line_over_the_cap(hook, memo: Path):
 
 def test_an_edit_that_leaves_a_new_line_over_the_cap_is_refused(hook, memo: Path):
     memo.write_text("# memo\n- state\n")
-    hook("post-read", call("Read", memo))
     r = hook("pre-write", edit(memo, "- state", "- state " + "x" * 1193))
     assert r.returncode == 2 and "leaves line 2 of .local/memo.md over 1200 characters" in r.stderr, r.stderr
     assert hook("pre-write", edit(memo, "- state", "- state " + "x" * 1192)).returncode == 0
@@ -120,7 +102,6 @@ def test_an_edit_that_leaves_a_new_line_over_the_cap_is_refused(hook, memo: Path
 
 def test_a_long_line_the_file_holds_is_refused_only_where_the_edit_touches_it(hook, memo: Path):
     memo.write_text("# memo\n- held " + "x" * 1300 + "\n- beside\n")
-    hook("post-read", call("Read", memo))
     assert hook("pre-write", edit(memo, "- beside", "- beside, changed")).returncode == 0
     r = hook("pre-write", edit(memo, "- held x", "- held, still long x"))
     assert r.returncode == 2 and "leaves line 2" in r.stderr, r.stderr

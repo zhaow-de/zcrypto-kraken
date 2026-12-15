@@ -1,18 +1,13 @@
 #!/usr/bin/env bash
 # retire when: .local/memo.md is no longer the session's hand-edited queue, and no stamp is pasted by hand.
-# Read-guard for .local/memo.md (hand-edited outside sessions, not version-controlled), and the placeholder-stamp
+# Write-guard for .local/memo.md (hand-edited outside sessions, not version-controlled), and the placeholder-stamp
 # refusal.
-# Protocol: an Edit is allowed only when the file has been Read since its content last changed;
-# every write invalidates the stamp, so the next write (and honest verification) needs a re-read.
-# A Write of the existing file is refused outright -- it drops whatever the rewrite forgot, and
-# there is no history to recover from; only the Write that creates an absent memo is admitted.
-# Wired in .claude/settings.json: pre-write on Edit|Write (blocks), post-read on Read (stamps),
-# post-write on Edit|Write (invalidates + instructs the read-back). Shell writes bypass Edit/Write,
-# which is why the grooming/auto-exec skills require memo edits to go through those tools.
+# An Edit needs no Read of its own: it replaces an exact string, so a stale one fails instead of clobbering.
+# Shell writes bypass the hook, which is why the grooming/auto-exec skills require memo edits through the Edit tool.
 # The line cap: pre-write refuses an Edit that leaves a line over it the file did not already hold; post-read
 # names every line over it, for the shell writes above.
 set -euo pipefail
-mode="${1:?mode required: pre-write|post-read|post-write}"
+mode="${1:?mode required: pre-write|post-read}"
 CAP=1200
 input="$(cat)"
 # The fields are read one per line, so a newline in `tool_name` or `file_path` desynchronises them; not fixed, as
@@ -28,25 +23,15 @@ case "$path" in
   */.local/memo.md|.local/memo.md) ;;
   *) exit 0 ;;
 esac
-stamp="${TMPDIR:-/tmp}/zcrypto-memo-read-stamp-$(id -un)"
-current_hash() { sha256sum "$path" 2>/dev/null | cut -d' ' -f1 || true; }
 case "$mode" in
   post-read)
-    current_hash > "$stamp" || true
     long="$(python3 -c 'import sys; cap = int(sys.argv[2]); print(", ".join(str(i) for i, l in enumerate(open(sys.argv[1], encoding="utf-8").read().splitlines(), 1) if len(l) > cap))' "$path" "$CAP" 2>/dev/null || true)"
     [[ -z "$long" ]] || printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"memo-guard: .local/memo.md line(s) %s run past %d characters. Split each into sub-bullets, one fact or one open step each, in the next edit of its item."}}\n' "$long" "$CAP"
     ;;
   pre-write)
-    cur="$(current_hash)"
-    # Absent file: nothing to stale-clobber -- allow the creating write (else Write deadlocks:
-    # the block message demands a Read of a file that does not exist).
-    [[ -z "$cur" ]] && exit 0
+    [[ -f "$path" ]] || exit 0
     if [[ "$tool" == Write ]]; then
       echo "memo-guard: BLOCKED. A wholesale Write of .local/memo.md drops whatever the rewrite forgot and there is no history — use Edit." >&2
-      exit 2
-    fi
-    if [[ ! -f "$stamp" || "$(cat "$stamp")" != "$cur" ]]; then
-      echo "memo-guard: BLOCKED. .local/memo.md must be Read immediately before this write — it is hand-edited outside sessions, and every write invalidates the previous read. Read the file, then retry the edit." >&2
       exit 2
     fi
     long="$(python3 -c 'import json, sys
@@ -60,10 +45,6 @@ print(next((i for i, l in enumerate(after.splitlines(), 1) if len(l) > cap and l
       echo "memo-guard: BLOCKED. This edit leaves line $long of .local/memo.md over $CAP characters — break the state into sub-bullets, one fact or one open step each." >&2
       exit 2
     fi
-    ;;
-  post-write)
-    rm -f "$stamp"
-    printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"memo-guard: the write to .local/memo.md landed and invalidated the read-stamp. Re-read the file now to verify the result on disk; any further memo write is blocked until that read happens."}}\n'
     ;;
 esac
 exit 0

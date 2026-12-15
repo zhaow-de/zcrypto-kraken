@@ -23,7 +23,7 @@ The human gates below attach to the operations themselves, not to whichever skil
 ## Tooling discipline — every touch
 
 - **Re-read the file first.** A copy already in context is stale by definition.
-- **The Edit and Write tools, under the hook.** `.claude/hooks/memo-guard.sh` (wired in `.claude/settings.json`) refuses a write without a fresh read, instructs the read-back after, and invalidates after each write, so a multi-edit pass re-reads before each further edit. A shell write bypasses the hook and is never used.
+- **The Edit tool, under `.claude/hooks/memo-guard.sh`.** A shell write bypasses the hook and is never used.
 - **Anchored edits** — the hook refuses a `Write` of the existing file.
 - **Outside the purge gate (human-gated, below), deletion is what the ad-hoc procedures and grooming's Step 2 name**, and the text an item's replaced state supersedes; other prose is condensed or relocated.
 - **A block that moves is inserted at its new home before it is removed from its old one** — the owner may read the memo between the two edits.
