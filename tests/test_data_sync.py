@@ -364,12 +364,14 @@ def test_a_file_rewritten_after_its_push_is_named_differing(tmp_path):
     local, hub = tmp_path / "data" / "rung3", tmp_path / "hot" / "rung3"
     sized = _mk(local, "a/balance.json", b"v1\n")
     _copied(sized, hub / "a/balance.json")
+    st = sized.stat()
     sized.write_bytes(b"v2, longer\n")
-    resized = _mk(local, "b/balance.json", b"same\n")
-    _copied(resized, hub / "b/balance.json")
-    st = resized.stat()
-    resized.write_bytes(b"sAme\n")
-    os.utime(resized, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
+    os.utime(sized, ns=(st.st_atime_ns, st.st_mtime_ns))
+    rewritten = _mk(local, "b/balance.json", b"same\n")
+    _copied(rewritten, hub / "b/balance.json")
+    st = rewritten.stat()
+    rewritten.write_bytes(b"sAme\n")
+    os.utime(rewritten, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
     assert custody_gaps(local, hub) == ((), ("a/balance.json", "b/balance.json"))
 
 
