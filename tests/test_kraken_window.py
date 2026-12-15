@@ -332,6 +332,14 @@ def test_a_whole_read_of_kraken_s_feed_is_kept_in_the_checkout_and_pushed(tmp_pa
     assert pushed == [checkout] and "pushed to the NAS" in err, err
 
 
+def test_a_whole_read_without_a_checkout_to_keep_it_in_is_not_filed(monkeypatch, capsys):
+    _kraken_serves(monkeypatch, _live(90, 60))
+    pushed = _pushes(monkeypatch)
+    assert gate.main(["--limit", "zcrypto"]) == 0
+    err = capsys.readouterr().err
+    assert pushed == [] and "Kraken's feed read" not in err, err
+
+
 def test_a_substituted_feed_is_not_kept(tmp_path, monkeypatch, capsys):
     pushed = _pushes(monkeypatch)
     (tmp_path / "clone" / "data").mkdir(parents=True)
