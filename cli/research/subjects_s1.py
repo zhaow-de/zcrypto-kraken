@@ -367,7 +367,9 @@ _S1_RECENT_KEYS = frozenset(
 ) | {f"{name}_{key}" for name in _S1_RECENT_SERIES for key in ("net_per_month", "net_whole", "net_apr_oct", "max_drawdown")}
 
 
-def _s1_recent_metrics(books: _S1Books, proxy: dict, proxy_hours: dict, kraken: dict, kraken_hours: dict) -> dict:
+def _s1_recent_metrics(
+    books: _S1Books, proxy: dict, proxy_hours: dict, kraken: dict, kraken_hours: dict, *, margin: bool = True
+) -> dict:
     config, close = _RECORD44_CONFIG, books.close
     lo, hi = prefix_end(books.h4_ts, REFERENCE_LAST_BAR), len(close)
     proxy_end, kraken_end = (min(hours[a][-1] for a in _S1_CORE) for hours in (proxy_hours, kraken_hours))
@@ -379,12 +381,10 @@ def _s1_recent_metrics(books: _S1Books, proxy: dict, proxy_hours: dict, kraken: 
         )
     spliced = {a: [kraken[a][k] if k >= lo else proxy[a][k] for k in range(hi)] for a in _S1_CORE}
     shorts = short_part(books.arm_b)
-    nets = (
-        books.result.governed_net,
-        _s1_nets(books, **_s1_margin("high"))[1],
-        _s1_nets(books, **_s1_margin("low"))[1],
-        _s1_nets(_s1_futures_books(books, _s1_window_start(books, proxy)), **_s1_futures(spliced))[1],
-    )
+    nets = {"arm_a": books.result.governed_net}
+    if margin:
+        nets |= {"margin": _s1_nets(books, **_s1_margin("high"))[1], "margin_low": _s1_nets(books, **_s1_margin("low"))[1]}
+    nets["futures"] = _s1_nets(_s1_futures_books(books, _s1_window_start(books, proxy)), **_s1_futures(spliced))[1]
     months = [f"{t:%Y-%m}" for t in close[lo:hi]]
     subtotal = sum(1 for t in close[lo:hi] if t < _S1_SUBTOTAL_END)
     both = [k for k in range(lo, hi) if close[k] < proxy_end]
@@ -394,7 +394,7 @@ def _s1_recent_metrics(books: _S1Books, proxy: dict, proxy_hours: dict, kraken: 
     }
     out: dict = {
         "in_sample_returns": lo,
-        "in_sample_sharpe": sharpe(nets[0][:lo], periods_per_year=_PPY_4H),
+        "in_sample_sharpe": sharpe(nets["arm_a"][:lo], periods_per_year=_PPY_4H),
         "slice_returns": hi - lo,
         "subtotal_returns": subtotal,
         "short_closes_per_month": {m: sum(h for h, x in zip(held, months, strict=True) if x == m) for m in dict.fromkeys(months)},
@@ -407,7 +407,7 @@ def _s1_recent_metrics(books: _S1Books, proxy: dict, proxy_hours: dict, kraken: 
             shorts[a][k] * (kraken[a][k] - (proxy[a][k] or 0.0)) for a in _S1_CORE for k in both
         ),
     }
-    for name, values in zip(_S1_RECENT_SERIES, nets, strict=True):
+    for name, values in nets.items():
         out[f"{name}_net_per_month"] = {
             m: math.fsum(v for v, x in zip(values[lo:hi], months, strict=True) if x == m) for m in dict.fromkeys(months)
         }
@@ -580,6 +580,31 @@ def _build_s1_hold_futures(
         raise SubjectError(f"{_b2_over('s1-hold-futures', None)} of {dataset}: {exc}") from exc
 
 
+_S1_HOLD_RECENT_KEYS = frozenset(key for key in _S1_RECENT_KEYS if not key.startswith("margin_")) | {"exits_per_kind_asset_month"}
+
+
+def _build_s1_hold_recent(
+    reader: ObservedReader,
+    dataset: str,
+    window: tuple[str, str] | None,
+    as_of: str | None = None,
+    accept_holes: bool = False,
+) -> dict:
+    if window is not None:
+        raise SubjectError(
+            f"{_b2_over('s1-hold-recent', window)}: it scores a slice of the full build and reads no window: drop --window"
+        )
+    try:
+        held = _s1_held(_s1_books(reader, dataset, as_of, accept_holes))
+        proxy = _s1_funding(reader, _S1_PROXY_RECENT, PERP_SYMBOLS, held.books.h4_ts)
+        kraken = _s1_funding(reader, _S1_KRAKEN, _S1_KRAKEN_SYMBOLS, held.books.h4_ts)
+        out = _s1_recent_metrics(held.books, *proxy, *kraken, margin=False)
+        covered = [hold for hold in held.holds if hold.covered >= out["in_sample_returns"]]
+        return out | {"exits_per_kind_asset_month": _s1_exits(covered, held.books.close, "%Y-%m")}
+    except EVALUATION_ERRORS as exc:
+        raise SubjectError(f"{_b2_over('s1-hold-recent', None)} of {dataset}: {exc}") from exc
+
+
 S1_SUBJECTS: dict[str, Subject] = {
     "s1-short-futures": Subject(
         "s1-short-futures",
@@ -622,5 +647,14 @@ S1_SUBJECTS: dict[str, Subject] = {
         ),
         family="S1",
         n_trials=_S1_HOLD_N_TRIALS,
+    ),
+    "s1-hold-recent": Subject(
+        "s1-hold-recent",
+        (1440, 240),
+        _RECORD44_CONFIG.assets,
+        _build_s1_hold_recent,
+        spec=_HOLD_SPEC,
+        metric_keys=_S1_HOLD_RECENT_KEYS,
+        seeds=(),
     ),
 }

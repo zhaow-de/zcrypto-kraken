@@ -23,6 +23,7 @@ from tests.research_family_fixtures import _s1_funding_set, _s1_recent_dataset, 
 SUBJECT = "s1-short-futures"
 RECENT = "s1-short-recent"
 HOLD = "s1-hold-futures"
+HOLD_RECENT = "s1-hold-recent"
 CORE = ("BTC", "ETH", "SOL", "XRP")
 
 
@@ -498,3 +499,35 @@ def test_the_held_build_hands_on_the_fixtures_books_and_funding_the_windows_star
     (((given_books, given_funding), rest),) = judged
     assert given_books is books and given_funding is funding
     assert rest == {"start": 358, "n_trials": 2}
+
+
+def test_the_held_reading_prices_no_margin_and_counts_the_exits_its_slice_holds(monkeypatch):
+    books, proxy, proxy_hours, kraken, kraken_hours = _recent_inputs()
+    n, flat, subject, asked = len(books.close), books.arm_a, subjects.SUBJECTS[HOLD_RECENT], []
+    books.result.sleeve_positions = {"B": flat, "A1": flat, "A2": flat}
+    # BTC is covered at the last close before the slice, ETH at the slice's first, and SOL is held to the end.
+    books = books._replace(
+        h4_prices=books.h4_prices | {"BTC": [1.0] * 4 + [1.1] * (n - 3), "ETH": [1.0] * 5 + [1.1] * (n - 4)},
+        state=[True] * n,
+        sleeve=flat | {a: [0.0] + [-0.15] * (n - 1) for a in ("BTC", "ETH", "SOL")},
+    )
+    funding = {
+        "derivatives-funding-20261211": (proxy, proxy_hours),
+        "kraken-futures-funding-20261211": (kraken | {"SOL": [0.001] * n}, kraken_hours),
+    }
+    monkeypatch.setattr(subjects_s1, "_s1_books", lambda reader, *args: asked.append(args) or books)
+    monkeypatch.setattr(subjects_s1, "_s1_funding", lambda reader, dataset, *_: funding[dataset])
+    monkeypatch.setattr(subjects_s1, "_s1_margin", lambda band: pytest.fail("the margin pricing is computed"))
+
+    m = subject.build(None, "ohlc-test", None, as_of="2026-12-09", accept_holes=True)
+
+    assert asked == [("ohlc-test", "2026-12-09", True)]
+    assert set(m) == subjects_s1._S1_HOLD_RECENT_KEYS == subject.metric_keys
+    validate_metrics(m, "metrics")
+    assert (m["in_sample_returns"], m["slice_returns"]) == (5, 11)
+    governed = books.result.governed_net
+    assert m["in_sample_sharpe"] == sharpe(governed[:5], periods_per_year=2190)
+    assert m["arm_a_net_whole"] == math.fsum(governed[5:])
+    assert m["futures_net_whole"] == approx(11 * 0.05 * 0.001 - 0.05 * 0.0025)
+    assert m["short_closes_per_month"] == {"2026-04": 11}
+    assert m["exits_per_kind_asset_month"] == {"hard": {"ETH": {"2026-04": 1}}, "open": {"SOL": {"2026-04": 1}}}

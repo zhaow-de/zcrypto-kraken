@@ -377,6 +377,7 @@ _CONTRACT_DATASETS = {
     "s1-short-futures": lambda tmp_path, subject: (_s1_trial_dataset(tmp_path), _S1_START),
     "s1-hold-futures": lambda tmp_path, subject: (_s1_trial_dataset(tmp_path), _S1_START),
     "s1-short-recent": lambda tmp_path, subject: (_s1_recent_dataset(tmp_path), _S1_RECENT_FROM),
+    "s1-hold-recent": lambda tmp_path, subject: (_s1_recent_dataset(tmp_path), _S1_RECENT_FROM),
 }
 
 
