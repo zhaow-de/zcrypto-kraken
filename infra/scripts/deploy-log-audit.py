@@ -7,6 +7,9 @@ The one non-zero exit is an unreachable feed, which is an absent measurement rat
 An engine row's `window` is the record site.yml's engine play writes after its window assert and converge.sh copies
 into the row: a row carrying it is judged on it, and a row without it by inference, counted as `inferred`, as is a row
 whose `window` is not the four-key record the play writes, which the audit also names on stderr.
+
+It is also the feed's shared module: converge.sh's window gate and the procedures page's planning read file a whole
+read of the feed through `file_feed_read`.
 """
 
 from __future__ import annotations
@@ -15,8 +18,10 @@ import argparse
 import datetime as dt
 import importlib.util
 import json
+import os
 import pathlib
 import re
+import subprocess
 import sys
 import urllib.request
 
@@ -176,6 +181,61 @@ def write_snapshot(path: str, maintenances: list[dict]) -> None:
     """The feed's own shape, so a snapshot reads back through the same filter the network path uses."""
     payload = {"scheduled_maintenances": maintenances}
     pathlib.Path(path).write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+
+
+FEED_SET = "kraken-maintenance-feed"
+# The push runs before converge.sh's confirm, whose wait and the pass fit inside the gate's horizon with this beside them.
+PUSH_TIMEOUT_SECONDS = 120
+
+
+def main_checkout(start: pathlib.Path) -> pathlib.Path | None:
+    """The clone's main checkout, from it or any of its worktrees; None where `start` is in no clone."""
+    found = subprocess.run(
+        ["git", "-C", str(start), "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True
+    )
+    return pathlib.Path(found.stdout.strip()).parent if found.returncode == 0 else None
+
+
+def keep_feed_read(checkout: pathlib.Path, read_at: dt.datetime, feed: bytes, upcoming: bytes) -> tuple[pathlib.Path, pathlib.Path]:
+    """The feed and its upcoming list as read whole, under the checkout's `data/kraken-maintenance-feed/` by their read
+    time in UTC, `YYYYMMDDTHHMMSSZ`, which is also each file's mtime; a read time already kept is refused, not rewritten."""
+    keep = checkout / "data" / FEED_SET
+    keep.mkdir(exist_ok=True)
+    stamp = read_at.astimezone(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    paths = (keep / f"{stamp}.json", keep / f"{stamp}-upcoming.json")
+    for path, body in zip(paths, (feed, upcoming)):
+        with path.open("xb") as fh:
+            fh.write(body)
+        os.utime(path, (read_at.timestamp(), read_at.timestamp()))
+    return paths
+
+
+def push_feed_set(checkout: pathlib.Path) -> int:
+    """`zcrypto data push --set kraken-maintenance-feed` from the checkout, its output on stderr; its rc, -1 where it
+    could not run. The gate's stdout is its record, so the push writes nothing there."""
+    argv = ["uv", "run", "--no-sync", "zcrypto", "data", "push", "--set", FEED_SET]
+    try:
+        return subprocess.run(argv, cwd=checkout, stdout=sys.stderr, timeout=PUSH_TIMEOUT_SECONDS).returncode
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"{' '.join(argv)}: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return -1
+
+
+def file_feed_read(checkout: pathlib.Path | None, read_at: dt.datetime, feed: bytes, upcoming: bytes) -> str:
+    """A whole read kept, then pushed to the NAS; the line the operator reads. Neither failing raises: a read not
+    filed changes no verdict."""
+    if checkout is None:
+        return "Kraken's feed read is not kept: no clone holds this directory"
+    try:
+        kept, _ = keep_feed_read(checkout, read_at, feed, upcoming)
+    except OSError as exc:
+        return f"Kraken's feed read is not kept under {checkout / 'data' / FEED_SET}: {type(exc).__name__}: {exc}"
+    if push_feed_set(checkout) == 0:
+        return f"Kraken's feed read kept as {kept.name} and its upcoming list, and pushed to the NAS"
+    return (
+        f"Kraken's feed read kept as {kept} and its upcoming list, not on the NAS: "
+        f"`uv run zcrypto data push --set {FEED_SET}` from {checkout} sends it"
+    )
 
 
 # Hosts whose converge touches nothing that speaks to the venue; re-judged by

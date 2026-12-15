@@ -220,7 +220,9 @@ if ! { : < /dev/tty; } 2>/dev/null; then
 fi
 # Kraken's maintenance feed, read whole by the gate immediately before the confirm: a venue-facing run inside a
 # window, or on a feed not read whole, stops here with nothing executed. Its stdout is the row's `kraken_window`.
-KWIN="$(python3 "$REPO/infra/scripts/kraken-window.py" --limit "$LIMIT" --operands "$EV")" || {
+# It keeps the read in the main checkout of the clone this script runs from, and pushes it, the verdict unchanged.
+COMMON="$(git -C "$SD" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+KWIN="$(python3 "$REPO/infra/scripts/kraken-window.py" --limit "$LIMIT" --operands "$EV" ${COMMON:+--keep "$(dirname "$COMMON")"})" || {
   echo "converge.sh: refused before the confirm — nothing executed" >&2
   exit 5
 }

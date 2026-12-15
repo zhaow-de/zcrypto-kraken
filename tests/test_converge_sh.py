@@ -1518,6 +1518,35 @@ def test_a_run_without_zcrypto_repo_books_no_stand_in_gate(tmp_path, monkeypatch
     assert json.loads(log.read_text().splitlines()[0])["kraken_window"] == {"verdict": "clear"}
 
 
+def _a_gate_recording_its_argv(tmp_path) -> dict:
+    gate = tmp_path / "tree" / "infra" / "scripts" / "kraken-window.py"
+    gate.parent.mkdir(parents=True)
+    gate.write_text(
+        f"import json, sys\nopen({str(tmp_path / 'gate-argv.json')!r}, 'w').write(json.dumps(sys.argv[1:]))\nprint('{{}}')\n"
+    )
+    return {"ZCRYPTO_REPO": str(tmp_path / "tree")}
+
+
+def test_the_gate_is_handed_the_main_checkout_of_the_clone_converge_sh_runs_from(tmp_path):
+    main = tmp_path / "clone"
+    subprocess.run(["git", "init", "-q", str(main)], check=True)
+    harness = main / "infra" / "ansible" / "scripts"
+    harness.mkdir(parents=True)
+    rc, out, _log = run_recording(harness, ["site.yml", "--limit", "zcrypto-red"], env=_a_gate_recording_its_argv(tmp_path))
+    assert rc == 0, out
+    argv = json.loads((tmp_path / "gate-argv.json").read_text())
+    assert argv[argv.index("--keep") + 1] == str(main.resolve()), argv
+
+
+def test_a_converge_sh_in_no_clone_hands_the_gate_no_checkout(tmp_path, monkeypatch):
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    harness = tmp_path / "bare"
+    harness.mkdir()
+    rc, out, _log = run_recording(harness, ["site.yml", "--limit", "zcrypto-red"], env=_a_gate_recording_its_argv(tmp_path))
+    assert rc == 0, out
+    assert "--keep" not in json.loads((tmp_path / "gate-argv.json").read_text())
+
+
 def test_a_gate_that_cannot_run_refuses_before_the_confirm(tmp_path):
     rc, out, log = run_recording(tmp_path, ["site.yml", "--limit", "zcrypto-red"], env={"ZCRYPTO_REPO": str(tmp_path / "no-tree")})
     assert rc == 5, out

@@ -225,7 +225,7 @@ def test_a_clear_feed_admits_the_run_and_records_the_read(tmp_path, monkeypatch,
 
 def test_only_kraken_s_own_feed_is_booked_as_no_substitute(monkeypatch, capsys):
     monkeypatch.delenv(gate.FEED_ENV, raising=False)
-    monkeypatch.setattr(gate, "read_feeds", lambda url: json.loads(_live(-180, 60))["scheduled_maintenances"])
+    monkeypatch.setattr(gate, "read_feeds", lambda url, bodies=None: json.loads(_live(-180, 60))["scheduled_maintenances"])
     assert gate.main(["--limit", "zcrypto"]) == 0
     out, err = capsys.readouterr()
     assert (json.loads(out)["feed"], json.loads(out)["feed_substituted"]) == (gate.audit.FEED_URL, False), out
@@ -282,6 +282,83 @@ def test_the_override_admits_a_feed_the_window_test_cannot_read(tmp_path, monkey
     operands = json.dumps({gate.OVERRIDE: "the secondary's capture is down and cannot wait"})
     rc, record, err = _run(tmp_path, monkeypatch, capsys, body, "--limit", "zcrypto-red", "--operands", operands)
     assert (rc, record["verdict"], record["override"]) == (0, "unreadable", True), err
+
+
+class _Served:
+    def __init__(self, body: bytes):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return self.body
+
+
+def _kraken_serves(monkeypatch, feed: str, upcoming: str = EMPTY) -> dict[str, bytes]:
+    monkeypatch.delenv(gate.FEED_ENV, raising=False)
+    served = {gate.audit.FEED_URL: feed.encode(), gate.upcoming_url(gate.audit.FEED_URL): upcoming.encode()}
+    monkeypatch.setattr(gate.urllib.request, "urlopen", lambda request, timeout: _Served(served[request.full_url]))
+    return served
+
+
+def _pushes(monkeypatch, rc: int = 0) -> list[pathlib.Path]:
+    pushed: list[pathlib.Path] = []
+    monkeypatch.setattr(gate.audit, "push_feed_set", lambda checkout: pushed.append(checkout) or rc)
+    return pushed
+
+
+def _kept(checkout: pathlib.Path) -> list[str]:
+    keep = checkout / "data" / gate.audit.FEED_SET
+    return sorted(path.name for path in keep.iterdir()) if keep.exists() else []
+
+
+@pytest.mark.parametrize(("begins_in_min", "rc"), [(90, 0), (-10, 1)], ids=["clear", "window"])
+def test_a_whole_read_of_kraken_s_feed_is_kept_in_the_checkout_and_pushed(tmp_path, monkeypatch, capsys, begins_in_min, rc):
+    served = _kraken_serves(monkeypatch, _live(begins_in_min, 60))
+    pushed = _pushes(monkeypatch)
+    checkout = tmp_path / "clone"
+    (checkout / "data").mkdir(parents=True)
+    assert gate.main(["--limit", "zcrypto", "--keep", str(checkout)]) == rc
+    out, err = capsys.readouterr()
+    stamp = dt.datetime.strptime(json.loads(out)["read_at"], "%Y-%m-%dT%H:%M:%SZ").strftime("%Y%m%dT%H%M%SZ")
+    assert _kept(checkout) == [f"{stamp}-upcoming.json", f"{stamp}.json"], err
+    keep = checkout / "data" / gate.audit.FEED_SET
+    assert (keep / f"{stamp}.json").read_bytes() == served[gate.audit.FEED_URL]
+    assert (keep / f"{stamp}-upcoming.json").read_bytes() == served[gate.upcoming_url(gate.audit.FEED_URL)]
+    assert pushed == [checkout] and "pushed to the NAS" in err, err
+
+
+def test_a_substituted_feed_is_not_kept(tmp_path, monkeypatch, capsys):
+    pushed = _pushes(monkeypatch)
+    (tmp_path / "clone" / "data").mkdir(parents=True)
+    rc, record, err = _run(tmp_path, monkeypatch, capsys, _live(90, 60), "--limit", "zcrypto", "--keep", str(tmp_path / "clone"))
+    assert (rc, record["feed_substituted"]) == (0, True), err
+    assert (_kept(tmp_path / "clone"), pushed) == ([], []), err
+
+
+def test_a_feed_not_read_whole_is_not_kept(tmp_path, monkeypatch, capsys):
+    _kraken_serves(monkeypatch, _live(90, 60), upcoming="not json")
+    pushed = _pushes(monkeypatch)
+    (tmp_path / "clone" / "data").mkdir(parents=True)
+    assert gate.main(["--limit", "zcrypto", "--keep", str(tmp_path / "clone")]) == 1
+    assert json.loads(capsys.readouterr().out)["verdict"] == "unreadable"
+    assert (_kept(tmp_path / "clone"), pushed) == ([], [])
+
+
+@pytest.mark.parametrize(("data_root", "push_rc", "said"), [(False, 0, "is not kept"), (True, 1, "not on the NAS")])
+def test_a_read_not_filed_changes_no_verdict(tmp_path, monkeypatch, capsys, data_root, push_rc, said):
+    _kraken_serves(monkeypatch, _live(90, 60))
+    pushed = _pushes(monkeypatch, push_rc)
+    if data_root:
+        (tmp_path / "clone" / "data").mkdir(parents=True)
+    assert gate.main(["--limit", "zcrypto", "--keep", str(tmp_path / "clone")]) == 0
+    out, err = capsys.readouterr()
+    assert json.loads(out)["verdict"] == "clear" and said in err, err
+    assert len(pushed) == int(data_root)
 
 
 def _imports_on_load(path: pathlib.Path) -> set[str]:

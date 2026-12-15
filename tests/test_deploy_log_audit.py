@@ -490,3 +490,87 @@ def test_since_refuses_a_value_that_names_no_instant(tmp_path, since):
     with pytest.raises(SystemExit) as raised:
         audit.main(["engine-window", "--log", _log(tmp_path, [_row("2026-09-01T01:00:00Z", tags="engine")]), "--since", since])
     assert raised.value.code == 2
+
+
+READ_AT = __import__("datetime").datetime(2026, 12, 15, 4, 20, 31, 250000, tzinfo=__import__("datetime").timezone.utc)
+
+
+def _clone(tmp_path: pathlib.Path) -> pathlib.Path:
+    checkout = tmp_path / "clone"
+    (checkout / "data").mkdir(parents=True)
+    return checkout
+
+
+def test_a_whole_read_is_kept_under_its_read_time_byte_for_byte(tmp_path):
+    feed, upcoming = audit.keep_feed_read(_clone(tmp_path), READ_AT, b'{"a": 1}', b'{"b": 2}')
+    assert (feed.name, upcoming.name) == ("20261215T042031Z.json", "20261215T042031Z-upcoming.json")
+    assert feed.parent == tmp_path / "clone" / "data" / audit.FEED_SET
+    assert (feed.read_bytes(), upcoming.read_bytes()) == (b'{"a": 1}', b'{"b": 2}')
+    assert {int(path.stat().st_mtime) for path in (feed, upcoming)} == {int(READ_AT.timestamp())}
+
+
+def test_a_read_time_already_kept_is_refused_and_left_as_it_was(tmp_path):
+    checkout = _clone(tmp_path)
+    feed, _ = audit.keep_feed_read(checkout, READ_AT, b"first", b"first")
+    with pytest.raises(FileExistsError):
+        audit.keep_feed_read(checkout, READ_AT, b"second", b"second")
+    assert feed.read_bytes() == b"first"
+
+
+def test_a_checkout_with_no_data_root_keeps_nothing(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        audit.keep_feed_read(tmp_path / "no-clone", READ_AT, b"{}", b"{}")
+    assert not (tmp_path / "no-clone").exists()
+
+
+def test_the_main_checkout_is_found_from_a_worktree(tmp_path):
+    main = tmp_path / "main"
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", str(main)]
+    subprocess.run(["git", "init", "-q", str(main)], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+    subprocess.run([*git, "worktree", "add", "-q", str(tmp_path / "wt")], check=True)
+    assert audit.main_checkout(tmp_path / "wt") == main.resolve()
+    assert audit.main_checkout(main) == main.resolve()
+
+
+def test_a_directory_in_no_clone_has_no_main_checkout(tmp_path, monkeypatch):
+    (tmp_path / "bare").mkdir()
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    assert audit.main_checkout(tmp_path / "bare") is None
+
+
+def test_the_push_sends_the_feed_set_alone_from_the_checkout(tmp_path, monkeypatch):
+    runs = []
+    monkeypatch.setattr(audit.subprocess, "run", lambda argv, **kw: runs.append((argv, kw)) or subprocess.CompletedProcess(argv, 0))
+    assert audit.push_feed_set(tmp_path) == 0
+    ((argv, kw),) = runs
+    assert argv == ["uv", "run", "--no-sync", "zcrypto", "data", "push", "--set", "kraken-maintenance-feed"]
+    assert (kw["cwd"], kw["stdout"], kw["timeout"]) == (tmp_path, sys.stderr, audit.PUSH_TIMEOUT_SECONDS)
+
+
+@pytest.mark.parametrize("failure", [FileNotFoundError("uv"), subprocess.TimeoutExpired("uv", 120)])
+def test_a_push_that_cannot_run_is_a_failed_push_not_a_raise(tmp_path, monkeypatch, failure):
+    def run(argv, **kw):
+        raise failure
+
+    monkeypatch.setattr(audit.subprocess, "run", run)
+    assert audit.push_feed_set(tmp_path) != 0
+
+
+@pytest.mark.parametrize(("pushed", "said"), [(0, "pushed to the NAS"), (1, "not on the NAS")])
+def test_filing_a_read_keeps_it_then_pushes_it(tmp_path, monkeypatch, pushed, said):
+    checkout = _clone(tmp_path)
+    monkeypatch.setattr(audit, "push_feed_set", lambda at: pushed if at == checkout else 99)
+    line = audit.file_feed_read(checkout, READ_AT, b"{}", b"{}")
+    assert said in line and "20261215T042031Z" in line, line
+    assert pushed == 0 or f"uv run zcrypto data push --set kraken-maintenance-feed` from {checkout}" in line, line
+
+
+@pytest.mark.parametrize("where", ["no clone", "a kept read time"])
+def test_a_read_not_kept_is_said_and_never_pushed(tmp_path, monkeypatch, where):
+    checkout = _clone(tmp_path)
+    if where == "a kept read time":
+        audit.keep_feed_read(checkout, READ_AT, b"{}", b"{}")
+    monkeypatch.setattr(audit, "push_feed_set", lambda at: pytest.fail("a read not kept was pushed"))
+    line = audit.file_feed_read(None if where == "no clone" else checkout, READ_AT, b"{}", b"{}")
+    assert line.startswith("Kraken's feed read is not kept"), line
