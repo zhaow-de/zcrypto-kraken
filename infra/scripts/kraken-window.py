@@ -127,7 +127,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--keep",
         type=pathlib.Path,
-        help="the main checkout: a whole read of Kraken's own feed is kept in its data/ and pushed, the verdict unchanged",
+        help="the main checkout: a whole read of Kraken's own feed is kept in its data/, the verdict unchanged",
+    )
+    parser.add_argument(
+        "--kept", type=pathlib.Path, help="the file the gate names a kept read in, for converge.sh's push as it ends"
     )
     args = parser.parse_args(argv)
     if args.limit in audit.NO_VENUE_EXPOSURE:
@@ -164,7 +167,14 @@ def main(argv: list[str] | None = None) -> int:
                 f"{HORIZON_SECONDS // 60} min: " + "; ".join(_named(entry) for entry in found)
             )
     if args.keep is not None and not record["feed_substituted"] and len(bodies) == 2:
-        print(f"converge.sh: {audit.file_feed_read(args.keep, now, *bodies)}", file=sys.stderr)
+        kept, line = audit.keep_whole_read(args.keep, now, *bodies)
+        if kept is not None and args.kept is not None:
+            try:
+                args.kept.write_text(f"{kept.name}\n", encoding="utf-8")
+                line += "; converge.sh pushes it once it ends"
+            except OSError as exc:
+                line += f", not named for converge.sh's push: {type(exc).__name__}: {exc}"
+        print(f"converge.sh: {line}", file=sys.stderr)
     if record["verdict"] == "clear":
         print(f"converge.sh: Kraken's maintenance feed read whole at {record['read_at']}: no window over this run", file=sys.stderr)
         print(json.dumps(record, sort_keys=True))

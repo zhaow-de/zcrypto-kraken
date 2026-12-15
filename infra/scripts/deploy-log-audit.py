@@ -181,8 +181,6 @@ def write_snapshot(path: str, maintenances: list[dict]) -> None:
 
 
 FEED_SET = "kraken-maintenance-feed"
-# The push runs before converge.sh's confirm, whose wait and the pass fit inside the gate's horizon with this beside them.
-PUSH_TIMEOUT_SECONDS = 120
 
 
 def main_checkout(start: pathlib.Path) -> pathlib.Path | None:
@@ -207,30 +205,40 @@ def keep_feed_read(checkout: pathlib.Path, read_at: dt.datetime, feed: bytes, up
 
 
 def push_feed_set(checkout: pathlib.Path) -> int:
-    """The push's rc, -1 where it could not run; the gate's stdout is its record, so the push writes nothing there."""
+    """The push's rc, -1 where it could not run; its output goes to stderr, which the operator reads.
+
+    No timeout: one stops `uv` alone and the push it started runs on, and both callers are attended, where an
+    interrupt stops the whole push."""
     argv = ["uv", "run", "--no-sync", "zcrypto", "data", "push", "--set", FEED_SET]
     try:
-        return subprocess.run(argv, cwd=checkout, stdout=sys.stderr, timeout=PUSH_TIMEOUT_SECONDS).returncode
-    except (OSError, subprocess.TimeoutExpired) as exc:
+        return subprocess.run(argv, cwd=checkout, stdout=sys.stderr).returncode
+    except OSError as exc:
         print(f"{' '.join(argv)}: {type(exc).__name__}: {exc}", file=sys.stderr)
         return -1
+
+
+def keep_whole_read(
+    checkout: pathlib.Path | None, read_at: dt.datetime, feed: bytes, upcoming: bytes
+) -> tuple[pathlib.Path | None, str]:
+    """The kept feed file, None where the read is not kept, and the line the operator reads; neither raises."""
+    if checkout is None:
+        return None, "Kraken's feed read is not kept: no clone holds this directory"
+    try:
+        kept, _ = keep_feed_read(checkout, read_at, feed, upcoming)
+    except OSError as exc:
+        return None, f"Kraken's feed read is not kept under {checkout / 'data' / FEED_SET}: {type(exc).__name__}: {exc}"
+    return kept, f"Kraken's feed read kept as {kept} and its upcoming list"
 
 
 def file_feed_read(checkout: pathlib.Path | None, read_at: dt.datetime, feed: bytes, upcoming: bytes) -> str:
     """A whole read kept, then pushed to the NAS; the line the operator reads. Neither failing raises: a read not
     filed changes no verdict."""
-    if checkout is None:
-        return "Kraken's feed read is not kept: no clone holds this directory"
-    try:
-        kept, _ = keep_feed_read(checkout, read_at, feed, upcoming)
-    except OSError as exc:
-        return f"Kraken's feed read is not kept under {checkout / 'data' / FEED_SET}: {type(exc).__name__}: {exc}"
+    kept, line = keep_whole_read(checkout, read_at, feed, upcoming)
+    if kept is None:
+        return line
     if push_feed_set(checkout) == 0:
         return f"Kraken's feed read kept as {kept.name} and its upcoming list, and pushed to the NAS"
-    return (
-        f"Kraken's feed read kept as {kept} and its upcoming list, not on the NAS: "
-        f"`uv run zcrypto data push --set {FEED_SET}` from {checkout} sends it"
-    )
+    return f"{line}, not on the NAS: `uv run zcrypto data push --set {FEED_SET}` from {checkout} sends it, once no set holds a `.push-held`"
 
 
 # Hosts whose converge touches nothing that speaks to the venue; re-judged by

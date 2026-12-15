@@ -545,10 +545,10 @@ def test_the_push_sends_the_feed_set_alone_from_the_checkout(tmp_path, monkeypat
     assert audit.push_feed_set(tmp_path) == 0
     ((argv, kw),) = runs
     assert argv == ["uv", "run", "--no-sync", "zcrypto", "data", "push", "--set", "kraken-maintenance-feed"]
-    assert (kw["cwd"], kw["stdout"], kw["timeout"]) == (tmp_path, sys.stderr, audit.PUSH_TIMEOUT_SECONDS)
+    assert (kw["cwd"], kw["stdout"], "timeout" in kw) == (tmp_path, sys.stderr, False)
 
 
-@pytest.mark.parametrize("failure", [FileNotFoundError("uv"), subprocess.TimeoutExpired("uv", 120)])
+@pytest.mark.parametrize("failure", [FileNotFoundError("uv"), PermissionError("uv")])
 def test_a_push_that_cannot_run_is_a_failed_push_not_a_raise(tmp_path, monkeypatch, failure):
     def run(argv, **kw):
         raise failure
@@ -564,6 +564,7 @@ def test_filing_a_read_keeps_it_then_pushes_it(tmp_path, monkeypatch, pushed, sa
     line = audit.file_feed_read(checkout, READ_AT, b"{}", b"{}")
     assert said in line and "20261215T042031Z" in line, line
     assert pushed == 0 or f"uv run zcrypto data push --set kraken-maintenance-feed` from {checkout}" in line, line
+    assert pushed == 0 or "once no set holds a `.push-held`" in line, line
 
 
 @pytest.mark.parametrize("where", ["no clone", "a kept read time"])

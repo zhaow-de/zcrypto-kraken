@@ -1527,11 +1527,20 @@ def _a_gate_recording_its_argv(tmp_path) -> dict:
     return {"ZCRYPTO_REPO": str(tmp_path / "tree")}
 
 
-def test_the_gate_is_handed_the_main_checkout_of_the_clone_converge_sh_runs_from(tmp_path):
+GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t.invalid", "-c", "commit.gpgsign=false"]
+
+
+def _a_clone(tmp_path) -> tuple[Path, Path]:
+    """The clone's main checkout, and the harness's directory in it."""
     main = tmp_path / "clone"
-    subprocess.run(["git", "init", "-q", str(main)], check=True)
+    subprocess.run([*GIT, "init", "-q", str(main)], check=True)
     harness = main / "infra" / "ansible" / "scripts"
     harness.mkdir(parents=True)
+    return main, harness
+
+
+def test_the_gate_is_handed_the_main_checkout_of_the_clone_converge_sh_runs_from(tmp_path):
+    main, harness = _a_clone(tmp_path)
     rc, out, _log = run_recording(harness, ["site.yml", "--limit", "zcrypto-red"], env=_a_gate_recording_its_argv(tmp_path))
     assert rc == 0, out
     argv = json.loads((tmp_path / "gate-argv.json").read_text())
@@ -1544,7 +1553,57 @@ def test_a_converge_sh_in_no_clone_hands_the_gate_no_checkout(tmp_path, monkeypa
     harness.mkdir()
     rc, out, _log = run_recording(harness, ["site.yml", "--limit", "zcrypto-red"], env=_a_gate_recording_its_argv(tmp_path))
     assert rc == 0, out
-    assert "--keep" not in json.loads((tmp_path / "gate-argv.json").read_text())
+    argv = json.loads((tmp_path / "gate-argv.json").read_text())
+    assert "--keep" not in argv and "--kept" not in argv, argv
+
+
+PUSH = "run --no-sync zcrypto data push --set kraken-maintenance-feed"
+
+
+def _a_gate_that_keeps(tmp_path, harness, *, keeps: bool = True, rc: int = 0) -> dict:
+    """A stand-in gate that names a kept read where converge.sh asks, and a `uv` that logs its run beside the passes."""
+    gate = tmp_path / "tree" / "infra" / "scripts" / "kraken-window.py"
+    gate.parent.mkdir(parents=True)
+    keep = "a = sys.argv[1:]\nopen(a[a.index('--kept') + 1], 'w').write('20261215T000000Z.json\\n')\n" if keeps else ""
+    gate.write_text(f"import sys\n{keep}print('{{}}')\nsys.exit({rc})\n")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    uv = bin_dir / "uv"
+    uv.write_text(f'#!/bin/sh\nprintf "uv|%s|%s\\n" "$PWD" "$*" >> "{harness / "invocations.log"}"\nexit ${{FAKE_UV_RC:-0}}\n')
+    uv.chmod(0o755)
+    return {"ZCRYPTO_REPO": str(tmp_path / "tree"), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+
+
+@pytest.mark.parametrize(
+    ("gate_rc", "reply", "rc", "passes"),
+    [(0, "zcrypto-red", 0, 2), (0, "zcrypto", 3, 1), (1, "zcrypto-red", 5, 1)],
+    ids=["after the pass", "at the confirm's abort", "at the gate's refusal"],
+)
+def test_a_read_the_gate_kept_is_pushed_from_the_main_checkout_once_converge_sh_ends(tmp_path, gate_rc, reply, rc, passes):
+    main, harness = _a_clone(tmp_path)
+    env = _a_gate_that_keeps(tmp_path, harness, rc=gate_rc)
+    got, out, _log = run_recording(harness, ["site.yml", "--limit", "zcrypto-red"], reply=reply, env=env)
+    assert got == rc, out
+    lines = invocations(harness)
+    assert lines[passes:] == [f"uv|{main.resolve()}|{PUSH}"] and len(lines) == passes + 1, lines
+    assert "Kraken's feed read is on the NAS" in out, out
+
+
+def test_a_gate_that_kept_nothing_leaves_converge_sh_nothing_to_push(tmp_path):
+    _main, harness = _a_clone(tmp_path)
+    rc, out, _log = run_recording(
+        harness, ["site.yml", "--limit", "zcrypto-red"], env=_a_gate_that_keeps(tmp_path, harness, keeps=False)
+    )
+    assert rc == 0, out
+    assert not [line for line in invocations(harness) if line.startswith("uv|")], invocations(harness)
+
+
+def test_a_push_that_fails_changes_no_rc_and_names_the_push_that_sends_the_read(tmp_path):
+    main, harness = _a_clone(tmp_path)
+    env = {**_a_gate_that_keeps(tmp_path, harness), "FAKE_UV_RC": "3"}
+    rc, out, _log = run_recording(harness, ["site.yml", "--limit", "zcrypto-red"], env=env)
+    assert rc == 0, out
+    assert "not on the NAS" in out and f"`uv run zcrypto data push --set kraken-maintenance-feed` from {main.resolve()}" in out, out
 
 
 def test_a_gate_that_cannot_run_refuses_before_the_confirm(tmp_path):

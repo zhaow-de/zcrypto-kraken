@@ -305,10 +305,10 @@ def _kraken_serves(monkeypatch, feed: str, upcoming: str = EMPTY) -> dict[str, b
     return served
 
 
-def _pushes(monkeypatch, rc: int = 0) -> list[pathlib.Path]:
-    pushed: list[pathlib.Path] = []
-    monkeypatch.setattr(gate.audit, "push_feed_set", lambda checkout: pushed.append(checkout) or rc)
-    return pushed
+def _no_push(monkeypatch) -> None:
+    monkeypatch.setattr(
+        gate.audit, "push_feed_set", lambda checkout: pytest.fail("the gate pushed: converge.sh pushes once it ends")
+    )
 
 
 def _kept(checkout: pathlib.Path) -> list[str]:
@@ -317,56 +317,64 @@ def _kept(checkout: pathlib.Path) -> list[str]:
 
 
 @pytest.mark.parametrize(("begins_in_min", "rc"), [(90, 0), (-10, 1)], ids=["clear", "window"])
-def test_a_whole_read_of_kraken_s_feed_is_kept_in_the_checkout_and_pushed(tmp_path, monkeypatch, capsys, begins_in_min, rc):
+def test_a_whole_read_of_kraken_s_feed_is_kept_in_the_checkout_and_named_for_converge_sh_s_push(
+    tmp_path, monkeypatch, capsys, begins_in_min, rc
+):
     served = _kraken_serves(monkeypatch, _live(begins_in_min, 60))
-    pushed = _pushes(monkeypatch)
+    _no_push(monkeypatch)
     checkout = tmp_path / "clone"
     (checkout / "data").mkdir(parents=True)
-    assert gate.main(["--limit", "zcrypto", "--keep", str(checkout)]) == rc
+    named = tmp_path / "kept"
+    assert gate.main(["--limit", "zcrypto", "--keep", str(checkout), "--kept", str(named)]) == rc
     out, err = capsys.readouterr()
     stamp = dt.datetime.strptime(json.loads(out)["read_at"], "%Y-%m-%dT%H:%M:%SZ").strftime("%Y%m%dT%H%M%SZ")
     assert _kept(checkout) == [f"{stamp}-upcoming.json", f"{stamp}.json"], err
     keep = checkout / "data" / gate.audit.FEED_SET
     assert (keep / f"{stamp}.json").read_bytes() == served[gate.audit.FEED_URL]
     assert (keep / f"{stamp}-upcoming.json").read_bytes() == served[gate.upcoming_url(gate.audit.FEED_URL)]
-    assert pushed == [checkout] and "pushed to the NAS" in err, err
+    assert named.read_text() == f"{stamp}.json\n" and "converge.sh pushes it once it ends" in err, err
 
 
-def test_a_whole_read_without_a_checkout_to_keep_it_in_is_not_filed(monkeypatch, capsys):
+def test_a_whole_read_without_a_checkout_to_keep_it_in_is_not_filed(tmp_path, monkeypatch, capsys):
     _kraken_serves(monkeypatch, _live(90, 60))
-    pushed = _pushes(monkeypatch)
-    assert gate.main(["--limit", "zcrypto"]) == 0
+    _no_push(monkeypatch)
+    assert gate.main(["--limit", "zcrypto", "--kept", str(tmp_path / "kept")]) == 0
     err = capsys.readouterr().err
-    assert pushed == [] and "Kraken's feed read" not in err, err
+    assert not (tmp_path / "kept").exists() and "Kraken's feed read" not in err, err
 
 
 def test_a_substituted_feed_is_not_kept(tmp_path, monkeypatch, capsys):
-    pushed = _pushes(monkeypatch)
+    _no_push(monkeypatch)
     (tmp_path / "clone" / "data").mkdir(parents=True)
-    rc, record, err = _run(tmp_path, monkeypatch, capsys, _live(90, 60), "--limit", "zcrypto", "--keep", str(tmp_path / "clone"))
+    keep = ["--keep", str(tmp_path / "clone"), "--kept", str(tmp_path / "kept")]
+    rc, record, err = _run(tmp_path, monkeypatch, capsys, _live(90, 60), "--limit", "zcrypto", *keep)
     assert (rc, record["feed_substituted"]) == (0, True), err
-    assert (_kept(tmp_path / "clone"), pushed) == ([], []), err
+    assert (_kept(tmp_path / "clone"), (tmp_path / "kept").exists()) == ([], False), err
 
 
 def test_a_feed_not_read_whole_is_not_kept(tmp_path, monkeypatch, capsys):
     _kraken_serves(monkeypatch, _live(90, 60), upcoming="not json")
-    pushed = _pushes(monkeypatch)
+    _no_push(monkeypatch)
     (tmp_path / "clone" / "data").mkdir(parents=True)
-    assert gate.main(["--limit", "zcrypto", "--keep", str(tmp_path / "clone")]) == 1
+    assert gate.main(["--limit", "zcrypto", "--keep", str(tmp_path / "clone"), "--kept", str(tmp_path / "kept")]) == 1
     assert json.loads(capsys.readouterr().out)["verdict"] == "unreadable"
-    assert (_kept(tmp_path / "clone"), pushed) == ([], [])
+    assert (_kept(tmp_path / "clone"), (tmp_path / "kept").exists()) == ([], False)
 
 
-@pytest.mark.parametrize(("data_root", "push_rc", "said"), [(False, 0, "is not kept"), (True, 1, "not on the NAS")])
-def test_a_read_not_filed_changes_no_verdict(tmp_path, monkeypatch, capsys, data_root, push_rc, said):
+@pytest.mark.parametrize(
+    ("data_root", "named_dir", "said"), [(False, False, "is not kept"), (True, True, "not named for converge.sh")]
+)
+def test_a_read_not_filed_changes_no_verdict(tmp_path, monkeypatch, capsys, data_root, named_dir, said):
     _kraken_serves(monkeypatch, _live(90, 60))
-    pushed = _pushes(monkeypatch, push_rc)
+    _no_push(monkeypatch)
     if data_root:
         (tmp_path / "clone" / "data").mkdir(parents=True)
-    assert gate.main(["--limit", "zcrypto", "--keep", str(tmp_path / "clone")]) == 0
+    if named_dir:
+        (tmp_path / "kept").mkdir()
+    assert gate.main(["--limit", "zcrypto", "--keep", str(tmp_path / "clone"), "--kept", str(tmp_path / "kept")]) == 0
     out, err = capsys.readouterr()
     assert json.loads(out)["verdict"] == "clear" and said in err, err
-    assert len(pushed) == int(data_root)
+    assert len(_kept(tmp_path / "clone")) == 2 * int(data_root)
 
 
 def _imports_on_load(path: pathlib.Path) -> set[str]:
