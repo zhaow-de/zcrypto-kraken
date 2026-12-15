@@ -22,7 +22,7 @@ HUB = CONFIG.nfs_mount_dir / "hot"
 @pytest.mark.parametrize("set_name", CONFIG.data.authored_sets)
 def test_every_file_of_an_authored_set_has_its_copy_on_the_hub(set_name):
     if nothing_found_under(DATA, set_name):
-        pytest.skip(f"data/{set_name} is absent: this node holds no copy of the dataset")
+        pytest.skip(f"data/{set_name} is absent in this checkout")
     local = DATA / set_name
     assert os.path.ismount(CONFIG.nfs_mount_dir), (
         f"the NAS is not mounted at {CONFIG.nfs_mount_dir}, so {set_name}'s custody copy cannot be read"
