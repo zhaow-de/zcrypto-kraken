@@ -477,7 +477,6 @@ def test_the_held_record_is_judged_on_its_own_path_and_set_against_trial_1s(tria
 
     late = subjects_s1._s1_hold_metrics(books, funding, start=2105, n_trials=2)
 
-    # The state has lapsed at the window's first close, and the shorts opened before it are still held.
     assert not books.state[2105] and books.sleeve["BTC"][2105] == 0 > held.sleeve["BTC"][2105]
     assert late["first_engaged"] == 2105
     assert sorted(handed) == [("_s1_shape", 2105, 2105), ("_s1_trial_1", 2105, 2105)]

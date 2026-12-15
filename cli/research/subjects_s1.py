@@ -67,7 +67,6 @@ _S1_N_TRIALS = 1
 _S1_BEAR_QUIET = 30
 _S1_HOLD_HORIZON = 120
 _S1_HOLD_N_TRIALS = 2
-# Compared to the bit: the registered figure, which this code's rebuild of the first trial's book gives.
 _S1_TRIAL_67_CONTRIBUTION = -0.4145982042798396
 _S1_SUBTOTAL_END = datetime(2026, 11, 1, tzinfo=UTC)
 _S1_PROXY = "derivatives-funding"
