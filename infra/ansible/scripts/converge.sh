@@ -231,7 +231,6 @@ if ! { : < /dev/tty; } 2>/dev/null; then
 fi
 # Kraken's maintenance feed, read whole by the gate immediately before the confirm: a venue-facing run inside a
 # window, or on a feed not read whole, stops here with nothing executed. Its stdout is the row's `kraken_window`.
-# It keeps the read in the main checkout of the clone this script runs from and names it in $KEPT, the verdict unchanged.
 COMMON="$(git -C "$SD" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
 CHECKOUT="${COMMON:+$(dirname "$COMMON")}"
 KWIN="$(python3 "$REPO/infra/scripts/kraken-window.py" --limit "$LIMIT" --operands "$EV" ${CHECKOUT:+--keep "$CHECKOUT" --kept "$KEPT"})" || {

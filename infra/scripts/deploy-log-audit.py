@@ -207,7 +207,7 @@ def keep_feed_read(checkout: pathlib.Path, read_at: dt.datetime, feed: bytes, up
 def push_feed_set(checkout: pathlib.Path) -> int:
     """The push's rc, -1 where it could not run; its output goes to stderr, which the operator reads.
 
-    No timeout: one stops `uv` alone and the push it started runs on, and both callers are attended, where an
+    No timeout: one stops `uv` alone and the push it started runs on, and its caller is attended, where an
     interrupt stops the whole push."""
     argv = ["uv", "run", "--no-sync", "zcrypto", "data", "push", "--set", FEED_SET]
     try:
@@ -220,7 +220,7 @@ def push_feed_set(checkout: pathlib.Path) -> int:
 def keep_whole_read(
     checkout: pathlib.Path | None, read_at: dt.datetime, feed: bytes, upcoming: bytes
 ) -> tuple[pathlib.Path | None, str]:
-    """The kept feed file, None where the read is not kept, and the line the operator reads; neither raises."""
+    """The kept feed file, None where the read is not kept, and the line the operator reads; never raises."""
     if checkout is None:
         return None, "Kraken's feed read is not kept: no clone holds this directory"
     try:
