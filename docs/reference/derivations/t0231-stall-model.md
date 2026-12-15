@@ -8,7 +8,7 @@
 
 ## Inputs
 
-- `sim.py` reads, beside itself, `blocks.json`, the seven runs' per-test durations built from their logs, and each run's collection order `collect-<sha>.txt`; and, two directories up, the repository's `tests/slow-cases.txt`.
+- `sim.py` reads, beside itself, `blocks.json`, the seven runs' per-test durations built from their logs, and each run's collection order `collect-<sha>.txt`; and the repository's `tests/slow-cases.txt`.
 - `whatif.py` imports `sim.py` from the directory it ran with, `.tmp/t0231/sim`, now `.local/kept-from-tmp/t0231/sim`.
 
 ## How they ran, and the check

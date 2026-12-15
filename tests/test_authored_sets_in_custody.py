@@ -1,4 +1,4 @@
-"""Each authored set this node holds has its custody copy: every file on the NAS's `hot/`, at its size and mtime."""
+"""Each authored set this node holds has its custody copy: every file on the NAS's `hot/`, with its bytes."""
 
 from __future__ import annotations
 

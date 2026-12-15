@@ -4,7 +4,7 @@ The scripts behind the measured basis of `docs/specs/00175-rung3-nav-2500-design
 
 ## What they back
 
-- `docs/specs/00175-rung3-nav-2500-design.md:16`: the cycles since 11-18 whose largest leg clears its buy floor at the NAVs `stats/a2only.py` sweeps, from it, and the buy floors at the 12-07 closes, from `stats/floors.py`.
+- `docs/specs/00175-rung3-nav-2500-design.md:16`: the cycles since 11-18 where a leg clears its buy floor at the NAVs `stats/a2only.py` sweeps, from it, and the buy floors at the 12-07 closes, from `stats/floors.py`.
 - `:18`: the book's state on the engine's 12-07 12Z inputs, from `hist/state.py`.
 - `:21`: the analog starts' placed legs and EUR in weeks 1–2, from `stats/analogs.py` over `stats/sim.py`'s placements.
 - `:31` and `:69`: the replay's rolling-24h and 28-day losses and its side cost, from `risk/risk_pnl.py`.
@@ -21,7 +21,7 @@ Left out: `critic/navsweep.py` sweeps the account's own NAV among its values and
 - The scripts ran from the main checkout's root as `uv run python .tmp/gng-wait/<dir>/<script>.py`, importing `cli/` from the tree as it then stood, at a commit the run did not record. Their paths name `.tmp/gng-wait/`; the as-run tree, inputs and outputs included, is now `.local/kept-from-tmp/gng-wait/`, and `.local/gonogo/wait-analysis/`, which the spec cites, holds a byte-identical copy of every script.
 - `hist/build_store.py` copied `data/ohlc-rolling`'s head as it stood on 2026-12-07, a head day the run did not keep; `hist/state.py` read the engine journal's 12-07 12Z cycle snapshot under `/mnt/zhao-crypto/engine-journal/`.
 - `hist/replay.py` was last saved after its targets were first read, and `hist/gates.py` rewrote them after that: that the downstream figures come from the kept `replay.py` is consistent with the kept outputs, not proven by them.
-- The same day a re-run of `stats/floors.py`, `stats/a2only.py`, `stats/analogs.py`, `stats/context.py`, `risk/risk_pnl.py` and `risk/evcount.py` on the kept targets, kept under `critic/`, printed each kept output byte for byte.
+- The same day a re-run of `stats/floors.py`, `stats/a2only.py`, `stats/analogs.py`, `risk/risk_pnl.py` and `risk/evcount.py` on the kept targets, kept under `critic/`, printed each kept output byte for byte.
 
 ## The scripts
 

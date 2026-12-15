@@ -314,9 +314,7 @@ def custody_gaps(set_dir: Path, hub_set_dir: Path) -> tuple[tuple[str, ...], tup
     """The files of a local set the hub lacks, and those whose hub copy holds other bytes.
 
     Size and whole-second mtime agreeing is taken as the same file, rsync's own quick check; a copy whose mtime
-    alone differs is hashed on both sides, since a manifest rewritten to the same bytes moves its mtime. A copy
-    holding other bytes is a file changed after its push, which `--ignore-existing` leaves unsent. A file on the
-    hub alone is another node's and no gap.
+    alone differs is hashed on both sides, since a manifest rewritten to the same bytes moves its mtime.
     """
     absent: list[str] = []
     differing: list[str] = []
