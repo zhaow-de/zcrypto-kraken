@@ -57,13 +57,6 @@ def _the_feed_is_a_file_never_kraken(tmp_path, monkeypatch):
     monkeypatch.setenv("ZCRYPTO_REPO", str(SCRIPT.parents[3]))
 
 
-@pytest.fixture(autouse=True)
-def _no_harness_finds_the_clone_above_its_basetemp(tmp_path_factory, monkeypatch):
-    """A harness under this repository's tree, where an in-repo `--basetemp` puts one, would otherwise hand the gate
-    this clone's main checkout to keep a read in and the EXIT trap a real push from it."""
-    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path_factory.getbasetemp()))
-
-
 def run_no_tty(script, args, env=None):
     return subprocess.run(
         ["setsid", str(script), *args],
@@ -1560,7 +1553,8 @@ def test_the_gate_is_handed_the_main_checkout_of_the_clone_converge_sh_runs_from
     assert argv[argv.index("--keep") + 1] == str(main.resolve()), argv
 
 
-def test_a_converge_sh_in_no_clone_hands_the_gate_no_checkout(tmp_path):
+def test_a_converge_sh_in_no_clone_hands_the_gate_no_checkout(tmp_path, monkeypatch):
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
     harness = tmp_path / "bare"
     harness.mkdir()
     rc, out, _log = run_recording(harness, ["site.yml", "--limit", "zcrypto-red"], env=_a_gate_recording_its_argv(tmp_path))
