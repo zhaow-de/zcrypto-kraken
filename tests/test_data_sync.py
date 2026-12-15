@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from cli.data.errors import DataSyncError
-from cli.data.sync import fetch_hot, logger, push_hot
+from cli.data.sync import custody_gaps, fetch_hot, logger, push_hot
 from tests.logcapture import messages_of
 from tests.rolling_fixtures import line_bytes, write_chain
 
@@ -336,3 +336,47 @@ def test_fetch_refuses_a_file_arriving_after_its_line_whose_bytes_disagree(tmp_p
     _flip(late)
     with pytest.raises(DataSyncError, match=f"{_ROLLING}/days/ETH/BTC/2026/10/03.parquet hashes to"):
         fetch_hot(hot, data)
+
+
+def _copied(src: Path, dst: Path) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes(src.read_bytes())
+    st = src.stat()
+    os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+
+def test_a_set_whose_every_file_reached_the_hub_has_no_custody_gap(tmp_path):
+    local, hub = tmp_path / "data" / "rung3", tmp_path / "hot" / "rung3"
+    for rel in ("2026-12-08T20Z/balance.json", "weekly/2026-W50/ledgers.csv"):
+        _copied(_mk(local, rel, b"row\n"), hub / rel)
+    _mk(hub, "weekly/2026-W51/ledgers.csv", b"another node's\n")
+    assert custody_gaps(local, hub) == ((), ())
+
+
+def test_a_file_the_hub_lacks_is_named_absent(tmp_path):
+    local, hub = tmp_path / "data" / "rung3", tmp_path / "hot" / "rung3"
+    _copied(_mk(local, "weekly/2026-W50/ledgers.csv", b"row\n"), hub / "weekly/2026-W50/ledgers.csv")
+    _mk(local, "weekly/2026-W51/ledgers.csv", b"row\n")
+    assert custody_gaps(local, hub) == (("weekly/2026-W51/ledgers.csv",), ())
+
+
+def test_a_file_rewritten_after_its_push_is_named_differing(tmp_path):
+    local, hub = tmp_path / "data" / "rung3", tmp_path / "hot" / "rung3"
+    sized = _mk(local, "a/balance.json", b"v1\n")
+    _copied(sized, hub / "a/balance.json")
+    sized.write_bytes(b"v2, longer\n")
+    resized = _mk(local, "b/balance.json", b"same\n")
+    _copied(resized, hub / "b/balance.json")
+    st = resized.stat()
+    resized.write_bytes(b"sAme\n")
+    os.utime(resized, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
+    assert custody_gaps(local, hub) == ((), ("a/balance.json", "b/balance.json"))
+
+
+def test_a_copy_whose_mtime_alone_moved_is_no_gap(tmp_path):
+    local, hub = tmp_path / "data" / "ohlc-full", tmp_path / "hot" / "ohlc-full"
+    manifest = _mk(local, "manifest.json", b"{}\n")
+    _copied(manifest, hub / "manifest.json")
+    st = manifest.stat()
+    os.utime(manifest, ns=(st.st_atime_ns, st.st_mtime_ns + 2_100_000_000_000))
+    assert custody_gaps(local, hub) == ((), ())

@@ -300,3 +300,36 @@ def push_hot(
         skipped_total += total_files - len(new)
 
     return SyncReport(new_files=tuple(all_new), skipped_existing=skipped_total)
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def custody_gaps(set_dir: Path, hub_set_dir: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The files of a local set the hub lacks, and those whose hub copy holds other bytes.
+
+    Size and whole-second mtime agreeing is taken as the same file, rsync's own quick check; a copy whose mtime
+    alone differs is hashed on both sides, since a manifest rewritten to the same bytes moves its mtime. A copy
+    holding other bytes is a file changed after its push, which `--ignore-existing` leaves unsent. A file on the
+    hub alone is another node's and no gap.
+    """
+    absent: list[str] = []
+    differing: list[str] = []
+    for path in sorted(p for p in set_dir.rglob("*") if p.is_file()):
+        rel = path.relative_to(set_dir).as_posix()
+        local = path.stat()
+        try:
+            remote = (hub_set_dir / rel).stat()
+        except FileNotFoundError:
+            absent.append(rel)
+            continue
+        if remote.st_size != local.st_size:
+            differing.append(rel)
+        elif int(remote.st_mtime) != int(local.st_mtime) and _sha256(hub_set_dir / rel) != _sha256(path):
+            differing.append(rel)
+    return tuple(absent), tuple(differing)
