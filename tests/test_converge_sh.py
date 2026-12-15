@@ -1530,17 +1530,23 @@ def _a_gate_recording_its_argv(tmp_path) -> dict:
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t.invalid", "-c", "commit.gpgsign=false"]
 
 
-def _a_clone(tmp_path) -> tuple[Path, Path]:
-    """The clone's main checkout, and the harness's directory in it."""
+def _a_clone(tmp_path, where: str = "main checkout") -> tuple[Path, Path]:
+    """The clone's main checkout, and the harness's directory in it or in a worktree of it."""
     main = tmp_path / "clone"
     subprocess.run([*GIT, "init", "-q", str(main)], check=True)
-    harness = main / "infra" / "ansible" / "scripts"
+    root = main
+    if where == "worktree":
+        subprocess.run([*GIT, "-C", str(main), "commit", "-q", "--allow-empty", "-m", "base"], check=True)
+        root = tmp_path / "wt"
+        subprocess.run([*GIT, "-C", str(main), "worktree", "add", "-q", "--detach", str(root)], check=True)
+    harness = root / "infra" / "ansible" / "scripts"
     harness.mkdir(parents=True)
     return main, harness
 
 
-def test_the_gate_is_handed_the_main_checkout_of_the_clone_converge_sh_runs_from(tmp_path):
-    main, harness = _a_clone(tmp_path)
+@pytest.mark.parametrize("where", ["main checkout", "worktree"])
+def test_the_gate_is_handed_the_main_checkout_of_the_clone_converge_sh_runs_from(tmp_path, where):
+    main, harness = _a_clone(tmp_path, where)
     rc, out, _log = run_recording(harness, ["site.yml", "--limit", "zcrypto-red"], env=_a_gate_recording_its_argv(tmp_path))
     assert rc == 0, out
     argv = json.loads((tmp_path / "gate-argv.json").read_text())
