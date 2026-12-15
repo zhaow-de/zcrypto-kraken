@@ -1,4 +1,4 @@
-"""Each authored set this node holds has its custody copy: every file on the NAS's `hot/`, with its bytes."""
+"""Each authored set this node holds has its custody copy on `hot/`: every file a day old, with its bytes."""
 
 from __future__ import annotations
 
@@ -18,8 +18,7 @@ REPO = Path(__file__).resolve().parents[1]
 CONFIG = load_config(REPO / CONFIG_FILENAME)
 DATA = REPO / "data"
 HUB = CONFIG.nfs_mount_dir / "hot"
-# A re-birth's push waits past its birth's boundary, hours after its export wrote the directory: a file written
-# within a day is not yet owed.
+# A re-birth's push waits past its birth's boundary, hours after its export wrote the directory.
 OWED_AFTER_S = 24 * 60 * 60
 
 
