@@ -68,11 +68,8 @@ def push(
     except ConfigError as exc:
         raise _abort(str(exc)) from exc
 
-    foreign = [name for name in sets if name not in cfg.data.authored_sets]
-    if foreign:
-        raise _abort(f"data push: {', '.join(foreign)} is not an authored set: nothing pushed")
     try:
-        report = push_hot(data_root, sets or cfg.data.authored_sets, dest)
+        report = push_hot(data_root, cfg.data.authored_sets, dest, only=sets)
     except DataSyncError as exc:
         raise _abort(str(exc)) from exc
 

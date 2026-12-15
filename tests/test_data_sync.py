@@ -77,13 +77,35 @@ def test_push_refuses_a_held_set_before_any_rsync(tmp_path):
     assert calls == []
 
 
-def test_a_held_set_left_out_of_the_push_holds_nothing_up(tmp_path):
+def test_a_hold_refuses_a_push_of_another_set_too(tmp_path):
     data, dest = tmp_path / "data", tmp_path / "dest"
     _mk(data, "snapshots/s.json", b"S")
     _mk(data, f"rung3/{HELD}", b"rung 3 entry 2026-12-21T00Z\n")
     dest.mkdir()
-    push_hot(data, ["snapshots"], str(dest) + "/")
-    assert (dest / "snapshots/s.json").read_bytes() == b"S"
+    calls = []
+    with pytest.raises(DataSyncError, match="rung3 is held"):
+        push_hot(data, ["snapshots", "rung3"], str(dest) + "/", only=["snapshots"], runner=lambda *a, **k: calls.append(a))
+    assert calls == []
+
+
+def test_a_push_of_named_sets_sends_those_alone(tmp_path):
+    data, dest = tmp_path / "data", tmp_path / "dest"
+    _mk(data, "snapshots/s.json", b"S")
+    _mk(data, "rung3/w/r.json", b"R")
+    dest.mkdir()
+    report = push_hot(data, ["snapshots", "rung3"], str(dest) + "/", only=["snapshots"])
+    assert report.new_files == ("snapshots/s.json",)
+    assert not (dest / "rung3").exists()
+
+
+def test_a_named_set_outside_the_authored_sets_is_refused_before_any_rsync(tmp_path):
+    data, dest = tmp_path / "data", tmp_path / "dest"
+    _mk(data, "engine-store/x.json", b"NO")
+    dest.mkdir()
+    calls = []
+    with pytest.raises(DataSyncError, match="engine-store is not an authored set"):
+        push_hot(data, ["snapshots"], str(dest) + "/", only=["engine-store"], runner=lambda *a, **k: calls.append(a))
+    assert calls == []
 
 
 def test_push_never_overwrites_dest(tmp_path):

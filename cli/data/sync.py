@@ -22,7 +22,7 @@ logger = get_logger("data.sync")
 _REPO_ROOT = Path(__file__).resolve().parents[2]  # cli/data/sync.py -> repo root
 _VOUCHED_SIDECAR = _REPO_ROOT / "docs" / "reference" / "vouched-dataset-hashes.jsonl"
 # A procedure writing a set whose files it may still rewrite holds that set here until its own push: the hub keeps the
-# first copy of a path, so every push that would send the set refuses while this file exists.
+# first copy of a path, so every push refuses while this file exists in any set, that set named or not.
 HELD = ".push-held"
 
 
@@ -283,15 +283,25 @@ def fetch_hot(hot_dir: Path, data_root: Path, *, verify: bool = True, runner=sub
 
 
 def push_hot(
-    data_root: Path, authored_sets: Sequence[str], dest: str, *, extra_sets: Sequence[str] = (), runner=subprocess.run
+    data_root: Path,
+    authored_sets: Sequence[str],
+    dest: str,
+    *,
+    only: Sequence[str] = (),
+    extra_sets: Sequence[str] = (),
+    runner=subprocess.run,
 ) -> SyncReport:
-    all_sets = [*authored_sets, *extra_sets]
+    """Send `only`'s sets, or every authored set, and `extra_sets`; a hold on any authored set refuses the push whole."""
+    foreign = [s for s in only if s not in authored_sets]
+    if foreign:
+        raise DataSyncError(f"data push: {', '.join(foreign)} is not an authored set: nothing pushed")
+    all_sets = [*(only or authored_sets), *extra_sets]
     missing = [s for s in all_sets if not (data_root / s).is_dir()]
     if missing:
         raise DataSyncError(f"data push: authored set(s) not found under {data_root}: {', '.join(missing)}")
-    for set_name in all_sets:
+    for set_name in dict.fromkeys([*authored_sets, *extra_sets]):
         held = data_root / set_name / HELD
-        if held.exists():
+        if held.is_file():
             holder = held.read_text(encoding="utf-8", errors="replace").strip().splitlines()[:1] or ["no holder named"]
             raise DataSyncError(
                 f"data push: {set_name} is held ({holder[0]}): the procedure that wrote {held} pushes once it ends; nothing pushed"
