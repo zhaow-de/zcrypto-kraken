@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from cli.config import CONFIG_FILENAME, load_config
-from cli.data.sync import custody_gaps
+from cli.data.sync import HELD, custody_gaps
 from tests.skip_gates import nothing_found_under
 
 pytestmark = pytest.mark.data
@@ -31,12 +31,15 @@ def test_every_file_of_an_authored_set_has_its_copy_on_the_hub(set_name):
         f"the NAS is not mounted at {CONFIG.nfs_mount_dir}, so {set_name}'s custody copy cannot be read"
     )
     absent, differing = custody_gaps(local, HUB / set_name, owed_before=time.time() - OWED_AFTER_S)
+    held = local / HELD
     assert not absent and not differing, (
         f"{set_name} is not whole in custody ({HUB / set_name}):\n"
         + "".join(f"  absent: {rel}\n" for rel in absent)
         + "".join(f"  differs: {rel}\n" for rel in differing)
-        + "an absent file was written over a day ago: once the procedure that wrote it has finished, run "
-        "`uv run zcrypto data push` from the main checkout; a rung-3 `<stamp>.aside-*` is its sitting's to delete, "
-        "not to push. A differing file was changed after its push, and the hub keeps the first copy of a path: write "
-        "the change under a new name and push that."
+        + (f"  held: {held.read_text(errors='replace').strip()}\n" if held.is_file() else "")
+        + f"an absent file was written over a day ago: once the procedure that wrote it has finished, run "
+        f"`uv run zcrypto data push --set {set_name}` from the main checkout, which a hold refuses until the procedure "
+        "it names takes it off; a rung-3 `<stamp>.aside-*` is its sitting's to delete, or its overrun step's to rename, "
+        "not to push under its own name. A differing file was changed after its push, and the hub keeps the first copy "
+        "of a path: write the change under a new name and push that."
     )
