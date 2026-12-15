@@ -21,8 +21,7 @@ logger = get_logger("data.sync")
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]  # cli/data/sync.py -> repo root
 _VOUCHED_SIDECAR = _REPO_ROOT / "docs" / "reference" / "vouched-dataset-hashes.jsonl"
-# A procedure writing a set whose files it may still rewrite holds that set here until its own push: the hub keeps the
-# first copy of a path, so every push refuses while this file exists in any set, that set named or not.
+# Placed in a set while its procedure may still rewrite it: the hub keeps a path's first copy, so `zcrypto data push` refuses.
 HELD = ".push-held"
 
 
@@ -291,7 +290,6 @@ def push_hot(
     extra_sets: Sequence[str] = (),
     runner=subprocess.run,
 ) -> SyncReport:
-    """Send `only`'s sets, or every authored set, and `extra_sets`; a hold on any authored set refuses the push whole."""
     foreign = [s for s in only if s not in authored_sets]
     if foreign:
         raise DataSyncError(f"data push: {', '.join(foreign)} is not an authored set: nothing pushed")

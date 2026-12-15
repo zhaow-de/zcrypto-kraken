@@ -7,9 +7,6 @@ The one non-zero exit is an unreachable feed, which is an absent measurement rat
 An engine row's `window` is the record site.yml's engine play writes after its window assert and converge.sh copies
 into the row: a row carrying it is judged on it, and a row without it by inference, counted as `inferred`, as is a row
 whose `window` is not the four-key record the play writes, which the audit also names on stderr.
-
-It is also the feed's shared module: converge.sh's window gate and the procedures page's planning read file a whole
-read of the feed through `file_feed_read`.
 """
 
 from __future__ import annotations
@@ -197,8 +194,7 @@ def main_checkout(start: pathlib.Path) -> pathlib.Path | None:
 
 
 def keep_feed_read(checkout: pathlib.Path, read_at: dt.datetime, feed: bytes, upcoming: bytes) -> tuple[pathlib.Path, pathlib.Path]:
-    """The feed and its upcoming list as read whole, under the checkout's `data/kraken-maintenance-feed/` by their read
-    time in UTC, `YYYYMMDDTHHMMSSZ`, which is also each file's mtime; a read time already kept is refused, not rewritten."""
+    """The feed and its upcoming list as read whole, under their read time; one already kept is refused, not rewritten."""
     keep = checkout / "data" / FEED_SET
     keep.mkdir(exist_ok=True)
     stamp = read_at.astimezone(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -211,8 +207,7 @@ def keep_feed_read(checkout: pathlib.Path, read_at: dt.datetime, feed: bytes, up
 
 
 def push_feed_set(checkout: pathlib.Path) -> int:
-    """`zcrypto data push --set kraken-maintenance-feed` from the checkout, its output on stderr; its rc, -1 where it
-    could not run. The gate's stdout is its record, so the push writes nothing there."""
+    """The push's rc, -1 where it could not run; the gate's stdout is its record, so the push writes nothing there."""
     argv = ["uv", "run", "--no-sync", "zcrypto", "data", "push", "--set", FEED_SET]
     try:
         return subprocess.run(argv, cwd=checkout, stdout=sys.stderr, timeout=PUSH_TIMEOUT_SECONDS).returncode

@@ -5,8 +5,7 @@ Exit 0 admits the run and exit 1 refuses it. A host in `deploy-log-audit.py`'s `
 with nothing read and nothing printed, and every other host is venue-facing: the feed and its upcoming list are
 read whole, a window open now or opening within `HORIZON_SECONDS` refuses the run, and so does a feed not read
 whole, unless the run carries `kraken_window_override` with a reason. On a venue-facing host stdout is the record
-of the read, and stderr the line the operator reads. With `--keep`, a whole read of Kraken's own feed is kept in that
-checkout's `data/kraken-maintenance-feed/` and pushed to the NAS, and neither failing changes the verdict.
+of the read, and stderr the line the operator reads.
 
 Which entries are API-impacting is `deploy-log-audit.py`'s `api_impacting`, `NOT_A_WINDOW` out. `ZCRYPTO_KRAKEN_FEED` names another URL to read in place of the feed, its upcoming list where `upcoming_url` puts it, and the record books any run that read one as `feed_substituted`.
 """
