@@ -133,7 +133,7 @@ Both hold the owner's account data — balances, positions, ledger rows — and 
 ### `kraken-maintenance-feed`
 
 Kraken's scheduled-maintenance feed as read in an attended sitting — a converge, a reboot, a drill or a daily read — one file per read: `<read time>.json` is `https://status.kraken.com/api/v2/scheduled-maintenances.json` read whole, `<read time>-upcoming.json` its `upcoming` list, the read time the file's mtime in UTC as `YYYYMMDDTHHMMSSZ`. Dataset root `data/kraken-maintenance-feed/`; `origins-2026-12-15.jsonl` maps each read it lists to the scratch path it was read into and its sha256.
-The feed rolls entries off, so a file is the only record of a window the live feed no longer carries: `infra/scripts/deploy-log-audit.py maintenance --from-snapshot <file>` reads one in place of the network, and `COUNT_LIST_FEED_SNAPSHOT` hands one to the count list. No procedure files a read here yet: one kept by hand goes under its own read time and reaches the NAS's `hot/` with `zcrypto data push`.
+The feed rolls entries off, so a file is the only record of a window the live feed no longer carries: `infra/scripts/deploy-log-audit.py maintenance --from-snapshot <file>` reads one in place of the network, and `COUNT_LIST_FEED_SNAPSHOT` hands one to the count list. No procedure files a read here: one kept by hand goes under its own read time and reaches the NAS's `hot/` with `zcrypto data push`.
 
 ## custody
 
