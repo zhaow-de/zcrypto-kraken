@@ -288,7 +288,7 @@ Unlike the frozen `hot` baskets (pinned at the file level), the accruing operati
 - **Schema:** `derivatives-funding`'s: `ts` (UTC, the settlement), `funding_rate`, `interval_hours`.
 - **Consumption convention:** read through `ObservedReader`, which attests it against the manifest; `s1-short-recent` reads its four core series as the funding through 2026-03-31 and as the proxy it compares Kraken's against over their overlap. Frozen and never rewritten. In `zcrypto.toml`'s `authored_sets`: pushed once to the hub's `hot/`, where `data fetch` carries it to each research node.
 - **Caveats:** Binance USDT-M funding is a proxy for Kraken futures' funding.
-- **Consumers:** `s1-short-recent` (spec `00177` D10).
+- **Consumers:** `s1-short-recent` (spec `00177` D10), `s1-hold-recent` (spec `00179` D7).
 
 ### `kraken-futures-funding-20261211` (Kraken futures' hourly funding for BTC, ETH, SOL and XRP, 2025-12-10 to 2026-12-11; written once)
 
@@ -297,7 +297,7 @@ Unlike the frozen `hot` baskets (pinned at the file level), the accruing operati
 - **Schema:** `ts` (UTC, the settlement), `funding_rate` (Kraken's `relativeFundingRate`, a rate on position value), `interval_hours` (1).
 - **Consumption convention:** read through `ObservedReader`, which attests it against the manifest; `s1-short-recent` charges the short Kraken's own funding from the first return after 2026-03-31. Frozen and never rewritten. In `zcrypto.toml`'s `authored_sets`: pushed once to the hub's `hot/`, where `data fetch` carries it to each research node.
 - **Caveats:** Kraken's public history serves one rolling year, so an earlier hour is no longer to be had from it. A missing hour carries no funding and is listed in the manifest's `provenance.missing_hours`. `ts` is the settlement, one hour after Kraken's own stamp, which Kraken's historical-funding-rates page defines as the start of the period the rate applies to.
-- **Consumers:** `s1-short-recent` (spec `00177` D10).
+- **Consumers:** `s1-short-recent` (spec `00177` D10), `s1-hold-recent` (spec `00179` D7).
 
 ## private
 
