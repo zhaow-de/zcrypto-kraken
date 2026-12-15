@@ -74,6 +74,35 @@ def test_push_respects_the_allowlist(tmp_path, monkeypatch):
     assert not (dest / "engine-store").exists()
 
 
+def _two_authored_sets(tmp_path: Path, monkeypatch) -> Path:
+    for name in ("rung3", "snapshots"):
+        (tmp_path / "data" / name).mkdir(parents=True)
+        (tmp_path / "data" / name / "a.json").write_bytes(name.encode())
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    _write_config(tmp_path, nfs_mount_dir=tmp_path, push_dest=str(dest) + "/", authored_sets=["rung3", "snapshots"])
+    monkeypatch.chdir(tmp_path)
+    return dest
+
+
+def test_push_with_a_set_sends_that_set_alone(tmp_path, monkeypatch):
+    dest = _two_authored_sets(tmp_path, monkeypatch)
+
+    result = runner.invoke(app, ["data", "push", "--set", "snapshots"])
+    assert result.exit_code == 0
+    assert (dest / "snapshots" / "a.json").read_bytes() == b"snapshots"
+    assert not (dest / "rung3").exists()
+
+
+def test_push_refuses_a_set_outside_the_authored_sets(tmp_path, monkeypatch, zcrypto_log):
+    dest = _two_authored_sets(tmp_path, monkeypatch)
+
+    result = runner.invoke(app, ["data", "push", "--set", "snapshots", "--set", "engine-store"])
+    assert result.exit_code == 1
+    assert "engine-store is not an authored set" in zcrypto_log.text
+    assert list(dest.iterdir()) == []
+
+
 def test_rebuild_mints_sibling_no_push(tmp_path, monkeypatch):
     from cli.data import rebuild as rebuild_module
 

@@ -55,7 +55,11 @@ def fetch(
 
 
 @data_app.command()
-def push() -> None:
+def push(
+    sets: list[str] = typer.Option(
+        [], "--set", help="Push this authored set alone; repeat for several. Without it, every authored set."
+    ),
+) -> None:
     """Push this node's authored sets to the configured push_dest -- by convention never the rw NFS mount."""
     try:
         cfg = load_config()
@@ -64,8 +68,11 @@ def push() -> None:
     except ConfigError as exc:
         raise _abort(str(exc)) from exc
 
+    foreign = [name for name in sets if name not in cfg.data.authored_sets]
+    if foreign:
+        raise _abort(f"data push: {', '.join(foreign)} is not an authored set: nothing pushed")
     try:
-        report = push_hot(data_root, cfg.data.authored_sets, dest)
+        report = push_hot(data_root, sets or cfg.data.authored_sets, dest)
     except DataSyncError as exc:
         raise _abort(str(exc)) from exc
 
