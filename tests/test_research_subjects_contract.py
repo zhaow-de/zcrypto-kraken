@@ -202,6 +202,7 @@ _RULED_FIXTURES = {
     "p1-revalidation-2": _p1_revalidation_dataset,
     "p1-reprice": lambda tmp_path: _declared_series(tmp_path, subjects.SUBJECTS["p1-reprice"])[0],
     "s1-short-futures": _s1_trial_dataset,
+    "s1-hold-futures": _s1_trial_dataset,
 }
 # Each ruled subject's count constant, which the tie raises so that a literal at a kill-bar site or a deflated Sharpe fails it.
 _DECLARED_COUNT = {
@@ -226,6 +227,7 @@ _DECLARED_COUNT = {
     "p1-revalidation-2": "_P1_REVALIDATION_2_N_TRIALS",
     "p1-reprice": "_P1_REPRICE_N_TRIALS",
     "s1-short-futures": "_S1_N_TRIALS",
+    "s1-hold-futures": "_S1_HOLD_N_TRIALS",
 }
 
 
@@ -253,6 +255,7 @@ def test_the_ruled_subjects_declare_their_families_and_trial_counts():
         "p1-revalidation-2": ("P1", 8),
         "p1-reprice": ("P1", 7),
         "s1-short-futures": ("S1", 1),
+        "s1-hold-futures": ("S1", 2),
     }
     assert set(_RULED_FIXTURES) == set(declared) == set(_DECLARED_COUNT)
 
@@ -372,6 +375,7 @@ _CONTRACT_DATASETS = {
     "c3-asopr-reentry": _c3_dataset,
     "c3-asopr-reentry-preflight": _c3_dataset,
     "s1-short-futures": lambda tmp_path, subject: (_s1_trial_dataset(tmp_path), _S1_START),
+    "s1-hold-futures": lambda tmp_path, subject: (_s1_trial_dataset(tmp_path), _S1_START),
     "s1-short-recent": lambda tmp_path, subject: (_s1_recent_dataset(tmp_path), _S1_RECENT_FROM),
 }
 

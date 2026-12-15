@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 import statistics
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -14,12 +15,24 @@ import polars as pl
 
 from cli.alpha import A2Config, a2_book_returns
 from cli.alpha.a1 import _asset_returns
+from cli.alpha.b1 import book_turnover
 from cli.alpha.b2 import close_grid, per_year_max_drawdown
 from cli.alpha.b3_overlay import btc_short_state
 from cli.alpha.b4 import per_year_counts, per_year_sums
 from cli.alpha.errors import AlphaError
 from cli.alpha.killbar import a1_kill_bar, net_of_cost_verdict
-from cli.alpha.short_side import book_net, book_positions, funding_by_index, short_part, short_sleeve, spells, worst_rally
+from cli.alpha.short_side import (
+    Hold,
+    bears,
+    book_net,
+    book_positions,
+    funding_by_index,
+    held_short,
+    short_part,
+    short_sleeve,
+    spells,
+    worst_rally,
+)
 from cli.derivatives.funding import PERP_SYMBOLS
 from cli.portfolio.crossfreq_system import _A2_LOOKBACK, _PPY_4H, CrossfreqSystemResult, _ffill_btc
 from cli.portfolio.record44_legs import DECISIVE_START, benchmark_4h_net_of_cost, calendar_year_slices
@@ -37,6 +50,7 @@ from cli.research.subject_core import (
 from cli.validation import ValidationError, max_drawdown, sharpe
 
 _SPEC = "docs/specs/00177-short-side-trial-design.md"
+_HOLD_SPEC = "docs/specs/00179-short-side-hold-design.md"
 # Each a value of the trial the spec's hash fixes; another value is a new subject under a new spec.
 _S1_CORE = ("BTC", "ETH", "SOL", "XRP")
 _S1_STATE = {"window": 1200, "band": 0.0, "lookbacks": (120, 360, 720)}
@@ -50,6 +64,11 @@ _S1_MARGIN_RATES = {
 _S1_SPA_BELOW = 0.05
 _S1_DRAWDOWN_BOUND = 1.2
 _S1_N_TRIALS = 1
+_S1_BEAR_QUIET = 30
+_S1_HOLD_HORIZON = 120
+_S1_HOLD_N_TRIALS = 2
+# Compared to the bit: the registered figure, which this code's rebuild of the first trial's book gives.
+_S1_TRIAL_67_CONTRIBUTION = -0.4145982042798396
 _S1_SUBTOTAL_END = datetime(2026, 11, 1, tzinfo=UTC)
 _S1_PROXY = "derivatives-funding"
 _S1_PROXY_RECENT = "derivatives-funding-20261211"
@@ -66,6 +85,7 @@ class _S1Books(NamedTuple):
     arm_a: dict[str, list[float]]
     arm_b: dict[str, list[float]]
     state: list[bool]
+    sleeve: dict[str, list[float]]
 
 
 def _s1_books(reader: ObservedReader, dataset: str, as_of: str | None, accept_holes: bool) -> _S1Books:
@@ -94,8 +114,9 @@ def _s1_books(reader: ObservedReader, dataset: str, as_of: str | None, accept_ho
     n = result.n_periods
     returns = {a: [r if r is not None else 0.0 for r in _asset_returns(fed[a])] for a in config.assets}
     arm_a = book_positions(result.sleeve_positions, {a: [0.0] * n for a in config.assets}, config=config)
-    arm_b = book_positions(result.sleeve_positions, short_sleeve(arms, state, core=_S1_CORE), config=config)
-    return _S1Books(h4_ts, h4_prices, close_grid(h4_ts), returns, result, arm_a, arm_b, state)
+    sleeve = short_sleeve(arms, state, core=_S1_CORE)
+    arm_b = book_positions(result.sleeve_positions, sleeve, config=config)
+    return _S1Books(h4_ts, h4_prices, close_grid(h4_ts), returns, result, arm_a, arm_b, state, sleeve)
 
 
 def _s1_funding(
@@ -221,7 +242,7 @@ def _s1_side(books: _S1Books, pricing: dict, first: int) -> dict[str, float]:
     }
 
 
-def _s1_metrics(books: _S1Books, funding: dict[str, list[float | None]], *, start: int, n_trials: int) -> dict:
+def _s1_metrics(books: _S1Books, funding: dict[str, list[float | None]], *, start: int, n_trials: int, margin: bool = True) -> dict:
     """The futures pricing judged: the kill bar over the full history, arm A's own beside it; the head-to-head and the short
     side's size from the first return index at or after `start` where the arms differ."""
     config, n, close = _RECORD44_CONFIG, len(books.close), books.close
@@ -291,7 +312,7 @@ def _s1_metrics(books: _S1Books, funding: dict[str, list[float | None]], *, star
         "episodes": len(spells(held[start:])),
         "worst_rally_per_asset": {a: worst_rally(books.h4_prices[a][start:], shorts[a][start:]) for a in _S1_CORE},
     }
-    for band in ("high", "low"):
+    for band in ("high", "low") if margin else ():
         for span, at in (("window", first), ("full", differ[0])):
             out |= {f"margin_{band}_{span}_{key}": value for key, value in _s1_side(books, _s1_margin(band), at).items()}
     return out
@@ -416,6 +437,149 @@ def _build_s1_short_recent(
         raise SubjectError(f"{_b2_over('s1-short-recent', None)} of {dataset}: {exc}") from exc
 
 
+class _S1Held(NamedTuple):
+    """`books` with arm B carrying the held short, and the short itself before the book's combination."""
+
+    books: _S1Books
+    sleeve: dict[str, list[float]]
+    bears: list[tuple[int, int]]
+    holds: list[Hold]
+
+
+def _s1_held(books: _S1Books) -> _S1Held:
+    spans = bears(books.state, quiet=_S1_BEAR_QUIET)
+    sleeve, holds = held_short(books.sleeve, books.h4_prices, spans, horizon=_S1_HOLD_HORIZON)
+    config = replace(_RECORD44_CONFIG, short_cap=_S1_SHORT_CAP)
+    arm_b = book_positions(books.result.sleeve_positions, sleeve, config=config)
+    return _S1Held(books._replace(arm_b=arm_b), sleeve, spans, holds)
+
+
+def _s1_exits(holds: list[Hold], close: list[datetime], period: str) -> dict[str, dict[str, dict[str, int]]]:
+    """The holds counted by exit, asset and the covering close's `period`, a strftime form; a short still held counts at the
+    last close."""
+    out: dict[str, dict[str, dict[str, int]]] = {}
+    for hold in holds:
+        at = close[min(hold.covered, len(close) - 1)].strftime(period)
+        counts = out.setdefault(hold.exit, {}).setdefault(hold.asset, {})
+        counts[at] = counts.get(at, 0) + 1
+    return out
+
+
+def _s1_turnover(futures: _S1Books, first: int) -> dict[str, float]:
+    """Of a book holding arm A's positions before the window, as `_s1_futures_books` gives it: the short part's turnover, the
+    long part's less arm A's, and what the two cost, in NAV a year per unit of mean net short from return index `first`."""
+    shorts = short_part(futures.arm_b)
+    size = math.fsum(p for series in shorts.values() for p in series[first:])
+    if not size:
+        raise ValidationError(f"the book holds no net short from return index {first} on, and its trading is read per unit of it")
+    short = book_turnover(shorts)
+    long = book_turnover(futures.arm_b) - book_turnover(futures.arm_a) - short
+    return {
+        "short_turnover": short,
+        "long_turnover_less_arm_a": long,
+        "trading_per_unit_short": (long * _RECORD44_CONFIG.cost_per_side + short * _S1_FUTURES_COST) * _PPY_4H / size,
+    }
+
+
+def _s1_shape(books: _S1Books, held: _S1Held, *, start: int, first: int) -> dict:
+    """The bears and the holds that reach past return index `start`, each at its whole length, and from `first` the held
+    sleeve's size and both trials' trading. It reads positions alone."""
+    close = books.close
+    lengths = [end - opened for opened, end in held.bears if end > start]
+    holds = [hold for hold in held.holds if hold.covered > start]
+    held_closes = [hold.covered - hold.opened for hold in holds]
+    return {
+        "bears": len(lengths),
+        "bear_closes_median": statistics.median(lengths),
+        "holds_per_asset_year": {
+            a: dict(Counter(close[hold.opened].strftime("%Y") for hold in holds if hold.asset == a))
+            for a in sorted({hold.asset for hold in holds})
+        },
+        "hold_closes_median": statistics.median(held_closes),
+        "holds_reaching_30": sum(closes >= 30 for closes in held_closes),
+        "holds_reaching_120": sum(closes >= 120 for closes in held_closes),
+        "exits_per_kind_asset_year": _s1_exits(holds, close, "%Y"),
+        "held_sleeve_mean": statistics.fmean(-math.fsum(held.sleeve[a][k] for a in _S1_CORE) for k in range(first, len(close))),
+        **_s1_turnover(_s1_futures_books(held.books, start), first),
+        **{f"trial_1_{key}": value for key, value in _s1_turnover(_s1_futures_books(books, start), first).items()},
+    }
+
+
+def _s1_trial_1(books: _S1Books, funding: dict[str, list[float | None]], *, start: int, first: int) -> dict[str, float]:
+    """`_s1_side` of the first trial's own arm B, priced as futures from return index `start` and read from `first`."""
+    return _s1_side(_s1_futures_books(books, start), _s1_futures(funding), first)
+
+
+_S1_HOLD_KEYS = frozenset(key for key in _S1_METRIC_KEYS if not key.startswith("margin_")) | {
+    "trial_1_contribution_pct_nav_yr",
+    "less_trial_1_mean_outperf",
+    "less_trial_1_contribution_pct_nav_yr",
+    "less_trial_1_ungoverned_mean_outperf",
+    "less_trial_1_ungoverned_contribution_pct_nav_yr",
+    "governor_share_pct_nav_yr",
+    "trial_1_governor_share_pct_nav_yr",
+    "bears",
+    "bear_closes_median",
+    "holds_per_asset_year",
+    "hold_closes_median",
+    "holds_reaching_30",
+    "holds_reaching_120",
+    "exits_per_kind_asset_year",
+    "held_sleeve_mean",
+    "short_turnover",
+    "long_turnover_less_arm_a",
+    "trading_per_unit_short",
+    "trial_1_short_turnover",
+    "trial_1_long_turnover_less_arm_a",
+    "trial_1_trading_per_unit_short",
+}
+
+
+def _s1_hold_metrics(books: _S1Books, funding: dict[str, list[float | None]], *, start: int, n_trials: int) -> dict:
+    """`_s1_metrics` of the held short without its margin pricing, the first trial's arm B beside it from the held book's own
+    first engagement, and the held short's shape."""
+    held = _s1_held(books)
+    out = _s1_metrics(held.books, funding, start=start, n_trials=n_trials, margin=False)
+    first = out["first_engaged"]
+    trial_1 = _s1_trial_1(books, funding, start=start, first=first)
+    # Before the governor: the price, trading and financing parts.
+    ungoverned, ungoverned_1 = (math.fsum(side[key] for key in _S1_SIDE_KEYS[2:5]) for side in (out, trial_1))
+    return out | {
+        "trial_1_contribution_pct_nav_yr": trial_1["contribution_pct_nav_yr"],
+        "less_trial_1_mean_outperf": out["head_to_head_mean_outperf_primary"] - trial_1["mean_outperf"],
+        "less_trial_1_contribution_pct_nav_yr": out["contribution_pct_nav_yr"] - trial_1["contribution_pct_nav_yr"],
+        "less_trial_1_ungoverned_mean_outperf": (ungoverned - ungoverned_1) / (_PPY_4H * 100),
+        "less_trial_1_ungoverned_contribution_pct_nav_yr": ungoverned - ungoverned_1,
+        "governor_share_pct_nav_yr": out["contribution_pct_nav_yr"] - ungoverned,
+        "trial_1_governor_share_pct_nav_yr": trial_1["contribution_pct_nav_yr"] - ungoverned_1,
+        **_s1_shape(books, held, start=start, first=first),
+    }
+
+
+def _s1_hold_verdict(m: dict) -> str | None:
+    return _s1_verdict(m) if m["trial_1_contribution_pct_nav_yr"] == _S1_TRIAL_67_CONTRIBUTION else None
+
+
+def _build_s1_hold_futures(
+    reader: ObservedReader,
+    dataset: str,
+    window: tuple[str, str] | None,
+    as_of: str | None = None,
+    accept_holes: bool = False,
+) -> dict:
+    if window is not None or as_of is not None:
+        raise SubjectError(
+            f"{_b2_over('s1-hold-futures', window)}: it reads a frozen set's full history, never a window or the rolling "
+            "dataset as of a day: drop --window and --as-of"
+        )
+    try:
+        books = _s1_books(reader, dataset, as_of, accept_holes)
+        funding, _ = _s1_funding(reader, _S1_PROXY, PERP_SYMBOLS, books.h4_ts)
+        return _s1_hold_metrics(books, funding, start=_s1_window_start(books, funding), n_trials=_S1_HOLD_N_TRIALS)
+    except EVALUATION_ERRORS as exc:
+        raise SubjectError(f"{_b2_over('s1-hold-futures', None)} of {dataset}: {exc}") from exc
+
+
 S1_SUBJECTS: dict[str, Subject] = {
     "s1-short-futures": Subject(
         "s1-short-futures",
@@ -441,5 +605,22 @@ S1_SUBJECTS: dict[str, Subject] = {
         spec=_SPEC,
         metric_keys=_S1_RECENT_KEYS,
         seeds=(),
+    ),
+    "s1-hold-futures": Subject(
+        "s1-hold-futures",
+        (1440, 240),
+        _RECORD44_CONFIG.assets,
+        _build_s1_hold_futures,
+        spec=_HOLD_SPEC,
+        metric_keys=_S1_HOLD_KEYS,
+        seeds=(42,),
+        verdict=_s1_hold_verdict,
+        no_verdict=(
+            "instrument finding: arm A does not rebuild record 47's book, 27337 returns at Sharpe 1.5609, or fails the kill "
+            "bar, or the first trial's short does not rebuild trial 67's contribution, -0.4145982042798396 % of NAV a year; "
+            "no verdict, no trial spent"
+        ),
+        family="S1",
+        n_trials=_S1_HOLD_N_TRIALS,
     ),
 }

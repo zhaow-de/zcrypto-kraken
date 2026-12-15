@@ -9,7 +9,7 @@ import pytest
 from pytest import approx
 
 from cli.alpha.b2 import close_grid
-from cli.alpha.short_side import book_net, book_positions, short_part, worst_rally
+from cli.alpha.short_side import Hold, book_net, book_positions, short_part, worst_rally
 from cli.derivatives.funding import PERP_SYMBOLS
 from cli.portfolio.record44_legs import benchmark_4h_net_of_cost, calendar_year_slices
 from cli.registry.errors import RegistryError
@@ -22,6 +22,7 @@ from tests.research_family_fixtures import _s1_funding_set, _s1_recent_dataset, 
 
 SUBJECT = "s1-short-futures"
 RECENT = "s1-short-recent"
+HOLD = "s1-hold-futures"
 CORE = ("BTC", "ETH", "SOL", "XRP")
 
 
@@ -126,7 +127,7 @@ def test_the_record_scores_futures_and_reports_margin_beside_it(trial, monkeypat
 def test_the_futures_window_opens_where_every_core_asset_priced_before_its_first_print_is_funded():
     h4_ts = [datetime(2026, 1, 1, tzinfo=UTC) + timedelta(hours=4 * k) for k in range(6)]
     prices = {a: [1.0] * 6 for a in CORE} | {"SOL": [None] * 3 + [1.0] * 3}
-    books = subjects_s1._S1Books(h4_ts, prices, close_grid(h4_ts), {}, None, {}, {}, [])
+    books = subjects_s1._S1Books(h4_ts, prices, close_grid(h4_ts), {}, None, {}, {}, [], {})
     funding = {a: [0.0] * 5 for a in CORE} | {"ETH": [None] * 2 + [0.0] * 3, "SOL": [None] * 3 + [0.0] * 2}
 
     assert subjects_s1._s1_window_start(books, funding) == 2
@@ -179,6 +180,18 @@ def test_the_earlier_of_two_failed_rows_decides(first, later):
     assert subjects.SUBJECTS[SUBJECT].verdict(ADOPTED | first[0] | later[0]) == first[1]
 
 
+HOLD_ADOPTED = ADOPTED | {"trial_1_contribution_pct_nav_yr": -0.4145982042798396}
+
+
+@pytest.mark.parametrize(("moved", "verdict"), [({}, "adopt"), *FAILED_ROWS])
+def test_the_held_shorts_matrix_is_trial_1s_and_first_asks_for_trial_67(moved, verdict):
+    judge = subjects.SUBJECTS[HOLD].verdict
+    one_float_away = {"trial_1_contribution_pct_nav_yr": math.nextafter(-0.4145982042798396, 0)}
+
+    assert judge(HOLD_ADOPTED | moved) == verdict
+    assert judge(HOLD_ADOPTED | moved | one_float_away) is None
+
+
 def test_the_books_cap_each_short_at_the_trials_own_tenth(trial, monkeypatch):
     _, books, _ = trial
     configs = []
@@ -224,8 +237,9 @@ def test_a_refused_funding_file_is_named_once(tmp_path):
         assert message.count("derivatives-funding/BTCUSDT/funding.parquet") == 1
 
 
-def test_the_trial_reads_the_full_history_alone(tmp_path):
-    build, reader = subjects.SUBJECTS[SUBJECT].build, ObservedReader(tmp_path)
+@pytest.mark.parametrize("name", [SUBJECT, HOLD])
+def test_the_trial_reads_the_full_history_alone(tmp_path, name):
+    build, reader = subjects.SUBJECTS[name].build, ObservedReader(tmp_path)
 
     with pytest.raises(SubjectError, match="drop --window and --as-of"):
         build(reader, "ohlc-test", None, as_of="2026-10-03")
@@ -290,7 +304,7 @@ def _recent_inputs() -> tuple:
     flat = {a: [0.0] * n for a in assets}
     result = SimpleNamespace(governed_net=[0.01 * (k % 2) for k in range(n)], day_index=[(t - h4_ts[0]).days for t in h4_ts])
     prices = {a: [1.0] * (n + 1) for a in assets}
-    books = subjects_s1._S1Books(h4_ts, prices, close_grid(h4_ts), flat, result, flat, flat, [])
+    books = subjects_s1._S1Books(h4_ts, prices, close_grid(h4_ts), flat, result, flat, flat, [], flat)
     due = [datetime(2026, 4, 1, 1, tzinfo=UTC) + timedelta(hours=j) for j in range(47)]
     proxy, kraken = ({a: [0.0] * n for a in CORE} for _ in range(2))
     return books, proxy, {a: h4_ts for a in CORE}, kraken, {a: list(due) for a in CORE}
@@ -321,3 +335,166 @@ def test_the_recent_reading_refuses_a_history_one_return_past_the_slices_start()
 
     with pytest.raises(ValidationError, match="^1 returns follow the close at 2026-04-01 00:00"):
         subjects_s1._s1_recent_metrics(short, *funding)
+
+
+def _hand_books(n: int, state: list[bool], *, btc: list[float], short: dict[str, list[float]]) -> subjects_s1._S1Books:
+    """`n` flat returns from 2020-12-01, arm A holding BTC at 0.1, arm B `short` alone, the sleeve `btc` on BTC alone."""
+    h4_ts = [datetime(2020, 12, 1, tzinfo=UTC) + timedelta(hours=4 * k) for k in range(n + 1)]
+    zeros = {a: [0.0] * n for a in subjects_s1._RECORD44_CONFIG.assets}
+    prices = {a: [100.0] * (n + 1) for a in zeros}
+    result = SimpleNamespace(sleeve_positions={"B": zeros, "A1": zeros, "A2": zeros})
+    arm_a, arm_b, sleeve = zeros | {"BTC": [0.1] * n}, zeros | short, zeros | {"BTC": btc}
+    return subjects_s1._S1Books(h4_ts, prices, close_grid(h4_ts), zeros, result, arm_a, arm_b, state, sleeve)
+
+
+def test_the_held_path_takes_a_bears_thirty_quiet_closes_and_a_hundred_and_twenty_of_the_stops(monkeypatch):
+    state = [True] + [False] * 29 + [True] + [False] * 30 + [True] * 130
+    books = _hand_books(len(state), state, btc=[-0.15 if s else 0.0 for s in state], short={})
+    caps = []
+
+    def capped(*args, config):
+        caps.append(config.short_cap)
+        return book_positions(*args, config=config)
+
+    monkeypatch.setattr(subjects_s1, "_RECORD44_CONFIG", replace(subjects_s1._RECORD44_CONFIG, short_cap=0.01))
+    monkeypatch.setattr(subjects_s1, "book_positions", capped)
+
+    held = subjects_s1._s1_held(books)
+
+    assert held.bears == [(0, 60), (61, 191)]
+    assert held.holds == [("BTC", 0, 60, "bear"), ("BTC", 61, 181, "time")]
+    assert held.sleeve["BTC"] == [-0.15] * 60 + [0.0] + [-0.15] * 120 + [0.0] * 10
+    assert caps == [0.10]
+    assert held.books.arm_b["BTC"] == approx([p / 3 for p in held.sleeve["BTC"]])
+    assert all(getattr(held.books, field) is getattr(books, field) for field in books._fields if field != "arm_b")
+
+
+def test_the_shape_counts_what_reaches_the_window_and_reads_both_trials_turnover():
+    trial_1 = [0.1] * 5 + [-0.05] * 5 + [0.1] * 10 + [-0.1] * 20 + [0.1] * 360
+    books = _hand_books(400, [], btc=[], short={"BTC": trial_1})
+    held_btc = [0.1] * 5 + [-0.05] * 5 + [0.1] * 10 + [-0.1] * 40 + [0.1] * 340
+    held_eth = [0.0] * 100 + [-0.02] * 100 + [0.0] * 200
+    held = subjects_s1._S1Held(
+        books._replace(arm_b=books.arm_a | {"BTC": held_btc, "ETH": held_eth}),
+        books.sleeve | {"BTC": [0.0] * 20 + [-0.3] * 40 + [0.0] * 340},
+        [(0, 10), (20, 60), (100, 400)],
+        [
+            Hold("BTC", 2, 10, "bear"),
+            Hold("XRP", 4, 45, "bear"),
+            Hold("BTC", 20, 49, "hard"),
+            Hold("ETH", 22, 52, "time"),
+            Hold("BTC", 100, 219, "hard"),
+            Hold("ETH", 101, 221, "hard"),
+            Hold("SOL", 190, 400, "open"),
+        ],
+    )
+
+    assert subjects_s1._s1_shape(books, held, start=10, first=20) == {
+        "bears": 2,
+        "bear_closes_median": 170,
+        "holds_per_asset_year": {"BTC": {"2020": 2}, "ETH": {"2020": 2}, "SOL": {"2021": 1}, "XRP": {"2020": 1}},
+        "hold_closes_median": 80,
+        "holds_reaching_30": 5,
+        "holds_reaching_120": 2,
+        "exits_per_kind_asset_year": {
+            "bear": {"XRP": {"2020": 1}},
+            "hard": {"BTC": {"2020": 1, "2021": 1}, "ETH": {"2021": 1}},
+            "open": {"SOL": {"2021": 1}},
+            "time": {"ETH": {"2020": 1}},
+        },
+        "held_sleeve_mean": approx(0.3 * 40 / 380),
+        "short_turnover": approx(0.24),
+        "long_turnover_less_arm_a": approx(0.2),
+        "trading_per_unit_short": approx((0.2 * 0.006 + 0.24 * 0.0025) * 2190 / 6),
+        "trial_1_short_turnover": approx(0.2),
+        "trial_1_long_turnover_less_arm_a": approx(0.2),
+        "trial_1_trading_per_unit_short": approx((0.2 * 0.006 + 0.2 * 0.0025) * 2190 / 2),
+    }
+    with pytest.raises(ValidationError, match="holds no net short from return index 20 on"):
+        subjects_s1._s1_turnover(books._replace(arm_b=books.arm_a), 20)
+
+
+def test_the_held_record_is_judged_on_its_own_path_and_set_against_trial_1s(trial, monkeypatch):
+    _, books, funding = trial
+    pricing, bars, handed = subjects_s1._s1_futures(funding), [], []
+
+    def bar(returns, benchmark, *, n_trials, **kwargs):
+        bars.append((returns, n_trials))
+        flags = ("passes", "dsr", "dsr_pass", "spa_p_value", "spa_pass", "cost_stress_pass", "worst_slice_pass")
+        return dict.fromkeys(flags, 1)
+
+    def handing(name: str) -> None:
+        whole = getattr(subjects_s1, name)
+
+        def recorded(*args, start, first):
+            handed.append((name, start, first))
+            return whole(*args, start=start, first=first)
+
+        monkeypatch.setattr(subjects_s1, name, recorded)
+
+    # 2090 is eight closes after trial 1's book leaves arm A's, so the cut at `start` moves the figure.
+    by_hand = books._replace(arm_b={a: books.arm_a[a][:2090] + books.arm_b[a][2090:] for a in books.arm_a})
+    cut = subjects_s1._s1_trial_1(books, funding, start=2090, first=2090)
+    assert cut == subjects_s1._s1_side(by_hand, pricing, 2090)
+    assert cut["contribution_pct_nav_yr"] == approx(6.7828140310676215)
+    assert subjects_s1._s1_side(books, pricing, 2090)["contribution_pct_nav_yr"] == approx(6.866475214800082)
+
+    monkeypatch.setattr(subjects_s1, "a1_kill_bar", bar)
+    trial_1 = subjects_s1._s1_metrics(books, funding, start=358, n_trials=1, margin=False)
+    monkeypatch.setattr(subjects_s1, "_s1_margin", lambda band: pytest.fail("the margin pricing is computed"))
+    handing("_s1_trial_1")
+    handing("_s1_shape")
+    bars.clear()
+
+    m = subjects_s1._s1_hold_metrics(books, funding, start=358, n_trials=2)
+
+    assert set(m) == subjects_s1._S1_HOLD_KEYS == subjects.SUBJECTS[HOLD].metric_keys
+    validate_metrics(m, "metrics")
+    assert m["first_engaged"] == trial_1["first_engaged"] == 2082
+    assert sorted(handed) == [("_s1_shape", 358, 2082), ("_s1_trial_1", 358, 2082)]
+    held = subjects_s1._s1_held(books)
+    (raw_h, gov_h), (raw_1, gov_1) = (subjects_s1._s1_nets(of, **pricing) for of in (held.books, books))
+    raw_a, gov_a = books.result.ungoverned_net, books.result.governed_net
+    assert bars == [(gov_h, 2), (gov_a, 2)]
+    assert m["trial_1_contribution_pct_nav_yr"] == trial_1["contribution_pct_nav_yr"] != m["contribution_pct_nav_yr"]
+
+    def less(book: list[float], other: list[float]) -> float:
+        return math.fsum(book[2082:]) - math.fsum(other[2082:])
+
+    n = len(gov_a) - 2082
+    assert m["less_trial_1_mean_outperf"] == approx(less(gov_h, gov_1) / n)
+    assert m["less_trial_1_contribution_pct_nav_yr"] == approx(less(gov_h, gov_1) * 219000 / n)
+    assert m["less_trial_1_ungoverned_mean_outperf"] == approx(less(raw_h, raw_1) / n)
+    assert m["less_trial_1_ungoverned_contribution_pct_nav_yr"] == approx(less(raw_h, raw_1) * 219000 / n)
+    assert m["governor_share_pct_nav_yr"] == approx((less(gov_h, gov_a) - less(raw_h, raw_a)) * 219000 / n)
+    assert m["trial_1_governor_share_pct_nav_yr"] == approx((less(gov_1, gov_a) - less(raw_1, raw_a)) * 219000 / n)
+    for of, prefix in ((m, ""), (trial_1, "trial_1_")):
+        assert m[f"{prefix}trading_per_unit_short"] == approx(-of["trading_pct_nav_yr"] / (100 * of["short_gross_mean"]))
+
+    bars.clear()
+    handed.clear()
+
+    late = subjects_s1._s1_hold_metrics(books, funding, start=2105, n_trials=2)
+
+    # The state has lapsed at the window's first close, and the shorts opened before it are still held.
+    assert not books.state[2105] and books.sleeve["BTC"][2105] == 0 > held.sleeve["BTC"][2105]
+    assert late["first_engaged"] == 2105
+    assert sorted(handed) == [("_s1_shape", 2105, 2105), ("_s1_trial_1", 2105, 2105)]
+    assert late["holds_per_asset_year"] == {a: {"2020": 1} for a in CORE}
+    governed = bars[0][0]
+    assert governed[:2105] == gov_a[:2105] and governed[2105] != gov_a[2105]
+
+
+def test_the_held_build_hands_on_the_fixtures_books_and_funding_the_windows_start_and_its_count(trial, monkeypatch):
+    reader, books, funding = trial
+    asked, judged, record = [], [], {}
+    monkeypatch.setattr(subjects_s1, "_s1_books", lambda *args: asked.append(args) or books)
+    monkeypatch.setattr(subjects_s1, "_s1_funding", lambda *args: asked.append(args) or (funding, {}))
+    monkeypatch.setattr(subjects_s1, "_s1_hold_metrics", lambda *args, **kwargs: judged.append((args, kwargs)) or record)
+
+    assert subjects.SUBJECTS[HOLD].build(reader, "ohlc-test", None, accept_holes=True) is record
+
+    assert asked == [(reader, "ohlc-test", None, True), (reader, "derivatives-funding", PERP_SYMBOLS, books.h4_ts)]
+    (((given_books, given_funding), rest),) = judged
+    assert given_books is books and given_funding is funding
+    assert rest == {"start": 358, "n_trials": 2}
