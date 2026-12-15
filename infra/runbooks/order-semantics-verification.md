@@ -38,7 +38,7 @@ On the workstation, from the repo root, both of Kraken's feeds read whole. `STAR
 
 ```
 START=$(date -u +%Y-%m-%dT%H:%MZ) END=2026-10-05T15:05Z python3 - <<'PY'
-import importlib.util, json, os, re, urllib.request
+import importlib.util, json, os, pathlib, re, urllib.request
 from datetime import datetime, timezone
 t = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00"))
 start, end = t(os.environ["START"]), t(os.environ["END"])
@@ -47,8 +47,10 @@ word = re.compile(r"\b(websocket|rest)\b", re.I)
 spec = importlib.util.spec_from_file_location("audit", "infra/scripts/deploy-log-audit.py")
 audit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audit)
+read_at, kept = datetime.now(timezone.utc), []
 for feed in ("scheduled-maintenances", "scheduled-maintenances/upcoming"):
-    d = json.load(urllib.request.urlopen(f"https://status.kraken.com/api/v2/{feed}.json", timeout=30))
+    kept.append(urllib.request.urlopen(f"https://status.kraken.com/api/v2/{feed}.json", timeout=30).read())
+    d = json.loads(kept[-1])
     ms = d["scheduled_maintenances"]
     print(f"== {feed}: updated_at {d['page']['updated_at']}, {len(ms)} entries; act window {start:%m-%d %H:%M}-{end:%m-%d %H:%M}Z")
     for m in ms:
@@ -59,10 +61,11 @@ for feed in ("scheduled-maintenances", "scheduled-maintenances/upcoming"):
         ruled = venue and audit.ruled_not_a_window(m)
         hit = venue and not ruled and (m["status"] in ("in_progress", "verifying") and start <= datetime.now(timezone.utc) or t(m["scheduled_for"]) < end and t(m["scheduled_until"]) > start)
         print("ruled" if ruled else "STOP " if hit else "venue" if venue else "-    ", m["status"], m["scheduled_for"], m["scheduled_until"], m["name"], names[1:])
+print(audit.file_feed_read(audit.main_checkout(pathlib.Path.cwd()), read_at, *kept) if json.loads(kept[0])["scheduled_maintenances"] else "Kraken's feed read is not kept: its first feed has 0 entries")
 PY
 ```
 
-A `STOP` line stops the act, the test being the converge bullet's in `.claude/rules/fleet-deploys.md`, and, at a read whose `START` is not later than the clock — `START` as written — an entry `in_progress` or `verifying` stops it whatever its span, since the venue's word outlasts an overrun of the scheduled end and says nothing of a later act; `venue` marks an entry carrying the word outside the window, `ruled` one the owner ruled not a window, its `id` in `infra/scripts/deploy-log-audit.py`'s `NOT_A_WINDOW`, and an empty `components` array printed as `[]` is not an absent impact. A failed fetch, a traceback, `END is not later than START` or `0 entries` on the first feed, the 50 most recent entries, is never evidence the window is clear: fetch again, and check again immediately before the run (§5). `0 entries` on the second feed, the upcoming ones, beside a first feed that printed its entries, is nothing upcoming.
+A `STOP` line stops the act, the test being the converge bullet's in `.claude/rules/fleet-deploys.md`, and, at a read whose `START` is not later than the clock — `START` as written — an entry `in_progress` or `verifying` stops it whatever its span, since the venue's word outlasts an overrun of the scheduled end and says nothing of a later act; `venue` marks an entry carrying the word outside the window, `ruled` one the owner ruled not a window, its `id` in `infra/scripts/deploy-log-audit.py`'s `NOT_A_WINDOW`, and an empty `components` array printed as `[]` is not an absent impact. A failed fetch, a traceback, `END is not later than START` or `0 entries` on the first feed, the 50 most recent entries, is never evidence the window is clear: fetch again, and check again immediately before the run (§5). `0 entries` on the second feed, the upcoming ones, beside a first feed that printed its entries, is nothing upcoming. The last line says whether the read was kept and reached the NAS; one not kept or not pushed changes no line above it, and one not pushed goes with the command the line names.
 
 #### 1.2 The engine's 4-hour boundary
 

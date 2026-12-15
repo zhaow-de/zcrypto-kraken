@@ -51,11 +51,13 @@ def upcoming_url(url: str) -> str:
     return url.removesuffix(".json") + "/upcoming.json"
 
 
-def read_feed(url: str, *, may_be_empty: bool = False) -> list[dict]:
+def read_feed(url: str, *, may_be_empty: bool = False, bodies: list[bytes] | None = None) -> list[dict]:
+    """The entries of a feed read whole; its body appended to `bodies` once it is."""
     request = urllib.request.Request(url, headers={"User-Agent": audit.USER_AGENT})
     try:
         with urllib.request.urlopen(request, timeout=audit.FEED_TIMEOUT_SECONDS) as response:
-            payload = json.loads(response.read())
+            body = response.read()
+            payload = json.loads(body)
     except Exception as exc:  # a timeout, an HTTP error, a short body or a reply that is not JSON alike
         raise Unread(f"{url}: {type(exc).__name__}: {exc}") from exc
     entries = payload.get("scheduled_maintenances") if isinstance(payload, dict) else None
@@ -63,14 +65,16 @@ def read_feed(url: str, *, may_be_empty: bool = False) -> list[dict]:
         raise Unread(f"{url} carries no scheduled_maintenances entries")
     if not all(isinstance(entry, dict) for entry in entries):
         raise Unread(f"{url} carries an entry that is not an object")
+    if bodies is not None:
+        bodies.append(body)
     return entries
 
 
-def read_feeds(url: str) -> list[dict]:
+def read_feeds(url: str, bodies: list[bytes] | None = None) -> list[dict]:
     """The feed's entries, then those of its upcoming list, which may be empty, whose `id` the feed does not carry."""
-    entries = read_feed(url)
+    entries = read_feed(url, bodies=bodies)
     ids = [entry.get("id") for entry in entries if entry.get("id") is not None]
-    upcoming = read_feed(upcoming_url(url), may_be_empty=True)
+    upcoming = read_feed(upcoming_url(url), may_be_empty=True, bodies=bodies)
     return entries + [entry for entry in upcoming if entry.get("id") is None or entry.get("id") not in ids]
 
 
@@ -120,6 +124,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--limit", required=True)
     parser.add_argument("--operands", default="", help="converge.sh's -e operands, joined by RS")
+    parser.add_argument(
+        "--keep",
+        type=pathlib.Path,
+        help="the main checkout: a whole read of Kraken's own feed is kept in its data/, the verdict unchanged",
+    )
+    parser.add_argument(
+        "--kept", type=pathlib.Path, help="the file the gate names a kept read in, for converge.sh's push as it ends"
+    )
     args = parser.parse_args(argv)
     if args.limit in audit.NO_VENUE_EXPOSURE:
         return 0
@@ -139,8 +151,9 @@ def main(argv: list[str] | None = None) -> int:
             f"converge.sh: {FEED_ENV} stands in for Kraken's feed with {url}: the row books the read as a bypass", file=sys.stderr
         )
     unread_entry = None
+    bodies: list[bytes] = []
     try:
-        found = windows_over(read_feeds(url), now)
+        found = windows_over(read_feeds(url, bodies), now)
     except Unread as exc:
         record["verdict"] = "unreadable"
         unread_entry = exc.entry
@@ -153,6 +166,15 @@ def main(argv: list[str] | None = None) -> int:
                 f"{args.limit} speaks to the venue and a Kraken maintenance window is open or opens within "
                 f"{HORIZON_SECONDS // 60} min: " + "; ".join(_named(entry) for entry in found)
             )
+    if args.keep is not None and not record["feed_substituted"] and len(bodies) == 2:
+        kept, line = audit.keep_whole_read(args.keep, now, *bodies)
+        if kept is not None and args.kept is not None:
+            try:
+                args.kept.write_text(f"{kept.name}\n", encoding="utf-8")
+                line += "; converge.sh pushes it once it ends"
+            except OSError as exc:
+                line += f", not named for converge.sh's push: {type(exc).__name__}: {exc}"
+        print(f"converge.sh: {line}", file=sys.stderr)
     if record["verdict"] == "clear":
         print(f"converge.sh: Kraken's maintenance feed read whole at {record['read_at']}: no window over this run", file=sys.stderr)
         print(json.dumps(record, sort_keys=True))

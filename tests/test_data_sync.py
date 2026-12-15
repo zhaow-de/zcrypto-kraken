@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from cli.data.errors import DataSyncError
-from cli.data.sync import fetch_hot, logger, push_hot
+from cli.data.sync import HELD, custody_gaps, fetch_hot, logger, push_hot
 from tests.logcapture import messages_of
 from tests.rolling_fixtures import line_bytes, write_chain
 
@@ -63,6 +63,49 @@ def test_push_refuses_missing_authored_set(tmp_path):
     (tmp_path / "dest").mkdir()
     with pytest.raises(DataSyncError, match="universe"):
         push_hot(tmp_path / "data", ["universe"], str(tmp_path / "dest") + "/")
+
+
+def test_push_refuses_a_held_set_before_any_rsync(tmp_path):
+    data, dest = tmp_path / "data", tmp_path / "dest"
+    _mk(data, "snapshots/s.json", b"S")
+    _mk(data, "rung3/2026-12-21T00Z/balance.json", b"provisional")
+    _mk(data, f"rung3/{HELD}", b"rung 3 entry 2026-12-21T00Z\n")
+    dest.mkdir()
+    calls = []
+    with pytest.raises(DataSyncError, match=r"rung3 is held \(rung 3 entry 2026-12-21T00Z\)"):
+        push_hot(data, ["snapshots", "rung3"], str(dest) + "/", runner=lambda *a, **k: calls.append(a))
+    assert calls == []
+
+
+def test_a_hold_refuses_a_push_of_another_set_too(tmp_path):
+    data, dest = tmp_path / "data", tmp_path / "dest"
+    _mk(data, "snapshots/s.json", b"S")
+    _mk(data, f"rung3/{HELD}", b"rung 3 entry 2026-12-21T00Z\n")
+    dest.mkdir()
+    calls = []
+    with pytest.raises(DataSyncError, match="rung3 is held"):
+        push_hot(data, ["snapshots", "rung3"], str(dest) + "/", only=["snapshots"], runner=lambda *a, **k: calls.append(a))
+    assert calls == []
+
+
+def test_a_push_of_named_sets_sends_those_alone(tmp_path):
+    data, dest = tmp_path / "data", tmp_path / "dest"
+    _mk(data, "snapshots/s.json", b"S")
+    _mk(data, "rung3/w/r.json", b"R")
+    dest.mkdir()
+    report = push_hot(data, ["snapshots", "rung3"], str(dest) + "/", only=["snapshots"])
+    assert report.new_files == ("snapshots/s.json",)
+    assert not (dest / "rung3").exists()
+
+
+def test_a_named_set_outside_the_authored_sets_is_refused_before_any_rsync(tmp_path):
+    data, dest = tmp_path / "data", tmp_path / "dest"
+    _mk(data, "engine-store/x.json", b"NO")
+    dest.mkdir()
+    calls = []
+    with pytest.raises(DataSyncError, match="engine-store is not an authored set"):
+        push_hot(data, ["snapshots"], str(dest) + "/", only=["engine-store"], runner=lambda *a, **k: calls.append(a))
+    assert calls == []
 
 
 def test_push_never_overwrites_dest(tmp_path):
@@ -336,3 +379,71 @@ def test_fetch_refuses_a_file_arriving_after_its_line_whose_bytes_disagree(tmp_p
     _flip(late)
     with pytest.raises(DataSyncError, match=f"{_ROLLING}/days/ETH/BTC/2026/10/03.parquet hashes to"):
         fetch_hot(hot, data)
+
+
+def _copied(src: Path, dst: Path) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes(src.read_bytes())
+    st = src.stat()
+    os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+
+def test_a_set_whose_every_file_reached_the_hub_has_no_custody_gap(tmp_path):
+    local, hub = tmp_path / "data" / "rung3", tmp_path / "hot" / "rung3"
+    for rel in ("2026-12-08T20Z/balance.json", "weekly/2026-W50/ledgers.csv"):
+        _copied(_mk(local, rel, b"row\n"), hub / rel)
+    _mk(hub, "weekly/2026-W51/ledgers.csv", b"another node's\n")
+    assert custody_gaps(local, hub) == ((), ())
+
+
+def test_a_file_the_hub_lacks_is_named_absent(tmp_path):
+    local, hub = tmp_path / "data" / "rung3", tmp_path / "hot" / "rung3"
+    _copied(_mk(local, "weekly/2026-W50/ledgers.csv", b"row\n"), hub / "weekly/2026-W50/ledgers.csv")
+    _mk(local, "weekly/2026-W51/ledgers.csv", b"row\n")
+    assert custody_gaps(local, hub) == (("weekly/2026-W51/ledgers.csv",), ())
+
+
+def test_a_file_the_hub_lacks_is_owed_only_once_written_before_the_cut(tmp_path):
+    local, hub = tmp_path / "data" / "rung3", tmp_path / "hot" / "rung3"
+    os.utime(_mk(local, "2026-12-08T20Z/balance.json", b"row\n"), (1_000, 1_000))
+    _mk(local, "2026-12-15T04Z/balance.json", b"row\n")
+    assert custody_gaps(local, hub, owed_before=2_000) == (("2026-12-08T20Z/balance.json",), ())
+
+
+def test_a_sets_hold_is_no_custody_gap(tmp_path):
+    local, hub = tmp_path / "data" / "rung3", tmp_path / "hot" / "rung3"
+    os.utime(_mk(local, HELD, b"rung 3 entry 2026-12-21T00Z\n"), (1_000, 1_000))
+    hub.mkdir(parents=True)
+    assert custody_gaps(local, hub) == ((), ())
+
+
+def test_a_differing_file_is_named_whenever_it_was_written(tmp_path):
+    local, hub = tmp_path / "data" / "rung3", tmp_path / "hot" / "rung3"
+    sized = _mk(local, "a/balance.json", b"v1\n")
+    _copied(sized, hub / "a/balance.json")
+    sized.write_bytes(b"v2, longer\n")
+    assert custody_gaps(local, hub, owed_before=0) == ((), ("a/balance.json",))
+
+
+def test_a_file_rewritten_after_its_push_is_named_differing(tmp_path):
+    local, hub = tmp_path / "data" / "rung3", tmp_path / "hot" / "rung3"
+    sized = _mk(local, "a/balance.json", b"v1\n")
+    _copied(sized, hub / "a/balance.json")
+    st = sized.stat()
+    sized.write_bytes(b"v2, longer\n")
+    os.utime(sized, ns=(st.st_atime_ns, st.st_mtime_ns))
+    rewritten = _mk(local, "b/balance.json", b"same\n")
+    _copied(rewritten, hub / "b/balance.json")
+    st = rewritten.stat()
+    rewritten.write_bytes(b"sAme\n")
+    os.utime(rewritten, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
+    assert custody_gaps(local, hub) == ((), ("a/balance.json", "b/balance.json"))
+
+
+def test_a_copy_whose_mtime_alone_moved_is_no_gap(tmp_path):
+    local, hub = tmp_path / "data" / "ohlc-full", tmp_path / "hot" / "ohlc-full"
+    manifest = _mk(local, "manifest.json", b"{}\n")
+    _copied(manifest, hub / "manifest.json")
+    st = manifest.stat()
+    os.utime(manifest, ns=(st.st_atime_ns, st.st_mtime_ns + 2_100_000_000_000))
+    assert custody_gaps(local, hub) == ((), ())

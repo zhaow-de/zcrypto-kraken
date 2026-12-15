@@ -198,7 +198,18 @@ esac
 # Absolute, because run.sh plays from infra/ansible and ansible resolves a relative `dest` against it.
 WREC="$(mktemp -t zcrypto-window.XXXXXX)"
 case "$WREC" in /*) : ;; *) WREC="$PWD/$WREC" ;; esac
-trap 'rm -f "$WREC"' EXIT
+# The gate names a whole read of Kraken's feed it kept here, and the read goes to the NAS once this script ends, however
+# it ends: never before the confirm, whose wait and the pass fit inside the gate's horizon with nothing beside them.
+KEPT="$(mktemp -t zcrypto-kept.XXXXXX)"
+# shellcheck disable=SC2329  # called through the EXIT trap
+push_kept() {
+  if (cd "$CHECKOUT" && uv run --no-sync zcrypto data push --set kraken-maintenance-feed) >&2; then
+    echo "converge.sh: Kraken's feed read is on the NAS" >&2
+  else
+    echo "converge.sh: Kraken's feed read is kept in $CHECKOUT, not on the NAS: \`uv run zcrypto data push --set kraken-maintenance-feed\` from $CHECKOUT sends it, once no set holds a \`.push-held\`" >&2
+  fi
+}
+trap 'rm -f "$WREC"; [ -z "${CHECKOUT:-}" ] || [ ! -s "$KEPT" ] || push_kept; rm -f "$KEPT"' EXIT
 WREC_EV="$(python3 -c 'import json, sys; print(json.dumps({sys.argv[1]: sys.argv[2]}))' "$OWNKEY" "$WREC")"
 
 echo "== preview: --check --diff =="
@@ -220,7 +231,9 @@ if ! { : < /dev/tty; } 2>/dev/null; then
 fi
 # Kraken's maintenance feed, read whole by the gate immediately before the confirm: a venue-facing run inside a
 # window, or on a feed not read whole, stops here with nothing executed. Its stdout is the row's `kraken_window`.
-KWIN="$(python3 "$REPO/infra/scripts/kraken-window.py" --limit "$LIMIT" --operands "$EV")" || {
+COMMON="$(git -C "$SD" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+CHECKOUT="${COMMON:+$(dirname "$COMMON")}"
+KWIN="$(python3 "$REPO/infra/scripts/kraken-window.py" --limit "$LIMIT" --operands "$EV" ${CHECKOUT:+--keep "$CHECKOUT" --kept "$KEPT"})" || {
   echo "converge.sh: refused before the confirm — nothing executed" >&2
   exit 5
 }

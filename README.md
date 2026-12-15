@@ -390,8 +390,12 @@ zcrypto data fetch
 `push` sends this node's authored sets (`[zcrypto.data].authored_sets`) to the configured `push_dest` — an ssh alias pinned by the NAS's forced rsync command, never the read-write NFS mount. A set is sent by its exact name, so a sibling `rebuild` minted is sent only once its own name is in that list.
 
 ```bash
-zcrypto data push
+zcrypto data push [--set <name>]...
 ```
+
+| Option | Description |
+| -- | -- |
+| `--set` | Push this authored set alone; repeat for several. A name outside `authored_sets` is refused with nothing pushed. Without it, every authored set. |
 
 `migrate-manifests` rewrites a legacy dataset manifest into the current contract, reading the parquets already on disk. It touches **no parquet byte** — it recomputes what a manifest says, never what the data is — and refuses a set whole if any series no longer hashes to what its legacy manifest attested. The external holdout freeze is skipped: it is not ours to rewrite, and its attestation content lives in `docs/reference/vouched-dataset-hashes.jsonl` instead. Defaults to a dry run.
 

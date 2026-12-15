@@ -15,8 +15,10 @@ import argparse
 import datetime as dt
 import importlib.util
 import json
+import os
 import pathlib
 import re
+import subprocess
 import sys
 import urllib.request
 
@@ -176,6 +178,67 @@ def write_snapshot(path: str, maintenances: list[dict]) -> None:
     """The feed's own shape, so a snapshot reads back through the same filter the network path uses."""
     payload = {"scheduled_maintenances": maintenances}
     pathlib.Path(path).write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+
+
+FEED_SET = "kraken-maintenance-feed"
+
+
+def main_checkout(start: pathlib.Path) -> pathlib.Path | None:
+    """The clone's main checkout, from it or any of its worktrees; None where `start` is in no clone."""
+    found = subprocess.run(
+        ["git", "-C", str(start), "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True
+    )
+    return pathlib.Path(found.stdout.strip()).parent if found.returncode == 0 else None
+
+
+def keep_feed_read(checkout: pathlib.Path, read_at: dt.datetime, feed: bytes, upcoming: bytes) -> tuple[pathlib.Path, pathlib.Path]:
+    """The feed and its upcoming list as read whole, under their read time; one already kept is refused, not rewritten."""
+    keep = checkout / "data" / FEED_SET
+    keep.mkdir(exist_ok=True)
+    stamp = read_at.astimezone(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    paths = (keep / f"{stamp}.json", keep / f"{stamp}-upcoming.json")
+    for path, body in zip(paths, (feed, upcoming)):
+        with path.open("xb") as fh:
+            fh.write(body)
+        os.utime(path, (read_at.timestamp(), read_at.timestamp()))
+    return paths
+
+
+def push_feed_set(checkout: pathlib.Path) -> int:
+    """The push's rc, -1 where it could not run; its output goes to stderr, which the operator reads.
+
+    No timeout: one stops `uv` alone and the push it started runs on, and its caller is attended, where an
+    interrupt stops the whole push."""
+    argv = ["uv", "run", "--no-sync", "zcrypto", "data", "push", "--set", FEED_SET]
+    try:
+        return subprocess.run(argv, cwd=checkout, stdout=sys.stderr).returncode
+    except OSError as exc:
+        print(f"{' '.join(argv)}: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return -1
+
+
+def keep_whole_read(
+    checkout: pathlib.Path | None, read_at: dt.datetime, feed: bytes, upcoming: bytes
+) -> tuple[pathlib.Path | None, str]:
+    """The kept feed file, None where the read is not kept, and the line the operator reads; never raises."""
+    if checkout is None:
+        return None, "Kraken's feed read is not kept: no clone holds this directory"
+    try:
+        kept, _ = keep_feed_read(checkout, read_at, feed, upcoming)
+    except OSError as exc:
+        return None, f"Kraken's feed read is not kept under {checkout / 'data' / FEED_SET}: {type(exc).__name__}: {exc}"
+    return kept, f"Kraken's feed read kept as {kept} and its upcoming list"
+
+
+def file_feed_read(checkout: pathlib.Path | None, read_at: dt.datetime, feed: bytes, upcoming: bytes) -> str:
+    """A whole read kept, then pushed to the NAS; the line the operator reads. Neither failing raises: a read not
+    filed changes no verdict."""
+    kept, line = keep_whole_read(checkout, read_at, feed, upcoming)
+    if kept is None:
+        return line
+    if push_feed_set(checkout) == 0:
+        return f"Kraken's feed read kept as {kept.name} and its upcoming list, and pushed to the NAS"
+    return f"{line}, not on the NAS: `uv run zcrypto data push --set {FEED_SET}` from {checkout} sends it, once no set holds a `.push-held`"
 
 
 # Hosts whose converge touches nothing that speaks to the venue; re-judged by

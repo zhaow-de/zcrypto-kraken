@@ -55,7 +55,11 @@ def fetch(
 
 
 @data_app.command()
-def push() -> None:
+def push(
+    sets: list[str] = typer.Option(
+        [], "--set", help="Push this authored set alone; repeat for several. Without it, every authored set."
+    ),
+) -> None:
     """Push this node's authored sets to the configured push_dest -- by convention never the rw NFS mount."""
     try:
         cfg = load_config()
@@ -65,7 +69,7 @@ def push() -> None:
         raise _abort(str(exc)) from exc
 
     try:
-        report = push_hot(data_root, cfg.data.authored_sets, dest)
+        report = push_hot(data_root, cfg.data.authored_sets, dest, only=sets)
     except DataSyncError as exc:
         raise _abort(str(exc)) from exc
 

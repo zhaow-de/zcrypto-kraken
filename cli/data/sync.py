@@ -21,6 +21,8 @@ logger = get_logger("data.sync")
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]  # cli/data/sync.py -> repo root
 _VOUCHED_SIDECAR = _REPO_ROOT / "docs" / "reference" / "vouched-dataset-hashes.jsonl"
+# Placed in a set while its procedure may still rewrite it: the hub keeps a path's first copy, so `zcrypto data push` refuses.
+HELD = ".push-held"
 
 
 @lru_cache(maxsize=1)
@@ -280,12 +282,28 @@ def fetch_hot(hot_dir: Path, data_root: Path, *, verify: bool = True, runner=sub
 
 
 def push_hot(
-    data_root: Path, authored_sets: Sequence[str], dest: str, *, extra_sets: Sequence[str] = (), runner=subprocess.run
+    data_root: Path,
+    authored_sets: Sequence[str],
+    dest: str,
+    *,
+    only: Sequence[str] = (),
+    extra_sets: Sequence[str] = (),
+    runner=subprocess.run,
 ) -> SyncReport:
-    all_sets = [*authored_sets, *extra_sets]
+    foreign = [s for s in only if s not in authored_sets]
+    if foreign:
+        raise DataSyncError(f"data push: {', '.join(foreign)} is not an authored set: nothing pushed")
+    all_sets = [*(only or authored_sets), *extra_sets]
     missing = [s for s in all_sets if not (data_root / s).is_dir()]
     if missing:
         raise DataSyncError(f"data push: authored set(s) not found under {data_root}: {', '.join(missing)}")
+    for set_name in dict.fromkeys([*authored_sets, *extra_sets]):
+        held = data_root / set_name / HELD
+        if held.is_file():
+            holder = held.read_text(encoding="utf-8", errors="replace").strip().splitlines()[:1] or ["no holder named"]
+            raise DataSyncError(
+                f"data push: {set_name} is held ({holder[0]}): the procedure that wrote {held} pushes once it ends; nothing pushed"
+            )
 
     all_new: list[str] = []
     skipped_total = 0
@@ -300,3 +318,38 @@ def push_hot(
         skipped_total += total_files - len(new)
 
     return SyncReport(new_files=tuple(all_new), skipped_existing=skipped_total)
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def custody_gaps(set_dir: Path, hub_set_dir: Path, owed_before: float | None = None) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The files of a local set the hub lacks, and those whose hub copy holds other bytes.
+
+    A file the hub lacks is owed only when its mtime is before `owed_before`: one written since may belong to a
+    procedure that has not reached its push.
+
+    Size and whole-second mtime agreeing is taken as the same file, rsync's own quick check; a copy whose mtime
+    alone differs is hashed on both sides, since a manifest rewritten to the same bytes moves its mtime.
+    """
+    absent: list[str] = []
+    differing: list[str] = []
+    for path in sorted(p for p in set_dir.rglob("*") if p.is_file() and p != set_dir / HELD):
+        rel = path.relative_to(set_dir).as_posix()
+        local = path.stat()
+        try:
+            remote = (hub_set_dir / rel).stat()
+        except FileNotFoundError:
+            if owed_before is None or local.st_mtime < owed_before:
+                absent.append(rel)
+            continue
+        if remote.st_size != local.st_size:
+            differing.append(rel)
+        elif int(remote.st_mtime) != int(local.st_mtime) and _sha256(hub_set_dir / rel) != _sha256(path):
+            differing.append(rel)
+    return tuple(absent), tuple(differing)
