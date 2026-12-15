@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from cli.data.errors import DataSyncError
-from cli.data.sync import custody_gaps, fetch_hot, logger, push_hot
+from cli.data.sync import HELD, custody_gaps, fetch_hot, logger, push_hot
 from tests.logcapture import messages_of
 from tests.rolling_fixtures import line_bytes, write_chain
 
@@ -63,6 +63,27 @@ def test_push_refuses_missing_authored_set(tmp_path):
     (tmp_path / "dest").mkdir()
     with pytest.raises(DataSyncError, match="universe"):
         push_hot(tmp_path / "data", ["universe"], str(tmp_path / "dest") + "/")
+
+
+def test_push_refuses_a_held_set_before_any_rsync(tmp_path):
+    data, dest = tmp_path / "data", tmp_path / "dest"
+    _mk(data, "snapshots/s.json", b"S")
+    _mk(data, "rung3/2026-12-21T00Z/balance.json", b"provisional")
+    _mk(data, f"rung3/{HELD}", b"rung 3 entry 2026-12-21T00Z\n")
+    dest.mkdir()
+    calls = []
+    with pytest.raises(DataSyncError, match=r"rung3 is held \(rung 3 entry 2026-12-21T00Z\)"):
+        push_hot(data, ["snapshots", "rung3"], str(dest) + "/", runner=lambda *a, **k: calls.append(a))
+    assert calls == []
+
+
+def test_a_held_set_left_out_of_the_push_holds_nothing_up(tmp_path):
+    data, dest = tmp_path / "data", tmp_path / "dest"
+    _mk(data, "snapshots/s.json", b"S")
+    _mk(data, f"rung3/{HELD}", b"rung 3 entry 2026-12-21T00Z\n")
+    dest.mkdir()
+    push_hot(data, ["snapshots"], str(dest) + "/")
+    assert (dest / "snapshots/s.json").read_bytes() == b"S"
 
 
 def test_push_never_overwrites_dest(tmp_path):
@@ -365,6 +386,13 @@ def test_a_file_the_hub_lacks_is_owed_only_once_written_before_the_cut(tmp_path)
     os.utime(_mk(local, "2026-12-08T20Z/balance.json", b"row\n"), (1_000, 1_000))
     _mk(local, "2026-12-15T04Z/balance.json", b"row\n")
     assert custody_gaps(local, hub, owed_before=2_000) == (("2026-12-08T20Z/balance.json",), ())
+
+
+def test_a_sets_hold_is_no_custody_gap(tmp_path):
+    local, hub = tmp_path / "data" / "rung3", tmp_path / "hot" / "rung3"
+    os.utime(_mk(local, HELD, b"rung 3 entry 2026-12-21T00Z\n"), (1_000, 1_000))
+    hub.mkdir(parents=True)
+    assert custody_gaps(local, hub) == ((), ())
 
 
 def test_a_differing_file_is_named_whenever_it_was_written(tmp_path):

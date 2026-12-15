@@ -21,6 +21,9 @@ logger = get_logger("data.sync")
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]  # cli/data/sync.py -> repo root
 _VOUCHED_SIDECAR = _REPO_ROOT / "docs" / "reference" / "vouched-dataset-hashes.jsonl"
+# A procedure writing a set whose files it may still rewrite holds that set here until its own push: the hub keeps the
+# first copy of a path, so every push that would send the set refuses while this file exists.
+HELD = ".push-held"
 
 
 @lru_cache(maxsize=1)
@@ -286,6 +289,13 @@ def push_hot(
     missing = [s for s in all_sets if not (data_root / s).is_dir()]
     if missing:
         raise DataSyncError(f"data push: authored set(s) not found under {data_root}: {', '.join(missing)}")
+    for set_name in all_sets:
+        held = data_root / set_name / HELD
+        if held.exists():
+            holder = held.read_text(encoding="utf-8", errors="replace").strip().splitlines()[:1] or ["no holder named"]
+            raise DataSyncError(
+                f"data push: {set_name} is held ({holder[0]}): the procedure that wrote {held} pushes once it ends; nothing pushed"
+            )
 
     all_new: list[str] = []
     skipped_total = 0
@@ -321,7 +331,7 @@ def custody_gaps(set_dir: Path, hub_set_dir: Path, owed_before: float | None = N
     """
     absent: list[str] = []
     differing: list[str] = []
-    for path in sorted(p for p in set_dir.rglob("*") if p.is_file()):
+    for path in sorted(p for p in set_dir.rglob("*") if p.is_file() and p != set_dir / HELD):
         rel = path.relative_to(set_dir).as_posix()
         local = path.stat()
         try:
