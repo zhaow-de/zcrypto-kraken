@@ -32,6 +32,7 @@ def test_every_file_of_an_authored_set_has_its_copy_on_the_hub(set_name):
         f"{set_name} is not whole in custody ({HUB / set_name}):\n"
         + "".join(f"  absent: {rel}\n" for rel in absent)
         + "".join(f"  differs: {rel}\n" for rel in differing)
-        + "an absent file: run `uv run zcrypto data push` from the main checkout. A differing file was changed after "
-        "its push, and the hub keeps the first copy of a path: write the change under a new name and push that."
+        + "an absent file: once the procedure that wrote it has finished, run `uv run zcrypto data push` from the main "
+        "checkout; a rung-3 `<stamp>.aside-*` is its sitting's to delete, not to push. A differing file was changed "
+        "after its push, and the hub keeps the first copy of a path: write the change under a new name and push that."
     )
