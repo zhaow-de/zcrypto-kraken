@@ -42,7 +42,7 @@ Two halves, one routine: an **automated** re-fetch — the public endpoints, plu
    - **Neither read happened** → record the row as `not re-read`, never as unchanged; a tier the API did read is logged even when the attended remainder is not, and an unasked remainder is noted in that same row. A blank is honest; a false confirmation is the failure this whole routine exists to prevent.
 
 
-7. **Commit** with the sweep number in the subject. If the sweep is the one before the go/no-go, say so — that run is a decision input. Then `uv run zcrypto data push` from the main checkout sends Step 1's snapshot to the NAS's `hot/`; until it does, the nightly data-gated run's `tests/test_authored_sets_in_custody.py` names it absent.
+7. **Commit** with the sweep number in the subject. If the sweep is the one before the go/no-go, say so — that run is a decision input. Then `uv run zcrypto data push` from the main checkout sends Step 1's snapshot to the NAS's `hot/`, a snapshot a worktree archived copied first into the main checkout's `data/snapshots/` with `cp -p`.
 8. **The closeout the routine owes**: the register is an operator-and-agent surface, so the account of what the sweep changed belongs in the sweep's own PR description, never a later fold; and every count or "all N" in the register's prose and in `infra/runbooks/reference-data.md`'s endpoint claims is generated from the same rendered data as the table it describes, never typed beside it.
 
 ## What this sweep does and does not cover
