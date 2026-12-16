@@ -20,12 +20,11 @@ Basis points a side for a $1,000 market order: the 5 bp tier-1 taker fee plus ha
 | AVAX | 8.8 | 10.2 | 9.0 | 176.6 | 13.5 | 7.7 |
 | mean of ten | 7.3 | 8.6 | 7.8 | 60.5 | 9.2 | 7.1 |
 
-- Trials 67 and 68 charged 25 bp a side (`docs/specs/00177-short-side-trial-design.md` D5: the 5 bp fee plus the spot convention's 20 bp spread), about 4 times the all-hours mean of their four coins.
 - Not covered: any hour before 2023-05-31; how Kraken forms an hourly value (a sample or an average, unread); sizes above $1,000 beyond the `$10k` columns `table.py` prints; a fill inside the hour, which can be worse than the hour's value.
 
 ## What holding Kraken's non-crypto futures costs
 
-Funding is what longs pay shorts each hour (`relativeFundingRate`), as a percentage of the position a year, the largest and smallest 1 % of hours left out of both columns.
+Funding is what longs pay shorts, % of the position a year. Both columns drop the outer 1 % of hours each way; `PF_SPYXUSD`'s trade cost starts 2026-05-01, not at From.
 
 | Market | Contract | From | Hours | Trade, bp a side | Funding, % a year |
 | --- | --- | --- | ---: | ---: | ---: |
@@ -43,13 +42,13 @@ Funding is what longs pay shorts each hour (`relativeFundingRate`), as a percent
 - BTC's contract reads 3.6 % a year from the same route, so the unit is read right.
 - The slow trend's stop line was 6 × the cost a side plus the mean absolute gap between funding and the bill rate, above 2 % of NAV a year. It reads 27.0 for the ten markets, 27.6 for the six commodities and 13.4 for gold alone with the bill rate taken as 3 %, and 26.6, 27.2 and 12.4 at 4 %. The bill rate is assumed, not read; no value of it near either changes the answer.
 - The line charges the gap whichever side is held. A rule that sat against the crowd would receive some of it, which months of funding cannot settle.
-- The contracts are eight weeks to a year old, and the newest markets may settle: silver's funding by month ran 31, 15 and 10 % a year from October to December 2026, gold's 18, 9 and 11 %.
+- Funding may settle as a market ages: silver's, by month and untrimmed, ran 31, 15 and 10 % a year from October to December 2026, gold's 18, 9 and 11 %.
 
 ## Whether a week of hurried buying is one market's or every market's
 
 The rule: each day, the logarithm of taker-buy over taker-sell value across the last seven days, divided by the standard deviation of the last 30 daily values; long the top three of the ten coins, short the bottom three, one seventh of the book renewed each day.
 
-| Check, fixed before it was read | Limit | Read |
+| Check, fixed before it ran | Limit | Read |
 | --- | --- | --- |
 | cost a side, mean of the ten coins | at most 15 bp | 7.3, and 8.6 in violent hours |
 | share of a leg replaced each week, 2022-07-01 to 2026-03-31 | at most 0.60 | 0.533 |
@@ -61,7 +60,7 @@ The rule: each day, the logarithm of taker-buy over taker-sell value across the 
 
 ## Inputs, and how far this reproduces
 
-The fetched answers and the scripts are kept on the workstation under `.local/kept-from-tmp/down-market/`, which has no custody copy; the captured trades are the NAS's. From those kept files, on 2026-12-16, `table.py` printed the same table byte for byte, and `stop.py` and `ranks.py` the figures above. `fund.py`'s four fetched rows and a fresh `pull.py`, `tradfi.py` or `flow.py` read what the venues serve on the day.
+The fetched answers and the scripts are under `.local/kept-from-tmp/down-market/`; the captured trades are the NAS's, their daily sums in the kept `kraken_flow.json`. From those files the six scripts that fetch nothing print the figures above, `table.py` without the 5 bp fee. `pull.py`, `tradfi.py`, `flow.py` and four rows of `fund.py` fetch afresh.
 
 ## The scripts
 
@@ -211,6 +210,27 @@ for bill in (3.0,4.0):
     for n,s in ten.items():
         v=sorted(x[1] for x in D[s]['funding']); k=len(v)//100; g[n]=abs(st.mean(v[k:len(v)-k])*A-bill); q=sorted(D[s]['cost'].values()); k=len(q)//100; c[n]=(5+st.mean(q[k:len(q)-k]))/100
     print('bill',bill,'gap %/yr trimmed',{a:round(b,1) for a,b in g.items()}); print('  stop line: ten markets',round(6*st.mean(c.values())+st.mean(g.values()),1),'| six commodities',round(6*st.mean(list(c.values())[:6])+st.mean(list(g.values())[:6]),1),'| gold alone',round(6*c['gold']+g['gold'],1),'| median market',round(6*st.median(c.values())+st.median(g.values()),1),' against 2.0')
+```
+
+### `tables.py`
+
+Prints the two cost tables above, the contracts' names aside. sha256 `9a8aa1ef1fa9b3ba95d90add2bed6f944f4306af00348ed1b81a355d0733b980`, run beside `pull.py`'s and `tradfi.py`'s answers.
+
+```python
+# Prints the derivations page's two cost tables from cost.json and tradfi.json, the 5 bp fee added.
+import json, statistics as st, time, calendar
+D=json.load(open('cost.json')); T=json.load(open('tradfi.json')); mean=st.mean
+bp=lambda x:(float(x[1])-float(x[0]))/(float(x[1])+float(x[0]))*1e4+5
+t0=calendar.timegm((2025,10,10,18,0,0)); rows=[]
+for c in D:
+    s={int(k):bp(v) for k,v in D[c]['slippage'].items()}; L={int(k):float(v or 0) for k,v in D[c]['liquidation-volume'].items()}
+    h=[k for k in s if k in L]; top=sorted(h,key=lambda k:-L[k])[:len(h)//100]; m=lambda ks:mean(s[k] for k in ks if k in s)
+    y=lambda a:mean(v for k,v in s.items() if time.gmtime(k).tm_year==a)
+    rows.append((c.replace('XBT','BTC'),m(h),m(top),m([k+7200 for k in top]),max(s[t0+3600*i] for i in range(11)),y(2023),y(2026)))
+for r in rows+[('mean of ten',*(mean(r[i] for r in rows) for i in range(1,7)))]: print('| '+r[0]+' | '+' | '.join(f'{x:.1f}' for x in r[1:])+' |')
+trim=lambda v:mean(sorted(v)[len(v)//100:len(v)-len(v)//100])
+for s in ('PF_XAUUSD','PF_XAGUSD','PF_XCUUSD','PF_WTIOILUSD','PF_BRENTOILUSD','PF_NATGASUSD','PF_US100USD','PF_SPYXUSD','PF_EWYUSD','PF_EWZUSD'):
+    f=T[s]['funding']; print(f"{s} | {f[0][0][:10]} | {len(f)} | {5+trim(list(T[s]['cost'].values())):.1f} | {trim([x[1] for x in f])*876000:.1f} | trade cost from",time.strftime('%Y-%m-%d',time.gmtime(int(min(T[s]['cost'],key=int)))))
 ```
 
 ### `flow.py`
