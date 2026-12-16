@@ -496,9 +496,7 @@ def test_the_onchain_block_renders_only_under_both_image_ids_and_starts_nothing(
     assert "docker_compose" not in arguments and not re.search(r"\bcompose\b.*\bup\b", arguments)
 
 
-OPS_GUARD_RUNNER_TASK = "install the on-chain guard runner script"
-OPS_GUARD_UNITS_TASK = "render the on-chain guard systemd service + timer"
-OPS_GUARD_ENABLE_TASK = "enable + start the on-chain guard timer"
+OPS_GUARD_RETIREMENT_BLOCK = "retire the on-chain guard"
 OPS_WRITER_RUNNER_TASK = "install the on-chain writer runner script (needs the pinned image digest)"
 OPS_WRITER_UNITS_BLOCK = "install the on-chain writer's unit and hourly timer (needs the pinned image digest and both image ids)"
 _OPS_IMAGES = {
@@ -508,28 +506,30 @@ _OPS_IMAGES = {
 }
 
 
-def test_the_guard_is_ungated_the_writers_runner_needs_the_digest_and_its_units_all_three_images():
+def test_the_guards_retirement_stops_its_timer_and_removes_its_files_on_every_converge():
+    block = find_task(load_tasks(OPS_TASKS), OPS_GUARD_RETIREMENT_BLOCK)
+    assert "when" not in block, "a routine ops roll hands no on-chain image id and retires the guard all the same"
+    probe, stop, remove, reload = block["block"]
+    timer = "/etc/systemd/system/zcrypto-onchain-guard.timer"
+    assert probe["ansible.builtin.stat"]["path"] == timer
+    assert stop["ansible.builtin.systemd_service"] == {
+        "name": "zcrypto-onchain-guard.timer",
+        "enabled": False,
+        "state": "stopped",
+    }
+    # systemd refuses to stop a unit it cannot find, which is the host from the second converge on.
+    for task in (stop, reload):
+        for exists in (True, False):
+            assert truthy(when_conditions(task), {probe["register"]: {"stat": {"exists": exists}}}) is exists, task["name"]
+    assert "when" not in remove
+    assert remove["ansible.builtin.file"] == {"path": "{{ item }}", "state": "absent"}
+    assert remove["loop"] == [timer, timer.replace(".timer", ".service"), "/usr/local/sbin/zcrypto-onchain-guard"]
+    assert reload["ansible.builtin.systemd_service"] == {"daemon_reload": True}
+
+
+def test_the_writers_runner_needs_the_digest_and_its_units_all_three_images():
     tasks = load_tasks(OPS_TASKS)
     uid = next(i for i, t in enumerate(tasks) if "ops_uid" in t.get("ansible.builtin.set_fact", {}))
-
-    runner = tasks[task_index(tasks, OPS_GUARD_RUNNER_TASK)]
-    assert "when" not in runner
-    assert runner["ansible.builtin.template"] == {
-        "src": "onchain-guard.sh.j2",
-        "dest": "/usr/local/sbin/zcrypto-onchain-guard",
-        "owner": "root",
-        "group": "root",
-        "mode": "0700",
-    }
-    units = tasks[task_index(tasks, OPS_GUARD_UNITS_TASK)]
-    assert "when" not in units
-    assert units["ansible.builtin.template"]["src"] == "onchain-guard.{{ item }}.j2"
-    assert units["ansible.builtin.template"]["dest"] == "/etc/systemd/system/zcrypto-onchain-guard.{{ item }}"
-    assert units["loop"] == ["service", "timer"]
-    enable = tasks[task_index(tasks, OPS_GUARD_ENABLE_TASK)]
-    assert enable["ansible.builtin.systemd_service"]["name"] == "zcrypto-onchain-guard.timer"
-    assert enable["when"] == f"not (ansible_check_mode and {units['register']} is changed)"
-    assert truthy(when_conditions(enable), {"ansible_check_mode": False, units["register"]: {"changed": True}})
 
     index = task_index(tasks, OPS_WRITER_RUNNER_TASK)
     writer = tasks[index]

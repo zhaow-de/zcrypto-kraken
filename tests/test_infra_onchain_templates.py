@@ -1,7 +1,6 @@
 """The on-chain node's image and its ops wiring, read from the files themselves; no image is built here.
 
-The writer's and the guard's runners are read rendered and run by bash against `docker`, `curl` and `date` stubs, never
-re-implemented here.
+The writer's runner is read rendered and run by bash against a `docker` stub, never re-implemented here.
 """
 
 import fcntl
@@ -17,7 +16,6 @@ from pathlib import Path
 import jinja2
 import pytest
 import yaml
-from prometheus_client import CollectorRegistry, Gauge, generate_latest
 from typer.main import get_command
 
 from cli.__main__ import app
@@ -27,11 +25,8 @@ from cli.onchain.brk import BITVIEW_URL
 from cli.onchain.chain import chain_name
 from cli.onchain.command import run_onchain_write
 from cli.onchain.write import DEPTH
-from cli.vintage.gauges import HELP, LAST_OK, _sample
-from cli.vintage.sources import SOURCES
 from tests.onchain_stub import BITCOIND_IMAGE, BITVIEW_IMAGE, COMMIT, day_end, fake_client, last_height
 from tests.test_infra_archive_pull_template import _ops_parse_regex
-from tests.test_infra_node_common import DATE_STUB
 from tests.test_onchain_write import _day, _fake
 
 REPO = Path(__file__).resolve().parents[1]
@@ -187,19 +182,13 @@ def test_the_bitview_url_default_is_the_clients():
     assert OPS_DEFAULTS["ops_bitview_url"] == BITVIEW_URL
 
 
-# --- the writer's and the guard's runners, run by bash ------------------------------------------------------------------
+# --- the writer's runner, run by bash ------------------------------------------------------------------------------------
 TEMPLATES = OPS_ROLE / "templates"
 WRITE_RUNNER = TEMPLATES / "onchain-write.sh.j2"
 WRITE_UNIT = TEMPLATES / "onchain-write.service.j2"
 WRITE_TIMER = TEMPLATES / "onchain-write.timer.j2"
-GUARD_RUNNER = TEMPLATES / "onchain-guard.sh.j2"
-GUARD_UNIT = TEMPLATES / "onchain-guard.service.j2"
-GUARD_TIMER = TEMPLATES / "onchain-guard.timer.j2"
-ARCHIVE_PULL_RUNNER = TEMPLATES / "archive-pull.sh.j2"
-PANEL_RUNNER = TEMPLATES / "panel-materialize.sh.j2"
 
 WRITE_TAG = "zcrypto.onchain-write [onchain-write.sh] - "
-GUARD_TAG = "zcrypto.onchain-guard [onchain-guard.sh] - "
 COMPLETE = (
     "2026-11-22 10:17:41,512 INFO zcrypto.onchain.command [command.py:61] - onchain write complete "
     "chain=btc-brk1a19c5e96976-g1 head=2026-11-20 wrote=1 base=0"
@@ -208,17 +197,6 @@ STOPPED = (
     "2026-11-22 10:17:41,512 ERROR zcrypto.onchain.command [command.py:40] - onchain write stopped "
     "chain=btc-brk1a19c5e96976-g1 head=none reason=lock held"
 )
-
-# The guard's one clock read answers this, and every fixture is stamped against it, so no second ticking between the
-# test and the guard moves an age across its bar.
-NOW = 1_795_300_000
-# The bars as the role's defaults render them.
-BARS = {"archive-pull": 5400, "panel": 10800, "poller": 900, "recorder": 46800}
-FRESH_AGES = {"archive-pull": 60, "panel": 60, "poller": 30, "recorder": 10800}
-FRESH_LAST_OK = [float(NOW - 3600), float(NOW - 7200), float(NOW - 10800), 0]
-STOP_BITVIEW = ["stop", "-t", "600", "zcrypto-onchain-bitview"]
-STOP_BITCOIND = ["stop", "-t", "600", "zcrypto-onchain-bitcoind"]
-POLLER_URL = "http://127.0.0.1:9103/metrics"
 
 DOCKER_STUB = """#!/usr/bin/env bash
 printf '%s\\0' "$@" >> "$STUB_DIR/docker"
@@ -229,38 +207,14 @@ case "$1" in
         printf '%s' "${NETWORK_ERR-}" >&2
         exit "${NETWORK_RC:-0}" ;;
     run) printf '%s' "${RUN_OUT-}"; exit "${RUN_RC:-0}" ;;
-    ps) printf '%s' "${PS_OUT-0123456789ab}"; printf '%s' "${PS_ERR-}" >&2; exit "${PS_RC:-0}" ;;
-    stop)
-        rc=0
-        case "${!#}" in
-            zcrypto-onchain-bitview) rc="${BITVIEW_STOP_RC:-0}" ;;
-            zcrypto-onchain-bitcoind) rc="${BITCOIND_STOP_RC:-0}" ;;
-        esac
-        if [ "$rc" -ne 0 ]; then
-            printf 'Error response from daemon: cannot stop container: %s\n' "${!#}" >&2
-        else
-            printf '%s\n' "${!#}"
-        fi
-        exit "$rc" ;;
 esac
 exit 0
-"""
-CURL_STUB = """#!/usr/bin/env bash
-printf '%s\\n' "$*" >> "$STUB_DIR/curl"
-if [ -f "$CURL_BODY" ]; then cat "$CURL_BODY"; fi
-exit "${CURL_RC:-0}"
 """
 _KNOBS = {
     "NETWORK_RC",
     "NETWORK_ERR",
     "RUN_OUT",
     "RUN_RC",
-    "PS_OUT",
-    "PS_ERR",
-    "PS_RC",
-    "BITVIEW_STOP_RC",
-    "BITCOIND_STOP_RC",
-    "CURL_RC",
 }
 # What docker itself prints on stderr where its daemon is down.
 DOCKER_DOWN = "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"
@@ -280,12 +234,6 @@ class _Run:
         self.stderr_lines = proc.stderr.splitlines()
         calls = stub / "docker"
         self.docker = [call.split("\0") for call in calls.read_text().split("\0\n")[:-1]] if calls.exists() else []
-        curl = stub / "curl"
-        self.curl = curl.read_text().splitlines() if curl.exists() else []
-
-    @property
-    def stops(self) -> list[list[str]]:
-        return [call for call in self.docker if call[0] == "stop"]
 
     def logged(self, tag: str) -> list[tuple[str, str]]:
         """Each stderr line as its level and its message after `tag`; a line the ops stage does not parse, or one
@@ -301,25 +249,19 @@ class _Run:
 
 
 class _Harness:
-    """A rendered runner under bash with `docker`, `curl` and `date` stubbed on PATH, the role's defaults rendered with
-    the case's own data and textfile directories."""
+    """A rendered runner under bash with `docker` stubbed on PATH, the role's defaults rendered with the case's own data
+    directory."""
 
     def __init__(self, root: Path, template: Path):
         self.bash = shutil.which("bash")
         assert self.bash, "bash is not on PATH"
-        real_date = shutil.which("date")
-        assert real_date, "date is not on PATH"
         root.mkdir(parents=True, exist_ok=True)
-        self.bin, self.stub, self.data, self.textfile, self.tmp = (root / d for d in ("bin", "stub", "data", "textfile", "tmp"))
-        for d in (self.bin, self.stub, self.data, self.textfile, self.tmp):
+        self.bin, self.stub, self.data, self.tmp = (root / d for d in ("bin", "stub", "data", "tmp"))
+        for d in (self.bin, self.stub, self.data, self.tmp):
             d.mkdir()
-        self.body = root / "metrics-body"
-        for name, text in (("docker", DOCKER_STUB), ("curl", CURL_STUB), ("date", DATE_STUB.replace("REAL_DATE", real_date))):
-            (self.bin / name).write_text(text)
-            (self.bin / name).chmod(0o755)
-        rendered = _ENV.from_string(template.read_text()).render(
-            **(CONTEXT | {"ops_data_dir": str(self.data), "ops_textfile_dir": str(self.textfile)})
-        )
+        (self.bin / "docker").write_text(DOCKER_STUB)
+        (self.bin / "docker").chmod(0o755)
+        rendered = _ENV.from_string(template.read_text()).render(**(CONTEXT | {"ops_data_dir": str(self.data)}))
         # Un-substituted, a path is the live ops node's: this host is that node.
         assert "/var/lib/" not in rendered
         self.script = root / "runner.sh"
@@ -337,8 +279,6 @@ class _Harness:
             "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
             "TMPDIR": str(tmpdir or self.tmp),
             "STUB_DIR": str(self.stub),
-            "CURL_BODY": str(self.body),
-            "DATE_STUB_NOW": str(NOW),
         }
         env |= {k: str(v) for k, v in knobs.items()}
         proc = subprocess.run(
@@ -358,75 +298,6 @@ def _unit_lines(template: Path) -> list[str]:
 def _exec_start() -> list[str]:
     (line,) = [line for line in _unit_lines(WRITE_UNIT) if line.startswith("ExecStart=")]
     return shlex.split(line.removeprefix("ExecStart="))
-
-
-# --- the sources, each in its producer's whole layout -------------------------------------------------------------------
-def _textfile(runner: Path, success: int, *, without_success: bool = False) -> str:
-    """The textfile as `runner` prints it: its three gauges each under its HELP and TYPE lines, the exit 0, the last
-    run at NOW and the last success `success`."""
-    source = runner.read_text()
-    block = source[source.index('tmp="$PROM.tmp"') : source.index('} > "$tmp"')]
-    values = {"$rc": "0", "$now": str(NOW), "$success": str(success)}
-    lines = [
-        fmt.replace("%s", values[var]) if var else fmt
-        for fmt, var in re.findall(r"""^    printf '(.*)\\n'(?: "(\$\w+)")?$""", block, re.M)
-    ]
-    assert len(lines) == 9 and lines[-1].endswith(f"_last_success_timestamp {success}"), lines
-    return "\n".join(lines[:-1] if without_success else lines) + "\n"
-
-
-def _vintage_prom(last_ok: list) -> str:
-    """`vintage.prom` in render_prom's layout: each family's HELP and TYPE over one sample a source, the last-ok family's
-    values `last_ok` and every other family's a small positive number."""
-    sources = SOURCES[: len(last_ok)]
-    lines = []
-    for n, family in enumerate(HELP, 1):
-        lines += [f"# HELP {family} {HELP[family]}", f"# TYPE {family} gauge"]
-        values = last_ok if family == LAST_OK else [n] * len(sources)
-        lines += [_sample(family, source, value) for source, value in zip(sources, values, strict=True)]
-    return "\n".join(lines) + "\n"
-
-
-def _poller_body(gauge: float | None, start: float | None) -> str:
-    """The poller's /metrics as prometheus_client serves it: a `gauge` of None a gauge never set, a `start` of None no
-    process start in the body."""
-    registry = CollectorRegistry()
-    success = Gauge("zcrypto_liquidations_last_success_timestamp_seconds", "the poller's last good cycle", registry=registry)
-    if gauge is not None:
-        success.set(gauge)
-    if start is not None:
-        Gauge("process_start_time_seconds", "the poller's process start", registry=registry).set(start)
-    return generate_latest(registry).decode()
-
-
-def _fresh() -> dict[str, str | None]:
-    return {
-        "archive_pull": _textfile(ARCHIVE_PULL_RUNNER, NOW - 60),
-        "panel": _textfile(PANEL_RUNNER, NOW - 60),
-        "vintage": _vintage_prom([*FRESH_LAST_OK, float(NOW - 1800)]),
-        "body": _poller_body(NOW - 30.5, NOW - 86400),
-    }
-
-
-def _lay(h: _Harness, **sources: str | None) -> None:
-    """Every source fresh, less the ones `sources` sets: a text written whole, None the source absent."""
-    layout = _fresh() | sources
-    paths = {
-        "archive_pull": h.textfile / "ops-archive-pull.prom",
-        "panel": h.textfile / "ops-panel-materialize.prom",
-        "vintage": h.textfile / "vintage.prom",
-        "body": h.body,
-    }
-    for name, path in paths.items():
-        if layout[name] is None:
-            path.unlink(missing_ok=True)
-        else:
-            path.write_text(layout[name])
-
-
-def _info(ages: dict) -> str:
-    ages = FRESH_AGES | ages
-    return "ages in seconds: " + ", ".join(f"{read}={ages[read]} bar={bar}" for read, bar in BARS.items())
 
 
 # --- the writer's runner ------------------------------------------------------------------------------------------------
@@ -586,143 +457,8 @@ def test_the_runners_summary_pattern_matches_the_lines_the_writer_logs(tmp_path,
     assert held[1][-1].endswith("reason=lock held"), held
 
 
-# --- the guard's runner -------------------------------------------------------------------------------------------------
-def _slipping(case: str, past: bool) -> dict:
-    """Every source fresh but the one `case` names, one second past its bar when `past`, else at it."""
-    match case:
-        case "archive-pull":
-            return {"archive_pull": _textfile(ARCHIVE_PULL_RUNNER, NOW - 5400 - int(past))}
-        case "panel":
-            return {"panel": _textfile(PANEL_RUNNER, NOW - 10800 - int(past))}
-        case "poller":
-            return {"body": _poller_body(NOW - 900 - (1.25 if past else 0.25), NOW - 86400)}
-        case "poller-unset":
-            return {"body": _poller_body(None, NOW - 900 - (1.25 if past else 0.25))}
-        case "recorder":
-            return {"vintage": _vintage_prom([*FRESH_LAST_OK, float(NOW - 46800 - int(past))])}
-    raise AssertionError(case)
-
-
-@pytest.mark.parametrize(
-    ("case", "past", "refused"),
-    [
-        pytest.param("archive-pull", True, None, id="archive-pull-past"),
-        pytest.param("archive-pull", False, None, id="archive-pull-at"),
-        pytest.param("panel", True, None, id="panel-past"),
-        pytest.param("panel", False, None, id="panel-at"),
-        pytest.param("poller", True, None, id="poller-past"),
-        pytest.param("poller", False, None, id="poller-at"),
-        pytest.param("poller-unset", True, None, id="poller-unset-process-past"),
-        pytest.param("poller-unset", False, None, id="poller-unset-process-at"),
-        pytest.param("recorder", True, None, id="recorder-past"),
-        pytest.param("recorder", False, None, id="recorder-at"),
-        pytest.param("archive-pull", True, "zcrypto-onchain-bitview", id="archive-pull-past-bitview-stop-refused"),
-        pytest.param("archive-pull", True, "zcrypto-onchain-bitcoind", id="archive-pull-past-bitcoind-stop-refused"),
-    ],
-)
-def test_the_guard_stops_both_containers_on_a_slip(tmp_path, case, past, refused):
-    h = _Harness(tmp_path, GUARD_RUNNER)
-    _lay(h, **_slipping(case, past))
-    knob = {"zcrypto-onchain-bitview": "BITVIEW_STOP_RC", "zcrypto-onchain-bitcoind": "BITCOIND_STOP_RC"}
-    result = h.run(**({knob[refused]: 1} if refused else {}))
-    read = case.removesuffix("-unset")
-    bar = BARS[read]
-    age = bar + int(past)
-    expected = [("INFO", _info({read: age}))]
-    if past:
-        expected.append(
-            (
-                "ERROR",
-                f"the {read} age {age}s is past its bar {bar}s: stopping zcrypto-onchain-bitview and zcrypto-onchain-bitcoind",
-            )
-        )
-    if refused:
-        said = f"Error response from daemon: cannot stop container: {refused}"
-        expected.append(("WARNING", f"docker stop of {refused} exited 1 ({said})"))
-    assert result.logged(GUARD_TAG) == expected
-    assert result.stdout == ""
-    assert result.curl == [f"-fsS -m 5 {POLLER_URL}"]
-    assert result.stops == ([STOP_BITVIEW, STOP_BITCOIND] if past else [])
-    assert result.rc == (1 if past else 0)
-    assert list(h.tmp.iterdir()) == []
-
-
-_UNREADABLE = {
-    "archive-pull-absent": ("archive-pull", lambda: {"archive_pull": None}, {}),
-    "panel-without-its-success-line": (
-        "panel",
-        lambda: {"panel": _textfile(PANEL_RUNNER, NOW - 60, without_success=True)},
-        {},
-    ),
-    "archive-pull-success-0": ("archive-pull", lambda: {"archive_pull": _textfile(ARCHIVE_PULL_RUNNER, 0)}, {}),
-    "poller-gauge-x": (
-        "poller",
-        lambda: {
-            "body": re.sub(
-                r"^(zcrypto_liquidations_last_success_timestamp_seconds) \S+$",
-                r"\1 x",
-                _poller_body(NOW - 30.5, NOW - 86400),
-                count=1,
-                flags=re.M,
-            )
-        },
-        {},
-    ),
-    "vintage-absent": ("recorder", lambda: {"vintage": None}, {}),
-    "vintage-every-sample-0": ("recorder", lambda: {"vintage": _vintage_prom([0] * 5)}, {}),
-    "vintage-a-sample-x": ("recorder", lambda: {"vintage": _vintage_prom([*FRESH_LAST_OK, "x"])}, {}),
-    "curl-fails": ("poller", lambda: {}, {"CURL_RC": 7}),
-    "poller-never-set-no-process-start": ("poller", lambda: {"body": _poller_body(None, None)}, {}),
-}
-
-
-@pytest.mark.parametrize("variant", [*_UNREADABLE, "docker-ps-fails"])
-def test_an_unreadable_age_warns_and_stops_nothing(tmp_path, variant):
-    h = _Harness(tmp_path, GUARD_RUNNER)
-    if variant == "docker-ps-fails":
-        _lay(h)
-        result = h.run(PS_RC=1, PS_OUT="", PS_ERR=DOCKER_DOWN + "\n")
-        assert result.logged(GUARD_TAG) == [
-            (
-                "WARNING",
-                f"docker ps exited 1 ({DOCKER_DOWN}), so whether an on-chain container runs is unread; nothing read, nothing stopped",
-            )
-        ]
-        assert result.curl == []
-        assert list(h.tmp.iterdir()) == []
-    else:
-        read, sources, knobs = _UNREADABLE[variant]
-        _lay(h, **sources())
-        if variant == "poller-gauge-x":
-            assert "zcrypto_liquidations_last_success_timestamp_seconds x\n" in h.body.read_text()
-        result = h.run(**knobs)
-        where = {
-            "archive-pull": f"{h.textfile}/ops-archive-pull.prom",
-            "panel": f"{h.textfile}/ops-panel-materialize.prom",
-            "poller": POLLER_URL,
-            "recorder": f"{h.textfile}/vintage.prom",
-        }[read]
-        assert result.logged(GUARD_TAG) == [
-            ("INFO", _info({read: "unread"})),
-            ("WARNING", f"the {read} age is unread from {where}, so it stops nothing"),
-        ]
-    assert result.stops == []
-    assert result.rc == 0
-
-
-def test_the_guard_reads_nothing_when_neither_container_runs(tmp_path):
-    h = _Harness(tmp_path, GUARD_RUNNER)
-    _lay(h)
-    result = h.run(PS_OUT="")
-    assert (result.rc, result.stderr_lines, result.stdout) == (0, [], "")
-    assert result.docker == [["ps", "-q", "--filter", "name=^zcrypto-onchain-(bitcoind|bitview)$"]]
-    assert result.curl == []
-
-
-def test_every_line_the_runners_print_is_parse_shaped(tmp_path):
-    guard = _Harness(tmp_path / "guard", GUARD_RUNNER)
-    _lay(guard, archive_pull=_textfile(ARCHIVE_PULL_RUNNER, NOW - 5401), panel=None)
-    writer = _Harness(tmp_path / "writer", WRITE_RUNNER)
+def test_every_line_the_writer_runner_prints_is_parse_shaped(tmp_path):
+    writer = _Harness(tmp_path, WRITE_RUNNER)
     absent = NETWORK_ABSENT["daemon-text"] + "\n"
     before = writer.run(*_exec_start()[1:], NETWORK_RC=1, NETWORK_ERR=absent)
     (writer.chain / "index/2026/11").mkdir(parents=True)
@@ -730,24 +466,18 @@ def test_every_line_the_runners_print_is_parse_shaped(tmp_path):
     after = writer.run(*_exec_start()[1:], NETWORK_RC=1, NETWORK_ERR=absent)
     fault = writer.run(*_exec_start()[1:], NETWORK_RC=1, NETWORK_ERR=f"{NETWORK_AMBIGUOUS}\n{DOCKER_DOWN}\n")
     odd = writer.run(*_exec_start()[1:], RUN_RC=125, RUN_OUT="")
-    for result, tag, levels in (
-        (guard.run(BITVIEW_STOP_RC=1, BITCOIND_STOP_RC=1), GUARD_TAG, ["INFO", "ERROR", "WARNING", "WARNING", "WARNING"]),
-        (before, WRITE_TAG, ["INFO"]),
-        (after, WRITE_TAG, ["ERROR"]),
-        (fault, WRITE_TAG, ["ERROR"]),
-        (odd, WRITE_TAG, ["ERROR"]),
-    ):
+    for result, level in ((before, "INFO"), (after, "ERROR"), (fault, "ERROR"), (odd, "ERROR")):
         seen = []
         for line in result.stderr_lines:
             m = _ops_parse_regex().match(line)
             assert m, f"the runner's line does not parse through the ops stage: {line!r}"
-            assert m.group("rest").startswith(tag), line
+            assert m.group("rest").startswith(WRITE_TAG), line
             seen.append(m.group("level"))
-        assert seen == levels, result.stderr_lines
+        assert seen == [level], result.stderr_lines
 
 
-# --- the units and the timers -------------------------------------------------------------------------------------------
-def test_the_units_and_timers():
+# --- the unit and the timer ---------------------------------------------------------------------------------------------
+def test_the_writers_unit_and_timer():
     write = _unit_lines(WRITE_UNIT)
     for line in ("Type=oneshot", "Requires=docker.service", "After=docker.service"):
         assert line in write, line
@@ -763,13 +493,3 @@ def test_the_units_and_timers():
     assert "Persistent=true" in write_timer
     assert "Unit=zcrypto-onchain-write.service" in write_timer
     assert write_timer[write_timer.index("[Install]") + 1 :] == ["WantedBy=timers.target"]
-
-    guard = _unit_lines(GUARD_UNIT)
-    assert "Type=oneshot" in guard
-    assert [line for line in guard if line.startswith("ExecStart=")] == ["ExecStart=/usr/local/sbin/zcrypto-onchain-guard"]
-    assert not [line for line in guard if line.startswith("TimeoutStartSec")]
-    guard_timer = _unit_lines(GUARD_TIMER)
-    intervals = [line for line in guard_timer if line.startswith(("OnBootSec=", "OnUnitActiveSec=", "OnCalendar="))]
-    assert intervals == ["OnBootSec=2min", "OnUnitActiveSec=5min"]
-    assert "Unit=zcrypto-onchain-guard.service" in guard_timer
-    assert guard_timer[guard_timer.index("[Install]") + 1 :] == ["WantedBy=timers.target"]
