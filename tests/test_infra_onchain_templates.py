@@ -300,7 +300,6 @@ def _exec_start() -> list[str]:
     return shlex.split(line.removeprefix("ExecStart="))
 
 
-# --- the writer's runner ------------------------------------------------------------------------------------------------
 def test_the_writer_runners_argv(tmp_path):
     h = _Harness(tmp_path, WRITE_RUNNER)
     result = h.run(*_exec_start()[1:], RUN_OUT=COMPLETE + "\n")

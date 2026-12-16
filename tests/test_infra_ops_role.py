@@ -517,7 +517,6 @@ def test_the_guards_retirement_stops_its_timer_and_removes_its_files_on_every_co
         "enabled": False,
         "state": "stopped",
     }
-    # systemd refuses to stop a unit it cannot find, which is the host from the second converge on.
     for task in (stop, reload):
         for exists in (True, False):
             assert truthy(when_conditions(task), {probe["register"]: {"stat": {"exists": exists}}}) is exists, task["name"]

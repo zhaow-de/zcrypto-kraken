@@ -163,12 +163,11 @@
     state: started
   when: not (ansible_check_mode and ops_clock_timer_install is changed)
 
-# --- The on-chain guard's retirement. A role that stops managing a unit leaves it running on the host, so this
-# block stops the timer and removes what the role installed. It can go once the ops host has converged it.
+# --- The on-chain guard's retirement. A role that stops managing a unit leaves it running on the host; this block
+# can go once the ops host has converged it.
 - name: retire the on-chain guard
   block:
-    # A second converge skips the stop, which refuses a unit it cannot find, and the reload, which has nothing left to
-    # do. Each task also runs under `--check`.
+    # systemd refuses to stop a unit it cannot find, so a converge after the first skips the stop.
     - name: read whether the on-chain guard timer is still installed
       ansible.builtin.stat:
         path: /etc/systemd/system/zcrypto-onchain-guard.timer
