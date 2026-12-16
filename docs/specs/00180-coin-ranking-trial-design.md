@@ -38,7 +38,7 @@ Read on 2026-12-16 from public endpoints and the project's archive of Kraken's d
 
 Costs are a side, for a 1,000 USD market order, before the fee. The last two columns leave out eight of the 1,083 coin-quarters: `PF_FETUSD` twice, its mark price standing still, and six contracts that closed within 45 days of the quarter's start. Without D4's rule the same coins on the same days would have cost 20.7 bp on average at the hour of the trade, against 11.6 with it, because in some hours an order book is nearly empty.
 
-**The prices.** Kraken's public chart service still answers for removed contracts: the hourly mark candle of 01:00 UTC exists for 98,212 of the 98,304 listed coin-days, the 92 missing ones all `PF_FETUSD` during its token merger in 2024Q3.
+**The prices.** Kraken's public chart service still answers for removed contracts: the hourly mark candle of 01:00 UTC exists for 98,238 of the 98,304 listed coin-days, the 66 missing ones all `PF_FETUSD` during its token merger, from 2024-07-27 to 2024-09-30.
 
 ## What the test can and cannot find
 
