@@ -42,7 +42,7 @@ Costs are a side, for a 1,000 USD market order, before the fee. The last two col
 
 ## What the test can and cannot find
 
-The whole design was run on 3,500 made-up histories: lists within four coins of the real lengths, each made-up coin borrowing one real coin's spread, daily cost, untradable days and holding cost, with a hidden pattern of known strength, or none, and with the average coin rising or falling throughout, or not. Strength is the rank correlation with the next five days' return that the pattern adds. A trial passes when both conditions of D7 hold.
+The whole design was run on 3,500 made-up histories: lists within four coins of the real lengths, each made-up coin borrowing one real coin's spread, daily cost, untradable days and holding cost, with a hidden pattern of known strength, or none, and with the average coin rising or falling throughout, or not. The pattern is built from three of the model's own 24 inputs, so the model can see all of it; a real pattern of the same strength in another shape would be found less often. Strength is the rank correlation with the next five days' return that the pattern adds. A trial passes when both conditions of D7 hold.
 
 | Hidden pattern | Passes |
 | --- | ---: |
@@ -54,13 +54,16 @@ The whole design was run on 3,500 made-up histories: lists within four coins of 
 | 0.05, a third of it replaced once, in January 2025 | 37 % |
 | 0.05, a third of it replaced every January | 10 % |
 
+Falls and rises are the sum of a year's daily moves of the average coin. Compounded, a typical coin loses about a third a year in the market without a trend, about three quarters in the one called a 100 % fall, and gains 70 to 100 % in the one called a 100 % rise.
+
 The line, written down before any of these rates was read, was half or more at 0.05 without a trend and at most one in twenty with nothing planted in every market. Both hold.
 
-- **A pass would be hard to get by luck**: 3 of 1,600 empty histories passed. Without the second condition 34 to 41 in 100 pass where the average coin moves 100 % a year, and 5 to 7 at 50 %, which is why it is there.
+- **A pass would be hard to get by luck**: 3 of 1,600 empty histories passed. Without the second condition 34 to 41 in 100 pass where the average coin moves 100 % a year, and 5 to 7 at 50 %, which is why it is there. It takes out one lean a year, so it can miss a lean that turns with the market: where the trend turned every four to five months at 300 % a year and coins followed the market by very different amounts, 4 to 8 in 100 empty histories passed, and 28 at 400 %; at 200 %, fewer than 1.
+- **The second condition has a price.** Of the real patterns at 0.05 that hold the first it turns away 4 in 100 in a market without a trend, about 14 at 50 % a year, and about 40 in a 100 % fall.
 - **A miss will not prove there is nothing there.** It rules out a strong and steady pattern. Nine in ten are missed when a third of the pattern changes every year, and more than nine in ten at strength 0.03.
-- **The chance of a pass is small**: about 1 in 20 if a real pattern would be steady, about 1 in 95 if a third of it changed every year. These rest on one reader's judgement of how likely a real pattern is (0.05 in 7 of 100 worlds, 0.03 in 18, none in 75) and on the rates above; that reader put it at about 1 in 40 that the trial ever changes the live book.
-- **The line was cleared by this form, not by every one tried.** On spot the idea failed at 46 %; on futures, buying alone failed at 48 %, this book gave 54 % in its first form that stood and 57 % in the one before this. It rests on D4's no-trade rule, added when the true costs were seen and before its rate was read: a reader measured 28 % without it and 58 % with it on the same 120 histories.
-- **It depends on costs.** With trading cost, and funding paid, half as high again and no funding received, the first condition alone holds in 27 % at strength 0.05, against 59 %.
+- **The chance of a pass is small**: about 1 in 20 if a real pattern would be steady, about 1 in 95 if a third of it changed every year. These rest on one reader's judgement of how likely a real pattern is (0.05 in 7 of 100 worlds, 0.03 in 18, none in 75) and on the rates above. That reader thought three passes in ten would ever change the live book: about 1 in 65, or 1 in 320 if a third changed every year. An outside reading of the public studies calls 0.03 the safer figure to plan on, and there the design finds 6 in 100.
+- **The line was cleared by this form, not by every one tried.** On spot the idea failed at 46 %; on futures, buying alone failed at 48 %, this book gave 54 % in its first form that stood and 57 % in the one before this. It rests on D4's no-trade rule, added when the true costs were seen and before its rate was read: in the form before this one, with the first condition alone, a reader measured 28 % without it and 58 % with it on the same 120 histories.
+- **It depends heavily on costs, and on being paid funding.** Counted coin by coin, the book pays about 9 % of NAV a year in funding on some coins and receives about as much on others. On 160 of the same histories at 0.05, of which 63 % hold the first condition, 12 % hold it when no coin's receipts are counted, and 1 % when every cost and payment is half as high again as well. Funding in the made-up prices has no link to the pattern; on real prices it may well cost more on the coins the model likes. In the first futures form, 5 % a year more for each standard step of the forecast took the found rate from 54 to 33 %.
 - **What it would earn.** At 0.05 and D1's size the middle history makes 10.9 % of NAV a year before tax, and its largest fall from a peak is 10.3 %. Seven in ten go past the 7.5 % at which master plan §10 would halve the size. Fees and crossing costs take about 8 % of NAV a year, so with no pattern the book loses about that.
 
 ## Operating model
@@ -103,7 +106,7 @@ One ridge regression over all coins together, the one the made-up-price checks r
 - **Two lists.** The model learns on the **learning list**: every coin whose USD spot pair traded on 81 of the 90 days before the quarter at a median of 100,000 USD a day or more, from 2021-01-01, with stablecoins, currencies, gold tokens and wrapped or staked copies left out by the name list on the derivations page. It holds 40 to 117 coins in the test's quarters, goes further back than the futures list, and needs no futures contract. The model forecasts the **futures list** of D2.
 - **Scaling**: each input is replaced by its rank, set to mean 0 and standard deviation 1: across that day's learning list to teach, across that day's futures list to forecast. Equal values are ranked in contract-name order by a stable sort.
 - **Target**: the coin's plain return over the next five days less the learning list's mean, over `s`, cut at ±8.
-- **Gaps**: a missing day inside the 61-day window carries the last close with no volume. A coin with fewer than 61 days of history, or with no bar for the day just closed, is not ranked, and its sleeves run off at their turns.
+- **Gaps**: a missing day inside the 61-day window carries the last close with no volume. A teaching row needs a bar on its own day and on the fifth day after it, and is left out without either. A coin with fewer than 61 days of history, or with no bar for the day just closed, is not ranked, and its sleeves run off at their turns.
 - **Fits**: on 2023-10-01, then each 1 January, each on everything before it less the last five days, so that no target reaches into the period it forecasts. Four fits in all.
 - **Penalty**: 0.1 times the number of rows. The target is centred over the teaching rows and there is no intercept. The penalty was set before any check and is not searched.
 - **Conventions**: standard deviations divide by n; the small constants that keep a divisor from zero are the check script's.
@@ -128,7 +131,7 @@ Two frozen sets, each with a manifest of file hashes, neither holding a row afte
 
 **Funding comes from Kraken's own export.** The public service answers for one year only; the help page offers all history as a file, and does not say whether removed contracts are in it. They are 28.7 % of the listed coin-days, so this decides whether there is a trial:
 
-- **The file is opened and its contracts counted before anything else is built.** Where a contract or an hour is missing, the stand-in is the gap in the hour before the funding stamp, capped at ±12 %, divided by 24; an hour with neither takes the contract's mean over that quarter. The divisor is the level that matched Kraken's funding from 2025-12-10 to 2026-03-31 in the middle of 130 contracts (a daily slope of 0.0425, half of them between 0.035 and 0.046, against 1/24 = 0.0417); single contracts can be far off.
+- **The file is opened and its contracts counted before anything else is built.** Where a contract or an hour is missing, the stand-in is the gap in the hour before the funding stamp, capped at ±12 %, divided by 24; an hour with neither takes the contract's mean over that quarter, and 0 if it has none. The divisor is the level that matched Kraken's funding from 2025-12-10 to 2026-03-31 in the middle of 130 contracts (a daily slope of 0.0425, half of them between 0.035 and 0.046, against 1/24 = 0.0417); single contracts can be far off.
 - **If the file lacks more than a fifth of the listed coin-hours, the work stops and the owner chooses**: run on the stand-in, with the result also shown without any funding received from it, or close the family unrun.
 
 ## D6 — what is already known, and the case against
@@ -149,7 +152,7 @@ Two frozen sets, each with a manifest of file hashes, neither holding a row afte
 **The trial passes when both hold**, each read as a mean over its standard error, the error allowing for ten days of carry-over (Newey and West, Bartlett weights), and each above 1.645, the one-sided 5 % line:
 
 1. the mean daily net return;
-2. the mean of what is left of it after taking out the book's slope on the listed coins' average return, one slope for each of the four fits, fitted with one common mean.
+2. the mean of what is left of it after taking out the book's slope on the average return over the same day of the coins on the list when the day began, those without both prices left out; one slope for each calendar year of day `t`, which are the four fits' years, fitted with one common mean.
 
 The second is there because equal money is not equal risk: a book long calm coins and short wild ones earns in any falling market without ranking anything.
 
@@ -161,16 +164,16 @@ The second is there because equal money is not equal risk: a book long calm coin
 | 4 | both hold | pass, stored as `park`: D10's next step opens, nothing is adopted |
 | 5 | a mistake in the data or the code is found after any return was seen | the trial is spent and its record stands; only the owner can order a corrected run, shown beside it and never in its place |
 
-**Beside it, deciding nothing**: the long side and the short side apart; each calendar year; price, fee, crossing cost and funding apart; the result with every cost half as high again, and without any funding received; the four slopes; the result without its best coin; the model's daily rank correlation; the worst day, the worst coin-day and the largest fall from a peak; turnover; the share of coin-days not traded; and two figures after tax.
+**Beside it, deciding nothing**: the long side and the short side apart; each calendar year; price, fee, crossing cost and funding apart; the result with every cost and every coin's payment half as high again; the result without any coin's funding receipts, which fails about seven in eight made-up histories that hold a real pattern of 0.05; the four slopes; the second value with each year's slope also allowed to change with the list's average return over the 20 and the 60 days before, and where that is not above 1.645 the record says that a pass may be market timing; the result without its best coin; the model's daily rank correlation; the worst day, the worst coin-day and the largest fall from a peak; turnover; the share of coin-days not traded; and two figures after tax.
 
-**After tax.** At 26.375 %, the flat rate, and at 47.475 %, the top income rate with the solidarity surcharge, as master plan §11 asks for both. Each calendar year's net gain is taxed, a year's loss is carried to later years, and costs and funding are taken as deductible. How the book would really be taxed is the Steuerberater's to say. A tax on net gains makes a profit smaller; it does not change which side of zero it is on, so it is shown and not tested.
+**After tax.** At 26.375 %, the flat rate, and at 47.475 %, the top income rate with the solidarity surcharge, as master plan §11 asks for both. Each calendar year's net gain is taxed, a year's loss is carried to later years, and costs and funding are taken as deductible. How the book would really be taxed is the Steuerberater's to say. A tax on net gains makes a profit smaller, and can turn a small one into a loss when the good year comes first; it did so in none of 98 made-up passes, so it is shown and not tested.
 
 ## D8 — checks before any return is printed
 
 1. **The list**: its count in each quarter equals the basis table's.
-2. **The book**: on three made-up histories of the derivations page, the trial's own code gives the check script's daily net returns, and both of its test values, to within 1e-9. The rules a made-up history does not reach (a missing price, a coin that leaves the list while blocked, a missing bar) are each tested on a short series worked out by hand.
-3. **The clock**: on the real inputs, for three dates, changing every bar, price, cost and funding from that moment on leaves every earlier rank and order the same; and for the middle coin the close of bar `d` is nearer the mark price at 00:00 on `d + 1` than at 00:00 on `d`. A build that uses each bar one day early passed on 40 of 40 histories with nothing in them, so this check matters most.
-4. **The funding**: at least four fifths of the coin-hours held carry Kraken's own, or the owner has chosen otherwise under D5; and over the last year of the window it equals the public service's rate on every contract both hold.
+2. **The book**: on three made-up histories of the derivations page, the trial's own code, at 1.0 a side and with a closed contract keeping its place in the ranks and in the list's average as the script has it, gives the check script's daily net returns, and both of its test values, to within 1e-9. The rules a made-up history does not reach (a closed contract out of the ranks, a missing price, a coin that leaves the list while blocked, a missing bar) are each tested on a short series worked out by hand.
+3. **The clock**: on the real inputs, for three dates, changing every bar, price, cost and funding from that moment on leaves every earlier rank and order the same; and for the middle coin the close of bar `d` is nearer the 01:00 mark price of `d + 1` than that of `d`, one hour away against 23. A build that uses each bar one day early passed on 40 of 40 histories with nothing in them, so this check matters most.
+4. **The funding**: at least four fifths of the listed coin-hours carry Kraken's own, or the owner has chosen otherwise under D5; and from 2025-12-10 to 2026-03-31 it equals the public service's rate, as the kept first pull has it, that file named by hash in the panel's manifest, on every contract and hour both hold.
 5. **The dates**: no row after 2026-03-31 is read.
 
 A ruleless subject prints the counts, the costs and these checks first, with no return in its output.

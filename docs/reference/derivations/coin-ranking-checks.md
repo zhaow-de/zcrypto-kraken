@@ -32,7 +32,7 @@ Each made-up history has made-up coins on lists within four coins of the real le
 | 0.05, one of three parts replaced in January 2025 | 300 | 0.367 | 0.387 | 0.757 | 0.127 |
 | 0.05, one of three parts replaced every January | 300 | 0.103 | 0.130 | 0.447 | 0.037 |
 
-The error of the rate at 0.05 without a trend is 0.020. "Dearer costs" is trading cost, and holding cost paid, half as high again and no holding cost received. The middle history, % a year of one side's money, and its largest fall from a peak in % of NAV at the spec's size:
+The error of the rate at 0.05 without a trend is 0.020. "Dearer costs" is trading cost half as high again, and the book's net holding cost of the day half as high again when paid and nothing when received; counted coin by coin it is far harder (below). The middle history, % a year of one side's money, and its largest fall from a peak in % of NAV at the spec's size:
 
 | Planted pattern | Price return | Fee and crossing cost | Holding cost | Net | Net without the market's part | Largest fall |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -53,7 +53,11 @@ The error of the rate at 0.05 without a trend is 0.020. "Dearer costs" is tradin
 - **What the design quotes from the same run.** Net at the spec's size, the middle history at 0.05: 10.9 % of NAV a year over all 600, 15.2 over the 342 that pass. Their largest fall from a peak goes past 7.5, 11 and 15 % in 70, 45 and 25 % of all, and in 52, 23 and 7 % of those that pass. The smaller of the two test values has a median of 1.82 over 2.5 years, so an even chance takes 2.0 years.
 - **The chance of a pass**, from one reader's odds (0.05 in 7 of 100 worlds, 0.03 in 18, none in 75): 0.07 × 0.570 + 0.18 × 0.057 + 0.75 × 0.002 = 0.052, 1 in 19; with the rates of a pattern a third of which is replaced every January (0.103, and 0.03 scaled alike), 0.011, 1 in 95.
 - **Why there are two conditions.** The form before this one had the first alone, and a made-up market with no trend. An independent reader gave the market a trend and found that empty histories then pass far more often than one in twenty: the model learns that wild coins do worse, shorts them, and a falling market pays. The second condition takes the market's part out.
-- **The forms tried.** On spot the idea failed its line (found 0.458). As futures, the first form that stood gave 0.537 for this book and 0.483, a fail, for buying alone. The form before this one, one condition and the same costs, gave 0.570. It rests on the no-trade rule, which was added when the true costs were seen and before its rate was read; the same reader measured 0.28 without it and 0.58 with it on 120 histories.
+- **Where the second condition can fail.** It takes out one lean a year. The last reader built 30 other kinds of empty market, 2,800 histories, and none passed above 1.3 %; then markets whose trend turns every three to eight months while coins follow the market by very different amounts. Passing with nothing planted: 2 of 480 at 200 % a year, 16 of 400 at 300 %, 18 of 240 at 300 % after 500 % in the learning years, 67 of 240 at 400 %. Letting the slope also change with the market's last 20 and 60 days cuts the last two to under 1 %. That slope was tried after the failure was seen, so the spec shows it and does not test it.
+- **Funding and costs, coin by coin** (`planted_side.py`, 0.05, seeds 7000 to 7015, 160 histories, each with the same test value as the kept run). The first condition holds in 101; with no coin's receipts counted, in 20; with trading cost and every coin's payment half as high again and no receipts, in 2. At the spec's size the middle history pays 9.2 % of NAV a year and receives 9.1.
+- **Funding tied to the picks.** In the first futures form that stood (1,000 histories, 0.05), funding dearer by 5 % a year for each standard step of the previous day's forecast, shorts paying too, took the found rate from 0.537 to 0.325.
+- **The last reader wrote the book and the test again**, coin by coin, from the spec: on six histories the largest daily difference is 9e-16 and both test values agree. Its scripts and report are kept under `design2/last-read/`.
+- **The forms tried.** On spot the idea failed its line (found 0.458). As futures, the first form that stood gave 0.537 for this book and 0.483, a fail, for buying alone. The form before this one, one condition and the same costs, gave 0.570. It rests on the no-trade rule, which was added when the true costs were seen and before its rate was read; the second reader measured, on that form, 0.28 without it and 0.58 with it on 120 histories.
 - Two readers rebuilt parts of it independently: the book coin by coin; later prices changed to show that earlier forecasts do not move; and a bar used one day too early, which passes on 40 of 40 histories with nothing in them.
 - The pattern is made of the model's own inputs, so 0.05 here is a pattern the model can see whole.
 - The test says whether a pattern could be seen. It says nothing about whether one exists.
@@ -626,9 +630,212 @@ for key in sorted(G, key=str):
 print('FOUND', R[(0.05, 'steady', 0.0)] >= .5, '| FALSE', max(v for k, v in R.items() if k[0] == 0) <= .05)
 ```
 
+### `planted_side.py`
+
+The same test with each coin's funding payments and receipts kept apart. sha256 `d2259350758beda577485201402ff717a3c7f7ebdc8e4f1503b0f184d5370022`.
+
+```python
+# planted_final.py with one change: what each coin pays in funding and what each receives are kept apart, so that the two cost questions are asked coin by coin.
+# The design of spec 00180 on made-up prices: real list lengths, each made-up coin borrowing one real coin's spread, daily cost, untradable days and holding cost for the quarter.
+# usage: planted_final.py <strength> <seed> <histories> <outfile> [steady|once|yearly] [yearly trend of the average coin, as a share of its price, e.g. -0.5]
+import datetime as dt
+import json
+import sys
+
+import numpy as np
+
+IC, SEED, H, OUT = float(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+DRIFT = sys.argv[5] if len(sys.argv) > 5 else 'steady'; TREND = float(sys.argv[6]) / 365 if len(sys.argv) > 6 else 0.0
+S = {int(k): v for k, v in json.load(open('../checks/panel_stats.json')).items()}
+J = json.load(open('shells_final.json')); pool = np.load('resid.npy')
+rng = np.random.default_rng([SEED, int(IC * 1000), 99])
+D0, D1 = dt.date(2020, 9, 1), dt.date(2026, 3, 31)
+days = [D0 + dt.timedelta(i) for i in range((D1 - D0).days + 1)]
+T, M, W, F = len(days), 170, 61, 24
+yr = np.array([d.year for d in days]); lab = [f'{d.year}Q{(d.month - 1) // 3 + 1}' for d in days]
+first = days.index(dt.date(2023, 10, 1)); start = days.index(dt.date(2021, 1, 1))
+qs = sorted(set(lab)); qi = np.array([qs.index(x) for x in lab])
+spot_n = {f'{y}Q{i + 1}': n for y in range(2021, 2027) for i, n in enumerate(S[y]['coins_by_quarter'])}
+
+# the two lists, quarter by quarter: the spot list the model learns on, the futures list it is tested on; both from one slowly drifting popularity
+memS = np.zeros((H, len(qs), M), bool); memF = np.zeros((H, len(qs), M), bool); pop = rng.standard_normal((H, M))
+for k, x in enumerate(qs):
+    o = np.argsort(-pop, 1)
+    np.put_along_axis(memS[:, k], o[:, :spot_n.get(x, spot_n['2021Q1'])], True, 1)
+    np.put_along_axis(memF[:, k], o[:, :J[x if x in J else '2023Q4']['coins']], True, 1)
+    pop = 0.9 * pop + np.sqrt(1 - 0.81) * rng.standard_normal((H, M))
+QS, QF = memS[:, qi].transpose(1, 0, 2), memF[:, qi].transpose(1, 0, 2)
+u = rng.random((H, M))  # a coin's place, from calm to wild, fixed through time: each quarter it borrows the real coin at that place
+
+
+def wide(q):
+    return [q[0] * 0.85, *q, q[-1] * 1.25]
+
+
+sd_q, rho_q = [], []
+for x in qs:
+    f = J.get(x); y = max(2021, int(x[:4])); at = (u * (f or J['2023Q4'])['coins']).astype(int)
+    sd_q.append(np.array(f['sd'])[at] if f else np.interp(u, [0, .1, .25, .5, .75, .9, 1], wide(S[y]['daily_sd_quartiles'])))
+    rho_q.append(f['corr'] if f else S[y]['mean_correlation'])
+
+
+def rankz(x, m):  # rank across the day's members, scaled to mean 0, sd 1; 0 outside the list
+    r = np.argsort(np.argsort(np.where(m, x, np.inf), -1, kind='stable'), -1).astype(float)
+    n = m.sum(-1, keepdims=True)
+    return np.where(m, (r - (n - 1) / 2) / np.sqrt((n * n - 1) / 12), 0.0)
+
+
+def features(L, V, A, X):  # L log price, V log volume, last axis the trailing 61 days; A wicks; X the day's returns over the window
+    d = np.diff(L, axis=-1)
+    dv = np.diff(V, axis=-1)
+    s20 = d[..., -20:].std(-1) + 1e-9
+    s60 = d.std(-1) + 1e-9
+    f = [(L[..., -1] - L[..., -1 - k]) / (s20 * np.sqrt(k)) for k in (1, 3, 5, 10, 20, 60)]
+    for k in (10, 20, 60):
+        w = L[..., -k:]
+        lo, hi = w.min(-1), w.max(-1)
+        f.append((L[..., -1] - lo) / (hi - lo + 1e-9))
+    f += [(L[..., -1] - L[..., -k:].mean(-1)) / s20 for k in (10, 60)]
+    f += [d[..., -5:].std(-1) / s60, s20]
+    x = np.arange(20) - 9.5
+    w = L[..., -20:] - L[..., -20:].mean(-1, keepdims=True)
+    f.append((w @ x) ** 2 / ((x @ x) * (w * w).sum(-1) + 1e-12))
+    f.append((d[..., -20:] > 0).mean(-1))
+    g = dv[..., -20:]
+    f.append(g.sum(-1) / (np.abs(g).sum(-1) + 1e-9))
+    f.append(V[..., -5:].mean(-1) - V.mean(-1))
+    f.append(V[..., -20:].std(-1))
+    def corr(a, b):
+        a, b = a - a.mean(-1, keepdims=True), b - b.mean(-1, keepdims=True)
+        return (a * b).sum(-1) / (np.sqrt((a * a).sum(-1) * (b * b).sum(-1)) + 1e-12)
+    f += [corr(d[..., -20:], g), corr(L[..., -20:], V[..., -20:])]
+    a = np.abs(d[..., -20:]) * np.exp(V[..., -20:] - V[..., -1:])
+    f.append(a.std(-1) / (a.mean(-1) + 1e-12))
+    f.append(L[..., -20:].argmax(-1).astype(float))
+    f += [A[..., 0] / s20, A[..., 1] / s20]
+    return f
+
+
+
+def run(k_h, seed, full=True):
+    """One pass; k_h the daily strength per history. Returns the inputs ranked over each list, plain returns, the hidden signal."""
+    g = np.random.default_rng(seed)
+    L = np.zeros((H, M, W)); V = np.zeros((H, M, W))
+    XS, XF = (np.zeros((T, H, M, F), np.float32) for _ in range(2)) if full else (None, None)
+    R = np.zeros((T, H, M)); Sg = np.zeros((T, H, M), np.float32)
+    h = np.zeros((H, 1)); lv = np.zeros((H, M)); s = np.zeros((H, M))
+    for t in range(-W, T):
+        q = qi[max(t, 0)]; sd = sd_q[q]; rho = rho_q[q]
+        h = 0.9 * h + 0.3 * np.sqrt(1 - 0.81) * g.standard_normal((H, 1)); vol = np.exp(h - 0.09)
+        mk = g.standard_t(8, (H, 1)) / np.sqrt(8 / 6) + TREND / (np.median(sd) * np.sqrt(rho)) / vol; own = pool[g.integers(0, len(pool), (H, M))]
+        p = np.clip(sd * (np.sqrt(rho) * vol * mk + np.sqrt(1 - rho) * (vol * own + k_h[:, None] * s)), -0.9, 5.0)
+        r = np.log1p(p)
+        lv = 0.8 * lv + 0.35 * g.standard_normal((H, M)) + 0.15 * (np.abs(r) / sd - 0.8)
+        L = np.concatenate([L[..., 1:], (L[..., -1] + r)[..., None]], -1)
+        V = np.concatenate([V[..., 1:], lv[..., None]], -1)
+        wick = g.exponential(1, (H, M, 2)) * sd[..., None] * 0.4
+        if t < 0:
+            continue
+        f = features(L, V, wick, None); U = QS[t] | QF[t]
+        if full:
+            XS[t] = np.stack([rankz(x, QS[t]) for x in f], -1)
+        if full and t >= first - 1:
+            XF[t] = np.stack([rankz(x, QF[min(t + 1, T - 1)]) for x in f], -1)  # ranked over the list of the day it is traded on
+        y = yr[t] - 2020; fa = np.take_along_axis(np.stack(f, 1), pick[:, y][:, :, None], 1)
+        raw = (rankz(fa, U[:, None, :]) * sign[:, y][:, :, None]).sum(1)
+        n = U.sum(-1, keepdims=True); mu = raw.sum(-1, keepdims=True) / n
+        s = np.where(U, (raw - mu) / (np.sqrt((np.where(U, raw - mu, 0) ** 2).sum(-1, keepdims=True) / n) + 1e-9), 0.0)
+        R[t] = p; Sg[t] = s
+    return XS, XF, R, Sg
+
+
+def fwd5(R, Q):  # next five days' plain return relative to the list
+    c = np.concatenate([np.zeros((1, *R.shape[1:])), np.cumsum(np.log1p(R), 0)])
+    y = np.full(R.shape, np.nan); y[:-5] = np.exp(c[6:] - c[1:-5]) - 1
+    return y - np.where(Q, y, 0).sum(-1, keepdims=True) / Q.sum(-1, keepdims=True)
+
+
+def ic(P, R):  # mean daily rank correlation with the next five days, over the futures list and the test window
+    y = fwd5(R, QF)
+    return np.stack([(rankz(P[i], QF[i]) * rankz(y[i], QF[i])).sum(-1) / QF[i].sum(-1) for i in range(first, T - 6)]).mean(0)
+
+
+pick = np.repeat(np.stack([rng.choice(F, 3, replace=False) for _ in range(H)])[:, None], 7, 1)  # the pattern's three parts and their signs, by year from 2020
+sign = np.repeat(rng.choice([-1.0, 1.0], (H, 3))[:, None], 7, 1); noise = int(rng.integers(2**31))
+for y in {'steady': [], 'once': [5], 'yearly': [2, 3, 4, 5, 6]}[DRIFT]:
+    for hh in range(H):
+        j = int(rng.integers(3)); new = int(rng.choice([z for z in range(F) if z not in pick[hh, y]]))
+        pick[hh, y:, j] = new; sign[hh, y:, j] = rng.choice([-1.0, 1.0])
+
+
+def pattern_ic(k, seed):
+    _, _, R, Sg = run(k, seed, False)
+    return ic(Sg, R)
+
+
+k = np.zeros(H)
+if IC > 0:  # the daily strength at which the pattern adds IC to the true 5-day rank correlation, over four other draws of the same world
+    other = [noise + 1 + z for z in range(4)]; base = [pattern_ic(k, z) for z in other]; k = np.full(H, IC * 0.7)
+    for _ in range(3):
+        added = np.mean([pattern_ic(k, z) - b for z, b in zip(other, base)], 0); k = k * np.clip(IC / np.maximum(added, IC / 4), 0.4, 2.5)
+XS, XF, R, Sg = run(k, noise); true = ic(Sg, R); own_base = pattern_ic(np.zeros(H), noise) if IC > 0 else true
+
+Y = fwd5(R, QS); sd20 = np.full(R.shape, np.nan)
+for t in range(20, T):
+    sd20[t] = np.log1p(R[t - 19:t + 1]).std(0)
+Yt = np.clip(Y / (sd20 + 1e-9), -8, 8); P = np.zeros(R.shape, np.float32)
+cuts = [first, *[days.index(dt.date(y, 1, 1)) for y in (2024, 2025, 2026)], T]
+for a, b in zip(cuts, cuts[1:]):  # P[D]: the forecast traded on day D, from the close before it
+    for hh in range(H):
+        m = QS[start:a - 5, hh]; x = XS[start:a - 5, hh][m].astype(float); z = Yt[start:a - 5, hh][m]
+        w = np.linalg.solve(x.T @ x + 0.1 * len(x) * np.eye(F), x.T @ (z - z.mean())); P[a:b, hh] = XF[a - 1:b - 1, hh] @ w
+
+hold, paid = np.zeros(R.shape), np.zeros(R.shape); ok, gone = np.ones(R.shape, bool), np.zeros(R.shape, bool)  # the borrowed coin's holding cost, cost at the hour of the trade, whether it may be traded, whether it is gone
+for t in range(first, T):
+    f = J[lab[t]]; at = (u * f['coins']).astype(int); j = (days[t] - dt.date(days[t].year, 3 * ((days[t].month - 1) // 3) + 1, 1)).days
+    hold[t] = np.array(f['hold'])[at, j]; paid[t] = np.array(f['paid'])[at, j] / 1e4; ok[t] = np.array(f['ok'])[at, j]; gone[t] = np.array(f['gone'])[at, j]
+lr = np.log1p(R); B = np.expm1(23 / 24 * lr + 1 / 24 * np.concatenate([lr[1:], np.zeros((1, H, M))]))  # from 01:00 on day D to 01:00 on D+1
+
+
+def fifths(D):
+    m = QF[D] & ~gone[D]; n = np.maximum(1, np.round(m.sum(-1) / 5)).astype(int)[:, None]
+    hi = np.argsort(np.argsort(-np.where(m, P[D], -np.inf), -1, kind='stable'), -1) < n; lo = np.argsort(np.argsort(np.where(m, P[D], np.inf), -1, kind='stable'), -1) < n
+    return (hi.astype(float) - lo) / n
+
+
+def book():  # per day and history: price return, money traded, crossing cost, holding cost
+    w = np.zeros((7, H, M)); o = np.zeros((5, T - first, H))
+    for i, D in enumerate(range(first, T)):
+        if i:
+            o[0, i] = (w * B[D - 1]).sum(-1).mean(0); o[3, i] = (w * hold[D - 1]).sum(-1).mean(0); o[4, i] = np.maximum(w.mean(0) * hold[D - 1], 0).sum(-1); w = w * (1 + B[D - 1])
+        if D == T - 1:
+            g = np.abs(w).sum(0) / 7; o[1, i] = g.sum(-1); o[2, i] = (g * np.where(gone[D], 40e-4, paid[D])).sum(-1); break
+        g = np.where(gone[D], np.abs(w).sum(0), 0) / 7; w = np.where(gone[D], 0.0, w)
+        n = np.where(ok[D], fifths(D), w[D % 7]); d = np.abs(n - w[D % 7]) / 7
+        o[1, i] = (d + g).sum(-1); o[2, i] = (d * paid[D] + g * 40e-4).sum(-1); w[D % 7] = n
+    return o
+
+
+def tstat(d):  # mean over its error with 10 days of carry-over (Bartlett weights)
+    e = d - d.mean(0); n = len(d); v = (e * e).sum(0)
+    for j in range(1, 11):
+        v = v + 2 * (1 - j / 11) * (e[j:] * e[:-j]).sum(0)
+    return d.mean(0) / np.sqrt(v) * n
+
+
+o = book(); tr = 5e-4 * o[1] + o[2]; net = o[0] - tr - o[3]; y = yr[first:]
+mkt = np.stack([np.zeros(H)] + [np.where(QF[D], B[D], 0).sum(-1) / QF[D].sum(-1) for D in range(first, T - 1)]); rest = np.zeros(net.shape); slope = []
+for hh in range(H):  # what is left without the book's slope on the list's average return, one slope a fit
+    x = np.column_stack([np.ones(len(y))] + [mkt[:, hh] * (y == a) for a in (2023, 2024, 2025, 2026)]); b = np.linalg.lstsq(x, net[:, hh], rcond=None)[0]; rest[:, hh] = net[:, hh] - x[:, 1:] @ b[1:]; slope.append(b[1:].tolist())
+model = np.stack([(rankz(P[i + 1], QF[i + 1]) * rankz(np.nan_to_num(z5[i]), QF[i + 1])).sum(-1) / QF[i + 1].sum(-1) for z5 in [fwd5(R, QF)] for i in range(first - 1, T - 7)]).mean(0)
+worse = o[0] - 1.5 * tr - np.where(o[3] > 0, 1.5 * o[3], 0); eq = np.cumsum(net, 0) * 0.4
+res = {'ic': IC, 'seed': SEED, 't': tstat(net).tolist(), 't_worse': tstat(worse).tolist(), 't_unreceived': tstat(o[0] - tr - o[4]).tolist(), 't_worse_by_coin': tstat(o[0] - 1.5 * tr - 1.5 * o[4]).tolist(), 'pays': (o[4].mean(0) * 365).tolist(), 'receives': ((o[4] - o[3]).mean(0) * 365).tolist()}
+json.dump(res, open(OUT, 'w'))
+```
+
 ### `tables.py`
 
-Writes this page's two tables from them. sha256 `419c36b7868e926270f73e0e14e45f0cbc217417e6a3b6754933ddacd41d628d`.
+Writes this page's two tables from them. sha256 `5444067f227a87936050c6e0a32809861745ce9ff37c51363335c32869ba8104`.
 
 ```python
 # Fills the page's tables from simf/, so that no figure is typed.
@@ -646,7 +853,7 @@ out = ['| Planted pattern | Histories | Both conditions | First alone | First, w
 for k in rows:
     g = G[k]; out.append(f"| {lab(k)} | {len(g['t'])} | {sh([a > hi and b > hi for a, b in zip(g['t'], g['t_rest'])]):.3f} | {sh([a > hi for a in g['t']]):.3f} | {sh([a > hi for a in g['bare']]):.3f} | {sh([a > hi for a in g['t_worse']]):.3f} |")
 k0 = (0.05, 'steady', 0.0); p = sh([a > hi and b > hi for a, b in zip(G[k0]['t'], G[k0]['t_rest'])]); n = len(G[k0]['t'])
-out += ['', f'The error of the rate at 0.05 without a trend is {math.sqrt(p * (1 - p) / n):.3f}. "Dearer costs" is trading cost, and holding cost paid, half as high again and no holding cost received. The middle history, % a year of one side\'s money, and its largest fall from a peak in % of NAV at the spec\'s size:', '', '| Planted pattern | Price return | Fee and crossing cost | Holding cost | Net | Net without the market\'s part | Largest fall |', '| --- | ---: | ---: | ---: | ---: | ---: | ---: |']
+out += ['', f'The error of the rate at 0.05 without a trend is {math.sqrt(p * (1 - p) / n):.3f}. "Dearer costs" is trading cost half as high again, and the book\'s net holding cost of the day half as high again when paid and nothing when received; counted coin by coin it is far harder (below). The middle history, % a year of one side\'s money, and its largest fall from a peak in % of NAV at the spec\'s size:', '', '| Planted pattern | Price return | Fee and crossing cost | Holding cost | Net | Net without the market\'s part | Largest fall |', '| --- | ---: | ---: | ---: | ---: | ---: | ---: |']
 m = lambda v: f'{100 * st.median(v):.1f}'
 for k in rows:
     g = G[k]; out.append(f"| {lab(k)} | {m(g['gross'])} | {m(g['trade'])} | {m(g['hold'])} | {m(g['net'])} | {m(g['rest'])} | {m(g['drawdown'])} |")
