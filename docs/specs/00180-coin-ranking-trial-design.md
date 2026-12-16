@@ -1,58 +1,67 @@
 # Ranking Kraken's perpetual coins with a 24-input linear model, long the top fifth and short the bottom fifth — one trial, judged against zero
 
-**Status.** A design for the owner to approve; nothing of it has run on real prices. Iteration `iter-221`, branch `feat/iter-221-coin-ranking`, a new family `R1` in a new bucket `R` with a budget of one (D9). The owner's word on 2026-12-16, after the made-up-data check passed: "if it survives the check, write the one-trial design, override any budget limit". That word asks for this text and lifts the budget; the run needs its own yes, and so do the rulings listed under *What only the owner can grant*. The question: **does a daily ranking of Kraken's liquid perpetual contracts by price and volume alone earn more than it costs to trade and to hold?** The rule, the data and the pass mark are fixed by this spec's sha256 before any return of the rule on real prices is computed. A no is a full answer, and the family closes with it.
+**Status.** A design for the owner to approve; nothing of it has run on real prices. Iteration `iter-221`, branch `feat/iter-221-coin-ranking`, a new family `R1` in a new bucket `R` with a budget of one (D9). The owner's word on 2026-12-16, before the check of the idea on made-up prices was read: "if it survives the check, write the one-trial design, override any budget limit". It survived, so this is that design; the word lifts the budget and does not approve the run. The question: **does a daily ranking of Kraken's liquid perpetual contracts by price and volume alone earn more than it costs to trade and to hold, beyond what the market itself gives?** The rule, the data and the pass mark are fixed by this spec's sha256 before any return of the rule on real prices is computed. A no closes the family because one trial was bought, not because the idea is disproved.
 
 ## What only the owner can grant
 
-1. **The short rules, waived by name for this one trial.** Master plan §4 calls standing market-neutral books dead at this venue; §5's B3 never shorts a single alt and takes no machine-ranked coins, and the same section puts standing market-neutral books with margined legs out of scope; §10 allows shorts in the core tier alone, "never a mirror-image book", entered only in a confirmed bear, with a hard stop and a time stop. This book breaks each of them. The waivers of `[iter-218]` and `[iter-220]` in `10.phase4-decisions.md` covered other trials. This one covers a backtest only: live trading keeps every rule.
-2. **Zero as the rival.** The house kill bar compares a book with a benchmark and refuses a benchmark of zero (`cli/alpha/killbar.py`). A book that is long and short in equal money has no natural benchmark but zero, so D7's test replaces the bar for this trial.
-3. **The search of crypto price history, reopened for this trial.** The last `[iter-220]` entry stopped it "unless the owner reopens it".
-4. **The family and its budget of one** (D9).
-5. **One download**: Kraken's own file of funding rates since inception, a public zip of 109,980,750 bytes that needs no login (D5).
-6. **The run itself**, which spends the trial.
+The first yes costs no trial:
+
+1. **One download and the build.** Kraken's own file of funding rates since inception, a public zip of 109,980,750 bytes that needs no login. It is opened and counted before anything else is built, because it can end the trial by itself (D5).
+
+The second yes spends the trial, and is asked again when the code is built, read and checked:
+
+2. **The run**, under these rulings, for this one backtest and nothing live:
+   - **The short rules.** `[iter-218]` in `10.phase4-decisions.md` already lets a backtest hold a short and price a Kraken future. It does not lift master plan §4 (standing market-neutral books are "economically dead at this venue/size"), §5 (B3 never shorts a single alt; market-neutral books with margined legs are out of scope) or §10 (shorts in the core tier alone, entered only in a confirmed bear, with a hard stop and a time stop, "never a mirror-image book"). This book breaks each of them.
+   - **The loss limits.** §10's drawdown ladder, daily-loss rule and volatility target are not applied either, and they would bite (*What the test can and cannot find*).
+   - **The whole kill bar.** It compares a book with a benchmark, and a book long and short in equal money has none but zero, which the code refuses. D7's two conditions replace all of it: the deflated Sharpe leg, the 1.5 times cost leg, the worst-year leg and the cross-validation.
+   - **The idea itself.** The plan holds it to be settled (D6). The last `[iter-220]` entry also stopped the search of crypto price history "for a bear-market strategy … unless the owner reopens it"; this is not one, but it searches the same history.
+   - **The family** and its budget of one.
 
 ## The measured basis
 
-Read on 2026-12-16 from public endpoints and the project's archive of Kraken's daily files. Every script and what it prints is named in `docs/reference/derivations/coin-ranking-checks.md`. Counts, dates, trading costs, holding costs, spreads and co-movement only: no signal was formed on real prices and no return of any rule was computed.
+Read on 2026-12-16 from public endpoints and the project's archive of Kraken's daily files. Every script is on `docs/reference/derivations/coin-ranking-checks.md`. Counts, dates, trading costs, holding costs, spreads and co-movement only: no signal was formed on real prices and no return of any rule was computed.
 
-**The list.** 463 crypto perpetuals were alive at some time between 2022-10-01 and 2026-03-31, 345 of them with a USD spot file in the archive; the 118 without one cannot be ranked and are left out. By D2's rule 195 of them are ever listed from 2023-10-01 on. Kraken has since removed 80 of those, 29 of them before the window's end; a list drawn from today's contracts would hold none of the 80.
+**The list.** 463 crypto perpetuals were alive at some time between 2022-10-01 and 2026-03-31. The 118 without a USD spot file in the archive cannot be ranked and are left out: 70 of the 162 that were removed before the end, and 48 of the 301 others. By D2's rule 195 contracts are ever listed from 2023-10-01 on. Kraken has since removed 80 of those, 29 of them before the window's end; a list drawn from today's contracts would hold none of the 80.
 
-| Quarter | Listed | Average cost over the 90 days before, bp | Average cost charged under D4, bp | Coin-days not traded, % |
+| Quarter | Listed | Average cost over the 90 days before, bp | Average cost when traded under D4, bp | Coin-days not traded, % |
 | --- | ---: | ---: | ---: | ---: |
 | 2023Q4 | 86 | 11.8 | 12.9 | 1.3 |
 | 2024Q1 | 88 | 13.1 | 10.4 | 0.7 |
 | 2024Q2 | 103 | 11.4 | 9.6 | 1.4 |
-| 2024Q3 | 121 | 10.9 | 11.5 | 7.1 |
+| 2024Q3 | 121 | 10.9 | 11.6 | 7.1 |
 | 2024Q4 | 109 | 11.2 | 10.5 | 2.3 |
 | 2025Q1 | 121 | 11.3 | 13.8 | 4.1 |
 | 2025Q2 | 116 | 12.9 | 12.4 | 7.3 |
 | 2025Q3 | 108 | 10.8 | 8.6 | 1.1 |
-| 2025Q4 | 124 | 12.2 | 13.0 | 8.2 |
+| 2025Q4 | 124 | 12.2 | 13.0 | 8.1 |
 | 2026Q1 | 107 | 17.2 | 13.1 | 10.2 |
 
-Costs are a side, for a 1,000 USD market order, before the fee; the last two columns leave out the few contracts whose mark price stood still. Without D4's rule the same coins would have cost 25.0 bp on average at the hour of the trade, because in some hours an order book is nearly empty.
+Costs are a side, for a 1,000 USD market order, before the fee. The last two columns leave out eight of the 1,083 coin-quarters: `PF_FETUSD` twice, its mark price standing still, and six contracts that closed within 45 days of the quarter's start. Without D4's rule the same coins on the same days would have cost 20.7 bp on average at the hour of the trade, against 11.6 with it, because in some hours an order book is nearly empty.
 
-**The prices.** Kraken's public chart service still answers for removed contracts: the 01:00 UTC mark price exists for 98,212 of the 98,304 coin-days wanted, the 92 missing ones all `PF_FETUSD` during its token merger in 2024Q3.
-
-**The orders.** On 2026-12-16 the smallest order on the 94 coins of the newest list that still trade was worth at most 6.3 USD. One sleeve's order is 6.8 USD a coin for an account of 2,500 and 27 for one of 10,000, so the book can be placed at either size.
+**The prices.** Kraken's public chart service still answers for removed contracts: the hourly mark candle of 01:00 UTC exists for 98,212 of the 98,304 listed coin-days, the 92 missing ones all `PF_FETUSD` during its token merger in 2024Q3.
 
 ## What the test can and cannot find
 
-The whole design was run on 2,100 made-up price histories first. Each has lists of the real lengths, and each made-up coin borrows one real coin's spread, daily trading cost, untradable days and holding cost. A pattern of known strength is hidden in the prices, and the design's own test says whether it was found. Strength is the rank correlation with the next five days' return that the pattern adds.
+The whole design was run on 3,500 made-up histories: lists within four coins of the real lengths, each made-up coin borrowing one real coin's spread, daily cost, untradable days and holding cost, with a hidden pattern of known strength, or none, and with the average coin rising or falling throughout, or not. Strength is the rank correlation with the next five days' return that the pattern adds. A trial passes when both conditions of D7 hold.
 
-| Hidden pattern | Found | Net return of the middle history, % of NAV a year at 0.4 a side |
-| --- | ---: | ---: |
-| none | 0.8 % of the time | −8.5 |
-| 0.03, the same throughout | 10 % | 0.7 |
-| 0.05, the same throughout | **57 %** | 11.1 |
-| 0.05, one of its three parts replaced in January 2025 | 40 % | 7.7 |
-| 0.05, one of its three parts replaced every January | 12 % | 2.0 |
+| Hidden pattern | Passes |
+| --- | ---: |
+| none, in five kinds of market from a 100 % fall to a 100 % rise a year | 0 to 1 % |
+| 0.03, steady | 6 % |
+| 0.05, steady | **57 %** |
+| the same, the average coin falling 50 % a year | 49 % |
+| the same, rising 50 % a year | 56 % |
+| 0.05, a third of it replaced once, in January 2025 | 37 % |
+| 0.05, a third of it replaced every January | 10 % |
 
-- **The line was 50 % at strength 0.05 and at most 5 % at none, fixed before any rate was read.** Both hold, the first with an error of 2 points. Without costs the empty case reads 4.3 %, near the 5 % a sound test should give.
-- **A miss will not prove there is nothing there.** Two real patterns in five would be missed even at full strength and perfectly steady, and most would be missed if they change from year to year, as patterns in prices usually do.
-- **A pass would be hard to get by luck**: fewer than one empty history in a hundred passes, because costs take 8 % of NAV a year from a book with nothing in it.
-- **The result leans on the cost level.** With trading and holding costs half as high again and no funding received, 57 % falls to 23 %.
-- **0.05 is the generous reading of "strength".** The hidden pattern is built from the model's own inputs, so the model can see all of it, and it moves the average return as much as the ranking. A real pattern can rank coins well and still lose the money on a few large jumps.
+The line, written down before any of these rates was read, was half or more at 0.05 without a trend and at most one in twenty with nothing planted in every market. Both hold.
+
+- **A pass would be hard to get by luck**: 3 of 1,600 empty histories passed. Without the second condition 34 to 41 in 100 pass where the average coin moves 100 % a year, and 5 to 7 at 50 %, which is why it is there.
+- **A miss will not prove there is nothing there.** It rules out a strong and steady pattern. Nine in ten are missed when a third of the pattern changes every year, and more than nine in ten at strength 0.03.
+- **The chance of a pass is small**: about 1 in 20 if a real pattern would be steady, about 1 in 95 if a third of it changed every year. These rest on one reader's judgement of how likely a real pattern is (0.05 in 7 of 100 worlds, 0.03 in 18, none in 75) and on the rates above; that reader put it at about 1 in 40 that the trial ever changes the live book.
+- **The line was cleared by this form, not by every one tried.** On spot the idea failed at 46 %; on futures, buying alone failed at 48 %, this book gave 54 % in its first form that stood and 57 % in the one before this. It rests on D4's no-trade rule, added when the true costs were seen and before its rate was read: a reader measured 28 % without it and 58 % with it on the same 120 histories.
+- **It depends on costs.** With trading cost, and funding paid, half as high again and no funding received, the first condition alone holds in 27 % at strength 0.05, against 59 %.
+- **What it would earn.** At 0.05 and D1's size the middle history makes 10.9 % of NAV a year before tax, and its largest fall from a peak is 10.3 %. Seven in ten go past the 7.5 % at which master plan §10 would halve the size. Fees and crossing costs take about 8 % of NAV a year, so with no pattern the book loses about that.
 
 ## Operating model
 
@@ -60,28 +69,28 @@ One machine, one session at a time. Dispatched tasks work in the branch's worktr
 
 ## Hypothesis
 
-Over the next five days, the coins a linear model ranks highest on their own past prices and volumes beat the coins it ranks lowest by more than the fee, the crossing cost and the funding of holding both. The case against it is strong and is written down first (D6).
+Over the next five days, the coins a linear model ranks highest on their own past prices and volumes beat the coins it ranks lowest by more than the fee, the crossing cost and the funding of holding both, and not merely because one side moves more with the market than the other. The case against it is strong and is written down first (D6).
 
 ## D1 — the rule
 
-Each day at 00:00 UTC every listed coin is ranked by one model's forecast (D3). At 01:00 UTC one of seven equal sleeves is renewed: it goes long the top fifth and short the bottom fifth, each coin an equal share of its side. So each sleeve is held seven days and a seventh of the book turns over daily.
+A bar stamped day `d` is complete at 00:00 UTC on `d + 1`. From it every listed coin is ranked by one model's forecast (D3), and at 01:00 UTC on `d + 1` one of seven equal sleeves is renewed: long the top fifth, short the bottom fifth, each coin an equal share of its side. So each sleeve is held seven days and a seventh of the book comes up for renewal daily. The list and the fit are those of the day of the trade.
 
-- **Size**: 0.4 of NAV long and 0.4 of NAV short when every sleeve is full, so 0.4 / 7 a side in each. NAV is held fixed, so no sleeve divides by what is left of it and returns add. The test does not depend on this number. At 0.4 a side the house limits leave the targets unchanged: the largest is 0.4 / 17, 2.4 % of NAV, against a cap of 10 %. Drift can take a side past its target, to 0.52 of NAV at the peak of a middling made-up history and 0.61 in the worst of 60, so gross stays under the 1.5 limit.
-- **A fifth** is `max(1, round(n / 5))` coins of the `n` that can be ranked that day; ties go by contract name.
+- **Size**: 0.4 of NAV long and 0.4 of NAV short when every sleeve is full, so 0.4 / 7 a side in each. NAV is held fixed, so returns add and no sleeve divides by what is left of it. The test does not depend on this number.
+- **A fifth** is `max(1, round(n / 5))` coins of the `n` that can be ranked that day; equal forecasts go by contract name.
 - **Between renewals** a position drifts with its price and is not touched.
-- **The start**: the sleeves start empty and fill one a day from 2023-10-01, every opening trade paid for.
+- **Start and end**: the sleeves start empty and fill one a day from 2023-10-01. On 2026-03-31 no sleeve is renewed and everything open is closed. Every trade is paid for, the first and the last included.
 
 ## D2 — the list, as it could have been known
 
-Fixed at each quarter's start from the 90 days before it. A coin is on it when Kraken's perpetual was open at that moment, its USD spot pair traded on at least 81 of those 90 days, and the median of Kraken's recorded hourly cost at 1,000 USD over them is at most 20 bp a side. Stablecoins, currencies, metals, shares and indices are out, the first two by name, because a removed contract no longer carries the category that would drop it. Removed contracts are in until the day they closed. Opening and closing dates come from Tardis's public instrument list. A coin whose ticker changed is two coins, the second entering once it has its own 81 days.
+Fixed at each quarter's start from the 90 days before it. A coin is on it when Kraken's perpetual was open at that moment, its USD spot pair traded on at least 81 of those 90 days, and the median of Kraken's recorded hourly cost at 1,000 USD over them, at least 720 hours of it, is at most 20 bp a side. Stablecoins, currencies, metals, shares and indices are out, the first two by name, because a removed contract no longer carries the category that would drop it. Removed contracts are in until the day they closed. Opening and closing dates come from Tardis's public instrument list, whose terms bar passing it on, so no part of it enters this public repository. A coin whose ticker changed is two coins, the second entering once it has its own 81 days.
 
 **Why the test starts on 2023-10-01**: Kraken's cost record begins on 2023-05-31, so this is the first quarter whose list needs no later knowledge.
 
 ## D3 — the model
 
-One ridge regression over all coins together, the one the made-up-data check ran, with nothing left to tune.
+One ridge regression over all coins together, the one the made-up-price checks ran, with nothing left to tune.
 
-- **Inputs**, 24 for each coin and day, from the USD spot pair's daily bars. With `p` the log close, `d` its daily change, `v` the log of one plus the day's traded USD, `s` the standard deviation of the last 20 `d`:
+- **Inputs**, 24 for each coin and day, from the USD spot pair's daily bars. With `p` the log close, `d` its daily change, `v` the log of one plus the day's traded USD (close times the file's volume), and `s` the standard deviation of the last 20 `d`:
   - the change in `p` over 1, 3, 5, 10, 20 and 60 days, over `s` times the square root of the days (6);
   - where `p` stands between the lowest and highest close of the last 10, 20 and 60 days (3);
   - `p` less its 10- and 60-day means, over `s` (2);
@@ -89,63 +98,80 @@ One ridge regression over all coins together, the one the made-up-data check ran
   - how straight the last 20 closes lie, as the R² of `p` on time (1); the share of rising days in the last 20 (1);
   - the sum of the last 20 changes in `v` over the sum of their sizes (1); the 5-day mean of `v` less its 61-day mean (1); the standard deviation of the last 20 `v` (1);
   - over 20 days, the correlation of `d` with the change in `v` (1) and of `p` with `v` (1);
-  - over 20 days, the standard deviation of `|d|` times traded value, over its mean (1); how recent the highest close is (1);
-  - the day's upper and lower wick, in logs, over `s` (2).
-- **Scaling**: each input is replaced by its rank across that day's list, set to mean 0 and standard deviation 1. A missing day inside the window carries the last close with no volume; a coin without 61 days of history is not ranked.
-- **Target**: the coin's plain return over the next five days less the list's mean, over `s`, cut at ±8.
-- **Learning list**: not the futures list but every coin whose USD spot pair traded on 81 of the 90 days before the quarter at a median of 100,000 USD a day or more, from 2021-01-01. It is wider, it goes further back, and a coin needs no futures contract to teach the model.
-- **Fits**: on 2023-10-01, then each 1 January, each on everything before it less the last five days, so that no target reaches into the year it forecasts. Four fits in all.
-- **Penalty**: 0.1 times the number of rows, on inputs of variance one. It was set before any check and is not searched.
+  - over 20 days, the standard deviation of `|d|` times one plus the day's traded USD, over its mean (1); how recent the highest close is, the oldest day 0 and today 19, the first of equal highs counting (1);
+  - the day's upper wick, `ln(high / max(open, close))`, and lower wick, `ln(min(open, close) / low)`, over `s` (2).
+- **Two lists.** The model learns on the **learning list**: every coin whose USD spot pair traded on 81 of the 90 days before the quarter at a median of 100,000 USD a day or more, from 2021-01-01, with stablecoins, currencies, gold tokens and wrapped or staked copies left out by the name list on the derivations page. It holds 40 to 117 coins in the test's quarters, goes further back than the futures list, and needs no futures contract. The model forecasts the **futures list** of D2.
+- **Scaling**: each input is replaced by its rank, set to mean 0 and standard deviation 1: across that day's learning list to teach, across that day's futures list to forecast. Equal values are ranked in contract-name order by a stable sort.
+- **Target**: the coin's plain return over the next five days less the learning list's mean, over `s`, cut at ±8.
+- **Gaps**: a missing day inside the 61-day window carries the last close with no volume. A coin with fewer than 61 days of history, or with no bar for the day just closed, is not ranked, and its sleeves run off at their turns.
+- **Fits**: on 2023-10-01, then each 1 January, each on everything before it less the last five days, so that no target reaches into the period it forecasts. Four fits in all.
+- **Penalty**: 0.1 times the number of rows. The target is centred over the teaching rows and there is no intercept. The penalty was set before any check and is not searched.
+- **Conventions**: standard deviations divide by n; the small constants that keep a divisor from zero are the check script's.
 - **Exact replay**: the sums are formed one column at a time on one thread, since a plain matrix product gave different last digits at different thread counts.
 
 ## D4 — what is charged
 
 - **Fee**: 5 bp a side, Kraken's futures taker fee at its lowest tier. No discount, rebate or maker fill is assumed.
-- **Crossing cost**: Kraken's own recorded cost for that coin in the hour of the trade, half the gap between the two sides' fill prices for 1,000 USD, whatever it is.
-- **No trade into an empty book**: a coin is traded on a day only if its recorded cost one hour earlier was 40 bp or less, twice the list's own line. If not, the sleeve leaves it as it is, opening and closing nothing, until that sleeve's next turn. The same holds when that hour has no recorded cost, and when the coin's mark price is missing or exactly what it was a day earlier, as it is when a contract is frozen. If the hour of the trade itself has no recorded cost, 40 bp is charged.
-- **Funding**: Kraken's hourly funding on the position's value, paid by longs and received by shorts when positive, the reverse when negative.
-- **A contract removed while held** is closed at its last mark price and pays the fee plus 40 bp. Whatever is open on the last day is closed and the closing paid for.
-- **Not charged**: slippage above 1,000 USD an order, forced liquidation, the gap between a USD contract and a EUR account. The first does not bind at this size; the other two are limits of the result.
+- **Crossing cost**: Kraken's own recorded cost for that coin in the hour of the trade, half the gap between the two sides' fill prices for 1,000 USD, whatever it is; 40 bp if that hour has none.
+- **No trade into an empty book**: a coin is traded on a day only if its recorded cost one hour earlier was 40 bp or less, twice the list's own line. The same holds when that earlier hour has no recorded cost, and when the coin's mark price is missing or exactly what it was a day earlier, as it is when a contract is frozen. The sleeve then leaves the coin as it is, opening and closing nothing, until its next turn. A coin so blocked keeps its rank and its place; the next one does not take it. The rule does not hold back the closing of everything on the last day.
+- **A coin that leaves the list** is closed at its sleeves' next turns on which it may be traded.
+- **Funding**: Kraken's hourly funding on the position's value at the start of the day, paid by longs and received by shorts when positive, the reverse when negative.
+- **A contract removed while held** is closed that day at its last mark price and pays the fee plus 40 bp. A position whose price is missing keeps its last value and books the whole move when the price returns.
+- **Not charged**: slippage above 1,000 USD an order, forced liquidation, the gap between a USD contract and a EUR account.
 
 ## D5 — the data
 
 Two frozen sets, each with a manifest of file hashes, neither holding a row after 2026-03-31.
 
-- `kraken-usd-daily`: daily open, high, low, close and volume of every USD pair in Kraken's archive, from the base file and each quarterly file, so pairs dropped from later files stay in.
-- `kraken-futures-panel`: for each contract of D2, its opening and closing dates, the 01:00 UTC mark price of each day, the hourly recorded cost and the hourly funding.
+- `kraken-usd-daily`: daily open, high, low, close and volume of every USD pair in Kraken's archive, from the base file and each quarterly file, so most pairs dropped from later files stay in. The archive lacks the last quarter of a dropped pair, which touches eight listed coin-quarters (`LSK`, `WAVES`, `ANT`, `RNDR`, `MKR`, `AI16Z`, `MOVE`, `OM`; 490 of 98,304 coin-days). D3's rule for a missing bar keeps that gap from telling the model anything; the record names them.
+- `kraken-futures-panel`: for each contract of D2, its opening and closing dates, the open of the hourly mark candle stamped 01:00 UTC for each day, the hourly recorded cost, the hourly gap between contract and index, and the hourly funding as a share of the position's value.
 
-**Funding comes from Kraken's own export.** The public service answers for one year only; the help page offers all history as a file. Whether removed contracts are in it is not stated. Where a contract or an hour is missing, the stand-in is the hourly gap between the contract and its index divided by 24, the level that matched Kraken's funding over the months where both exist (a daily slope of 0.0425, against 1/24 = 0.0417). The record gives the share of coin-hours priced by the stand-in. If that share is above one fifth, it is an instrument finding (D8, row 1).
+**Funding comes from Kraken's own export.** The public service answers for one year only; the help page offers all history as a file, and does not say whether removed contracts are in it. They are 28.7 % of the listed coin-days, so this decides whether there is a trial:
+
+- **The file is opened and its contracts counted before anything else is built.** Where a contract or an hour is missing, the stand-in is the gap in the hour before the funding stamp, capped at ±12 %, divided by 24; an hour with neither takes the contract's mean over that quarter. The divisor is the level that matched Kraken's funding from 2025-12-10 to 2026-03-31 in the middle of 130 contracts (a daily slope of 0.0425, half of them between 0.035 and 0.046, against 1/24 = 0.0417); single contracts can be far off.
+- **If the file lacks more than a fifth of the listed coin-hours, the work stops and the owner chooses**: run on the stand-in, with the result also shown without any funding received from it, or close the family unrun.
 
 ## D6 — what is already known, and the case against
 
-- **The window is not fresh.** Every reader of this design has lived through it, the registry holds 68 records on overlapping history, and public studies of the same idea cover the same months. A pass is a reason to test forward, never proof.
-- **The project's earlier phase tried a close relative** (the public `zhaow-de/zcrypto` repository, iterations 21, 22 and 27). On 19 Binance coins with a five-day target and Qlib's 158 inputs, a tree model held long five and short five had a yearly Sharpe of −0.65 in 2022, +0.45 in 2023, −0.68 in 2024 and +0.47 in 2025, mean −0.10. It charged about 8 bp a side and neither funding nor tax, so it is weak evidence of the level; its sign still counts against this trial. The same ranking with a ridge was run long-only and did no better than trees.
+**This project has written the idea off twice.** Master plan §1, under "established — not re-litigated here": "Cross-sectional ML ranking inverted OOS in the 2025–26 bear (PBO ≈ 0.9+)". §5, at B3: "The prior phases refuted ML cross-sectional selection *and* the L/S quantile spread OOS." The early log (the public `zhaow-de/zcrypto` repository, iteration 22) says the long-and-short strategy "should not be built". This trial is a last fair test of a refuted idea, not a first look.
+
+- **What the early tests were.** 19 Binance coins, a five-day target, Qlib's 158 inputs and a tree model. Held long five and short five, the yearly Sharpe was −0.65 in 2022, +0.45 in 2023, −0.68 in 2024 and +0.47 in 2025, mean −0.10. It was the buy-only book that lost in 2025. They charged about 8 bp on each coin that came in, nothing on the one that left, and neither funding nor tax, so their level is weak evidence; their sign is not. A ridge on the same inputs was tried buy-only and did no better than the trees.
 - **The project's own momentum tilts** (records 60 to 62) were rejected on ten coins at 60 bp a side.
 - **Elsewhere**, careful public tests report rank correlations of 0.06 to 0.11 over one to ten days, and little of it left after costs; in the closest one the short side lost about 30 % a year.
-- **What is different here**: three to six times as many coins, the removed ones kept, each coin's own recorded cost, Kraken's own funding, longs and shorts together from the start, and a test whose power was measured before the trial.
-- **No input was chosen from a study that covers the window.**
+- **The window is not fresh.** The registry holds 68 records on overlapping history, and public studies of the idea cover the same months. A pass is a reason to test forward, never proof.
+- **Two thirds of it is a what-if.** Kraken opened futures to European clients on 2025-05-20; the owner could not have placed one trade of this book on the 597 days before, of 913.
+- **What is different here**: four and a half to six and a half times as many coins, most of the removed ones kept, each coin's own recorded cost, Kraken's own funding, and a test whose power was measured before the trial.
 
-## D7 — the one test
+## D7 — the test
 
-The daily net return is the book's price return less fee, crossing cost and funding. **The trial passes if its mean over 2023-10-01 to 2026-03-31 is above zero with a one-sided p below 0.05**, from a t-statistic whose standard error allows for ten days of carry-over (Newey and West, Bartlett weights, normal tail: t above 1.645). It is the same test the made-up data was judged by. One test, one number, one reading.
+**Day `t`** runs from 01:00 UTC on `t − 1` to 01:00 on `t`. Its net return is the book's price return over it, less that day's funding, less the fee and crossing cost of the trades at its end. The days are 2023-10-01, which holds only the first trades' cost, to 2026-03-31: 913.
+
+**The trial passes when both hold**, each read as a mean over its standard error, the error allowing for ten days of carry-over (Newey and West, Bartlett weights), and each above 1.645, the one-sided 5 % line:
+
+1. the mean daily net return;
+2. the mean of what is left of it after taking out the book's slope on the listed coins' average return, one slope for each of the four fits, fitted with one common mean.
+
+The second is there because equal money is not equal risk: a book long calm coins and short wild ones earns in any falling market without ranking anything.
 
 | # | The record reads | Verdict |
 | --- | --- | --- |
-| 1 | an instrument check of D8 fails | instrument finding: fix and repeat, no trial spent |
-| 2 | mean at or below zero | reject |
-| 3 | mean above zero, p at or above 0.05 | reject: one trial was bought and it did not pass |
-| 4 | mean above zero, p below 0.05 | pass: D10's next step opens |
+| 1 | a check of D8 fails | instrument finding: the command prints and stores the failed check alone, no return or any part of one; fix and repeat, no trial spent |
+| 2 | condition 1 fails | reject |
+| 3 | condition 1 holds, condition 2 fails | reject: market exposure, not ranking |
+| 4 | both hold | pass, stored as `park`: D10's next step opens, nothing is adopted |
+| 5 | a mistake in the data or the code is found after any return was seen | the trial is spent and its record stands; only the owner can order a corrected run, shown beside it and never in its place |
 
-**Beside it, deciding nothing**: the long side and the short side apart; each calendar year; price, fee, crossing cost and funding apart; the result with every cost half as high again; the part left after removing the book's exposure to the list's average return; the model's daily rank correlation; the worst day, the worst coin-day and the largest fall from a peak; turnover; the share of coin-days not traded; the probabilistic Sharpe ratio; and the two figures after tax.
+**Beside it, deciding nothing**: the long side and the short side apart; each calendar year; price, fee, crossing cost and funding apart; the result with every cost half as high again, and without any funding received; the four slopes; the result without its best coin; the model's daily rank correlation; the worst day, the worst coin-day and the largest fall from a peak; turnover; the share of coin-days not traded; and two figures after tax.
 
-**After tax.** Two figures, as master plan §11 asks: at 26.375 %, the flat rate, and at 47.475 %, the top income rate with the solidarity surcharge. Each calendar year's net gain is taxed, a year's loss is carried to later years, and costs and funding are taken as deductible. A flat tax on net gains makes a profit smaller and does not turn a loss into one, so it does not enter the test; it decides whether a pass is worth anything (D10). How the book would really be taxed is the Steuerberater's to say.
+**After tax.** At 26.375 %, the flat rate, and at 47.475 %, the top income rate with the solidarity surcharge, as master plan §11 asks for both. Each calendar year's net gain is taxed, a year's loss is carried to later years, and costs and funding are taken as deductible. How the book would really be taxed is the Steuerberater's to say. A tax on net gains makes a profit smaller; it does not change which side of zero it is on, so it is shown and not tested.
 
-## D8 — checks before the verdict counts
+## D8 — checks before any return is printed
 
-1. The list's count in each quarter equals the basis table's.
-2. On three made-up histories of the derivations page, the trial's own code gives the check script's daily net returns to within 1e-9, so that what is tested is what was measured.
-3. At least four fifths of the coin-hours held carry Kraken's own funding (D5).
-4. No row dated after 2026-03-31 is read, and no fit reads a target that ends after its cut.
+1. **The list**: its count in each quarter equals the basis table's.
+2. **The book**: on three made-up histories of the derivations page, the trial's own code gives the check script's daily net returns, and both of its test values, to within 1e-9. The rules a made-up history does not reach (a missing price, a coin that leaves the list while blocked, a missing bar) are each tested on a short series worked out by hand.
+3. **The clock**: on the real inputs, for three dates, changing every bar, price, cost and funding from that moment on leaves every earlier rank and order the same; and for the middle coin the close of bar `d` is nearer the mark price at 00:00 on `d + 1` than at 00:00 on `d`. A build that uses each bar one day early passed on 40 of 40 histories with nothing in them, so this check matters most.
+4. **The funding**: at least four fifths of the coin-hours held carry Kraken's own, or the owner has chosen otherwise under D5; and over the last year of the window it equals the public service's rate on every contract both hold.
+5. **The dates**: no row after 2026-03-31 is read.
 
 A ruleless subject prints the counts, the costs and these checks first, with no return in its output.
 
@@ -157,9 +183,9 @@ Family key `R1` in a new bucket `R`, coin ranking, budget **one**. `cli/registry
 
 ## D10 — what the verdict changes
 
-- **Pass**: nothing goes live. If both after-tax figures are above zero, the next step is a forward reading under its own spec: the frozen rule scored on prices from after this spec's hash, the only fresh evidence there is, since 2026-04-01 to 2026-12-09 is spent. If either is not, the trial has passed and the idea is still not worth pursuing at this size.
-- **Reject**: ranking these coins by price and volume alone is closed, with the family. The split between price, cost and funding says what killed it.
+- **Pass**: nothing goes live. The figure will be too high: in the made-up histories that passed, the middle one made 15.2 % of NAV a year, against 10.9 over all of them. Half of those that passed fell more than 7.5 % from a peak, where the plan's loss limits, not applied here, would have cut the size. New prices need about two years to give the same test an even chance at 0.05. The next step is a forward reading of the frozen rule on prices from after this spec's hash, under its own spec and the owner's word, since 2026-04-01 to 2026-12-09 is spent.
+- **Reject**: the family closes. What is ruled out is a strong and steady pattern, not a weak or changing one. The split between price, cost, funding and market exposure says what killed it.
 
 ## Out of scope
 
-Any live order, engine change or host; a buy-only book, which failed its own check; a second model, more inputs, another horizon, a sweep of any constant; `ohlc-rolling` and `data/ohlc-holdout-*`; stops and time stops, whose absence the worst-day figures show; fee tiers above the lowest.
+Any live order, engine change or host; a buy-only book, which failed its own check; a second model, more inputs, another horizon, a sweep of any constant; `ohlc-rolling` and `data/ohlc-holdout-*`; stops and loss limits, whose absence the worst-day figures show; fee tiers above the lowest.

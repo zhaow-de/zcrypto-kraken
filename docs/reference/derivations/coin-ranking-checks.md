@@ -6,41 +6,61 @@ The scripts and figures behind `docs/specs/00180-coin-ranking-trial-design.md`: 
 
 The table by quarter is in the spec's *The measured basis*. Beside it, from the same runs:
 
-- Alive in the window: 463 crypto perpetuals, 162 of them removed before 2026-04-01; 345 have a USD spot file, 92 of those removed before that day.
-- Cost a side of the listed coins, mean of the ten quarters from 2023Q4: 12.3 bp over the 90 days before the quarter, 24.4 inside it, 25.0 at 01:00 UTC inside it, 14.1 when no hour counts above 200. The no-trade rule brings the cost charged to 8.6 to 13.8 bp by quarter.
-- Mark prices: 691 of 98,873 listed coin-days repeat the day before's price exactly, nearly all in contracts frozen while a coin was renamed or merged.
+- Alive in the window: 463 crypto perpetuals, 162 of them removed before 2026-04-01. 118 have no USD spot file: 70 of the 162 and 48 of the 301 others.
+- Listed coin-days from 2023-10-01 to 2026-03-31: 98,304, of which 28,204 (28.7 %) belong to contracts Kraken has since removed.
+- Cost a side of the listed coins, mean of the ten quarters from 2023Q4: 12.3 bp over the 90 days before the quarter, 24.4 inside it, 25.0 at 01:00 UTC inside it, 14.1 when no hour counts above 200. On the coins and days the trial would trade, the no-trade rule brings the 01:00 cost from 20.7 to 11.6 bp, and to 8.6 to 13.8 by quarter.
+- Mark prices: 122 of the 98,304 listed coin-days repeat the day before's daily mark exactly, 115 of them `PF_FETUSD` during its merger.
+- Spot bars: 490 listed coin-days have none, in eight coin-quarters, because the archive lacks the last quarter of a dropped pair.
 - Funding against the gap between contract and index, 130 contracts where both exist: middle daily slope 0.0425, against 1/24 = 0.0417. Kraken's help page describes an eighth; an eighth does not fit. Single contracts can be far off.
+- Kraken's funding file, its header read at 2026-12-16T21:15:04Z and the file not fetched: `content-length: 109980750`, `last-modified: Thu, 10 Dec 2026 13:21:54 GMT`.
 
-## How often the design finds a planted pattern
+## How often the design finds a planted pattern, and how often it finds one that is not there
 
-Each made-up history has made-up coins on lists of the real lengths, each coin borrowing one real coin's spread, daily cost, blocked days and holding cost for the quarter. A hidden pattern, three of the 24 inputs with random signs, moves the next day's returns. Its strength is the rank correlation with the next five days' return that it adds over the same draws without it. The design then runs whole: yearly fits, seven sleeves, all costs, and the spec's own test. Seeds 6000 to 6059 for steady patterns at 0.05 and 0, 6100 to 6129 for the rest, ten histories a seed.
+Each made-up history has made-up coins on lists within four coins of the real lengths, each coin borrowing one real coin's spread, daily cost, untradable days and holding cost for the quarter. A hidden pattern, three of the 24 inputs with random signs, moves the next day's returns. Its strength is the rank correlation with the next five days' return that it adds over the same draws without it. The design then runs whole: yearly fits, seven sleeves, the hour's delay, all costs, the closing trades, and both of the spec's conditions. "Trend" is how much the average coin rises or falls a year, through the learning years and the test alike. Seeds 7000 to 7329, ten histories a seed.
 
-| Planted pattern | Histories | Found after costs | Found without costs | Found with dearer costs |
-| --- | ---: | ---: | ---: | ---: |
-| none | 600 | 0.008 | 0.043 | 0.000 |
-| 0.03, steady | 300 | 0.097 | 0.437 | 0.033 |
-| 0.05, steady | 600 | **0.570** | 0.880 | 0.228 |
-| 0.05, one of three parts replaced in January 2025 | 300 | 0.400 | 0.797 | 0.117 |
-| 0.05, one of three parts replaced every January | 300 | 0.117 | 0.493 | 0.027 |
-
-The error of the deciding rate is 0.020. "Dearer costs" is trading and holding cost paid half as high again and no holding cost received. The middle history, % a year of one side's money:
-
-| Planted pattern | Price return | Fee and crossing cost | Holding cost | Net | Net from 2025 on |
+| Planted pattern | Histories | Both conditions | First alone | First, without costs | First, dearer costs |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| none | -0.8 | 20.0 | 0.0 | -21.3 | -21.7 |
-| 0.03, steady | 22.4 | 20.2 | 0.4 | 1.7 | 0.6 |
-| 0.05, steady | 47.8 | 20.1 | 0.1 | 27.8 | 24.9 |
-| 0.05, one part replaced in January 2025 | 40.2 | 20.2 | 0.2 | 19.3 | 11.0 |
-| 0.05, one part replaced every January | 25.5 | 20.1 | 0.2 | 5.0 | -1.4 |
+| none | 600 | 0.000 | 0.003 | 0.038 | 0.000 |
+| none; trend -50 % | 300 | 0.000 | 0.070 | 0.223 | 0.017 |
+| none; trend +50 % | 300 | 0.000 | 0.053 | 0.147 | 0.020 |
+| none; trend -100 % | 200 | 0.010 | 0.335 | 0.540 | 0.190 |
+| none; trend +100 % | 200 | 0.005 | 0.410 | 0.615 | 0.215 |
+| 0.03, steady | 300 | 0.057 | 0.063 | 0.383 | 0.017 |
+| 0.05, steady | 600 | 0.570 | 0.593 | 0.873 | 0.268 |
+| 0.05, steady; trend -50 % | 200 | 0.490 | 0.575 | 0.845 | 0.315 |
+| 0.05, steady; trend +50 % | 200 | 0.565 | 0.645 | 0.930 | 0.290 |
+| 0.05, one of three parts replaced in January 2025 | 300 | 0.367 | 0.387 | 0.757 | 0.127 |
+| 0.05, one of three parts replaced every January | 300 | 0.103 | 0.130 | 0.447 | 0.037 |
 
-- The line, fixed before any rate was read: found in half the histories or more at 0.05, and in at most one in twenty at 0. Both hold. The second is easy to meet with costs on, so the rate without costs is the one that says the test is sound: 0.043, near the 0.05 it should be.
-- An independent reader rebuilt the book coin by coin, changed later prices to show that earlier forecasts do not move, and found 35 of its own 60 histories at 0.05. It also found a stablecoin and a currency on the list. They were dropped and the list's figures rebuilt; the test ran before that, with the two on it in six of the ten quarters, one coin among about a hundred, and the reader measured the same count with and without them.
+The error of the rate at 0.05 without a trend is 0.020. "Dearer costs" is trading cost, and holding cost paid, half as high again and no holding cost received. The middle history, % a year of one side's money, and its largest fall from a peak in % of NAV at the spec's size:
+
+| Planted pattern | Price return | Fee and crossing cost | Holding cost | Net | Net without the market's part | Largest fall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| none | -0.3 | 20.5 | 0.1 | -20.8 | -20.3 | 31.7 |
+| none; trend -50 % | 15.8 | 18.3 | 1.8 | -3.9 | -20.3 | 27.1 |
+| none; trend +50 % | 10.3 | 19.0 | -1.6 | -7.1 | -18.1 | 27.1 |
+| none; trend -100 % | 48.3 | 15.0 | 2.3 | 30.4 | -18.0 | 22.4 |
+| none; trend +100 % | 56.6 | 15.6 | -2.8 | 43.4 | -13.2 | 21.0 |
+| 0.03, steady | 19.2 | 20.6 | 0.3 | -0.9 | 0.2 | 19.2 |
+| 0.05, steady | 48.7 | 20.5 | 0.1 | 27.3 | 26.9 | 10.3 |
+| 0.05, steady; trend -50 % | 53.6 | 19.4 | 1.1 | 32.1 | 23.5 | 12.4 |
+| 0.05, steady; trend +50 % | 56.0 | 20.1 | -1.0 | 35.4 | 27.6 | 11.8 |
+| 0.05, one of three parts replaced in January 2025 | 38.8 | 20.3 | 0.1 | 18.1 | 18.7 | 11.7 |
+| 0.05, one of three parts replaced every January | 21.5 | 20.3 | 0.1 | -0.4 | 2.6 | 17.6 |
+
+- The line was written down before any rate of this form was read: both conditions met in half the histories or more at strength 0.05 without a trend, and in at most one in twenty with nothing planted, in every market tried.
+- Both hold: 0.570 at 0.05, and 0.000 to 0.010 with nothing planted, 3 of 1,600 histories in all. In a market falling 50 % a year the rate at 0.05 is 0.490, under a half; that row was fixed beforehand as one that decides nothing.
+- **What the design quotes from the same run.** Net at the spec's size, the middle history at 0.05: 10.9 % of NAV a year over all 600, 15.2 over the 342 that pass. Their largest fall from a peak goes past 7.5, 11 and 15 % in 70, 45 and 25 % of all, and in 52, 23 and 7 % of those that pass. The smaller of the two test values has a median of 1.82 over 2.5 years, so an even chance takes 2.0 years.
+- **The chance of a pass**, from one reader's odds (0.05 in 7 of 100 worlds, 0.03 in 18, none in 75): 0.07 × 0.570 + 0.18 × 0.057 + 0.75 × 0.002 = 0.052, 1 in 19; with the rates of a pattern a third of which is replaced every January (0.103, and 0.03 scaled alike), 0.011, 1 in 95.
+- **Why there are two conditions.** The form before this one had the first alone, and a made-up market with no trend. An independent reader gave the market a trend and found that empty histories then pass far more often than one in twenty: the model learns that wild coins do worse, shorts them, and a falling market pays. The second condition takes the market's part out.
+- **The forms tried.** On spot the idea failed its line (found 0.458). As futures, the first form that stood gave 0.537 for this book and 0.483, a fail, for buying alone. The form before this one, one condition and the same costs, gave 0.570. It rests on the no-trade rule, which was added when the true costs were seen and before its rate was read; the same reader measured 0.28 without it and 0.58 with it on 120 histories.
+- Two readers rebuilt parts of it independently: the book coin by coin; later prices changed to show that earlier forecasts do not move; and a bar used one day too early, which passes on 40 of 40 histories with nothing in them.
 - The pattern is made of the model's own inputs, so 0.05 here is a pattern the model can see whole.
-- The test trades at the close, not an hour later, and lets a removed contract drift to its sleeve's next turn. The reader put the two at 0.25 and 0.06 % a year.
+- The test says whether a pattern could be seen. It says nothing about whether one exists.
 
 ## Inputs, and how far this reproduces
 
-The fetched answers, the scripts and their outputs are kept on the workstation under `.local/three-ideas/design2/`, the made-up-data run and the shape file it read (`shells_paid.json`, from before two names left the list) under `.local/three-ideas/design/`, the older shape file (`panel_stats.json`) under `.local/three-ideas/checks/`, which have no custody copy. `pull_all.py`, `hourly_mark.py` and `minsize.py` fetch afresh, and the last reads the day it runs on; the others print their figures again from the kept files.
+The fetched answers, the scripts and their outputs are kept on the workstation under `.local/three-ideas/`: `design2/` for these scripts and the made-up-data run, `futures/` for the contract list, the instrument list and the first cost and funding pulls, `checks/` for the shape file (`panel_stats.json`). They have no custody copy. `tardis_pf.json` is the `PF_` part of the answer of `api.tardis.dev/v1/exchanges/cryptofacilities`, whose terms bar passing the data on, so counts alone stand here. `pull_all.py`, `hourly_mark.py` and `minsize.py` fetch afresh, and the last reads the day it runs on; the others print their figures again from the kept files.
 
 ## The scripts
 
@@ -248,25 +268,88 @@ for q, L in Q.items():
 pool = np.concatenate(pool); pool = (pool - pool.mean()) / pool.std(); np.save('resid.npy', np.random.default_rng(7).permutation(pool)); json.dump(out, open('shells.json', 'w')); print('own moves', len(pool), 'kurtosis', round(float((pool ** 4).mean()), 1), 'skew', round(float((pool ** 3).mean()), 2), 'largest', round(float(pool.max()), 1))
 ```
 
-### `paid.py`
+### `paid_final.py`
 
-Adds the cost at the hour of the trade and the days on which the no-trade rule blocks a coin. sha256 `32cb1588b216677c43ee26cadfd1f9aaa495b72c8310f5dc43449ce99b59ff00`.
+Adds, day by day, whether the coin may be traded, the cost at the hour of the trade, and whether its contract is gone. sha256 `683c8e656ed61ba7843214ea4bfb36c79de0911c97d28a485f2ae76c167eb8db`.
 
 ```python
-# Adds to each quarter's real coins, day by day, the cost at the hour of the trade and whether the hour before it allowed a trade. Costs only. Same coins and order as shells.py.
-import json, datetime as dt, numpy as np, re
-src = open('shells.py').read(); Q = json.load(open('lists.json')); U = json.load(open('universe.json')); C = json.load(open('cost_all.json')); J = json.load(open('shells.json')); P = {s: {int(k): v for k, v in x.items()} for s, x in json.load(open('mark.json')).items()}; D = dt.date; day = 86400; LINE = 40.0
-ts = lambda d: int(dt.datetime(d.year, d.month, d.day, tzinfo=dt.UTC).timestamp()); print('quarter | coins | days blocked % | average bp charged on allowed days | all days | by coin: calm fifth, wild fifth | dearest coin')
+# Each quarter's real coins, day by day: may it be traded (cost an hour before known and 40 bp or less, price there and not standing still), what the trade's own hour costs (40 bp if unrecorded), is the contract gone. Costs and dates only.
+import json, datetime as dt, numpy as np
+Q = json.load(open('lists.json')); U = json.load(open('universe.json')); C = json.load(open('cost_all.json')); J = json.load(open('shells.json')); P = {s: {int(k): v for k, v in x.items()} for s, x in json.load(open('mark.json')).items()}; D = dt.date; day = 86400; LINE = 40.0
+ts = lambda d: int(dt.datetime(d.year, d.month, d.day, tzinfo=dt.UTC).timestamp()); print('quarter | coins | coin-days not traded % | average bp charged when traded | the same coins and days without the rule')
 for q, f in J.items():
     s0 = D(int(q[:4]), 3 * int(q[5]) - 2, 1); e = (s0 + dt.timedelta(95)).replace(day=1); z, z1 = ts(s0), ts(e); rows = []
     for s in Q[q]:
-        last = ts(D.fromisoformat(U[s]['close'])) // day if U[s]['close'] else 10**9; p = np.array([P[s].get(d, np.nan) if d < last else np.nan for d in range(z // day - 1, z1 // day)]); r = p[1:] / p[:-1] - 1
+        last = ts(D.fromisoformat(U[s]['close'])) // day if U[s]['close'] else 10**9; dd = range(z // day, z1 // day); p = np.array([P[s].get(d, np.nan) if d < last else np.nan for d in range(z // day - 1, z1 // day)]); r = p[1:] / p[:-1] - 1
         if np.isfinite(r).sum() < 45 or (r == 0).sum() > .25 * np.isfinite(r).sum(): continue
-        c = C[s]; a = [c.get(str(d)) for d in range(z, z1, day)]; b = [c.get(str(d + 3600)) for d in range(z, z1, day)]; ok = [x is not None and x <= LINE and y is not None for x, y in zip(a, b)]
-        rows.append((float(np.nanstd(r)), ok, [y if y is not None else 0.0 for y in b]))
-    rows.sort(key=lambda x: x[0]); assert np.allclose([x[0] for x in rows], f['sd']); ok = np.array([x[1] for x in rows]); c = np.array([x[2] for x in rows]); f['ok'] = ok.tolist(); f['paid'] = c.tolist()
-    by = np.array([c[i][ok[i]].mean() if ok[i].any() else np.nan for i in range(len(rows))]); w = len(rows) // 5; print(q, '|', len(rows), '|', round(100 * float((~ok).mean()), 1), '|', round(float(c[ok].mean()), 1), '|', round(float(c.mean()), 1), '|', round(float(np.nanmean(by[:w])), 1), round(float(np.nanmean(by[-w:])), 1), '|', round(float(np.nanmax(by)), 1))
-json.dump(J, open('shells_paid.json', 'w'))
+        c = C[s]; a = [c.get(str(d * day)) for d in dd]; b = [c.get(str(d * day + 3600)) for d in dd]; gone = [d >= last for d in dd]; still = [d not in P[s] or P[s][d] == P[s].get(d - 1) for d in dd]
+        rows.append((float(np.nanstd(r)), [x is not None and x <= LINE and not g and not h for x, g, h in zip(a, gone, still)], [y if y is not None else LINE for y in b], gone, [y is not None and not g for y, g in zip(b, gone)]))
+    rows.sort(key=lambda x: x[0]); assert np.allclose([x[0] for x in rows], f['sd']); ok, c, gone, known = (np.array([x[i] for x in rows]) for i in (1, 2, 3, 4)); f |= {'ok': ok.tolist(), 'paid': c.tolist(), 'gone': gone.tolist()}
+    print(q, '|', len(rows), '|', round(100 * float((~ok).mean()), 1), '|', round(float(c[ok].mean()), 1), '|', round(float(c[known].mean()), 1))
+json.dump(J, open('shells_final.json', 'w'))
+```
+
+### `counts.py`
+
+Coin-days, those of contracts since removed, marks that stand still, spot bars missing, contracts left out. sha256 `142425577000ab8f8070f50984b6597c65dd727d36b4954a96579ff69e80f387`.
+
+```python
+# Counts over the list by quarter: coin-days, those of contracts since removed, marks that stand still, spot bars missing, and contracts left out for want of a spot file. Dates and counts only.
+import json, datetime as dt
+Q = json.load(open('lists.json')); U = json.load(open('universe.json')); P = {s: {int(k): v for k, v in x.items()} for s, x in json.load(open('mark.json')).items()}; X = {k: set(v) for k, v in json.load(open('spot_days.json')).items()}; D = dt.date; e0 = D(1970, 1, 1)
+tot = gone = 0; still = {}; miss = {}; lead = {}
+for q in Q:
+    if q < '2023Q4': continue
+    a = D(int(q[:4]), 3 * int(q[5]) - 2, 1); e = (a + dt.timedelta(95)).replace(day=1); n = r = 0
+    for s in Q[q]:
+        z = min(e, D.fromisoformat(U[s]['close'])) if U[s]['close'] else e; days = range((a - e0).days, (z - e0).days); n += len(days); r += len(days) * bool(U[s]['close'])
+        k = sum(d in P[s] and d - 1 in P[s] and P[s][d] == P[s][d - 1] for d in days); m = sum(d not in X[s] for d in days)
+        if k: still[s] = still.get(s, 0) + k
+        if m >= 10: miss[f'{s} {q}'] = m
+    tot += n; gone += r; lead[q] = round(100 * r / n)
+print('listed coin-days', tot, '| of contracts since removed', gone, f'{100 * gone / tot:.1f} %', lead); print('unchanged daily marks', sum(still.values()), still); print('spot bars missing while listed', sum(miss.values()), miss)
+R = [u for u in U.values() if u['close'] and u['close'] < '2026-04-01']; print('universe', len(U), 'removed before 2026-04-01', len(R), 'without a spot file', sum(not u['spot_first'] for u in R), '| others', len(U) - len(R), 'without', sum(not u['spot_first'] for u in U.values()) - sum(not u['spot_first'] for u in R))
+```
+
+### `panel_stats.py`
+
+The learning list's length, spread and co-movement by year. The names it leaves out stand below the scripts. sha256 `d94a630f7095f5d7211fd2f348db86510987911a2366c32c1f9f19a124abcefa`.
+
+```python
+# What the made-up data must look like: the wide USD list's shape to 2026-03-31. Spread and co-movement only; no signal, no forward return, no rule.
+import zipfile, io, csv, re, json, statistics as st, datetime as dt, collections, math, runpy
+from pathlib import Path
+import numpy as np
+src = Path('../wide_count.py').read_text(); SKIP = set(re.search(r"SKIP = set\('''(.*?)'''", src, re.S).group(1).split())
+R = Path('/mnt/zhao-crypto/kraken-ohlcvt-updates'); A, END = dt.date(2020, 6, 1), dt.date(2026, 3, 31)
+px = collections.defaultdict(dict); val = collections.defaultdict(dict)
+for z in [R / 'Kraken_OHLCVT.zip'] + sorted(p for p in R.glob('Kraken_OHLCVT_Q*.zip') if not re.search('Q[23]_2026', p.name)):
+    with zipfile.ZipFile(z) as f:
+        for n in f.namelist():
+            m = re.match(r'(?:.*/)?([A-Z0-9]+?)USD_1440\.csv$', n)
+            if not m or '__MACOSX' in n or m.group(1) in SKIP: continue
+            for r in csv.reader(io.TextIOWrapper(f.open(n))):
+                d = dt.datetime.fromtimestamp(int(float(r[0])), dt.UTC).date()
+                if A <= d <= END: px[m.group(1)][d] = float(r[4]); val[m.group(1)][d] = float(r[4]) * float(r[-2])
+out = {}; days = [A + dt.timedelta(i) for i in range((END - A).days + 1)]
+for y in range(2021, 2027):
+    # membership as it could have been known: each quarter's list from the 90 days before it
+    qs = []
+    for mth in (1, 4, 7, 10):
+        s = dt.date(y, mth, 1)
+        if s > END: continue
+        w = [s - dt.timedelta(i) for i in range(1, 91)]; e = min(END, (s + dt.timedelta(95)).replace(day=1) - dt.timedelta(1))
+        L = [c for c in val if sum(d in val[c] for d in w) >= 81 and st.median([val[c][d] for d in w if d in val[c]]) >= 1e5]; qs.append((s, e, L))
+    sd, xs, rho, kurt, acv, dead = [], [], [], [], [], 0
+    for s, e, L in qs:
+        ds = [d for d in days if s <= d <= e]
+        M = np.array([[math.log(px[c][d] / px[c][d - dt.timedelta(1)]) if d in px[c] and d - dt.timedelta(1) in px[c] else np.nan for d in ds] for c in L])
+        dead += sum(np.isnan(r[-10:]).all() for r in M); ok = M[~np.isnan(M).any(axis=1)]
+        sd += list(np.nanstd(M, axis=1)); xs.append(np.nanmedian(np.nanstd(M, axis=0))); C = np.corrcoef(ok); rho.append((C.sum() - len(C)) / (len(C) * (len(C) - 1)))
+        Z = (ok - ok.mean(1, keepdims=True)) / ok.std(1, keepdims=True); kurt.append(float(np.median((Z ** 4).mean(1)))); a = np.abs(Z); acv.append(float(np.median([np.corrcoef(r[:-1], r[1:])[0, 1] for r in a])))
+    out[y] = {'coins_by_quarter': [len(L) for *_, L in qs], 'daily_sd_quartiles': [round(float(x), 4) for x in np.nanquantile(sd, (.1, .25, .5, .75, .9))], 'across_coin_sd': round(float(np.mean(xs)), 4), 'mean_correlation': round(float(np.mean(rho)), 3), 'kurtosis': round(float(np.mean(kurt)), 1), 'abs_return_lag1': round(float(np.mean(acv)), 3), 'went_silent': int(dead)}
+    print(y, out[y], flush=True)
+json.dump(out, open('panel_stats.json', 'w'), indent=1)
 ```
 
 ### `hourly_mark.py`
@@ -320,14 +403,13 @@ for nav in (2500, 10000):
 m = I[L[0]].get('marginLevels') or I[L[0]].get('retailMarginLevels'); print(L[0], 'margin keys', [k for k in I[L[0]] if 'argin' in k], (m or [])[:1]); print(time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
 ```
 
-### `planted_design2.py`
+### `planted_final.py`
 
-The made-up-data test of the exact design, run from `.local/three-ideas/design/`. Its arguments: strength, seed, histories, output file, then steady, once or yearly. sha256 `873c66c0da4d2be8edd832c2ffcf94f366080954e203db483532fadd7ea1b2b5`.
+The made-up-data test of the design. Its arguments: strength, seed, histories, output file, then steady, once or yearly, then the average coin's trend a year. sha256 `a0457ac2a2870be8fbdad56eaeda7b342ccbdbd818a0fdeebcc05391d35d2e05`.
 
 ```python
-# The futures check: can the planned ranking model find a known pattern in made-up data, traded and held as futures? plan.md fixes the choices.
-# The exact design (choices.md) on made-up prices, from the corrected check: true lists, each made-up coin borrowing one real coin's spread, cost and holding cost.
-# usage: planted_design.py <strength> <seed> <histories> <outfile> [steady|once|yearly]
+# The design of spec 00180 on made-up prices: real list lengths, each made-up coin borrowing one real coin's spread, daily cost, untradable days and holding cost for the quarter.
+# usage: planted_final.py <strength> <seed> <histories> <outfile> [steady|once|yearly] [yearly trend of the average coin, as a share of its price, e.g. -0.5]
 import datetime as dt
 import json
 import sys
@@ -335,9 +417,9 @@ import sys
 import numpy as np
 
 IC, SEED, H, OUT = float(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
-DRIFT = sys.argv[5] if len(sys.argv) > 5 else 'steady'
+DRIFT = sys.argv[5] if len(sys.argv) > 5 else 'steady'; TREND = float(sys.argv[6]) / 365 if len(sys.argv) > 6 else 0.0
 S = {int(k): v for k, v in json.load(open('../checks/panel_stats.json')).items()}
-J = json.load(open(sys.argv[6] if len(sys.argv) > 6 else 'shells_paid.json')); pool = np.load('resid.npy')
+J = json.load(open('shells_final.json')); pool = np.load('resid.npy')
 rng = np.random.default_rng([SEED, int(IC * 1000), 99])
 D0, D1 = dt.date(2020, 9, 1), dt.date(2026, 3, 31)
 days = [D0 + dt.timedelta(i) for i in range((D1 - D0).days + 1)]
@@ -362,15 +444,15 @@ def wide(q):
     return [q[0] * 0.85, *q, q[-1] * 1.25]
 
 
-sd_q, rho_q, cost_q = [], [], []
+sd_q, rho_q = [], []
 for x in qs:
     f = J.get(x); y = max(2021, int(x[:4])); at = (u * (f or J['2023Q4'])['coins']).astype(int)
     sd_q.append(np.array(f['sd'])[at] if f else np.interp(u, [0, .1, .25, .5, .75, .9, 1], wide(S[y]['daily_sd_quartiles'])))
-    rho_q.append(f['corr'] if f else S[y]['mean_correlation']); cost_q.append(np.array((f or J['2023Q4'])['cost'])[at] / 1e4)
+    rho_q.append(f['corr'] if f else S[y]['mean_correlation'])
 
 
 def rankz(x, m):  # rank across the day's members, scaled to mean 0, sd 1; 0 outside the list
-    r = np.argsort(np.argsort(np.where(m, x, np.inf), -1), -1).astype(float)
+    r = np.argsort(np.argsort(np.where(m, x, np.inf), -1, kind='stable'), -1).astype(float)
     n = m.sum(-1, keepdims=True)
     return np.where(m, (r - (n - 1) / 2) / np.sqrt((n * n - 1) / 12), 0.0)
 
@@ -417,7 +499,7 @@ def run(k_h, seed, full=True):
     for t in range(-W, T):
         q = qi[max(t, 0)]; sd = sd_q[q]; rho = rho_q[q]
         h = 0.9 * h + 0.3 * np.sqrt(1 - 0.81) * g.standard_normal((H, 1)); vol = np.exp(h - 0.09)
-        mk = g.standard_t(8, (H, 1)) / np.sqrt(8 / 6); own = pool[g.integers(0, len(pool), (H, M))]
+        mk = g.standard_t(8, (H, 1)) / np.sqrt(8 / 6) + TREND / (np.median(sd) * np.sqrt(rho)) / vol; own = pool[g.integers(0, len(pool), (H, M))]
         p = np.clip(sd * (np.sqrt(rho) * vol * mk + np.sqrt(1 - rho) * (vol * own + k_h[:, None] * s)), -0.9, 5.0)
         r = np.log1p(p)
         lv = 0.8 * lv + 0.35 * g.standard_normal((H, M)) + 0.15 * (np.abs(r) / sd - 0.8)
@@ -430,7 +512,7 @@ def run(k_h, seed, full=True):
         if full:
             XS[t] = np.stack([rankz(x, QS[t]) for x in f], -1)
         if full and t >= first - 1:
-            XF[t] = np.stack([rankz(x, QF[t]) for x in f], -1)
+            XF[t] = np.stack([rankz(x, QF[min(t + 1, T - 1)]) for x in f], -1)  # ranked over the list of the day it is traded on
         y = yr[t] - 2020; fa = np.take_along_axis(np.stack(f, 1), pick[:, y][:, :, None], 1)
         raw = (rankz(fa, U[:, None, :]) * sign[:, y][:, :, None]).sum(1)
         n = U.sum(-1, keepdims=True); mu = raw.sum(-1, keepdims=True) / n
@@ -475,35 +557,35 @@ for t in range(20, T):
     sd20[t] = np.log1p(R[t - 19:t + 1]).std(0)
 Yt = np.clip(Y / (sd20 + 1e-9), -8, 8); P = np.zeros(R.shape, np.float32)
 cuts = [first, *[days.index(dt.date(y, 1, 1)) for y in (2024, 2025, 2026)], T]
-for a, b in zip(cuts, cuts[1:]):
+for a, b in zip(cuts, cuts[1:]):  # P[D]: the forecast traded on day D, from the close before it
     for hh in range(H):
         m = QS[start:a - 5, hh]; x = XS[start:a - 5, hh][m].astype(float); z = Yt[start:a - 5, hh][m]
-        w = np.linalg.solve(x.T @ x + 0.1 * len(x) * np.eye(F), x.T @ (z - z.mean()))
-        lo = a - 1 if a == first else a; P[lo:b, hh] = XF[lo:b, hh] @ w
+        w = np.linalg.solve(x.T @ x + 0.1 * len(x) * np.eye(F), x.T @ (z - z.mean())); P[a:b, hh] = XF[a - 1:b - 1, hh] @ w
 
-hold = np.zeros(R.shape); paid = np.zeros(R.shape); ok = np.ones(R.shape, bool)  # the borrowed coin's own holding cost, cost at the hour of the trade and whether it may be traded, day by day
+hold, paid = np.zeros(R.shape), np.zeros(R.shape); ok, gone = np.ones(R.shape, bool), np.zeros(R.shape, bool)  # the borrowed coin's holding cost, cost at the hour of the trade, whether it may be traded, whether it is gone
 for t in range(first, T):
-    f = J[lab[t]]; hold[t] = np.array(f['hold'])[(u * f['coins']).astype(int), (days[t] - dt.date(days[t].year, 3 * ((days[t].month - 1) // 3) + 1, 1)).days]
-    at = (u * f['coins']).astype(int); nxt = min((days[t] - dt.date(days[t].year, 3 * ((days[t].month - 1) // 3) + 1, 1)).days + 1, len(f['ok'][0]) - 1)  # traded one hour into the next day
-    paid[t] = np.array(f['paid'])[at, nxt] / 1e4; ok[t] = np.array(f['ok'])[at, nxt]
+    f = J[lab[t]]; at = (u * f['coins']).astype(int); j = (days[t] - dt.date(days[t].year, 3 * ((days[t].month - 1) // 3) + 1, 1)).days
+    hold[t] = np.array(f['hold'])[at, j]; paid[t] = np.array(f['paid'])[at, j] / 1e4; ok[t] = np.array(f['ok'])[at, j]; gone[t] = np.array(f['gone'])[at, j]
+lr = np.log1p(R); B = np.expm1(23 / 24 * lr + 1 / 24 * np.concatenate([lr[1:], np.zeros((1, H, M))]))  # from 01:00 on day D to 01:00 on D+1
 
 
-def book(target):  # seven sleeves, one renewed at each close; per day and history: plain return, money traded, own crossing cost, holding cost
+def fifths(D):
+    m = QF[D] & ~gone[D]; n = np.maximum(1, np.round(m.sum(-1) / 5)).astype(int)[:, None]
+    hi = np.argsort(np.argsort(-np.where(m, P[D], -np.inf), -1, kind='stable'), -1) < n; lo = np.argsort(np.argsort(np.where(m, P[D], np.inf), -1, kind='stable'), -1) < n
+    return (hi.astype(float) - lo) / n
+
+
+def book():  # per day and history: price return, money traded, crossing cost, holding cost
     w = np.zeros((7, H, M)); o = np.zeros((4, T - first, H))
-    for i, t in enumerate(range(first, T)):
-        o[0, i] = (w * R[t]).sum(-1).mean(0); o[3, i] = (w * hold[t]).sum(-1).mean(0)
-        w = w * (1 + R[t]); n = np.where(ok[t], target(t), w[t % 7]); d = np.abs(n - w[t % 7]) / 7
-        o[1, i] = d.sum(-1); o[2, i] = (d * paid[t]).sum(-1); w[t % 7] = n
+    for i, D in enumerate(range(first, T)):
+        if i:
+            o[0, i] = (w * B[D - 1]).sum(-1).mean(0); o[3, i] = (w * hold[D - 1]).sum(-1).mean(0); w = w * (1 + B[D - 1])
+        if D == T - 1:
+            g = np.abs(w).sum(0) / 7; o[1, i] = g.sum(-1); o[2, i] = (g * np.where(gone[D], 40e-4, paid[D])).sum(-1); break
+        g = np.where(gone[D], np.abs(w).sum(0), 0) / 7; w = np.where(gone[D], 0.0, w)
+        n = np.where(ok[D], fifths(D), w[D % 7]); d = np.abs(n - w[D % 7]) / 7
+        o[1, i] = (d + g).sum(-1); o[2, i] = (d * paid[D] + g * 40e-4).sum(-1); w[D % 7] = n
     return o
-
-
-def fifth(score, short):
-    def f(t):
-        m = QF[t]; n = np.maximum(1, np.round(m.sum(-1) / 5)).astype(int)[:, None]
-        hi = np.argsort(np.argsort(-np.where(m, score[t], -np.inf), -1), -1) < n
-        lo = np.argsort(np.argsort(np.where(m, score[t], np.inf), -1), -1) < n
-        return (hi.astype(float) - lo if short else hi.astype(float)) / n
-    return f
 
 
 def tstat(d):  # mean over its error with 10 days of carry-over (Bartlett weights)
@@ -513,30 +595,64 @@ def tstat(d):  # mean over its error with 10 days of carry-over (Bartlett weight
     return d.mean(0) / np.sqrt(v) * n
 
 
-res = {'ic': IC, 'seed': SEED, 'drift': DRIFT, 'added_ic': (true - own_base).tolist(), 'model_ic': ic(P, R).tolist()}
-o = book(fifth(P, True)); half = days.index(dt.date(2025, 1, 1)) - first; ones = np.ones(H, bool)
-tr = 5e-4 * o[1] + o[2]; net = o[0] - tr - o[3]; worse = o[0] - 1.5 * tr - np.maximum(o[3], 0) * 1.5 - np.minimum(o[3], 0) * 0
-res |= {k: v.tolist() for k, v in {'bare': tstat(o[0]), 't': tstat(net), 't_stress': tstat(worse), 'net_2025on': net[half:].mean(0) * 365, 'net': net.mean(0) * 365, 'gross': o[0].mean(0) * 365, 'trade': tr.mean(0) * 365, 'hold': o[3].mean(0) * 365, 'traded': o[1].mean(0) * 365, 'sd': net.std(0) * 365 ** .5}.items()}
-eq = np.cumsum(net, 0) * 0.4; res['drawdown'] = (np.maximum.accumulate(eq, 0) - eq).max(0).tolist(); json.dump(res, open(OUT, 'w'))
+o = book(); tr = 5e-4 * o[1] + o[2]; net = o[0] - tr - o[3]; y = yr[first:]
+mkt = np.stack([np.zeros(H)] + [np.where(QF[D], B[D], 0).sum(-1) / QF[D].sum(-1) for D in range(first, T - 1)]); rest = np.zeros(net.shape); slope = []
+for hh in range(H):  # what is left without the book's slope on the list's average return, one slope a fit
+    x = np.column_stack([np.ones(len(y))] + [mkt[:, hh] * (y == a) for a in (2023, 2024, 2025, 2026)]); b = np.linalg.lstsq(x, net[:, hh], rcond=None)[0]; rest[:, hh] = net[:, hh] - x[:, 1:] @ b[1:]; slope.append(b[1:].tolist())
+model = np.stack([(rankz(P[i + 1], QF[i + 1]) * rankz(np.nan_to_num(z5[i]), QF[i + 1])).sum(-1) / QF[i + 1].sum(-1) for z5 in [fwd5(R, QF)] for i in range(first - 1, T - 7)]).mean(0)
+worse = o[0] - 1.5 * tr - np.where(o[3] > 0, 1.5 * o[3], 0); eq = np.cumsum(net, 0) * 0.4
+res = {'ic': IC, 'seed': SEED, 'drift': DRIFT, 'trend': TREND * 365, 'added_ic': (true - own_base).tolist(), 'model_ic': model.tolist(), 'slope': slope}
+res |= {k: v.tolist() for k, v in {'t': tstat(net), 't_rest': tstat(rest), 'bare': tstat(o[0]), 't_worse': tstat(worse), 'net': net.mean(0) * 365, 'rest': rest.mean(0) * 365, 'gross': o[0].mean(0) * 365, 'trade': tr.mean(0) * 365, 'hold': o[3].mean(0) * 365, 'traded': o[1].mean(0) * 365, 'sd': net.std(0) * 365 ** .5, 'market': mkt.mean(0) * 365, 'drawdown': (np.maximum.accumulate(np.maximum(eq, 0), 0) - eq).max(0)}.items()}
+json.dump(res, open(OUT, 'w'))
 ```
 
-### `read_design.py`
+### `read_final.py`
 
-Reads that test's output files. sha256 `24d9bab703c0bfd4d072cce577dffae5c464b6726e94e3d1bb587ee6b436bc32`.
+Reads that test's output files by the line fixed before it ran. sha256 `6c2cd7da4c332cb435a608eee9b6dc24975f2cafe32ea0a5fd461a3c31c79b4c`.
 
 ```python
-# Reads simd/. Written before any pass rate of the design was read. The line that decides: found at 0.05, steady, 0.5 or more; false at 0, 0.05 or less. The rest is shown.
+# Reads simf/ by the line written in choices.md before any rate of this form was read: both conditions at 0.05 without a trend in half or more; with nothing planted at most one in twenty in every market.
 import collections, glob, json, math, statistics as st
-G = collections.defaultdict(lambda: collections.defaultdict(list)); files = sorted(glob.glob('simd/*.json'))
+G = collections.defaultdict(lambda: collections.defaultdict(list)); files = sorted(glob.glob('simf/*.json'))
 for f in files:
-    d = json.load(open(f)); g = G[(d['drift'], d['ic'])]
+    d = json.load(open(f)); g = G[(d['ic'], d['drift'], round(d['trend'], 2))]
     for k, v in d.items():
         if isinstance(v, list): g[k] += v
-print('files', len(files), 'histories', sum(len(g['t']) for g in G.values()))
-rate = lambda v: sum(x > 1.645 for x in v) / len(v)
+print('files', len(files), 'histories', sum(len(g['t']) for g in G.values())); R = {}; med = lambda v: round(100 * st.median(v), 1)
 for key in sorted(G, key=str):
-    g = G[key]; n = len(g['t']); p = rate(g['t'])
-    print(key, 'n', n, '| FOUND', round(p, 3), '+-', round(math.sqrt(p * (1 - p) / n), 3), '| no costs', round(rate(g['bare']), 3), '| costs and holding half as dear again', round(rate(g['t_stress']), 3), '| finite', all(map(math.isfinite, g['t'])))
-    m = {k: round(100 * st.median(g[k]), 1) for k in ('gross', 'trade', 'hold', 'net', 'net_2025on', 'sd', 'drawdown')}
-    print('   median, % a year at 1.0 a side (drawdown: % of NAV at 0.4):', m, '| at 0.4 a side net', round(0.4 * m['net'], 1), 'after 26.375 % tax', round(0.4 * m['net'] * (1 - .26375 * (m['net'] > 0)), 1), '| money traded, times a year', round(st.median(g['traded']), 0), '| adds', round(st.mean(g['added_ic']), 4), 'model', round(st.mean(g['model_ic']), 4))
+    g = G[key]; n = len(g['t']); one = [x > 1.645 for x in g['t']]; both = [a and b > 1.645 for a, b in zip(one, g['t_rest'])]; R[key] = p = sum(both) / n; w = [x for x, b in zip(g['net'], both) if b]
+    print(key, 'n', n, '| BOTH', round(p, 3), '+-', round(math.sqrt(p * (1 - p) / n), 3), '| first alone', round(sum(one) / n, 3), '| no costs', round(sum(x > 1.645 for x in g['bare']) / n, 3), '| dearer costs, first alone', round(sum(x > 1.645 for x in g['t_worse']) / n, 3), '| finite', all(map(math.isfinite, g['t'] + g['t_rest'])))
+    print('   middle history, % a year at 1.0 a side:', {k: med(g[k]) for k in ('gross', 'trade', 'hold', 'net', 'rest', 'sd', 'market')}, '| fall from a peak, % of NAV at 0.4:', med(g['drawdown']), 'over 7.5 %', round(sum(x > .075 for x in g['drawdown']) / n, 2), '| net at 0.4', round(40 * st.median(g['net']), 1), 'among passes', round(40 * st.median(w), 1) if w else None, '| money traded', round(st.median(g['traded'])), '| adds', round(st.mean(g['added_ic']), 4), 'model', round(st.mean(g['model_ic']), 4))
+print('FOUND', R[(0.05, 'steady', 0.0)] >= .5, '| FALSE', max(v for k, v in R.items() if k[0] == 0) <= .05)
 ```
+
+### `tables.py`
+
+Writes this page's two tables from them. sha256 `419c36b7868e926270f73e0e14e45f0cbc217417e6a3b6754933ddacd41d628d`.
+
+```python
+# Fills the page's tables from simf/, so that no figure is typed.
+import collections, glob, json, math, statistics as st
+G = collections.defaultdict(lambda: collections.defaultdict(list))
+for f in sorted(glob.glob('simf/*.json')):
+    d = json.load(open(f)); g = G[(d['ic'], d['drift'], round(d['trend'], 2))]
+    for k, v in d.items():
+        if isinstance(v, list): g[k] += v
+name = {'steady': 'steady', 'once': 'one of three parts replaced in January 2025', 'yearly': 'one of three parts replaced every January'}
+rows = [(0.0, 'steady', t) for t in (0.0, -0.5, 0.5, -1.0, 1.0)] + [(0.03, 'steady', 0.0), (0.05, 'steady', 0.0), (0.05, 'steady', -0.5), (0.05, 'steady', 0.5), (0.05, 'once', 0.0), (0.05, 'yearly', 0.0)]
+assert set(rows) == set(G), set(G) ^ set(rows)
+lab = lambda k: (f'{k[0]}, {name[k[1]]}' if k[0] else 'none') + (f'; trend {k[2] * 100:+.0f} %' if k[2] else ''); hi = 1.645; sh = lambda v: sum(v) / len(v)
+out = ['| Planted pattern | Histories | Both conditions | First alone | First, without costs | First, dearer costs |', '| --- | ---: | ---: | ---: | ---: | ---: |']
+for k in rows:
+    g = G[k]; out.append(f"| {lab(k)} | {len(g['t'])} | {sh([a > hi and b > hi for a, b in zip(g['t'], g['t_rest'])]):.3f} | {sh([a > hi for a in g['t']]):.3f} | {sh([a > hi for a in g['bare']]):.3f} | {sh([a > hi for a in g['t_worse']]):.3f} |")
+k0 = (0.05, 'steady', 0.0); p = sh([a > hi and b > hi for a, b in zip(G[k0]['t'], G[k0]['t_rest'])]); n = len(G[k0]['t'])
+out += ['', f'The error of the rate at 0.05 without a trend is {math.sqrt(p * (1 - p) / n):.3f}. "Dearer costs" is trading cost, and holding cost paid, half as high again and no holding cost received. The middle history, % a year of one side\'s money, and its largest fall from a peak in % of NAV at the spec\'s size:', '', '| Planted pattern | Price return | Fee and crossing cost | Holding cost | Net | Net without the market\'s part | Largest fall |', '| --- | ---: | ---: | ---: | ---: | ---: | ---: |']
+m = lambda v: f'{100 * st.median(v):.1f}'
+for k in rows:
+    g = G[k]; out.append(f"| {lab(k)} | {m(g['gross'])} | {m(g['trade'])} | {m(g['hold'])} | {m(g['net'])} | {m(g['rest'])} | {m(g['drawdown'])} |")
+open('tables.md', 'w').write('\n'.join(out) + '\n'); print('\n'.join(out))
+```
+
+## The names left out of the learning list
+
+`USD` `EUR` `GBP` `CHF` `CAD` `AUD` `JPY` `USDT` `USDC` `USDG` `USDD` `USDS` `USDE` `USDQ` `USDR` `DAI` `PYUSD` `RLUSD` `TUSD` `UST` `USTC` `EURT` `EURC` `EURQ` `EURR` `EUROP` `EURI` `EURS` `GUSD` `BUSD` `FRAX` `FDUSD` `USD1` `USAT` `MIM` `LUSD` `PAXG` `XAUT` `TBTC` `WBTC` `CBBTC` `KBTC` `LSETH` `METH` `CMETH` `STETH` `WSTETH` `CBETH` `RETH` `MSOL` `JITOSOL` `BSOL` `WETH` `WAXL` `ETH2` `LUNA2` `AUDT` `CADT` `GHO` `RAI` `SUSD`
