@@ -60,7 +60,7 @@ The rule: each day, the logarithm of taker-buy over taker-sell value across the 
 
 ## Inputs, and how far this reproduces
 
-The fetched answers and the scripts are under `.local/kept-from-tmp/down-market/`; the captured trades are the NAS's, their daily sums in the kept `kraken_flow.json`. From those files the six scripts that fetch nothing print the figures above, `table.py` without the 5 bp fee. `pull.py`, `tradfi.py`, `flow.py` and four rows of `fund.py` fetch afresh.
+The fetched answers and scripts are under `.local/kept-from-tmp/down-market/`; the captured trades are the NAS's, their daily sums in `kraken_flow.json`. From those files the six scripts that fetch nothing print the figures above, `fund.py` BTC's and the monthly funding. `pull.py`, `tradfi.py`, `flow.py` and four rows of `fund.py` fetch afresh.
 
 ## The scripts
 
@@ -214,7 +214,7 @@ for bill in (3.0,4.0):
 
 ### `tables.py`
 
-Prints the two cost tables above, the contracts' names aside. sha256 `9a8aa1ef1fa9b3ba95d90add2bed6f944f4306af00348ed1b81a355d0733b980`, run beside `pull.py`'s and `tradfi.py`'s answers.
+Prints the two cost tables above, the Market column aside. sha256 `9a8aa1ef1fa9b3ba95d90add2bed6f944f4306af00348ed1b81a355d0733b980`, run beside `pull.py`'s and `tradfi.py`'s answers.
 
 ```python
 # Prints the derivations page's two cost tables from cost.json and tradfi.json, the 5 bp fee added.
