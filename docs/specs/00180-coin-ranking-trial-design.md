@@ -1,14 +1,14 @@
 # Ranking Kraken's perpetual coins with a 24-input linear model, long the top fifth and short the bottom fifth — one trial, judged against zero
 
-**Status.** A design for the owner to approve; nothing of it has run on real prices. Iteration `iter-221`, branch `feat/iter-221-coin-ranking`, a new family `R1` in a new bucket `R` with a budget of one (D9). The owner's word on 2026-12-16, before the check of the idea on made-up prices was read: "if it survives the check, write the one-trial design, override any budget limit". It survived, so this is that design; the word lifts the budget and does not approve the run. The question: **does a daily ranking of Kraken's liquid perpetual contracts by price and volume alone earn more than it costs to trade and to hold, beyond what the market itself gives?** The rule, the data and the pass mark are fixed by this spec's sha256 before any return of the rule on real prices is computed. A no closes the family because one trial was bought, not because the idea is disproved.
+**Status.** A design for the owner to approve; nothing of it has run on real prices. Iteration `iter-221`, branch `feat/iter-221-coin-ranking`, a new family `R1` in a new bucket `R` with a budget of one (D9). The owner's word on 2026-12-16, before the check of the idea on made-up prices was read: "if it survives the check, write the one-trial design, override any budget limit". It survived, so this is that design; the word lifts the budget and does not approve the run. The same day the owner said yes to the funding download and to building the code "without running it". The question: **does a daily ranking of Kraken's liquid perpetual contracts by price and volume alone earn more than it costs to trade and to hold, beyond what the market itself gives?** The rule, the data and the pass mark are fixed by this spec's sha256 before any return of the rule on real prices is computed. A no closes the family because one trial was bought, not because the idea is disproved.
 
 ## What only the owner can grant
 
-The first yes costs no trial:
+The first yes cost no trial and is given:
 
-1. **One download and the build.** Kraken's own file of funding rates since inception, a public zip of 109,980,750 bytes that needs no login. It is opened and counted before anything else is built, because it can end the trial by itself (D5).
+1. **One download and the build.** Kraken's own file of funding rates since inception, a public zip of 109,980,750 bytes that needs no login. It was opened and counted before anything was built, and it covers the trial (D5).
 
-The second yes spends the trial, and is asked again when the code is built, read and checked:
+The second yes spends the trial, and is asked when the code is built, read and checked:
 
 2. **The run**, under these rulings, for this one backtest and nothing live:
    - **The short rules.** `[iter-218]` in `10.phase4-decisions.md` already lets a backtest hold a short and price a Kraken future. It does not lift master plan §4 (standing market-neutral books are "economically dead at this venue/size"), §5 (B3 never shorts a single alt; market-neutral books with margined legs are out of scope) or §10 (shorts in the core tier alone, entered only in a confirmed bear, with a hard stop and a time stop, "never a mirror-image book"). This book breaks each of them.
@@ -127,12 +127,13 @@ One ridge regression over all coins together, the one the made-up-price checks r
 Two frozen sets, each with a manifest of file hashes, neither holding a row after 2026-03-31.
 
 - `kraken-usd-daily`: daily open, high, low, close and volume of every USD pair in Kraken's archive, from the base file and each quarterly file, so most pairs dropped from later files stay in. The archive lacks the last quarter of a dropped pair, which touches eight listed coin-quarters (`LSK`, `WAVES`, `ANT`, `RNDR`, `MKR`, `AI16Z`, `MOVE`, `OM`; 490 of 98,304 coin-days). D3's rule for a missing bar keeps that gap from telling the model anything; the record names them.
-- `kraken-futures-panel`: for each contract of D2, its opening and closing dates, the open of the hourly mark candle stamped 01:00 UTC for each day, the hourly recorded cost, the hourly gap between contract and index, and the hourly funding as a share of the position's value.
+- `kraken-futures-panel`: for each contract of D2, its opening and closing dates, the open of the hourly mark candle stamped 01:00 UTC for each day, the hourly recorded cost, and the hourly funding as a share of the position's value.
 
-**Funding comes from Kraken's own export.** The public service answers for one year only; the help page offers all history as a file, and does not say whether removed contracts are in it. They are 28.7 % of the listed coin-days, so this decides whether there is a trial:
+**Funding is Kraken's own, for 99.8 % of the listed coin-hours.** Counted on 2026-12-16, before anything was built:
 
-- **The file is opened and its contracts counted before anything else is built.** Where a contract or an hour is missing, the stand-in is the gap in the hour before the funding stamp, capped at ±12 %, divided by 24; an hour with neither takes the contract's mean over that quarter, and 0 if it has none. The divisor is the level that matched Kraken's funding from 2025-12-10 to 2026-03-31 in the middle of 130 contracts (a daily slope of 0.0425, half of them between 0.035 and 0.046, against 1/24 = 0.0417); single contracts can be far off.
-- **If the file lacks more than a fifth of the listed coin-hours, the work stops and the owner chooses**: run on the stand-in, with the result also shown without any funding received from it, or close the family unrun.
+- **The export** (`funding.zip`, sha256 `65ba6712a6ab657389d2795d3ed77bedb4270841dfe711147ae9df16e366edab`) holds 480 contracts, among them all 195 ever listed here and all 80 of those since removed. It ends on 2026-02-01 at 00:00 UTC and covers 93.5 % of the 2,359,296 listed coin-hours.
+- **The public service** still answers for removed contracts and reaches back to 2025-12-10, so it fills the rest. On the 180,776 hours both hold, the two give the same number every time, at the same stamp.
+- **The stand-in** is needed for 4,107 coin-hours, 2,772 of them `PF_FETUSD` around its merger: the contract's mean funding over that quarter, and 0 if it has none.
 
 ## D6 — what is already known, and the case against
 
@@ -173,7 +174,7 @@ The second is there because equal money is not equal risk: a book long calm coin
 1. **The list**: its count in each quarter equals the basis table's.
 2. **The book**: on three made-up histories of the derivations page, the trial's own code, at 1.0 a side and with a closed contract keeping its place in the ranks and in the list's average as the script has it, gives the check script's daily net returns, and both of its test values, to within 1e-9. The rules a made-up history does not reach (a closed contract out of the ranks, a missing price, a coin that leaves the list while blocked, a missing bar) are each tested on a short series worked out by hand.
 3. **The clock**: on the real inputs, for three dates, changing every bar, price, cost and funding from that moment on leaves every earlier rank and order the same; and for the middle coin the close of bar `d` is nearer the 01:00 mark price of `d + 1` than that of `d`, one hour away against 23. A build that uses each bar one day early passed on 40 of 40 histories with nothing in them, so this check matters most.
-4. **The funding**: at least four fifths of the listed coin-hours carry Kraken's own, or the owner has chosen otherwise under D5; and from 2025-12-10 to 2026-03-31 it equals the public service's rate, as the kept first pull has it, that file named by hash in the panel's manifest, on every contract and hour both hold.
+4. **The funding**: Kraken's own covers at least 99 % of the listed coin-hours, and the export and the public service give the same number on every contract and hour both hold. The freezer refuses to write the set otherwise.
 5. **The dates**: no row after 2026-03-31 is read.
 
 A ruleless subject prints the counts, the costs and these checks first, with no return in its output.

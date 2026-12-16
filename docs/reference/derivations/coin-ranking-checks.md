@@ -12,7 +12,7 @@ The table by quarter is in the spec's *The measured basis*. Beside it, from the 
 - Mark prices: 122 of the 98,304 listed coin-days repeat the day before's daily mark exactly, 115 of them `PF_FETUSD` during its merger.
 - Spot bars: 490 listed coin-days have none, in eight coin-quarters, because the archive lacks the last quarter of a dropped pair.
 - Funding against the gap between contract and index, 130 contracts where both exist: middle daily slope 0.0425, against 1/24 = 0.0417. Kraken's help page describes an eighth; an eighth does not fit. Single contracts can be far off.
-- Kraken's funding file, its header read at 2026-12-16T21:15:04Z and the file not fetched: `content-length: 109980750`, `last-modified: Thu, 10 Dec 2026 13:21:54 GMT`.
+- Kraken's funding export, fetched at 2026-12-16T23:04Z on the owner's word, 109,980,750 bytes: 480 contracts to 2026-02-01 00:00 UTC, all 195 ever listed and all 80 since removed among them, 93.46 % of the 2,359,296 listed coin-hours, and 97.36 % of those of contracts since removed. With the public service's answers, which begin on 2025-12-10, 99.83 %. On 180,776 hours both hold, every number is the same.
 
 ## How often the design finds a planted pattern, and how often it finds one that is not there
 
@@ -313,6 +313,69 @@ for q in Q:
     tot += n; gone += r; lead[q] = round(100 * r / n)
 print('listed coin-days', tot, '| of contracts since removed', gone, f'{100 * gone / tot:.1f} %', lead); print('unchanged daily marks', sum(still.values()), still); print('spot bars missing while listed', sum(miss.values()), miss)
 R = [u for u in U.values() if u['close'] and u['close'] < '2026-04-01']; print('universe', len(U), 'removed before 2026-04-01', len(R), 'without a spot file', sum(not u['spot_first'] for u in R), '| others', len(U) - len(R), 'without', sum(not u['spot_first'] for u in U.values()) - sum(not u['spot_first'] for u in R))
+```
+
+### `funding_cover.py`
+
+How much of the listed coin-hours Kraken's funding export covers. sha256 `549d5740d4176b1841a1d03fa19b3a143deb1747fecfd8fceb00b1f6e79868eb`.
+
+```python
+# How much of the listed coin-hours Kraken's own funding export covers. Dates and counts only; no rate is averaged and no return is formed. usage: python3 -I funding_cover.py <zip>
+import csv, datetime as dt, io, json, sys, zipfile
+Q = json.load(open('lists.json')); U = json.load(open('universe.json')); D = dt.date; H = {}; dup = bad = 0
+with zipfile.ZipFile(sys.argv[1]) as z:
+    for n in z.namelist():
+        if not n.endswith('.csv') or '__MACOSX' in n: continue
+        s = set()
+        for r in csv.DictReader(io.TextIOWrapper(z.open(n), encoding='utf-8')):
+            t = dt.datetime.fromisoformat(r['timestamp']); h = int(t.replace(tzinfo=dt.UTC).timestamp()) // 3600
+            dup += h in s; bad += t.minute != 0 or t.second != 0 or r['relative_rate'] in ('', 'null', 'NaN'); s.add(h)
+        H[n.split('/')[-1][:-4]] = s
+ever = set().union(*(v for q, v in Q.items() if q >= '2023Q4')); closed = {s for s in ever if U[s]['close']}
+print('contracts in the file', len(H), '| repeated hours', dup, '| rows off the hour or empty', bad); print('ever listed from 2023Q4', len(ever), 'missing from the file', sorted(ever - set(H)), '| since removed', len(closed), 'missing', len(closed - set(H)))
+hr = lambda d: int(dt.datetime(d.year, d.month, d.day, tzinfo=dt.UTC).timestamp()) // 3600; T = C = Tr = Cr = 0; low = {}
+for q in Q:
+    if q < '2023Q4': continue
+    a = D(int(q[:4]), 3 * int(q[5]) - 2, 1); e = (a + dt.timedelta(95)).replace(day=1); t = c = tr = cr = 0
+    for s in Q[q]:
+        z1 = min(e, D.fromisoformat(U[s]['close'])) if U[s]['close'] else e; w = range(hr(a), hr(z1)); k = sum(h in H.get(s, ()) for h in w); t += len(w); c += k
+        if s in closed: tr += len(w); cr += k
+        if k < .99 * len(w): low[f'{s} {q}'] = f'{k}/{len(w)}'
+    print(q, 'listed coin-hours', t, 'covered', round(100 * c / t, 2), '% | of contracts since removed', round(100 * cr / tr, 2), '%'); T += t; C += c; Tr += tr; Cr += cr
+print('ALL', T, C, round(100 * C / T, 2), '% | since removed', Tr, Cr, round(100 * Cr / Tr, 2), '% | the line is 80 %'); print('coin-quarters under 99 %', len(low), low)
+last = {s: max(H[s]) for s in ever if s in H}; print('last hour in the file', dt.datetime.fromtimestamp(max(last.values()) * 3600, dt.UTC))
+```
+
+### `funding_match.py`
+
+Whether the export and the public service agree, and what both cover. sha256 `f5f1d61ff9d267d7bd68bebb59ce98fd38dff89175d5e3dda1ccd9fbae6fd8a4`.
+
+```python
+# Whether Kraken's export and its public service give the same funding, hour by hour, and what both cover together. Rates are compared, never summed over a position. usage: python3 -I funding_match.py <zip>
+import csv, datetime as dt, io, json, sys, zipfile
+Q = json.load(open('lists.json')); U = json.load(open('universe.json')); P = json.load(open('../futures/funding.json')) | {s: v for s, v in json.load(open('../funding-export/removed.json')).items() if s != 'PF_XBTUSD'}; D = dt.date; E = {}
+with zipfile.ZipFile(sys.argv[1]) as z:
+    for n in z.namelist():
+        if n.endswith('.csv') and '__MACOSX' not in n:
+            E[n.split('/')[-1][:-4]] = {int(dt.datetime.fromisoformat(r['timestamp']).replace(tzinfo=dt.UTC).timestamp()) // 3600: (float(r['relative_rate']), float(r['absolute_rate'])) for r in csv.DictReader(io.TextIOWrapper(z.open(n), encoding='utf-8'))}
+S = {s: {int(dt.datetime.fromisoformat(k.replace('Z', '+00:00')).timestamp()) // 3600: x for k, x in v.items()} for s, v in P.items()}
+for lag in (-1, 0, 1):
+    n = same = 0; worst = 0.0; off = {}
+    for s in S:
+        for h, x in S[s].items():
+            y = E.get(s, {}).get(h + lag)
+            if y is None or x is None: continue
+            n += 1; d = abs(x - y[0]); ok = d <= 1e-12 + 1e-6 * abs(x); same += ok; worst = max(worst, d)
+            if not ok: off[s] = off.get(s, 0) + 1
+    print('export hour = service hour', f'{lag:+d}', '| hours both hold', n, 'equal', same, f'{100 * same / max(n, 1):.3f} %', '| largest gap', f'{worst:.2e}', '| contracts with a gap', len(off), sorted(off.items(), key=lambda t: -t[1])[:5])
+hr = lambda d: int(dt.datetime(d.year, d.month, d.day, tzinfo=dt.UTC).timestamp()) // 3600; T = C = 0; left = {}
+for q in Q:
+    if q < '2023Q4': continue
+    a = D(int(q[:4]), 3 * int(q[5]) - 2, 1); e = (a + dt.timedelta(95)).replace(day=1)
+    for s in Q[q]:
+        w = range(hr(a), hr(min(e, D.fromisoformat(U[s]['close'])) if U[s]['close'] else e)); k = sum(h not in E.get(s, ()) and h not in S.get(s, ()) for h in w); T += len(w); C += len(w) - k
+        if k: left[f'{s} {q}'] = (k, len(w))
+print('both together', C, 'of', T, round(100 * C / T, 2), '% | not covered', sum(v[0] for v in left.values()), dict(sorted(left.items(), key=lambda t: -t[1][0])[:30]))
 ```
 
 ### `panel_stats.py`
