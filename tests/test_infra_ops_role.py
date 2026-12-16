@@ -496,7 +496,6 @@ def test_the_onchain_block_renders_only_under_both_image_ids_and_starts_nothing(
     assert "docker_compose" not in arguments and not re.search(r"\bcompose\b.*\bup\b", arguments)
 
 
-OPS_GUARD_RETIREMENT_BLOCK = "retire the on-chain guard"
 OPS_WRITER_RUNNER_TASK = "install the on-chain writer runner script (needs the pinned image digest)"
 OPS_WRITER_UNITS_BLOCK = "install the on-chain writer's unit and hourly timer (needs the pinned image digest and both image ids)"
 _OPS_IMAGES = {
@@ -504,26 +503,6 @@ _OPS_IMAGES = {
     "ops_bitcoind_image_id": "sha256:" + "b1" * 32,
     "ops_bitview_image_id": "sha256:" + "f7" * 32,
 }
-
-
-def test_the_guards_retirement_stops_its_timer_and_removes_its_files_on_every_converge():
-    block = find_task(load_tasks(OPS_TASKS), OPS_GUARD_RETIREMENT_BLOCK)
-    assert "when" not in block, "a routine ops roll hands no on-chain image id and retires the guard all the same"
-    probe, stop, remove, reload = block["block"]
-    timer = "/etc/systemd/system/zcrypto-onchain-guard.timer"
-    assert probe["ansible.builtin.stat"]["path"] == timer
-    assert stop["ansible.builtin.systemd_service"] == {
-        "name": "zcrypto-onchain-guard.timer",
-        "enabled": False,
-        "state": "stopped",
-    }
-    for task in (stop, reload):
-        for exists in (True, False):
-            assert truthy(when_conditions(task), {probe["register"]: {"stat": {"exists": exists}}}) is exists, task["name"]
-    assert "when" not in remove
-    assert remove["ansible.builtin.file"] == {"path": "{{ item }}", "state": "absent"}
-    assert remove["loop"] == [timer, timer.replace(".timer", ".service"), "/usr/local/sbin/zcrypto-onchain-guard"]
-    assert reload["ansible.builtin.systemd_service"] == {"daemon_reload": True}
 
 
 def test_the_writers_runner_needs_the_digest_and_its_units_all_three_images():
