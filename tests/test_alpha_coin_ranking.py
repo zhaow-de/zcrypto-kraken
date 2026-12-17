@@ -95,6 +95,13 @@ def test_a_place_in_the_range_is_among_the_closes_of_its_own_days_alone():
                 _same(got[60, 0, at], want, 1e-6)
 
 
+def test_todays_change_is_one_of_the_five_and_of_the_sixty_whose_spreads_are_compared():
+    close = np.zeros((61, 1))
+    close[60] = 1.0
+    got = cr.model_inputs(_flat_bars(61, 1)._replace(close=close), np.array([True]), 61)
+    _same(got[60, 0, 11], 0.4 / (59**0.5 / 60), 1e-6)
+
+
 def test_a_coin_is_ranked_from_its_61st_day_on_and_only_on_a_day_with_a_bar():
     missing = np.zeros((70, 3), bool)
     missing[:5, 1] = missing[66, 1] = missing[:, 2] = True
