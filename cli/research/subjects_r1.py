@@ -1,7 +1,7 @@
 """R1's subjects beside the frozen `cli/research/subjects.py`, which merges `R1_SUBJECTS` into its registry: Kraken's perpetual
 coins ranked once a day (docs/specs/00180-coin-ranking-trial-design.md).
 
-Row 0 of every daily array is 2020-10-01, and row `24 * day + hour` of every hourly one is that hour's start."""
+Row 0 of every daily array is 2020-10-01."""
 
 from __future__ import annotations
 
@@ -114,8 +114,7 @@ def _r1_plan(panel: cr.Panel, last: int = _LAST) -> cr.Plan:
 
 
 def _r1_changed_from(panel: cr.Panel, day: int) -> cr.Panel:
-    """`panel` with everything first known after 01:00 UTC on `day` made up: the bars from `day`'s own, the prices from the next
-    day's, the costs and the funding from the hour that starts then, and the closings."""
+    """`panel` with everything first known after 01:00 UTC on `day` made up."""
     draw = np.random.default_rng(day)
     noise = lambda x: np.exp(draw.normal(0.0, 0.5, x.shape))
     close, volume, upper, lower, traded = (x.copy() for x in panel.bars)
@@ -142,9 +141,7 @@ def _r1_sees_no_later_day(panel: cr.Panel, plan: cr.Plan) -> bool:
 
 
 def _r1_clock(panel: cr.Panel, names: list[str], listed: np.ndarray) -> tuple[dict[str, int], dict[str, dict[str, float]]]:
-    """By quarter, how many coins have a listed day in it whose close can be held against the 01:00 prices of the day and of the two
-    after it; and those whose close is not, by the quarter's middle day, nearest the price one hour after it, each with the share of
-    its days on which it is, a quarter without any left out."""
+    """By quarter: the count of coins with a day to read, and of each that fails by its middle day the share of days that hold."""
     close, price = panel.bars.close[:, panel.pair], np.log(panel.mark)
     apart = np.stack([np.abs(close[:-2] - price[ahead : len(price) - 2 + ahead]) for ahead in range(3)])
     held = listed[:-2] & panel.bars.traded[:-2, panel.pair] & np.isfinite(apart).all(0)
@@ -188,8 +185,7 @@ _R1_CHECK_KEYS = frozenset(
 
 
 def _r1_counts(panel: cr.Panel, names: list[str], plan: cr.Plan, newest: datetime) -> dict:
-    """What stands on the lists, what its trades cost and how much of its funding is known, each check 1 where it holds. Of the
-    prices' moves it tells the clock's counts and shares by quarter alone, and no return."""
+    """Each check is 1 where it holds; of the prices' moves only the clock's counts and shares are told, never a return."""
     listed, ever = plan.futures, plan.futures.any(0)
     refused = listed & ~plan.allowed
     without_bar = (listed & ~panel.bars.traded[:, panel.pair]).sum(0)
