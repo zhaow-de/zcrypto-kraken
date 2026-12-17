@@ -11,6 +11,7 @@ The table by quarter is in the spec's *The measured basis*. Beside it, from the 
 - Cost a side of the listed coins, mean of the ten quarters from 2023Q4: 12.3 bp over the 90 days before the quarter, 24.4 inside it, 25.0 at 01:00 UTC inside it, 14.1 when no hour counts above 200. On the coins and days the trial would trade, the no-trade rule brings the 01:00 cost from 20.7 to 11.6 bp, and to 8.6 to 13.8 by quarter.
 - Mark prices: 122 of the 98,304 listed coin-days repeat the day before's daily mark exactly, 115 of them `PF_FETUSD` during its merger.
 - The 01:00 UTC mark price is missing on 66 listed coin-days, all `PF_FETUSD`, 2024-07-27 to 2024-09-30. `hourly_mark.py` printed 92, because the service answers a request that ends inside a gap with nothing at all; asking for every missing hour again in pieces of a day gained none.
+- The close of day `d` against the 01:00 UTC mark prices of `d`, `d + 1` and `d + 2`, 23 hours, one hour and 25 hours away (`clock_quarters.py`): over all ten quarters together every one of the 195 coins stands, by its middle day, nearest the price one hour later. By quarter one coin of 86 to 122 read does not, `PF_FETUSD` in 2024Q3, on the 24 days before its price went missing, when it stood still at costs that forbid a trade. With one quarter's closes taken a day early or a day late, every coin read in that quarter stands off, and over all ten together 0 to 15 of 195 do; with all of 2024 or of 2025, 57 to 75. So the spec asks the question of each quarter.
 - Spot bars: 490 listed coin-days have none, in eight coin-quarters, because the archive lacks the last quarter of a dropped pair. `counts.py` adds up only coin-quarters that lack ten bars or more; six others lack 11 between them (`PF_AGLDUSD` seven, and `PF_XBTUSD`, `PF_UNFIUSD`, `PF_YGGUSD` and `PF_COOKIEUSD` one each), so the whole count is 501. Bitcoin's is 2024-03-31, missing from both archive files that cover it.
 - Four archive names end in `USD` without being priced in it: `ETHPY`, `XBTPY` (against PYUSD), `XRPRL` (against RLUSD) and `XBTA` (against AUSD), by Kraken's pair list of 2026-12-17. None meets the learning list's rule in any quarter from 2021Q1 to 2026Q1, so no length below counts one.
 - The learning list's length by quarter, 2021Q1 to 2026Q1: 26, 46, 51, 60, 76, 61, 60, 47, 41, 60, 50, 40, 70, 96, 72, 61, 105, 93, 100, 114, 117.
@@ -580,6 +581,47 @@ if not os.path.exists('funding.zip'): os.link('../funding-export/funding.zip','f
 s=json.load(open('../futures/funding.json'))|{c:v for c,v in json.load(open('../funding-export/removed.json')).items() if c!='PF_XBTUSD'}; c=json.load(open(D+'cost_all.json'))
 for n,x in (('service.json',s),('costs.json',c)):
     k=cut(x); json.dump(k,open(n,'w')); print(n,len(k),'contracts',sum(map(len,x.values())),'hours',sum(map(len,k.values())),'kept, last',max(max(v) for v in k.values() if v), 'nulls',sum(q is None for v in k.values() for q in v.values()))
+```
+
+### `clock_quarters.py`
+
+Whether a bar's close stands nearest the mark price one hour after it, by quarter, and what one quarter taken a day early or late would look like. sha256 `ac926e20732b2677cf385ebec69dd71b32f2d25a030583886e42582f9e3c2b60`.
+
+```python
+# Whether a listed coin's close of day d stands nearest the 01:00 mark price of d + 1, one hour later: by its middle day over a quarter and over all of them, as the files stand and with one quarter's closes taken a day early or late. Distances and counts only. usage: clock_quarters.py <raw folder> <archive folder>
+import csv, datetime as dt, io, json, math, pathlib, re, statistics, sys, zipfile
+R, A = map(pathlib.Path, sys.argv[1:]); D = dt.date; LAST = D(2026, 3, 31).toordinal(); EPOCH = D(1970, 1, 1).toordinal()
+U, Q = (json.load(open(R / f)) for f in ('universe.json', 'lists.json')); Q = {q: v for q, v in Q.items() if q >= '2023Q4'}
+pair = lambda c: {'BTC': 'XBT', 'DOGE': 'XDG'}.get(U[c]['base'], U[c]['base'])
+span = {q: (D(int(q[:4]), 3 * int(q[5]) - 2, 1).toordinal(), D(int(q[:4]) + int(q[5]) // 4, 3 * int(q[5]) % 12 + 1, 1).toordinal()) for q in Q}
+later = {m[2] + m[1]: p for p in A.iterdir() if (m := re.fullmatch(r'Kraken_OHLCVT_Q(\d)_(\d{4})\.zip', p.name))}
+close = {pair(c): {} for v in Q.values() for c in v}
+for p in [A / 'Kraken_OHLCVT.zip', *(later[k] for k in sorted(later) if k <= '20261')]:
+    with zipfile.ZipFile(p) as z:
+        for n in z.namelist():
+            m = re.fullmatch(r'(?:.*/)?([A-Z0-9]+?)USD_1440\.csv', n)
+            if m and '__MACOSX' not in n and m[1] in close:
+                for x in csv.reader(io.TextIOWrapper(z.open(n))): close[m[1]][int(float(x[0])) // 86400 + EPOCH] = math.log(float(x[4]))
+price = {c: {x['time'] // 86400000 + EPOCH: math.log(float(x['open'])) for x in json.load(open(R / 'mark' / f'{c}.json'))['candles'] if x['time'] // 3600000 % 24 == 1} for c in {c for v in Q.values() for c in v}}
+def apart(q, by):  # per coin, the distances on each day of the quarter, its closes those of `by` days later
+    out = {}
+    for c in Q[q]:
+        a, e = span[q]; e = min(e, D.fromisoformat(U[c]['close']).toordinal() if U[c]['close'] else e); b, k = close[pair(c)], price[c]
+        w = [[abs(b[d + by] - k[d + i]) for i in (0, 1, 2)] for d in range(a, e) if d + 2 <= LAST and d + by in b and all(d + i in k for i in (0, 1, 2))]
+        if w: out[c] = w
+    return out
+off = lambda w: not statistics.median(x[1] for x in w) < min(statistics.median(x[0] for x in w), statistics.median(x[2] for x in w))
+T = {(q, by): apart(q, by) for q in Q for by in (0, 1, -1)}
+def whole(moved, by):  # coins read and coins off over every quarter together, the quarters `moved` taken `by` days later
+    w = {}
+    for q in Q:
+        for c, x in T[q, by if q in moved else 0].items(): w.setdefault(c, []).extend(x)
+    return f'{sum(map(off, w.values()))} of {len(w)}'
+print('as the files stand: all quarters together', whole([], 0))
+for q in Q:
+    n = {by: f'{sum(map(off, T[q, by].values()))} of {len(T[q, by])}' for by in (0, 1, -1)}
+    print(q, 'off', n[0], [(len(w), round(sum(x[1] < min(x[0], x[2]) for x in w) / len(w), 3)) for w in T[q, 0].values() if off(w)], '| its closes a day early: off', n[1], 'and all together', whole([q], 1), '| a day late:', n[-1], 'and', whole([q], -1))
+for y in ('2024', '2025'): print(y, 'whole year a day early: all together', whole([q for q in Q if q[:4] == y], 1), '| a day late:', whole([q for q in Q if q[:4] == y], -1))
 ```
 
 ### `minsize.py`
