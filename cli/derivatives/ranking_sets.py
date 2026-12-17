@@ -19,7 +19,7 @@ from cli.ohlc.dataset import write_parquet
 _TS = pl.Datetime("us", "UTC")
 _LAST_DAY = datetime(2026, 3, 31, tzinfo=UTC)
 _END = datetime(2026, 4, 1, tzinfo=UTC)
-# The first trade, at 01:00 on 2023-10-01, needs the price and the funding of the day before.
+# The first trade, at 01:00 on 2023-10-01, needs the price of the day before.
 _FROM = datetime(2023, 9, 30, tzinfo=UTC)
 _FIRST_QUARTER = "2023Q4"
 _FUNDING_FLOOR = 0.99
@@ -73,6 +73,8 @@ def _write(frames: Mapping[str, pl.DataFrame], out_root: Path, written_at: str, 
 def _bars(body: bytes, where: str) -> pl.DataFrame:
     with _reading(where):
         bars = pl.read_csv(body, has_header=False, schema=_ARCHIVE_COLUMNS)
+    # A row short of one field is read with its trade count as the volume.
+    _refuse(bars, pl.col("trades").is_null(), where, "a row without its seventh field")
     bars = bars.with_columns(pl.from_epoch("ts", "s").dt.replace_time_zone("UTC"))
     _refuse(bars, pl.col("ts") >= _END, where, "a row after 2026-03-31")
     _refuse(bars, pl.col("ts") != pl.col("ts").dt.truncate("1d"), where, "a stamp off midnight")
@@ -95,6 +97,8 @@ def freeze_usd_daily(archives: Sequence[Path], out_root: Path, *, written_at: st
                     continue
                 bars = _bars(z.read(entry), f"{archive.name}/{entry}")
                 tellings.append(bars.select("ts", pl.lit(name[1]).alias("pair"), *_PRICES, "volume"))
+    if not any(bars.height for bars in tellings):
+        raise DerivativesError(f"{', '.join(archive.name for archive in archives)}: no bar of a USD pair")
     told = pl.concat(tellings)
     bars = told.unique(subset=["ts", "pair"], keep="last", maintain_order=True).sort("ts", "pair")
     differently = told.unique().group_by("ts", "pair").len().filter(pl.col("len") > 1).group_by("pair").len().sort("pair")
@@ -150,7 +154,8 @@ def freeze_futures_panel(
     source: str,
 ) -> dict:
     """Freeze the contracts of `universe` that have a USD pair, their 01:00 marks, costs and funding into `out_root`, a directory
-    this call makes; the manifest. Every refusal comes before `out_root` is made."""
+    this call makes; the manifest. `ts` in `funding` and `costs` is the start of the hour, where `kraken_funding.py` stamps a rate
+    at its settlement. Every refusal comes before `out_root` is made."""
     _refuse_existing(out_root)
     raw_sha256 = {export.name: _sha256(export)}
 
@@ -199,6 +204,8 @@ def freeze_futures_panel(
         .select("contract", pl.datetime_ranges("start", "end", "1h", closed="left").alias("ts"))
         .explode("ts")
     )
+    if listed_hours.is_empty():
+        raise DerivativesError(f"{lists.name}: no listed hour from {_FIRST_QUARTER} on")
 
     hour = ["contract", "ts"]
     with _reading(export.name), zipfile.ZipFile(export) as z:

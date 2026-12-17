@@ -15,7 +15,7 @@ _WRITTEN_AT = "2026-12-17T00:00:00+00:00"
 _HOUR = timedelta(hours=1)
 _NEW_YEAR = datetime(2026, 1, 1, tzinfo=UTC)
 _LAST_DAY = datetime(2026, 3, 31, tzinfo=UTC)
-_BTC, _CCC, _DDD = "PF_BTCUSD", "PF_CCCUSD", "PF_DDDUSD"
+_BTC, _CCC, _DDD, _EEE = "PF_BTCUSD", "PF_CCCUSD", "PF_DDDUSD", "PF_EEEUSD"
 
 
 def _sha256(path):
@@ -100,13 +100,21 @@ def test_the_daily_set_holds_every_usd_pair_and_the_later_archives_telling(tmp_p
         ),
         (["1767312000,1.0,2.0,0.5,1.5,,7", "1767312000,1.0,2.0,0.5,1.5,-1.0,7"], "a volume that is no number from 0 up"),
         (["1767312000,1.0,x,0.5,1.5,10.0,7"], "could not parse `x`"),
+        (["1767312000,1.0,2.0,0.5,1.5,7"], "a row without its seventh field"),
     ],
-    ids=["after the end", "off midnight", "a price of 0", "an empty volume", "a letter for a price"],
+    ids=["after the end", "off midnight", "a price of 0", "an empty volume", "a letter for a price", "a short row"],
 )
 def test_the_daily_set_refuses(tmp_path, rows, reason):
     for row in rows:
         entries = {"AAAUSD_1440.csv": f"1767225600,1.0,2.0,0.5,1.5,10.0,7\n{row}\n"}
         with pytest.raises(DerivativesError, match=rf"bad\.zip/AAAUSD_1440\.csv: .*{reason}"):
+            _daily([_zip(tmp_path / "bad.zip", entries)], tmp_path / "out")
+        assert not (tmp_path / "out").exists()
+
+
+def test_archives_without_a_bar_of_a_usd_pair_are_refused(tmp_path):
+    for entries in ({"AAAEUR_1440.csv": "1767225600,1.0,2.0,0.5,1.5,10.0,7\n"}, {"AAAUSD_1440.csv": ""}):
+        with pytest.raises(DerivativesError, match=r"bad\.zip: no bar of a USD pair"):
             _daily([_zip(tmp_path / "bad.zip", entries)], tmp_path / "out")
         assert not (tmp_path / "out").exists()
 
@@ -124,8 +132,9 @@ def _candle(stamp, open_, close="1"):
 
 
 def _raw():
-    """The panel's raw content: two contracts listed for 90 and 10 days of 2026Q1, and one without a USD pair. The export is
-    dark on 5 January, hours 96 to 119 of the year, and the service tells 4 and 5 January."""
+    """The panel's raw content: two contracts listed for 90 and 10 days of 2026Q1, one without a USD pair, and one never listed,
+    which stands in no file but the universe. The export is dark on 5 January, hours 96 to 119 of the year, and the service
+    tells 4 and 5 January."""
     hours = {_CCC: 240, _BTC: 2160, _DDD: 2160}
     first_open = {_CCC: 500, _BTC: 100, _DDD: 700}
     return {
@@ -133,6 +142,7 @@ def _raw():
             _CCC: {"base": "CCC", "open": "2022-03-01", "close": "2026-01-11", "spot_first": "2020-01-01", "alive_days": 1},
             _BTC: {"base": "BTC", "open": "2022-04-01", "close": None, "spot_first": "2019-01-01", "alive_days": 1},
             _DDD: {"base": "DDD", "open": "2022-02-01", "close": None, "spot_first": None, "alive_days": 1},
+            _EEE: {"base": "DOGE", "open": "2022-05-01", "close": None, "spot_first": "2021-01-01", "alive_days": 1},
         },
         # A quarter before 2023Q4 is not read: its contract stands in no other file.
         "lists": {"2023Q3": ["PF_OLDUSD"], "2026Q1": [_CCC, _BTC]},
@@ -206,6 +216,7 @@ def test_the_panel_holds_the_contracts_with_a_usd_pair_their_marks_costs_and_fun
     assert frames["contracts"].rows() == [
         (_LAST_DAY, _BTC, "XBT", date(2022, 4, 1), None),
         (_LAST_DAY, _CCC, "CCC", date(2022, 3, 1), date(2026, 1, 11)),
+        (_LAST_DAY, _EEE, "XDG", date(2022, 5, 1), None),
     ]
     assert frames["marks"].schema == {"ts": ts, "contract": pl.String, "mark": pl.Float64}
     assert frames["marks"].rows() == sorted(
@@ -289,6 +300,7 @@ _OFF_BY_1E_5 = _rate(_BTC, 80) * (1 + 1e-5)
             (_set("service", _BTC, "2026-01-05T03:00:00Z", None), r"service\.json: a value that is no number"),
             (_set("costs", _BTC, "1767225600", float("nan")), r"costs\.json: a value that is no number"),
         ],
+        [(lambda raw: raw["lists"].pop("2026Q1"), r"lists\.json: no listed hour from 2023Q4 on")],
     ],
     ids=[
         "funding after the end",
@@ -302,6 +314,7 @@ _OFF_BY_1E_5 = _rate(_BTC, 80) * (1 + 1e-5)
         "a mark that is NaN",
         "a listed contract without its mark file",
         "a rate or a cost that is no number",
+        "lists without a quarter from 2023Q4",
     ],
 )
 def test_the_panel_refuses(tmp_path, changes):
@@ -338,8 +351,6 @@ def test_neither_writes_over_a_set_that_exists(tmp_path):
 
 def test_no_opening_day_shows_in_the_panels_span_or_a_files_stamps(tmp_path):
     raw = _raw()
-    # Never listed, so it stands without a mark file, or a row anywhere else.
-    raw["universe"]["PF_EEEUSD"] = {"base": "EEE", "open": "2022-05-01", "close": None, "spot_first": "2021-01-01"}
     earlier = copy.deepcopy(raw)
     earlier["universe"][_CCC]["open"] = "2021-03-01"
 
