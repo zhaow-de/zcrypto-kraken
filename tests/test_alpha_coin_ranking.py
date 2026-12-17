@@ -327,7 +327,6 @@ def test_a_blocked_coin_keeps_its_rank_and_the_next_one_does_not_take_its_place(
 
 
 def test_a_contract_removed_while_held_is_closed_at_its_last_price_and_the_dear_cost():
-    # A long and a short.
     target, move, gone = np.zeros((6, 2)), np.zeros((6, 2)), np.zeros((6, 2), bool)
     target[:2], move[2], gone[3:] = (1.0, -1.0), 0.5, True
     b = _book(target, move=move, gone=gone, allowed=~gone, crossing=cr.crossing_cost(np.full((6, 2), 10.0), gone))

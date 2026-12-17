@@ -122,8 +122,7 @@ def _r1_changed_from(panel: cr.Panel, day: int) -> cr.Panel:
     hour = 24 * day + 1
     for x in (usd, upper, lower):
         x[day:] *= noise(x[day:])
-    # A permit asks only if a price is there and new, and if a cost is 40 bp or less, which noise seldom turns: every other contract
-    # stands still at the least cost, and the rest have neither.
+    # Noise seldom turns a permit, which asks only whether a price is there and new and whether a cost is 40 bp or less.
     still = np.arange(mark.shape[1]) % 2 == 1
     mark[day + 1 :] = np.where(still, mark[day], np.nan)
     cost[hour:] = np.where(still, 1.0, np.nan)

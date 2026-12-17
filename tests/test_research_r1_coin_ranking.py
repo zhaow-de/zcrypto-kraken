@@ -370,7 +370,7 @@ def test_the_clock_fails_in_a_quarter_that_names_half_its_coins(read, late, hold
 def test_the_clock_goes_by_the_middle_day_and_not_by_one_wild_price(read):
     panel, names, _ = read
     mark = panel.mark.copy()
-    # The day after the quarter's last, which the closes of the last two days are held against and no day's own price is.
+    # Of the quarter, only the closes of the last two days are held against this price, and never as their own day's.
     mark[_SPANS["2024Q2"][1]] *= math.exp(50)
     wild = panel._replace(mark=mark)
     out = _counts(wild, names, subjects_r1._r1_plan(wild))
