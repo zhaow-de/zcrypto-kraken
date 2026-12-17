@@ -491,3 +491,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #991 | 2026-12-16 | docs(research): iter-220 — the down-market search stops untried | iter-220 | — | — |
 | #993 | 2026-12-16 | fix(ops): 00164 — the on-chain guard goes, its timer retired by the role | — | 00164 | — |
 | #995 | 2026-12-17 | feat(research): iter-221 — a daily ranking of coins, trial 69, rejected | iter-221 | 00180 | — |
+| #997 | 2026-12-17 | docs(research): iter-222 — the live book on perpetuals, a mixed rail | iter-222 | — | — |
