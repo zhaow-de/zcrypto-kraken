@@ -5,7 +5,9 @@ import os
 import re
 import subprocess
 import sys
+from itertools import pairwise
 from pathlib import Path
+from statistics import fmean, pstdev
 
 import numpy as np
 import pytest
@@ -84,22 +86,33 @@ def test_the_24_inputs_of_a_series_worked_out_by_hand():
     assert np.isnan(got[:60]).all() and np.isnan(got[:, 1]).all()
 
 
-def test_a_place_in_the_range_is_among_the_closes_of_its_own_days_alone():
-    flat = _flat_bars(61, 1)
-    for at, days in ((6, 10), (7, 20), (8, 60)):
-        for far, place in ((-1.0, 0.75), (2.0, 0.25)):
-            for day, want in ((60 - days, 0.5), (61 - days, place)):
-                close = np.arange(61.0)[:, None] % 2
-                close[60], close[day] = 0.5, far
-                got = cr.model_inputs(flat._replace(close=close), np.array([True]), 61)
-                _same(got[60, 0, at], want, 1e-6)
+def test_the_24_inputs_of_drawn_series_are_those_of_a_second_writing_by_the_day():
+    draw = np.random.default_rng(24)
+    closes, volumes = np.cumsum(draw.normal(0, 0.03, (61, 200)), axis=0), draw.normal(13, 1, (61, 200))
+    uppers, lowers = draw.exponential(0.01, (2, 61, 200))
+    got = cr.model_inputs(cr.Bars(closes, volumes, uppers, lowers, np.ones((61, 200), bool)), np.ones(200, bool), 61)[60]
 
+    def agree(a: list[float], b: list[float]) -> float:
+        a, b = [x - fmean(a) for x in a], [x - fmean(b) for x in b]
+        return math.sumprod(a, b) / math.sqrt(math.sumprod(a, a) * math.sumprod(b, b))
 
-def test_todays_change_is_one_of_the_five_and_of_the_sixty_whose_spreads_are_compared():
-    close = np.zeros((61, 1))
-    close[60] = 1.0
-    got = cr.model_inputs(_flat_bars(61, 1)._replace(close=close), np.array([True]), 61)
-    _same(got[60, 0, 11], 0.4 / (59**0.5 / 60), 1e-6)
+    for j in range(200):
+        c, v = closes[:, j].tolist(), volumes[:, j].tolist()
+        up, more = ([0.0, *(b - a for a, b in pairwise(x))] for x in (c, v))  # day 0 has no change and stands in no slice below
+        s = pstdev(up[41:])
+        moved = [abs(up[day]) * math.exp(v[day]) for day in range(41, 61)]
+        want = [
+            *((c[60] - c[60 - k]) / s / math.sqrt(k) for k in (1, 3, 5, 10, 20, 60)),
+            *((c[60] - min(c[k:])) / (max(c[k:]) - min(c[k:])) for k in (51, 41, 1)),
+            *((c[60] - fmean(c[k:])) / s for k in (51, 1)),
+            *(pstdev(up[56:]) / pstdev(up[1:]), s),
+            *(agree(c[41:], list(range(20))) ** 2, sum(x > 0 for x in up[41:]) / 20),
+            *(sum(more[41:]) / sum(map(abs, more[41:])), fmean(v[56:]) - fmean(v), pstdev(v[41:])),
+            *(agree(up[41:], more[41:]), agree(c[41:], v[41:])),
+            *(pstdev(moved) / fmean(moved), c.index(max(c[41:])) - 41),
+            *(uppers[60, j] / s, lowers[60, j] / s),
+        ]
+        _same(got[j], want, 1e-6)
 
 
 def test_a_coin_is_ranked_from_its_61st_day_on_and_only_on_a_day_with_a_bar():
