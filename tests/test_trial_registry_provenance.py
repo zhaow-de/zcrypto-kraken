@@ -59,6 +59,7 @@ LANDED_N_TRIALS: dict[str, int] = {
     "p1-revalidation-2": 8,
     "s1-short-futures": 1,
     "s1-hold-futures": 2,
+    "r1-coin-ranking": 1,
 }
 
 
@@ -575,8 +576,8 @@ def test_the_budgets_and_buckets_are_the_master_plans_literals():
         "an expansion is the owner's ruling and a new family joins with its bucket: each lands in a pull request that "
         "changes this literal and quotes the ruling"
     )
-    assert budget.BUDGET == {"A": 40, "B": 25, "C": 10, "S": 3}, growth
-    assert budget.BUCKET_OF == {"A1": "A", "B1": "B", "B2": "B", "B3": "B", "B4": "B", "C3": "C", "P1": None, "S1": "S"}, growth
+    assert budget.BUDGET == {"A": 40, "B": 25, "C": 10, "S": 3, "R": 1}, growth
+    assert budget.BUCKET_OF == dict(A1="A", B1="B", B2="B", B3="B", B4="B", C3="C", P1=None, S1="S", R1="R"), growth
     assert {bucket for bucket in budget.BUCKET_OF.values() if bucket is not None} <= set(budget.BUDGET), growth
 
 
@@ -1000,6 +1001,7 @@ def test_each_landed_subjects_n_trials_is_frozen_at_its_literal():
         "p1-revalidation-2": 8,
         "s1-short-futures": 1,
         "s1-hold-futures": 2,
+        "r1-coin-ranking": 1,
     }, growth
     assert landed == {subject: {n} for subject, n in LANDED_N_TRIALS.items()}, growth
     assert all(SUBJECTS[subject].n_trials == n for subject, n in LANDED_N_TRIALS.items()), growth

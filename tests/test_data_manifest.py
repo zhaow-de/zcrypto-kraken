@@ -375,6 +375,17 @@ def _drive_kraken_funding(tmp_path):
     return out / "manifest.json"
 
 
+def _drive_ranking_sets(tmp_path):
+    """The coin ranking's daily bars: one archive, one pair, one day."""
+    from cli.derivatives.ranking_sets import freeze_usd_daily
+
+    archive = tmp_path / "Kraken_OHLCVT.zip"
+    archive.write_bytes(_zipped("AAAUSD_1440.csv", "1767225600,1.0,2.0,0.5,1.5,10.0,7\n"))
+    out = tmp_path / "usd-daily"
+    freeze_usd_daily([archive], out, written_at=WRITTEN_AT, source="a made-up archive")
+    return out / "manifest.json"
+
+
 def _drive_oi(tmp_path):
     """The open-interest substrate: one perp, one published day."""
     from cli.derivatives.oi import build_oi_substrate
@@ -443,6 +454,7 @@ _PRODUCERS = {
     "cli/derivatives/funding.py": _drive_funding,
     "cli/derivatives/kraken_funding.py": _drive_kraken_funding,
     "cli/derivatives/oi.py": _drive_oi,
+    "cli/derivatives/ranking_sets.py": _drive_ranking_sets,
     "cli/ohlc/ingest.py": _drive_ingest,
     "cli/onchain/freeze.py": _drive_freeze,
     "cli/panel/fills.py": _drive_fills,
