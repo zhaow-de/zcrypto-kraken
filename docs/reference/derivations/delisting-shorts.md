@@ -31,7 +31,7 @@ The idea stops at the first limit it misses. A case is a coin whose spot trading
 - **It stops at limit 1.** 18 announcements named 84 coins in the window; 70 had no Kraken perpetual at the release, and one closed before the exit. The coins Binance drops are mostly ones Kraken never listed a perpetual for.
 - Limits 2 to 4 were printed by the same run and decide nothing. Limit 5 was not run.
 - `names.py` looks for each of the 70 coins in every contract name: its two near matches are other coins, ASTER and ASTR beside AST, COOKIE beside OOKI.
-- `titles.py` counts the window's other announcements, pair removals aside, by the product their title names: 47, of which 44 name futures, margin, Alpha listings, loans, a leveraged token or an earn product. The three that name none are a delay to GFT's delisting, a coin already among the 84, and two notices of "Upcoming Changes" to RON and to CZK, a currency, whose titles do not say trading ends; both counted would leave at most 15 cases.
+- `titles.py` counts the window's other announcements, pair removals aside, by the product their title names: 47, of which 44 name futures, margin, Alpha listings, loans, a leveraged token or an earn product. Of the three that name none, one updates the delisting date of GFT, already among the 84, and two announce "Upcoming Changes" to RON and to CZK spot trading; no Kraken contract name holds RON or CZK, so neither adds a case.
 
 ## The scripts
 
