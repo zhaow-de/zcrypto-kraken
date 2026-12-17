@@ -29,13 +29,37 @@ Going on buys the next measurement, what an order of ours would have been filled
 
 Known before the lines were written: the widths and volumes `perp_pie.py` prints, two single executions read for their format, and how many rows six requests returned.
 
+## What it said
+
+**The idea fails three of its four lines.** 761,084 executions worth 260.6 million USD on 35 contracts; orders that had rested 10 seconds or more took 22.3 % of the capped volume. In bp, after the fee:
+
+| Orders that had rested | over the mark at the fill | after 1 minute | after 5 minutes | after 30 minutes |
+| -- | -- | -- | -- | -- |
+| under 1 second | 9.03 | -1.39 | -1.50 | -1.13 |
+| 1 to 10 seconds | 11.74 | 1.17 | 1.08 | 1.10 |
+| **10 seconds or more** | **12.87** | 0.24 | **-0.26** | 1.15 |
+
+- **The width is the price of being wrong.** A taker paid the resting side 12.87 bp over the mark, and within five minutes the mark had moved by as much. Two standard errors up the gain is 1.15 bp, against a line of 3.
+- 19 of the 35 contracts were above zero, 54 % against a line of 60, and a tenth of the gain is a loss of 7.36 USD a day.
+- The verdict does not hang on one contract or on the weighting: -0.42 with every fill alike, -0.19 without the worst contract, -0.29 without the best. With no cap on a fill it is 2.01, still under the line.
+
+## A second question, its rule and lines fixed before its days were fetched
+
+Some contracts may pay a resting order and others not. Split into halves, the fourteen days say so faintly: the contracts at 3 bp or more in one half made 2.70, 3.13 and 4.77 bp in the other, on three ways of splitting, and the contracts' ranks agreed at 0.18 to 0.27 (`bend.py`). That was seen after the first answer, so it is a question and not a result.
+
+- **Contracts.** The twelve whose fills of orders 10 seconds old or older gained 3 bp or more over the fourteen days: MOVR, NIGHT, ETC, EIGEN, RAY, ATOM, SYRUP, KAS, MUBARAK, MON, JASMY, XPL.
+- **Days.** The 5th, 10th, 20th and 25th of each month from 2026-05-20 to 2026-12-10, 28 days, none of them among the fourteen.
+- **The gain and the four lines** are the first question's, word for word.
+
+This is the last question of its kind: whatever it says, no third choice of contracts, days, ages or minutes follows it.
+
 ## What was looked at first and fell away
 
 Kraken's stock and fund tokens, where a resting order pays nothing and 316 of 354 listings were quoted 5 bp a side or wider. An EEA client cannot use their order book, in Kraken Pro or through the API, only convert at a fee of 1 % (Kraken's support pages "xstocks-availability" and "xstocks-faq", both updated 2026-11-11). The same closes a slow trend on fund tokens, which would have paid no funding.
 
 ## The scripts
 
-Both ran from the repository root, from `.local/iter-223/`, where they and the saved answers are kept on the workstation.
+They ran from the repository root, from `.local/iter-223/`, where they and the saved answers are kept.
 
 ### `perp_pie.py`
 
@@ -63,7 +87,7 @@ for x in rows[:16]: print(f"{x[3]:16} bound {x[0]:8.2f} USD, half width {x[1]:6.
 
 ### `resting.py`
 
-sha256 `8273baa174116ad1c55f020d67cbdf0df39f9e3765db37c39d55189e25cdd293`.
+sha256 `8273baa174116ad1c55f020d67cbdf0df39f9e3765db37c39d55189e25cdd293`. Its 490 execution files, reduced to the fields named in the program and read on 2026-12-17, have sha256 `5da48e971f3b06e49c0559ee8e8dcd40f9ea4fe61065eabbb67bd32513097d80` concatenated in the order of their names, and the 490 mark files `377ba8352b431e6a02e29b8b4d47e5e57d51e93614531b7368d983ea6236d819`.
 
 ```python
 """What a resting order on Kraken's smaller perpetuals earns once the price has moved on: every public execution of fourteen days, the maker's
@@ -173,4 +197,72 @@ def selftest():
 
 if __name__ == "__main__":
     {"contracts": contracts, "pull": pull, "selftest": selftest, "read": read}[sys.argv[1]](*sys.argv[2:])
+```
+
+### `bend.py`
+
+sha256 `4469dcd9a75f8901f2496a86f1eb3155fd4ea99bb1dae3e2f57369f60e585432`.
+
+```python
+"""How far the result of resting.py bends, and whether a contract's gain in one half of the days says anything about the other half."""
+import json, sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent)); import resting as r
+
+t = r.table(); names = list(json.loads(r.LIST.read_text())["contracts"]); five = 6 + r.AHEAD.index(5); old = t[:, 2] >= r.AGE; days = np.unique(t[:, 1])
+def show(lab, p, w=3, col=five):
+    q = t.copy(); q[:, 3] = 1.0 if w is None else t[:, w]; m = r.day_means(q, col, p); m = m[np.isfinite(m)]; se = m.std(ddof=1) / np.sqrt(len(m))
+    print(f"{lab:44} {m.mean():6.2f} bp, two standard errors up {m.mean() + 2 * se:6.2f}")
+show("the rule", old); show("no cap on a fill", old, 4); show("every fill alike", old, None); show("market orders' and others' fills, 60 s and older", t[:, 2] >= 60000)
+per = {i: np.average(t[k, five], weights=t[k, 3]) for i in range(len(names)) if (k := old & (t[:, 0] == i)).any()}
+worst, best = min(per, key=per.get), max(per, key=per.get); show(f"without the worst contract, {names[worst]}", old & (t[:, 0] != worst)); show(f"without the best, {names[best]}", old & (t[:, 0] != best))
+size = {i: t[old & (t[:, 0] == i), 3].sum() for i in per}; big = max(size, key=size.get); show(f"without the one traded most, {names[big]}", old & (t[:, 0] != big))
+def half(which): return np.array([np.average(t[k, five], weights=t[k, 3]) if (k := old & (t[:, 0] == i) & np.isin(t[:, 1], which)).sum() >= 100 else np.nan for i in range(len(names))])
+def halves(a, b):
+    x, y = half(a), half(b); ok = np.isfinite(x) & np.isfinite(y); rank = lambda v: np.argsort(np.argsort(v)); good = ok & (x >= 3)
+    money = lambda d: sum((t[k, 3] * t[k, five]).sum() for i in np.flatnonzero(good) if (k := old & (t[:, 0] == i) & np.isin(t[:, 1], d)).any()) / 1e4 / len(d) / 10
+    return ok.sum(), np.corrcoef(rank(x[ok]), rank(y[ok]))[0, 1], good.sum(), np.mean(y[good]), money(a), money(b)
+for lab, a, b in (("first seven days, then the last seven", days[:7], days[7:]), ("odd days, then even", days[::2], days[1::2]), ("the last seven, then the first", days[7:], days[:7])):
+    n, c, g, y, ma, mb = halves(a, b); print(f"{lab:40} {n} contracts, rank correlation {c:5.2f}; {g} at 3 bp or more in the first part made {y:5.2f} bp in the second; a tenth of their gain USD a day {ma:.2f}, then {mb:.2f}")
+one = sum((t[k, 3] * t[k, five]).sum() for i, v in per.items() if v >= 3 and (k := old & (t[:, 0] == i)).any()) / 1e4 / len(days) / 10
+print(f"chosen with hindsight, every contract at 3 bp or more ({sum(v >= 3 for v in per.values())}): a tenth of their gain is USD a day {one:.2f}")
+```
+
+### `again.py`
+
+sha256 `95c33cee6600decd84cae505ba31f0f36fde5213b927810e17ce00c8ed4f8d1b`.
+
+```python
+"""The contracts whose older resting orders gained 3 bp or more over resting.py's fourteen days, measured by the same rule on 28 other days.
+
+again.py contracts | pull | read"""
+import json, sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent)); import resting as r
+
+HERE = Path(__file__).parent / "again"
+DAYS = [datetime(2026, m, d, tzinfo=UTC) for m in range(5, 13) for d in (5, 10, 20, 25) if (5, 20) <= (m, d) <= (12, 10)]
+
+
+def contracts():
+    t = r.table(); names = json.loads(r.LIST.read_text())["contracts"]; five = 6 + r.AHEAD.index(5); old = t[:, 2] >= r.AGE; keep = {}
+    for i, n in enumerate(names):
+        k = old & (t[:, 0] == i)
+        if (gain := np.average(t[k, five], weights=t[k, 3])) >= 3: keep[n] = round(float(gain), 2)
+    (HERE / "contracts.json").write_text(json.dumps({"contracts": keep}, indent=0)); print(len(keep), keep)
+
+
+if __name__ == "__main__":
+    for d in ("fills", "marks"): (HERE / d).mkdir(parents=True, exist_ok=True)
+    if sys.argv[1] == "contracts": contracts()
+    else:
+        assert len(DAYS) == 28 and not set(DAYS) & set(r.DAYS)
+        r.DAYS, r.LIST, r.FILLS, r.MARKS = DAYS, HERE / "contracts.json", HERE / "fills", HERE / "marks"; {"pull": r.pull, "read": r.read}[sys.argv[1]]()
 ```
