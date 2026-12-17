@@ -127,12 +127,12 @@ def test_a_panel_file_without_a_column_it_needs_is_refused_by_the_files_name(tmp
 
 def test_a_row_off_the_calendar_moves_the_newest_stamp_and_nothing_else(tmp_path, read):
     root = ranking_dataset(tmp_path)
-    for path, hour in (("ohlc-test/bars.parquet", 0), ("kraken-futures-panel/marks.parquet", 1)):
+    # Neither has a row on 2026-03-31, where one stamped the day before the first would land if it counted from the end.
+    for path, name, hour in (("ohlc-test/bars.parquet", "C007", 0), ("kraken-futures-panel/marks.parquet", "PF_C003USD", 1)):
         frame = pl.read_parquet(root / path)
-        stray = [
-            frame[:1].with_columns(ts=pl.lit(datetime(y, m, d, hour, tzinfo=UTC))) for y, m, d in ((2020, 9, 30), (2026, 4, 1))
-        ]
-        pl.concat([stray[0], frame, stray[1]]).write_parquet(root / path)
+        one = frame.filter(pl.nth(1) == name)[:1]
+        early, late = (one.with_columns(ts=pl.lit(datetime(*day, hour, tzinfo=UTC))) for day in ((2020, 9, 30), (2026, 4, 1)))
+        pl.concat([early, frame, late]).write_parquet(root / path)
     panel, names, newest = subjects_r1._r1_panel(ObservedReader(root), "ohlc-test")
     assert newest == datetime(2026, 4, 1, 1, tzinfo=UTC) and names == read[1]
     for got, want in zip((*panel.bars, *panel[1:]), (*read[0].bars, *read[0][1:]), strict=True):
