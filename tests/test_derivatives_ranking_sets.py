@@ -99,10 +99,22 @@ def test_the_daily_set_holds_every_usd_pair_and_the_later_archives_telling(tmp_p
             "a price that is no number above 0",
         ),
         (["1767312000,1.0,2.0,0.5,1.5,,7", "1767312000,1.0,2.0,0.5,1.5,-1.0,7"], "a volume that is no number from 0 up"),
+        (
+            ["1767312000,1.0,0.5,2.0,1.5,10.0,7", "1767312000,1.0,1.4,0.5,1.5,10.0,7", "1767312000,1.0,2.0,1.1,1.5,10.0,7"],
+            "a high or a low inside the open and the close",
+        ),
         (["1767312000,1.0,x,0.5,1.5,10.0,7"], "could not parse `x`"),
         (["1767312000,1.0,2.0,0.5,1.5,7"], "a row without its seventh field"),
     ],
-    ids=["after the end", "off midnight", "a price of 0", "an empty volume", "a letter for a price", "a short row"],
+    ids=[
+        "after the end",
+        "off midnight",
+        "a price of 0",
+        "an empty volume",
+        "a high under the close",
+        "a letter for a price",
+        "a short row",
+    ],
 )
 def test_the_daily_set_refuses(tmp_path, rows, reason):
     for row in rows:
@@ -302,13 +314,14 @@ _OFF_BY_1E_5 = _rate(_BTC, 80) * (1 + 1e-5)
         [(_reprice("0"), "mark: a price that is no number above 0")],
         [(_reprice("NaN"), "mark: a price that is no number above 0")],
         [
-            (lambda raw: raw["marks"].pop(_CCC), "no mark file for the listed PF_CCCUSD"),
+            (lambda raw: raw["marks"].pop(_CCC), "mark: no 01:00 price of the listed PF_CCCUSD"),
             (lambda raw: raw["universe"][_CCC].update(spot_first=None), "PF_CCCUSD is listed and has no USD pair"),
         ],
         [
             (_add_export_row(datetime(2026, 1, 5, 3, tzinfo=UTC), None), r"funding\.zip: a value that is no number"),
             (_set("service", _BTC, "2026-01-05T03:00:00Z", None), r"service\.json: a value that is no number"),
-            (_set("costs", _BTC, "1767225600", float("nan")), r"costs\.json: a value that is no number"),
+            (_set("costs", _BTC, "1767225600", float("nan")), r"costs\.json: a cost that is no number from 0 up"),
+            (_set("costs", _BTC, "1767225600", -5.0), r"costs\.json: a cost that is no number from 0 up"),
         ],
         [(lambda raw: raw["lists"].pop("2026Q1"), r"lists\.json: no listed hour from 2023Q4 on")],
         [

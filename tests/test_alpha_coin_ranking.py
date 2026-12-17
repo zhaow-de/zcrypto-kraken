@@ -327,12 +327,14 @@ def test_a_blocked_coin_keeps_its_rank_and_the_next_one_does_not_take_its_place(
 
 
 def test_a_contract_removed_while_held_is_closed_at_its_last_price_and_the_dear_cost():
-    target, move, gone = np.zeros((6, 1)), np.zeros((6, 1)), np.zeros((6, 1), bool)
-    target[:2], move[2], gone[3:] = 1.0, 0.5, True
-    b = _book(target, move=move, gone=gone, allowed=~gone, crossing=cr.crossing_cost(np.full((6, 1), 10.0), gone))
-    _same(b.traded[:, 0, 0], [0.1, 0.1, 0, 0.3, 0, 0])
-    _same(b.crossing[:, 0, 0], [1e-4, 1e-4, 0, 0.3 * 40e-4, 0, 0])
-    _same(b.price[:, 0, 0], [0, 0, 0.1, 0, 0, 0])
+    # A long and a short.
+    target, move, gone = np.zeros((6, 2)), np.zeros((6, 2)), np.zeros((6, 2), bool)
+    target[:2], move[2], gone[3:] = (1.0, -1.0), 0.5, True
+    b = _book(target, move=move, gone=gone, allowed=~gone, crossing=cr.crossing_cost(np.full((6, 2), 10.0), gone))
+    for k, sign in enumerate((1, -1)):
+        _same(b.traded[:, k, k], [0.1, 0.1, 0, 0.3, 0, 0])
+        _same(b.crossing[:, k, k], [1e-4, 1e-4, 0, 0.3 * 40e-4, 0, 0])
+        _same(b.price[:, k, k], [0, 0, sign * 0.1, 0, 0, 0])
 
 
 def test_a_missing_price_moves_nothing_and_its_return_books_the_whole_move():

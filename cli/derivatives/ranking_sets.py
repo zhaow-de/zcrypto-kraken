@@ -79,6 +79,8 @@ def _bars(body: bytes, where: str) -> pl.DataFrame:
     _refuse(bars, pl.col("ts") >= _END, where, "a row after 2026-03-31")
     _refuse(bars, pl.col("ts") != pl.col("ts").dt.truncate("1d"), where, "a stamp off midnight")
     _refuse(bars, _no_price(*_PRICES), where, "a price that is no number above 0")
+    inside = (pl.col("high") < pl.max_horizontal("open", "close")) | (pl.col("low") > pl.min_horizontal("open", "close"))
+    _refuse(bars, inside, where, "a high or a low inside the open and the close")
     _refuse(bars, ~(pl.col("volume").is_finite() & (pl.col("volume") >= 0)), where, "a volume that is no number from 0 up")
     return bars
 
@@ -196,8 +198,6 @@ def freeze_futures_panel(
     for contract in ever_listed:
         if contract not in closed:
             raise DerivativesError(f"{lists.name}: {contract} is listed and has no USD pair")
-        if not (marks / f"{contract}.json").is_file():
-            raise DerivativesError(f"{marks.name}: no mark file for the listed {contract}")
     listed_hours = (
         pl.DataFrame(listed, schema={"contract": pl.String, "start": _TS}, orient="row")
         .join(contracts.select("contract", pl.col("closed").cast(pl.Datetime("us")).dt.replace_time_zone("UTC")), on="contract")
@@ -252,7 +252,7 @@ def freeze_futures_panel(
             .with_columns(pl.from_epoch(pl.col("ts").cast(pl.Int64), "s").dt.replace_time_zone("UTC"))
         )
     paid = _hours(paid, costs.name)
-    _refuse(paid, ~pl.col("cost_bp").is_finite(), costs.name, "a value that is no number")
+    _refuse(paid, ~(pl.col("cost_bp").is_finite() & (pl.col("cost_bp") >= 0)), costs.name, "a cost that is no number from 0 up")
     paid = _told_once(paid, costs.name)
 
     candles = []

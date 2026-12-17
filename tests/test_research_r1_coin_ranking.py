@@ -293,21 +293,32 @@ def test_the_clock_sees_a_bar_used_one_day_early(read, monkeypatch):
     assert out["clock_coins_not_nearest_the_next_price"] == {} and out["check_the_clock"] == 0
 
 
+def test_the_clocks_change_takes_all_that_follows_a_day_and_nothing_before_it(read):
+    panel, day = read[0], _row("2025-01-01")
+    changed = subjects_r1._r1_changed_from(panel, day)
+    hour = 24 * day + 1
+    starts = {"usd": day, "mark": day + 1, "cost": hour, "funding": hour}
+    parts = [(getattr(panel, name), getattr(changed, name), start) for name, start in starts.items()]
+    parts += [(was, now, day) for was, now in zip(panel.bars, changed.bars, strict=True)]
+    for was, now, start in parts:
+        np.testing.assert_array_equal(now[:start], was[:start])
+        told = np.isfinite(was[start:]) & (was[start:] != 0)
+        assert (now[start:] != was[start:])[told].mean() > (0.05 if was.dtype == bool else 0.9)
+    later = panel.closed > day
+    assert later.any() and (changed.closed[later] == day + 1).all() and (changed.closed == panel.closed)[~later].all()
+
+
+@pytest.mark.parametrize("reads", ["cost", "price"])
 @pytest.mark.parametrize("day", ["2023-11-10", "2025-01-01", "2025-08-14"])
-def test_the_clock_sees_one_day_whose_permits_read_the_cost_of_the_day_after(read, monkeypatch, day):
+def test_the_clock_sees_one_day_whose_permits_read_the_day_after(read, monkeypatch, day, reads):
     panel, day, made = read[0], _row(day), cr.plan
-    # The day after costs just what a trade may: where no later cost is near that line, the check's change moves no permit.
-    cost = panel.cost.copy()
-    cost[24 * (day + 1)] = 40.0
-    panel = panel._replace(cost=cost)
-    assert subjects_r1._r1_sees_no_later_day(panel, subjects_r1._r1_plan(panel))
 
     def ahead(panel: cr.Panel, **given) -> cr.Plan:
         out = made(panel, **given)
         if day >= len(out.allowed):
             return out
-        days, allowed = np.array([day - 1, day]), out.allowed.copy()
-        allowed[day] = cr.may_trade(panel.mark[days], panel.cost[24 * (days + 1)], days[:, None] >= panel.closed)[1]
+        allowed, (price, after) = out.allowed.copy(), panel.mark[day : day + 2]
+        allowed[day] &= panel.cost[24 * (day + 1)] <= 40 if reads == "cost" else np.isfinite(after) & (after != price)
         return out._replace(allowed=allowed)
 
     monkeypatch.setattr(cr, "plan", ahead)
@@ -353,6 +364,16 @@ def test_the_clock_fails_in_a_quarter_that_names_half_its_coins(read, late, hold
     named = out["clock_coins_not_nearest_the_next_price"]
     assert list(named) == ["2023Q4"] and sorted(named["2023Q4"]) == [names[coin] for coin in coins]
     assert out["check_the_clock"] == holds
+
+
+def test_the_clock_goes_by_the_middle_day_and_not_by_one_wild_price(read):
+    panel, names, _ = read
+    mark = panel.mark.copy()
+    # The day after the quarter's last, which the closes of the last two days are held against and no day's own price is.
+    mark[_SPANS["2024Q2"][1]] *= math.exp(50)
+    wild = panel._replace(mark=mark)
+    out = _counts(wild, names, subjects_r1._r1_plan(wild))
+    assert out["clock_coins_not_nearest_the_next_price"] == {} and out["check_the_clock"] == 1
 
 
 @pytest.mark.parametrize(("left", "holds"), [(55, 1), (54, 0)])
@@ -589,6 +610,22 @@ def test_a_failed_check_ends_the_attempt_naming_itself_alone_and_spends_no_trial
     assert end["failed"] == f"SubjectError: a check of the inputs fails: {check}"
     assert end["metrics"] is None and end["verdict"] is None
     assert not (tmp_path / "registry.jsonl").exists() and not (tmp_path / "ledger.jsonl").exists()
+
+
+@pytest.mark.filterwarnings("ignore:Mean of empty slice", "ignore:invalid value encountered")
+def test_bars_that_leave_a_fit_nothing_to_learn_from_end_the_attempt_by_their_files_name(tmp_path, monkeypatch, _attempts_log):
+    root = ranking_dataset(tmp_path)
+    path = root / "ohlc-test/bars.parquet"
+    pl.read_parquet(path).filter(pl.col("ts") >= datetime(2023, 7, 1, tzinfo=UTC)).write_parquet(path)
+    _anchor(monkeypatch, root)
+
+    result = _eval_trial(tmp_path)
+
+    message = "ohlc-test/bars.parquet: a fit has no day to learn from"
+    assert (result.exit_code, result.output.splitlines()[-1]) == (1, message)
+    end = _log_lines(_attempts_log)[-1]
+    assert (end["kind"], end["failed"]) == ("end", f"SubjectError: {message}")
+    assert not (tmp_path / "registry.jsonl").exists()
 
 
 def test_a_trial_registers_after_a_failed_check_and_a_second_is_refused(tmp_path, monkeypatch, _attempts_log, trial):

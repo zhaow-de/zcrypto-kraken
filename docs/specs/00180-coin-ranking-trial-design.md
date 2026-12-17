@@ -109,7 +109,7 @@ One ridge regression over all coins together, the one the made-up-price checks r
 - **Gaps**: a missing day inside the 61-day window carries the last close with no volume. A teaching row needs a bar on its own day and on the fifth day after it, and is left out without either. A coin with fewer than 61 days of history, counted in calendar days from its first bar, or with no bar for the day just closed, is not ranked, and its sleeves run off at their turns.
 - **Fits**: on 2023-10-01, then each 1 January, each on everything before it less the last five days, so that no target reaches into the period it forecasts. Four fits in all.
 - **Penalty**: 0.1 times the number of rows. The target is centred over the teaching rows and there is no intercept. The penalty was set before any check and is not searched.
-- **Conventions**: standard deviations divide by n; the small constants that keep a divisor from zero are the check script's.
+- **Conventions**: standard deviations divide by n; the small constants that keep a divisor from zero are the check script's; the one in the three range inputs also ranks the coins that close at their high by the width of their range, where coins at their low stand in name order.
 - **Exact replay**: the sums are formed one column at a time on one thread, since a plain matrix product gave different last digits at different thread counts.
 
 ## D4 — what is charged

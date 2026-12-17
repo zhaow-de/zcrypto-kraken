@@ -120,8 +120,13 @@ def _r1_changed_from(panel: cr.Panel, day: int) -> cr.Panel:
     close, volume, upper, lower, traded = (x.copy() for x in panel.bars)
     usd, mark, cost, funding = (x.copy() for x in (panel.usd, panel.mark, panel.cost, panel.funding))
     hour = 24 * day + 1
-    for x, start in ((usd, day), (mark, day + 1), (cost, hour), (upper, day), (lower, day)):
-        x[start:] *= noise(x[start:])
+    for x in (usd, upper, lower):
+        x[day:] *= noise(x[day:])
+    # A permit asks only if a price is there and new, and if a cost is 40 bp or less, which noise seldom turns: every other contract
+    # stands still at the least cost, and the rest have neither.
+    still = np.arange(mark.shape[1]) % 2 == 1
+    mark[day + 1 :] = np.where(still, mark[day], np.nan)
+    cost[hour:] = np.where(still, 1.0, np.nan)
     close[day:] += draw.normal(0.0, 0.5, close[day:].shape)
     volume[day:] += draw.normal(0.0, 2.0, volume[day:].shape)
     traded[day:] &= draw.random(traded[day:].shape) < 0.9
@@ -235,7 +240,10 @@ def _r1_read(
             "drop --window and --as-of"
         )
     panel, names, newest = _r1_panel(reader, dataset)
-    plan = _r1_plan(panel)
+    try:
+        plan = _r1_plan(panel)
+    except np.linalg.LinAlgError as exc:
+        raise SubjectError(f"{dataset}/bars.parquet: a fit has no day to learn from") from exc
     return panel, names, plan, _r1_counts(panel, names, plan, newest)
 
 
