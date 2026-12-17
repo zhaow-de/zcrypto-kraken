@@ -8,7 +8,7 @@ The scripts behind the `[iter-230]` entries of `docs/research/10.phase4-decision
 
 ## The limits, written before any futures title was parsed
 
-The idea stops at the first limit it misses. A case is a coin whose USDⓈ-M perpetual an announcement in Binance's delisting catalog says Binance Futures will delist, close or settle, released 2023-10-01 to 2026-03-15, the coin read from the title alone, whose Kraken perpetual was open at the release and stayed open to the exit, by date; short from the first whole hour 24 hours after the release to 168 hours after it, against as much of BTC long. A postponement, a COIN-M perpetual and a notice that only changes leverage or margin are no case. The catalog's pages are the ones fetched for `[iter-227]`; before the limits were written, only a count of its window titles naming futures, 32, had been read.
+The idea stops at the first limit it misses. A case is a coin whose USDⓈ-M perpetual an announcement in Binance's delisting catalog says Binance Futures will delist, close or settle, released 2023-10-01 to 2026-03-15, the coin read from the title alone, whose Kraken perpetual was open at the release and stayed open to the exit, by date; short from the first whole hour 24 hours after the release to 168 hours after it, against as much of BTC long. A postponement, a COIN-M perpetual and a notice that only changes leverage or margin are no case. The catalog's pages are the ones fetched for `[iter-227]`; before the limits were written, only a count of its window titles naming futures had been read.
 
 1. 30 cases or more.
 2. 12 months or more with a case, and no month with more than 20 % of them.
@@ -27,7 +27,7 @@ The idea stops at the first limit it misses. A case is a coin whose USDⓈ-M per
 | 3 funding, worst twentieth | 5 % or less | 0.72 % | |
 | 4 cost a side, entry and exit | 40 bp or less | 26.4 and 42.5 bp | misses at the exit |
 
-- **It stops at limit 1.** 19 announcements named 38 coins' USDⓈ-M perpetuals in the window; 31 had no Kraken perpetual open at the release. The 7 cases are ALPHA, OMG, BOND, GLMR, AUDIO, CVX and ANT; four come from notices titled as delisting the contracts they name and changing their leverage, which do not say which of them go. Limits 2 to 4 decide nothing. Limit 5 was not run.
+- **It stops at limit 1.** 19 announcements named 38 coins' USDⓈ-M perpetuals in the window; 31 had no Kraken perpetual open at the release. The 7 cases are ALPHA, OMG, BOND, GLMR, AUDIO, CVX and ANT. Limits 2 to 4 decide nothing. Limit 5 was not run.
 - Eight notices name their contracts only in their text, which was not read, so 7 is the least the count can be. It does not move the stop: those eight fall in four months, 2025-11 to 2026-03, and the cases in four others, so even if every contract they name were a case, limit 2 would read at most 8 months against 12.
 - The other futures titles of the window are two postponements of OMG's delisting, four COIN-M notices and Binance's delisting of BUSD across margin and futures, which names no USDⓈ-M perpetual.
 
@@ -37,7 +37,7 @@ The idea stops at the first limit it misses. A case is a coin whose USDⓈ-M per
 
 ### `count.py`
 
-`uv run python -I .local/iter-230/futures-delist/count.py .` — limits 1 to 4, the bound on limit 2, and the futures titles it takes no coin from. sha256 `cb67add58d0bcd28519c4f76c61a3d18fa0651b36c7921173d3870595229ce58`.
+sha256 `cb67add58d0bcd28519c4f76c61a3d18fa0651b36c7921173d3870595229ce58`.
 
 ```python
 """Limits 1 to 4 of limits.md for shorts after Binance delists a coin's USDⓈ-M perpetual: cases, their spread in time,
