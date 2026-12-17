@@ -235,13 +235,13 @@ def test_a_list_stands_for_its_quarter_to_a_closing_day_and_the_plan_buys_its_hi
     assert np.array_equal(later, learning) and np.flatnonzero(none_yet.any(-1)).tolist() == list(range(190, 200))
 
     # A trade is permitted by the cost of the hour before its own: dear at 00:00 on day 120, and at 01:00 on day 121.
-    plan = cr.plan(panel, quarters=[100, 190], learn_from=100, fits=[125, 150], first=100, last=192)
+    plan = cr.plan(panel, quarters=[100, 190], learn_from=105, fits=[125, 150], first=100, last=192)
     assert {len(x) for x in plan} == {193}
     assert np.array_equal(plan.learning, learning[:193]) and np.array_equal(plan.futures, futures[:193])
     assert np.flatnonzero(~plan.allowed[:, 0]).tolist() == [120]
     assert np.flatnonzero(~plan.allowed[:, 1]).tolist() == list(range(130, 193))
 
-    _same(plan.forecast, cr.forecasts(bars, learning[:193], futures[:193], pair, learn_from=100, fits=[125, 150], last=192))
+    _same(plan.forecast, cr.forecasts(bars, learning[:193], futures[:193], pair, learn_from=105, fits=[125, 150], last=192))
     assert np.isnan(plan.forecast[:125]).all() and not plan.target[:125].any()
     # The contract whose pair has no bar on day 155 is neither forecast nor wanted on 156, and on the days beside it is forecast.
     assert np.isnan(plan.forecast[156, 4]) and plan.target[156, 4] == 0 and np.isfinite(plan.forecast[[155, 157], 4]).all()
