@@ -1,6 +1,6 @@
 # The run of 2026-12-17 at Tier 6
 
-The scripts behind the `[iter-226]` entries of `docs/research/10.phase4-decisions.md`. The owner asked, during the unattended run of 2026-12-17, that the run assume Kraken's Tier 6 fees. Tier 6 is 0.12 % maker and 0.25 % taker on spot, 0.0075 % and 0.0275 % on futures (`docs/reference/kraken-fee-schedule.md`). The run's three readings with a fee in them are taken again at those fees, with nothing else changed, and four earlier stops are held against them; no trial is re-run.
+The scripts behind the `[iter-226]` entries of `docs/research/10.phase4-decisions.md`. Tier 6 is 0.12 % maker and 0.25 % taker on spot, 0.0075 % and 0.0275 % on futures (`docs/reference/kraken-fee-schedule.md`). The run's three readings with a fee in them are taken again at those fees, with nothing else changed, and four earlier stops are held against them; no trial is re-run.
 
 ## What changes
 
@@ -9,8 +9,8 @@ Only the rail's verdict moves, and it moves from a pass to a miss.
 | Reading | At Tier 1 | At Tier 6 | Lines missed at Tier 6 |
 | -- | -- | -- | -- |
 | The mixed rail, `futures-rail.md`: % of NAV a year saved | 1.044 | 0.116 | the 0.50; at Tier 1 none |
-| — with futures costs and funding half as high again | 0.627 | 0.022 | |
-| — in 2024 and in 2025 | 0.744, 1.417 | 0.039, 0.202 | |
+| — with futures costs and funding half as high again | 0.632 | 0.022 | |
+| — in 2024 and in 2025 | 0.745, 1.418 | 0.039, 0.202 | |
 | All on futures, the same page | 0.163 | -1.353 | all three |
 | Resting orders, `resting-orders.md`: the rule's fills, bp after five minutes, standard errors | -0.26, -0.37 | 0.99, 1.41 | the first of four; at Tier 1 three |
 | — the twelve contracts of the second question | 3.83, 5.60 | 5.08, 7.43 | none, as at Tier 1 |
@@ -86,7 +86,7 @@ for lab, spot, fee in (('tier 6, spot 0.12 + 0.0002, futures fee 0.0275', 0.0014
 
 ### `t6/resting.py` and `t6/wait.py`
 
-`uv run python .local/iter-226/t6/resting.py read`, then `again.py read`, `year.py read` and `sweep.py` from the same directory — copies of the scripts of `resting-orders.md`, `again.py`, `year.py` and `sweep.py` unchanged, with one line changed in each of these two. sha256 `3d4b3a2c10a7ada1cba8d0427d273918fed37fa4130d5f8c6fc672f989999412` and `27344e59603b40d84db159a60427967f47068075842de4f2985348e9a57a4cce`.
+`uv run python .local/iter-226/t6/resting.py read`, then `again.py read`, `year.py read` and `sweep.py` from the same directory — copies of `resting-orders.md`'s scripts, one line changed in each of these two and none in the others. sha256 `3d4b3a2c10a7ada1cba8d0427d273918fed37fa4130d5f8c6fc672f989999412` and `27344e59603b40d84db159a60427967f47068075842de4f2985348e9a57a4cce`.
 
 ```diff
 -FEE, OURS, AGE, AHEAD = 2.0, 500.0, 10_000, (1, 5, 30)  # bp; USD, the most one order of ours holds; ms a fill's order had rested; minutes
