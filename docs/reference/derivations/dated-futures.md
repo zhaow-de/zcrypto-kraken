@@ -5,8 +5,8 @@ The scripts behind the `[iter-224]` entries of `docs/research/10.phase4-decision
 ## Why ask
 
 - A buyer who wants leverage pays funding on the perpetual or a premium on the dated future. The premium is the market's guess at the funding to come. If small accounts crowd into the perpetual and professionals set the premium, the guess would be beaten on average.
-- Both legs are futures, at 0.05 % a taker's side, and need margin only, where the book leaves most of its cash unused. Holding a coin against its perpetual needs the coin paid in full and a spot fee; `[iter-222]` left that to the owner for its tax as well.
-- What speaks against it: the gap is open to every large firm, and Kraken's dated futures trade little, a median of 0.3 to 14 BTC a day by contract.
+- Both legs are futures, at 0.05 % a taker's side, and need margin only, where the book leaves most of its cash unused.
+- Against it: the gap is open to every large firm, and Kraken's dated futures trade little, a median of 0.3 to 14 BTC a traded day by contract.
 
 ## The rule and the lines, fixed before any gain was added up
 
@@ -26,7 +26,7 @@ A version goes to the owner as a candidate when all four hold:
 
 A pass opens no family and places no order: a trial, its budget and its quarters are the owner's.
 
-Known before the lines were written: which contracts have marks and on how many days they traded, the quotes of 2026-12-17, and that funding averaged 9.15 % a year over the ten coins of `futures-rail.md`. The funding file begins on 2023-09-30, so the first 16 hours count none and the switching version opens nothing in its first week.
+Known before the lines were written: which contracts have marks and on how many days they traded, the quotes of 2026-12-17, and that funding averaged 9.15 % a year over the ten coins of `futures-rail.md`. An hour without a funding rate, the first 16 among them, pays nothing and keeps the switching version from turning for a week.
 
 ## What it said
 
@@ -38,13 +38,13 @@ Known before the lines were written: which contracts have marks and on how many 
 | the reverse | -5.55 | -1.42 | 4 | -6.44, -4.65 | -6.19 | -6.66 | 14.77 |
 | switching | 4.45 | 1.29 | 8 | 4.09, 4.81 | 3.81 | 2.01 | 6.15 |
 
-- **The premium is a poor guess, in both directions.** At the roll of 2023-12-29 BTC's future cost 17.57 % a year and the funding paid 31.59; at the next it cost 26.27 and the funding paid 13.48. The quarters of one version run from -416 to 608 bp.
+- **The premium is a poor guess, in both directions.** At the roll of 2023-12-29 BTC's future cost 17.57 % a year and the funding paid 31.59; at the next it cost 26.27 and the funding paid 13.48. Switching's quarters run from -416 to 608 bp.
 - **Not shown is not refuted.** With quarters that far apart, switching would have had to make about 8 % a year to stand 2.4 standard errors above zero.
-- **The marks are not all prices.** They agree to some 10 bp until the last hour and then part by up to 102, and the mark of ETH's contracts of December 2025 and March 2026 stood still about 100 bp above the perpetual's (`ends.py`). With every contract settling at the perpetual's last mark, switching makes 3.76, 1.14 standard errors; without the last two quarters as well, 2.32 and 0.60 (`settle.py`).
+- **The marks are not all prices.** They agree to within 39 bp until the last hour and then part by up to 101, but the marks of ETH's contracts of December 2025 and March 2026 kept about 100 bp above the perpetual's (`ends.py`). With every contract settling at the perpetual's last mark, switching makes 3.76, 1.14 standard errors; without the last two quarters as well, 2.32 and 0.60 (`settle.py`).
 
 ## The scripts
 
-They ran from the repository root, from `.local/iter-224/`, where they and the saved answers are kept.
+Run from the repository root; `.local/iter-224/` keeps them and every answer but `exists.py`'s.
 
 ### `exists.py`
 
