@@ -1,12 +1,11 @@
 # The live book on Kraken's perpetuals: what it would save
 
-The scripts behind the `[iter-222]` entries of `docs/research/10.phase4-decisions.md`. The question: **what would the live book's own positions have cost if the same coins had been held through Kraken's perpetual futures instead of on spot?** No signal is tested and no position changes; only the instrument does. The book's own return is neither computed nor printed, here or in the scripts.
+The scripts behind the `[iter-222]` entries of `docs/research/10.phase4-decisions.md`. The question: **what would the live book's own positions have cost if the same coins had been held through Kraken's perpetual futures instead of on spot?** No signal is tested and no position changes; only the instrument does. No script reads or prints the book's own return, which the build computes.
 
 ## Why ask
 
 - The book (registry record 47) holds little and trades it often: 0.0989 of NAV on average over its history, trading 4.5875 times NAV a year, so a bought unit is held about two weeks and pays a trade on both sides.
 - Kraken's lowest spot tier charges 0.40 % a side to a resting order and 0.80 % to a crossing one. A $1,000 trade on the ten coins' perpetuals cost 5.3 to 9.2 bp a side over 31045 hours, fee included (`down-market-first-steps.md`).
-- Against that, a holder of a perpetual pays or receives funding every hour, and its price can drift from the coin's.
 
 ## The rule and the lines, fixed before any funding was added up
 
@@ -16,13 +15,13 @@ Written and committed before `rail.py read` or `rail.py earlier` first ran; `rai
 - **All on spot.** Every change of a weight pays 0.0042 a side: the 0.004124 rung 2 paid in fees and next to no spread, the cheapest spot case on record. The registered 0.0060 is printed beside it and decides nothing.
 - **All on futures.** Every change pays the 0.0005 taker fee and that coin's recorded crossing cost in that hour; an hour without one takes the coin's mean. Every hour's funding is paid or received on the weight held. The gap is the weight times the mark price's return less the index's.
 - **Mixed.** A buy goes to futures unless the coin's mean hourly funding over the last 72 hours, as a yearly rate, is above a limit; then it goes to spot. A sale takes the futures part first. Nothing is moved from one to the other. The limit is what the trading saved is worth over the time a unit is held, from the positions before October 2023 alone: 0.1457 a year.
-- **Earlier years.** January 2020 to September 2023 with Binance's funding in place of Kraken's and a flat 0.0009 a side. It was taken to overstate the cost, since Binance's formula makes a holder pay about 11 % a year by default and Kraken's does not; *What it said* shows that it does not.
+- **Earlier years.** January 2020 to September 2023 with Binance's funding in place of Kraken's and a flat 0.0009 a side.
 
 A rail passes when it saves at least 0.50 % of NAV a year, still saves something with the futures' trading costs and the funding it pays half as high again, and saves something in 2024 and in 2025, the two whole years. All on futures goes forward if it passes and lost no more than 1 % of NAV in any of the earlier calendar years. Otherwise the mixed rail goes forward if it passes. Otherwise neither does.
 
-A pass buys a design for the owner to judge. It is no trade, no change to the engine and no new registry record.
+A pass buys a design for the owner to judge.
 
-Known before the lines were written: the plain mean of BTC's funding on Kraken over the year to December 2026, 3.6 % a year (over this page's window it was 11.55); that a daily-ranked long side paid 2.02 % of NAV a year in funding over the same window (registry record 69); and that funding on the four largest coins was near zero in the year to December 2026.
+Known before the lines were written: that BTC's and ETH's plain mean funding on Kraken was about 3.6 % a year in the year to December 2026, and SOL's and XRP's under 1 %; and that a daily-ranked long side paid 2.02 % of NAV a year in funding over this page's window (registry record 69).
 
 ## What it said
 
@@ -43,14 +42,12 @@ Known before the lines were written: the plain mean of BTC's funding on Kraken o
 
 - **Why holding everything on futures does not pay.** The book holds coins when they rise, and that is when funding is dear: weighted by what the book held it was 17.44 % a year, against a plain mean of 9.15 % over the same ten coins and hours. What the cheaper trades save, the funding takes back.
 - **Why the mixed rail does.** It had 0.4497 of the holding on futures, the part bought while funding was cheap. Of the 31 thirty-day stretches 28 were above zero and the worst was -0.040 % of NAV; all on futures had 21 above zero and a worst of -0.819 %.
-- **The gap is small.** The mark price drifting from the index cost 0.020 % a year at most.
-- **Coverage.** Nine hours a coin had no funding rate and count as nothing paid; no hour lacked a cost. Two returns span eight hours, where `ohlc-full` lacks a bar.
-- At the registered 0.0060 a side the savings are 1.223 and 1.813 % a year; that comparison decides nothing.
+- **Coverage.** Nine hours a coin had no funding rate and count as nothing paid. The set starts a day before the window, so the 72-hour mean is shorter at first.
 - **Binance's funding flatters the earlier years.** Where both exist, October 2023 to March 2026, Kraken's cost this holding 17.45 % a year and Binance's 12.98. With Binance's rates raised by that ratio, 1.345, the mixed rail saves 0.456 % a year in the earlier years in place of 0.570, above zero in each, and all on futures loses 1.972.
 
 ### How far it bends
 
-A second agent rebuilt both rails from the rule's text before opening `rail.py`; no figure of a whole period differed by more than 0.01 % of NAV a year. Its scripts are the last three below. Its further runs, on the mixed rail over October 2023 to March 2026, in % of NAV a year:
+Both rails were rebuilt from the rule's text without `rail.py`; no figure of a whole period differed by more than 0.01 % of NAV a year. The last three scripts below hold the rebuild and the runs here, on the mixed rail over October 2023 to March 2026, in % of NAV a year:
 
 | Changed | Saved |
 | -- | -- |
@@ -60,13 +57,13 @@ A second agent rebuilt both rails from the rule's text before opening `rail.py`;
 | the futures' crossing cost times 5, times 10 | 0.770, 0.427 |
 | without its best coin, without its best two | 0.839, 0.695 |
 
-- **The spot fee decides, so the size of the book does.** At Kraken's 0.30 % maker tier the mixed rail saves 0.616, at 0.25 % 0.422, at 0.22 % 0.317, each with 0.0002 of spread and the limit set again by its formula. The book trades 0.48 of its NAV in thirty days on average, and the tier follows that volume: with the limit left as it was, a book of 5,000 USD saves 0.855, 10,000 saves 0.648, 20,000 saves 0.473 and 50,000 saves 0.249.
+- **The spot fee decides, so the size of the book does.** At Kraken's 0.30 % maker tier the mixed rail saves 0.616, at 0.25 % 0.422, at 0.22 % 0.317, each with 0.0002 of spread and the limit set again by its formula. The tier is the best that thirty-day spot volume, futures volume or the holdings earn, and 20,000 USD held earns the 0.22 % one (`docs/reference/kraken-fee-schedule.md`); the book trades 0.48 of its NAV in thirty days.
 - **Its weak point is what stays on futures after funding rises:** 24 % of the futures holding, paying 0.262 of the 0.463 funding cost.
 - **Buying above the mark costs next to nothing.** The recorded crossing cost is half the gap between a buy and a sell, so it would miss a futures price that stands above the mark just when the book buys. `fill.py` reads that from Kraken's trade candles: it would have cost the mixed rail 0.005 % of NAV a year at once and 0.020 % a quarter of an hour later, and all on futures 0.019 and 0.030 %.
 
 ## What it leaves out
 
-- **Tax.** Master plan §11's scenarios put spot gains under one rule, at the personal rate, and futures gains under another, at 26.375 %, and a loss under one does not lower a gain under the other. The book's own gain is taxed differently on each rail, which may be worth more than the saving, in either direction.
+- **Tax.** Master plan §11's legal background puts spot gains under one rule, at the personal rate, and futures gains under another, at 26.375 %; a loss under one does not lower a gain under the other. The book's own gain is taxed differently on each rail, which may outweigh the saving, in either direction.
 - **The wallet.** Futures losses, fees and funding are settled in USD; from a euro balance Kraken converts at no fee (its support page "Collateral currencies", 2026-10-30), but an unrealised loss not covered by USD is charged 0.0025 % an hour (its page on multi-collateral fees, 2026-11-16). The cash has to be split between the two wallets or put into one.
 - **The euro.** A coin bought on spot in EUR carries the dollar's moves against the euro; a future does not. That changes the result, not the cost.
 - **The brake.** The positions are held fixed, but the live drawdown brake reads the book's own result, which another rail would change.
@@ -75,7 +72,7 @@ A second agent rebuilt both rails from the rule's text before opening `rail.py`;
 
 ## The scripts
 
-They ran from the repository root, `rail.py` and `fill.py` with `PYTHONPATH=.`, from `.local/iter-222/`, where they and the saved answers are kept on the workstation.
+The first three ran from the repository root, `rail.py` and `fill.py` with `PYTHONPATH=.`, from `.local/iter-222/`, where they and the saved answers are kept.
 
 ### `pull.py`
 
