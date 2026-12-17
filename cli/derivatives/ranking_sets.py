@@ -255,7 +255,7 @@ def freeze_futures_panel(
     _refuse(paid, ~(pl.col("cost_bp").is_finite() & (pl.col("cost_bp") >= 0)), costs.name, "a cost that is no number from 0 up")
     paid = _told_once(paid, costs.name)
 
-    candles = []
+    candles = [pl.DataFrame(schema={"contract": pl.String, "ts": _TS, "open": pl.String})]
     for contract in closed:
         path = marks / f"{contract}.json"
         if path.is_file():

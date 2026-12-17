@@ -315,6 +315,7 @@ _OFF_BY_1E_5 = _rate(_BTC, 80) * (1 + 1e-5)
         [(_reprice("NaN"), "mark: a price that is no number above 0")],
         [
             (lambda raw: raw["marks"].pop(_CCC), "mark: no 01:00 price of the listed PF_CCCUSD"),
+            (lambda raw: raw["marks"].clear(), "mark: no 01:00 price of the listed PF_BTCUSD"),
             (lambda raw: raw["universe"][_CCC].update(spot_first=None), "PF_CCCUSD is listed and has no USD pair"),
         ],
         [
