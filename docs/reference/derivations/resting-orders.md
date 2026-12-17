@@ -52,7 +52,7 @@ Some contracts may pay a resting order and others not. Split into halves, the fo
 
 **The twelve contracts pass all four lines.** 255,448 executions of 68.0 million USD on the 28 days; orders that had rested 10 seconds or more took 27.2 % of the capped volume and 18.84 bp over the mark. After the fee they kept 2.72 bp after one minute, **3.83 after five** (5.60 standard errors) and 5.96 after thirty. Nine of the twelve were above zero, and a tenth of the gain was 14.71 USD a day. Line 1 hangs on Kraken's clock, which a partial fill restarts: 1.58 bp from the first part.
 
-**The pass is not for an order inside the quote.** With each taker's sweep taken apart (`check/break.py`, kept with the scripts), the fills at its best price, 66 % of the volume, lost 1.98 bp after five minutes and fail all four lines; those at the deeper prices made 15.12. An order inside the quote is the best price, so the measurement of our own place in the queue, its rule at 8a8029d28, was dropped before an hour of it was fetched.
+**The pass is not for an order inside the quote.** With each taker's sweep taken apart (`sweep.py`, which prints the second agent's figures), the fills at its best price, 66 % of the volume, lost 1.98 bp after five minutes and fail all four lines; those at the deeper prices made 15.12. An order inside the quote is the best price, so the measurement of our own place in the queue, its rule at 8a8029d28, was dropped before an hour of it was fetched.
 
 ## A third question: orders that wait far away, its rule and lines fixed before its days were fetched
 
@@ -64,10 +64,10 @@ A large market order on a thin book overshoots, and the price comes back. An ord
 | first 14 days, the other 23 | -8.67 | 17.04 | 34.84 | 42.64 |
 | 28 days, the twelve | -16.34 | 13.24 | 61.77 | 99.16 |
 
-Eleven distances and three holding times were tried on these days, all after the fact, so this too is a question. One rule goes to days not read:
+Eleven distances and three holding times were tried on these days, all after the fact, so this too is a question. The page had said, before the second question's days were fetched, that no third choice would follow; this one does, because the check moved the gain away from the quote. One rule goes to days not read:
 
 - **The rule.** K of 12, 30 minutes, on all 35 contracts of the first question.
-- **Days.** The 3rd, 8th, 13th, 18th, 23rd and 28th of each month from 2025-12-18 to 2026-12-13, 72 days, none used above.
+- **Days.** The 3rd, 8th, 13th, 18th, 23rd and 28th of each month from 2025-12-18 to 2026-12-13, 72 days, none used above. Some of them, and of the days of both questions before, lie in the spent holdout's window, 2026-04-01 to 2026-07-09: what they say is a search's and no out-of-sample evidence (`[iter-176]`).
 - **The way out.** Where no taker came within ten minutes, the mark less the day's median distance of a trade from the mark.
 
 It goes to the owner as a candidate when all five hold:
@@ -310,6 +310,59 @@ if __name__ == "__main__":
         r.DAYS, r.LIST, r.FILLS, r.MARKS = DAYS, HERE / "contracts.json", HERE / "fills", HERE / "marks"; {"pull": r.pull, "read": r.read}[sys.argv[1]]()
 ```
 
+### `sweep.py`
+
+sha256 `3d31dfa64403074c00c266221d1bb46f68dd54b0f8f5b6d6b1540dbf29960971`.
+
+```python
+"""The two answers of resting.py and again.py taken apart: the fills at the best price of each taker's sweep, the deeper ones, orders aged from their
+first part instead of their last fill, and the contracts above zero when each is averaged by day."""
+import json, sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent)); import resting as r
+
+
+def load(folder):
+    """[contract, day, gain after 5 min in bp, after 30, capped USD, rested 10 s, rested 10 s from the first part, at the sweep's best price] by fill."""
+    out = []
+    for f in sorted((folder / "fills").glob("*.json")):
+        a = np.array(json.loads(f.read_text()), dtype=float).reshape(-1, 7); c, day = f.stem.rsplit("-", 1)
+        if not len(a): continue
+        a = a[np.argsort(a[:, 0], kind="stable")]; at, side, price, mark, usd, age, _ = a.T; m = {int(t): p for t, p in json.loads((folder / "marks" / f.name).read_text())}
+        gain = [side * (price - np.array([m.get(int(np.ceil((t + k * 60_000) / 60_000) * 60_000), np.nan) for t in at])) / mark * 1e4 - r.FEE for k in (5, 30)]
+        placed, first = at - age, {}; root = placed.copy()  # a part fill restarts Kraken's clock: an order last changed at the moment of a fill at its price and side is that fill's order
+        for i in range(len(a)): root[i] = first.get((side[i], price[i], placed[i]), placed[i]) if age[i] >= 0 else placed[i]; k = (side[i], price[i], at[i]); first[k] = min(first.get(k, root[i]), root[i])
+        _, sweep = np.unique(np.column_stack([at, side]), axis=0, return_inverse=True); sweep = sweep.ravel(); best = np.full(sweep.max() + 1, np.inf); np.minimum.at(best, sweep, side * price)
+        out.append(np.column_stack([np.full(len(a), number(c)), np.full(len(a), int(day)), *gain, np.minimum(usd, 500.0), age >= 10_000, at - root >= 10_000, side * price <= best[sweep] + 1e-12]))
+    return np.vstack(out)
+
+
+NAMES = []
+
+
+def number(c):
+    if c not in NAMES: NAMES.append(c)
+    return NAMES.index(c)
+
+
+def line(lab, x, days):
+    mean = lambda k: np.array([np.average(y[:, k], weights=y[:, 4]) for d in days if len(y := x[(x[:, 1] == d) & np.isfinite(x[:, k])])])
+    five, half = mean(2), mean(3); per = [y for c in np.unique(x[:, 0]) if len(y := x[x[:, 0] == c]) >= 200]; up = sum(np.average(y[:, 2], weights=y[:, 4]) > 0 for y in per)
+    byday = sum(np.mean([np.average(z[:, 2], weights=z[:, 4]) for d in days if len(z := y[y[:, 1] == d])]) > 0 for y in per)
+    print(f"  {lab:34} {len(x):6} fills, after 5 min {five.mean():6.2f} bp ({five.mean() / (five.std(ddof=1) / len(five) ** 0.5):5.2f} standard errors), after 30 {half.mean():6.2f}, contracts above zero {up} of {len(per)}, averaged by day {byday}, a tenth {(x[:, 2] * x[:, 4]).sum() / 1e5 / len(days):6.2f} USD a day")
+
+
+if __name__ == "__main__":
+    here = Path(__file__).parent
+    for lab, folder in (("first question", here), ("second question", here / "again")):
+        x = load(folder); x = x[np.isfinite(x[:, 2])]; days = np.unique(x[:, 1]); old = x[:, 5] == 1; top = x[:, 7] == 1; print(lab)
+        line("the rule", x[old], days); line("at the sweep's best price", x[old & top], days); line("at its deeper prices", x[old & ~top], days); line("aged from the order's first part", x[x[:, 6] == 1], days)
+        print(f"  share of the rule's capped volume at the best price {100 * x[old & top, 4].sum() / x[old, 4].sum():.1f} %")
+```
+
 ### `wait.py`
 
 sha256 `8f9daac96bad77021581f68d9d27ba458feb40a6340c12fb5c7d94fd5988f479`.
@@ -441,10 +494,10 @@ if __name__ == "__main__":
 
 ### `crowd.py`
 
-sha256 `1e6baf5a777abeaa45f4a4739469157bc5e3dd856b1394d311230395d51e1af3`.
+sha256 `12f453ccd06e0a365afcad3a24aede47ea90e5440d565205ddc3667d0afea41a`.
 
 ```python
-"""The fullest half hour and the worst days of year.py's rule: when, which side, and what BTC's mark did."""
+"""The fullest half hour and the worst days of year.py's rule: when, which side, and what the 35 contracts' marks did."""
 import json, sys
 from datetime import UTC, datetime
 from multiprocessing import Pool
