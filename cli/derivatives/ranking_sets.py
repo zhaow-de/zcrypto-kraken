@@ -275,11 +275,10 @@ def freeze_futures_panel(
     )
     _refuse(priced, _no_price("mark"), marks.name, "a price that is no number above 0")
     priced = _told_once(priced.drop("open"), marks.name)
-    for rows, file in ((paid, costs.name), (priced, marks.name)):
-        told = set(rows["contract"])
-        for contract in ever_listed:
-            if contract not in told:
-                raise DerivativesError(f"{file}: no hour told of the listed {contract}")
+    needed = ((funding, "funding: no hour"), (paid, f"{costs.name}: no cost"), (priced, f"{marks.name}: no 01:00 price"))
+    for rows, none in needed:
+        if untold := sorted(set(ever_listed) - set(rows["contract"].unique())):
+            raise DerivativesError(f"{none} of the listed {untold[0]}")
 
     frames = {
         "contracts.parquet": contracts,

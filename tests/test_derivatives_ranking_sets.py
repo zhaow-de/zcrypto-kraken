@@ -267,6 +267,16 @@ def _drop_48_hours(raw):
 
 
 _APRIL = datetime(2026, 4, 1, tzinfo=UTC)
+
+
+def _one_day_without_funding(raw):
+    """`_CCC` listed for 24 of 4392 hours and told by neither source: 99 % of all listed hours are held still."""
+    raw["universe"][_CCC]["close"] = "2026-01-02"
+    raw["lists"]["2025Q4"] = [_BTC]
+    raw["export"][_BTC] += [(_stamp(h), 1e-7) for h in range(-2208, 0)]
+    del raw["export"][_CCC], raw["service"][_CCC]
+
+
 _OFF_BY_1E_5 = _rate(_BTC, 80) * (1 + 1e-5)
 
 
@@ -302,14 +312,15 @@ _OFF_BY_1E_5 = _rate(_BTC, 80) * (1 + 1e-5)
         ],
         [(lambda raw: raw["lists"].pop("2026Q1"), r"lists\.json: no listed hour from 2023Q4 on")],
         [
-            (lambda raw: raw["costs"].pop(_CCC), r"costs\.json: no hour told of the listed PF_CCCUSD"),
-            (lambda raw: raw["costs"].update({_BTC: {"1767225600": None}}), r"costs\.json: no hour told of the listed PF_BTCUSD"),
-            (lambda raw: raw["costs"].clear(), r"costs\.json: no hour told of the listed PF_BTCUSD"),
+            (lambda raw: raw["costs"].pop(_CCC), r"costs\.json: no cost of the listed PF_CCCUSD"),
+            (lambda raw: raw["costs"].update({_BTC: {"1767225600": None}}), r"costs\.json: no cost of the listed PF_BTCUSD"),
+            (lambda raw: raw["costs"].clear(), r"costs\.json: no cost of the listed PF_BTCUSD"),
         ],
         [
-            (lambda raw: raw["marks"].update({_CCC: raw["marks"][_CCC][::2]}), "mark: no hour told of the listed PF_CCCUSD"),
-            (lambda raw: raw["marks"].update({_CCC: [], _BTC: []}), "mark: no hour told of the listed PF_BTCUSD"),
+            (lambda raw: raw["marks"].update({_CCC: raw["marks"][_CCC][::2]}), "mark: no 01:00 price of the listed PF_CCCUSD"),
+            (lambda raw: raw["marks"].update({_CCC: [], _BTC: []}), "mark: no 01:00 price of the listed PF_BTCUSD"),
         ],
+        [(_one_day_without_funding, "funding: no hour of the listed PF_CCCUSD")],
     ],
     ids=[
         "funding after the end",
@@ -326,6 +337,7 @@ _OFF_BY_1E_5 = _rate(_BTC, 80) * (1 + 1e-5)
         "lists without a quarter from 2023Q4",
         "a listed contract without a cost",
         "a listed contract without a price at 01:00",
+        "a listed contract without funding",
     ],
 )
 def test_the_panel_refuses(tmp_path, changes):
