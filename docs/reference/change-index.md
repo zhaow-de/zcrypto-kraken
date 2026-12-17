@@ -493,3 +493,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #995 | 2026-12-17 | feat(research): iter-221 — a daily ranking of coins, trial 69, rejected | iter-221 | 00180 | — |
 | #997 | 2026-12-17 | docs(research): iter-222 — the live book on perpetuals, a mixed rail | iter-222 | — | — |
 | #998 | 2026-12-17 | docs(research): iter-223 — small resting orders on perpetuals, closed | iter-223 | — | — |
+| #999 | 2026-12-17 | docs(research): iter-224 — dated futures against perpetuals, no edge | iter-224 | — | — |
