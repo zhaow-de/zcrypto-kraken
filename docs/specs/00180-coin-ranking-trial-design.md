@@ -68,7 +68,7 @@ The line, written down before any of these rates was read, was half or more at 0
 
 ## Operating model
 
-One machine, one session at a time. Dispatched tasks work in the branch's worktree on made-up series alone. The controller's runs on `zcrypto-ops` read two new frozen datasets (D5) through read-only symlinks to the main checkout's copies, unlinked before the worktree goes. `zcrypto research eval --register` is the one writer of the registry record and of its line in the main checkout's `.local/trial-attempts.jsonl`. The freezer is the one writer of the two datasets, each written once and never rewritten, and pushed once to the NAS hub with `zcrypto data push`. No timer, engine, account or order is touched.
+One machine, one session at a time. Dispatched tasks work in the branch's worktree on made-up series alone. The controller's runs on `zcrypto-ops` read two new frozen datasets (D5) through read-only symlinks to the main checkout's copies, unlinked before the worktree goes. `zcrypto research eval --register` is the one writer of the registry record and of its line in the main checkout's `.local/trial-attempts.jsonl`. The freezer is the one writer of the two datasets, each written once, and frozen again only where a fault is found before the push, and pushed once to the NAS hub with `zcrypto data push`. No timer, engine, account or order is touched.
 
 ## Hypothesis
 
