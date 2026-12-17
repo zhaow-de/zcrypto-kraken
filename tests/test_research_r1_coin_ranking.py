@@ -303,7 +303,8 @@ def test_the_clocks_change_takes_all_that_follows_a_day_and_nothing_before_it(re
     for was, now, start in parts:
         np.testing.assert_array_equal(now[:start], was[:start])
         told = np.isfinite(was[start:]) & (was[start:] != 0)
-        assert (now[start:] != was[start:])[told].mean() > (0.05 if was.dtype == bool else 0.9)
+        moved = now[start:] != was[start:]
+        assert moved[0][told[0]].any() and moved[told].mean() > (0.05 if was.dtype == bool else 0.9)
     later = panel.closed > day
     assert later.any() and (changed.closed[later] == day + 1).all() and (changed.closed == panel.closed)[~later].all()
 
