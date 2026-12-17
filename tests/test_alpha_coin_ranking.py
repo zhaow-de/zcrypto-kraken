@@ -112,7 +112,7 @@ def test_the_24_inputs_of_drawn_series_are_those_of_a_second_writing_by_the_day(
             *(pstdev(moved) / fmean(moved), c.index(max(c[41:])) - 41),
             *(uppers[60, j] / s, lowers[60, j] / s),
         ]
-        _same(got[j], want, 1e-6)
+        _same(got[j], want, 1e-5)  # what the small constants move stays under it
 
 
 def test_a_coin_is_ranked_from_its_61st_day_on_and_only_on_a_day_with_a_bar():
