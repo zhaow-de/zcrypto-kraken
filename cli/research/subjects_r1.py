@@ -1,0 +1,243 @@
+"""R1's subjects beside the frozen `cli/research/subjects.py`, which merges `R1_SUBJECTS` into its registry: Kraken's perpetual
+coins ranked once a day (docs/specs/00180-coin-ranking-trial-design.md).
+
+Row 0 of every daily array is 2020-10-01, and row `24 * day + hour` of every hourly one is that hour's start."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import UTC, date, datetime, timedelta
+
+import numpy as np
+import polars as pl
+
+from cli.alpha import coin_ranking as cr
+from cli.registry.observed import ObservedReader
+from cli.research.subject_core import Subject, SubjectError, _b2_over
+
+_SPEC = "docs/specs/00180-coin-ranking-trial-design.md"
+_R1_PANEL = "kraken-futures-panel"
+_START, _END = datetime(2020, 10, 1, tzinfo=UTC), datetime(2026, 4, 1, tzinfo=UTC)
+
+
+def _row(year: int, month: int, day: int) -> int:
+    return (date(year, month, day) - _START.date()).days
+
+
+_FIRST, _LAST, _DAYS = _row(2023, 10, 1), _row(2026, 3, 31), _row(2026, 4, 1)
+_YEARS = np.array([(_START + timedelta(days=row)).year for row in range(_FIRST, _DAYS)])
+_QUARTERS = {f"{y}Q{q}": _row(y, 3 * q - 2, 1) for y in range(2021, 2027) for q in range(1, 5) if (y, q) <= (2026, 1)}
+_TRIAL_QUARTERS = {quarter: start for quarter, start in _QUARTERS.items() if start >= _FIRST}
+_FITS = (_FIRST, _row(2024, 1, 1), _row(2025, 1, 1), _row(2026, 1, 1))
+_CLOCK_DAYS = (_row(2023, 11, 10), _row(2025, 1, 1), _row(2025, 8, 14))
+_STANDS = 1_000_000  # the closing day of a contract that never closes
+
+# The two lists' lengths as the spec and its derivations page count them; neither is edited to fit the data.
+_R1_LISTED = dict(zip(_TRIAL_QUARTERS, (86, 88, 103, 121, 109, 121, 116, 108, 124, 107), strict=True))
+_R1_LEARNING = dict(
+    zip(
+        _QUARTERS,
+        (26, 46, 51, 60, 76, 61, 60, 47, 41, 60, 50, 40, 70, 96, 72, 61, 105, 93, 100, 114, 117),
+        strict=True,
+    )
+)
+_R1_FUNDING_FLOOR = 0.99
+
+
+def _r1_rows(reader: ObservedReader, dataset: str, relpath: str, columns: Sequence[str]) -> pl.DataFrame:
+    try:
+        return reader.read_series(dataset, relpath).select(columns)
+    except pl.exceptions.PolarsError as exc:
+        raise SubjectError(f"{dataset}/{relpath}: {exc}") from exc
+
+
+def _r1_grid(frame: pl.DataFrame, key: str, order: list[str], value: str, *, hours: int) -> np.ndarray:
+    """`value` by row of the calendar, each of `hours`, and by the place of `key` in `order`, NaN where `frame` has none; what is
+    stamped off the calendar is left out."""
+    out = np.full((24 * _DAYS // hours, len(order)), np.nan)
+    row = ((frame["ts"] - _START).dt.total_hours() // hours).to_numpy()
+    column = frame[key].replace_strict(order, range(len(order)), return_dtype=pl.Int64).to_numpy()
+    there = (row >= 0) & (row < len(out))
+    out[row[there], column[there]] = frame[value].to_numpy()[there]
+    return out
+
+
+def _r1_panel(reader: ObservedReader, dataset: str) -> tuple[cr.Panel, list[str], datetime]:
+    """The two sets as the rule reads them, the contracts' names, and the newest stamp of the five files."""
+    bars = _r1_rows(reader, dataset, "bars.parquet", ("ts", "pair", "open", "high", "low", "close", "volume"))
+    contracts = _r1_rows(reader, _R1_PANEL, "contracts.parquet", ("ts", "contract", "pair", "opened", "closed")).sort("contract")
+    marks = _r1_rows(reader, _R1_PANEL, "marks.parquet", ("ts", "contract", "mark"))
+    costs = _r1_rows(reader, _R1_PANEL, "costs.parquet", ("ts", "contract", "cost_bp"))
+    funding = _r1_rows(reader, _R1_PANEL, "funding.parquet", ("ts", "contract", "funding_rate"))
+    newest = max(frame["ts"].max() for frame in (bars, contracts, marks, costs, funding))
+
+    pairs, names = bars["pair"].unique().sort().to_list(), contracts["contract"].to_list()
+    open_, high, low, close, volume = (
+        _r1_grid(bars, "pair", pairs, value, hours=24) for value in ("open", "high", "low", "close", "volume")
+    )
+    usd = close * volume
+    opened, closed = ((contracts[column] - _START.date()).dt.total_days() for column in ("opened", "closed"))
+    panel = cr.Panel(
+        bars=cr.bars_of(open_, high, low, close, usd),
+        usd=usd,
+        teaches=np.array([pair not in cr.NOT_COINS for pair in pairs]),
+        pair=contracts["pair"].replace_strict(pairs, range(len(pairs)), return_dtype=pl.Int64).to_numpy(),
+        opened=opened.to_numpy(),
+        closed=closed.fill_null(_STANDS).to_numpy(),
+        mark=_r1_grid(marks, "contract", names, "mark", hours=24),
+        cost=_r1_grid(costs, "contract", names, "cost_bp", hours=1),
+        funding=_r1_grid(funding, "contract", names, "funding_rate", hours=1),
+    )
+    return panel, names, newest
+
+
+def _r1_plan(panel: cr.Panel, last: int = _LAST) -> cr.Plan:
+    return cr.plan(
+        panel, quarters=list(_QUARTERS.values()), learn_from=_QUARTERS["2021Q1"], fits=list(_FITS), first=_FIRST, last=last
+    )
+
+
+def _r1_changed_from(panel: cr.Panel, day: int) -> cr.Panel:
+    """`panel` with everything first known after 01:00 UTC on `day` made up: the bars from `day`'s own, the prices from the next
+    day's, the costs and the funding from the hour that starts then, and the closings."""
+    draw = np.random.default_rng(day)
+    noise = lambda x: np.exp(draw.normal(0.0, 0.5, x.shape))
+    close, volume, upper, lower, traded = (x.copy() for x in panel.bars)
+    usd, mark, cost, funding = (x.copy() for x in (panel.usd, panel.mark, panel.cost, panel.funding))
+    hour = 24 * day + 1
+    for x, start in ((usd, day), (mark, day + 1), (cost, hour), (upper, day), (lower, day)):
+        x[start:] *= noise(x[start:])
+    close[day:] += draw.normal(0.0, 0.5, close[day:].shape)
+    volume[day:] += draw.normal(0.0, 2.0, volume[day:].shape)
+    traded[day:] &= draw.random(traded[day:].shape) < 0.9
+    funding[hour:] = draw.normal(0.0, 1e-3, funding[hour:].shape)
+    closed = np.where(panel.closed > day, day + 1, panel.closed)
+    bars = cr.Bars(close, volume, upper, lower, traded)
+    return panel._replace(bars=bars, usd=usd, mark=mark, cost=cost, funding=funding, closed=closed)
+
+
+def _r1_sees_no_later_day(panel: cr.Panel, plan: cr.Plan) -> bool:
+    """Whether everything the trades to each of `_CLOCK_DAYS` rest on stays as it is when all that follows is changed."""
+    for day in _CLOCK_DAYS:
+        changed = _r1_plan(_r1_changed_from(panel, day), last=day)
+        if not all(np.array_equal(a[: day + 1], b, equal_nan=a.dtype.kind == "f") for a, b in zip(plan, changed, strict=True)):
+            return False
+    return True
+
+
+def _r1_clock(panel: cr.Panel, names: list[str], listed: np.ndarray) -> tuple[int, dict[str, float]]:
+    """How many coins have a listed day whose close can be held against the 01:00 prices of the day and of the two after it; and
+    those whose close is not, by the middle day, nearest the price one hour after it, each with the share of days on which it is."""
+    close, price = panel.bars.close[:, panel.pair], np.log(panel.mark)
+    apart = np.stack([np.abs(close[:-2] - price[ahead : len(price) - 2 + ahead]) for ahead in range(3)])
+    held = listed[:-2] & panel.bars.traded[:-2, panel.pair] & np.isfinite(apart).all(0)
+    coins, named = np.flatnonzero(held.any(0)), {}
+    for c in coins:
+        before, hour_after, day_after = apart[:, held[:, c], c]
+        if not np.median(hour_after) < min(np.median(before), np.median(day_after)):
+            named[names[c]] = float((hour_after < np.minimum(before, day_after)).mean())
+    return len(coins), named
+
+
+_R1_CHECK_KEYS = frozenset(
+    {
+        "listed_per_quarter",
+        "learning_per_quarter",
+        "contracts_listed",
+        "contracts_listed_removed_since",
+        "contracts_listed_removed_inside",
+        "listed_coin_days",
+        "listed_days_without_mark",
+        "listed_days_without_bar",
+        "listed_hours",
+        "listed_hours_own_funding",
+        "cost_before_bp_per_quarter",
+        "cost_when_traded_bp_per_quarter",
+        "not_traded_share_per_quarter",
+        "not_traded_share",
+        "clock_coins",
+        "clock_coins_not_nearest_the_next_price",
+        "check_the_list",
+        "check_the_clock",
+        "check_the_funding",
+        "check_the_dates",
+    }
+)
+
+
+def _r1_counts(panel: cr.Panel, names: list[str], plan: cr.Plan, newest: datetime) -> dict:
+    """What stands on the lists, what its trades cost and how much of its funding is known, each check 1 where it holds. Of the
+    prices' moves it tells the clock's count and shares alone, and no return."""
+    listed, ever = plan.futures, plan.futures.any(0)
+    refused = listed & ~plan.allowed
+    without_bar = (listed & ~panel.bars.traded[:, panel.pair]).sum(0)
+    own_hours = int(np.isfinite(panel.funding).reshape(_DAYS, 24, -1).sum(1)[listed].sum())
+    charged = np.where(np.isfinite(panel.cost[1::24]), panel.cost[1::24], cr.UNRECORDED_COST)
+    cost_before, cost_when_traded, not_traded = {}, {}, {}
+    for (quarter, start), end in zip(_TRIAL_QUARTERS.items(), [*list(_TRIAL_QUARTERS.values())[1:], _DAYS], strict=True):
+        days = slice(start, end)
+        hours = panel.cost[24 * (start - cr.LIST_DAYS) : 24 * start, listed[start]]
+        cost_before[quarter] = float(np.nanmean(hours, axis=0).mean())
+        cost_when_traded[quarter] = float(charged[days][listed[days] & plan.allowed[days]].mean())
+        not_traded[quarter] = float(refused[days].sum() / listed[days].sum())
+    clock_coins, named = _r1_clock(panel, names, listed)
+    out = {
+        "listed_per_quarter": {quarter: int(listed[start].sum()) for quarter, start in _TRIAL_QUARTERS.items()},
+        "learning_per_quarter": {quarter: int(plan.learning[start].sum()) for quarter, start in _QUARTERS.items()},
+        "contracts_listed": int(ever.sum()),
+        "contracts_listed_removed_since": int((ever & (panel.closed < _STANDS)).sum()),
+        "contracts_listed_removed_inside": int((ever & (panel.closed < _DAYS)).sum()),
+        "listed_coin_days": int(listed.sum()),
+        "listed_days_without_mark": int((listed & ~np.isfinite(panel.mark)).sum()),
+        "listed_days_without_bar": {names[c]: int(without_bar[c]) for c in np.flatnonzero(without_bar)},
+        "listed_hours": 24 * int(listed.sum()),
+        "listed_hours_own_funding": own_hours,
+        "cost_before_bp_per_quarter": cost_before,
+        "cost_when_traded_bp_per_quarter": cost_when_traded,
+        "not_traded_share_per_quarter": not_traded,
+        "not_traded_share": float(refused.sum() / listed.sum()),
+        "clock_coins": clock_coins,
+        "clock_coins_not_nearest_the_next_price": named,
+    }
+    return out | {
+        "check_the_list": int(out["listed_per_quarter"] == _R1_LISTED and out["learning_per_quarter"] == _R1_LEARNING),
+        "check_the_clock": int(2 * len(named) < clock_coins and _r1_sees_no_later_day(panel, plan)),
+        "check_the_funding": int(own_hours >= _R1_FUNDING_FLOOR * out["listed_hours"]),
+        "check_the_dates": int(newest < _END),
+    }
+
+
+def _r1_read(
+    subject: str, reader: ObservedReader, dataset: str, window: tuple[str, str] | None, as_of: str | None
+) -> tuple[cr.Panel, list[str], cr.Plan, dict]:
+    if window is not None or as_of is not None:
+        raise SubjectError(
+            f"{_b2_over(subject, window)}: it reads two frozen sets whole, never a window or the rolling dataset as of a day: "
+            "drop --window and --as-of"
+        )
+    panel, names, newest = _r1_panel(reader, dataset)
+    plan = _r1_plan(panel)
+    return panel, names, plan, _r1_counts(panel, names, plan, newest)
+
+
+def _build_r1_checks(
+    reader: ObservedReader,
+    dataset: str,
+    window: tuple[str, str] | None,
+    as_of: str | None = None,
+    accept_holes: bool = False,
+) -> dict:
+    return _r1_read("r1-coin-ranking-checks", reader, dataset, window, as_of)[-1]
+
+
+R1_SUBJECTS: dict[str, Subject] = {
+    # No assets: the two sets' files stand under names of their own, so `required_relpaths` asks for none.
+    "r1-coin-ranking-checks": Subject(
+        "r1-coin-ranking-checks",
+        (1440,),
+        (),
+        _build_r1_checks,
+        spec=_SPEC,
+        metric_keys=_R1_CHECK_KEYS,
+    ),
+}

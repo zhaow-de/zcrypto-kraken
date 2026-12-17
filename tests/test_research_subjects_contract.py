@@ -30,10 +30,11 @@ from cli.portfolio.builder import CombinedSystemConfig, build_combined_system
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 from cli.registry import budget
 from cli.registry.observed import ObservedReader
-from cli.research import subject_core, subjects, subjects_c3, subjects_p1, subjects_s1
+from cli.research import subject_core, subjects, subjects_c3, subjects_p1, subjects_r1, subjects_s1
 from cli.validation import ValidationError
 from tests.l2_fills_fixtures import write_l2_fills_set
 from tests.l2_ladder_fixtures import write_l2_ladder_set
+from tests.ranking_fixtures import ranking_dataset
 from tests.research_b2_fixtures import (
     _B1_START,
     _B2_FULL_PREFLIGHT_KEYS,
@@ -378,6 +379,7 @@ _CONTRACT_DATASETS = {
     "s1-hold-futures": lambda tmp_path, subject: (_s1_trial_dataset(tmp_path), _S1_START),
     "s1-short-recent": lambda tmp_path, subject: (_s1_recent_dataset(tmp_path), _S1_RECENT_FROM),
     "s1-hold-recent": lambda tmp_path, subject: (_s1_recent_dataset(tmp_path), _S1_RECENT_FROM),
+    "r1-coin-ranking-checks": lambda tmp_path, subject: (ranking_dataset(tmp_path), datetime(2020, 10, 1, tzinfo=UTC)),
 }
 
 
@@ -454,7 +456,7 @@ def test_every_subject_evaluates_its_fixture_and_ends_an_input_it_cannot_evaluat
 
 
 # Every module a subject is built in, by name, so `infra/scripts/consumers.sh --direct` maps a change to any of them here.
-SUBJECT_MODULES = (subject_core, subjects, subjects_c3, subjects_p1, subjects_s1)
+SUBJECT_MODULES = (subject_core, subjects, subjects_c3, subjects_p1, subjects_r1, subjects_s1)
 
 
 def test_the_contract_names_every_subject_module():
