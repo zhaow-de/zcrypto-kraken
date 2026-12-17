@@ -494,3 +494,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #997 | 2026-12-17 | docs(research): iter-222 — the live book on perpetuals, a mixed rail | iter-222 | — | — |
 | #998 | 2026-12-17 | docs(research): iter-223 — small resting orders on perpetuals, closed | iter-223 | — | — |
 | #999 | 2026-12-17 | docs(research): iter-224 — dated futures against perpetuals, no edge | iter-224 | — | — |
+| #1000 | 2026-12-17 | docs(research): iter-225 — shorting new coins, stopped before any price | iter-225 | — | — |
