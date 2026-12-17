@@ -1,17 +1,15 @@
 # Shorting a coin after Binance announces its delisting
 
-The scripts behind the `[iter-227]` entries of `docs/research/10.phase4-decisions.md`. The question: **could Kraken's perpetuals carry a short from the day after Binance announces a coin's delisting to six days after it?** These checks read announcement dates, funding and trading cost, and no price. Fees are Tier 6's, the owner's assumption for this run.
+The scripts behind the `[iter-227]` entries of `docs/research/10.phase4-decisions.md`. The question: **could Kraken's perpetuals carry a short from the day after Binance announces a coin's delisting to seven days after it?** These checks read announcement dates, funding and trading cost, and no price. Fees are Tier 6's (`[iter-226]`).
 
 ## Why ask
 
-- A study of 101 Binance delistings is reported to find a median fall of 26.3 % in the 24 hours after the announcement and 36.9 % after seven days, which would leave a drift after the first day for a short to take (`https://pro.edgex.exchange/news/article/crypto-delisting-explained-price-impact`, read 2026-12-17). The study itself was not read.
-- Binance's announcement page lists every delisting with its time of release, so the cases need no judgement.
+- A study of 101 Binance delistings is reported to find a median fall of 26.3 % in the 24 hours after the announcement and 36.9 % after seven days, which would leave a drift after the first day for a short to take (`https://pro.edgex.exchange/news/article/crypto-delisting-explained-price-impact`). The study itself was not read.
+- Binance's announcement page lists every delisting with its time of release.
 
 ## The limits, written before anything was fetched
 
-Written at 2026-12-17T22:48:14Z, nine seconds before Binance's first answer page was saved.
-
-The idea stops at the first limit it misses. A case is a coin named in an announcement on Binance's delisting page, "Binance Will Delist … on …", released 2023-10-01 to 2026-03-15, whose Kraken perpetual was open at the release and stayed open to the exit; short from the first whole hour 24 hours after the release to 168 hours after it, against as much of BTC long.
+The idea stops at the first limit it misses. A case is a coin whose spot trading an announcement on Binance's delisting page ends, released 2023-10-01 to 2026-03-15, whose Kraken perpetual was open at the release and stayed open to the exit; short from the first whole hour 24 hours after the release to 168 hours after it, against as much of BTC long.
 
 1. 30 cases or more.
 2. 12 months or more with a case, and no month with more than 20 % of them.
@@ -23,24 +21,25 @@ The idea stops at the first limit it misses. A case is a coin named in an announ
 
 | Limit | Asked | Read | |
 | -- | -- | -- | -- |
-| 1 cases | 30 or more | 11 | **misses** |
-| 2 months with a case | 12 or more | 8 | |
-| 2 largest month | 20 % or less | 18.2 % | |
-| 3 funding, average | 1 % or less | -0.27 %: the short was paid | |
-| 3 funding, worst twentieth | 5 % or less | 3.92 % | |
-| 4 cost a side, entry and exit | 40 bp or less | 24.2 and 26.7 bp | |
+| 1 cases | 30 or more | 13 | **misses** |
+| 2 months with a case | 12 or more | 9 | |
+| 2 largest month | 20 % or less | 15.4 % | |
+| 3 funding, average | 1 % or less | -0.31 %: the short was paid | |
+| 3 funding, worst twentieth | 5 % or less | 3.71 % | |
+| 4 cost a side, entry and exit | 40 bp or less | 29.8 and 34.1 bp | |
 
-- **It stops at limit 1.** 17 announcements named 70 coins in the window; 58 had no Kraken perpetual at the release, and one closed before the exit. The coins Binance drops are mostly ones Kraken never listed a perpetual for.
+- **It stops at limit 1.** 18 announcements named 84 coins in the window; 70 had no Kraken perpetual at the release, and one closed before the exit. The coins Binance drops are mostly ones Kraken never listed a perpetual for.
 - Limits 2 to 4 were printed by the same run and decide nothing. Limit 5 was not run.
-- `names.py` looks for each of the 58 coins in every contract name: its two near matches are other coins, ASTER and ASTR beside AST, COOKIE beside OOKI.
+- `names.py` looks for each of the 70 coins in every contract name: its two near matches are other coins, ASTER and ASTR beside AST, COOKIE beside OOKI.
+- `titles.py` counts the window's other announcements, pair removals aside, by the product their title names: 47, of which 44 name futures, margin, Alpha listings, loans, a leveraged token or an earn product. The three that name none are a delay to GFT's delisting, a coin already among the 84, and two notices of "Upcoming Changes" to RON and to CZK, a currency, whose titles do not say trading ends; both counted would leave at most 15 cases.
 
 ## The scripts
 
-Run from the repository root; `.local/iter-227/` keeps them, the limits with their stamp, Binance's ten answer pages and every count. The contracts' dates come from a licensed list and stay out of the tree.
+`.local/iter-227/` keeps them, the limits with their stamp, Binance's ten answer pages and the scripts' outputs. The contracts' dates come from a licensed list and stay out of the tree.
 
 ### `count.py`
 
-`uv run python .local/iter-227/count.py .` — limits 1 to 4. sha256 `7e15f0d96cff8e0c693db98618b51e3b441e82865a9a5d49486e0b190cc87b85`.
+`uv run python .local/iter-227/count.py .` — limits 1 to 4. sha256 `8ff7026d20c1d66251f0f409ed39b65515284ee7a78975e2f41a17d432fec085`.
 
 ```python
 """Limits 1 to 4 of limits.md: cases, their spread in time, funding and trading cost. Reads no price.
@@ -54,7 +53,7 @@ import polars as pl
 
 ROOT = Path(sys.argv[1]); HERE = ROOT / '.local/iter-227'; P = ROOT / 'data/kraken-futures-panel'
 FEE, LO, HI = 2.75, datetime(2023, 10, 1, tzinfo=UTC), datetime(2026, 3, 16, tzinfo=UTC)
-TITLE = re.compile(r'^Binance Will Delist ([A-Z0-9, and]+) on (\d{4}-\d{2}-\d{2})$')
+TITLE = re.compile(r'^Binance (?:Announced .* and )?Will Delist ([A-Z0-9, and]+) on (\d{4}-\d{2}-\d{2})$')
 
 
 def announcements():
@@ -132,4 +131,33 @@ print(len(names), 'contracts;', len(miss), 'coins without one:', miss)
 for m in miss:
     near = [n for n in names if m in n]
     if near: print('NEAR', m, near[:6])
+```
+
+### `titles.py`
+
+`uv run python .local/iter-227/titles.py .` — the announcements `count.py` does not take. sha256 `477a22df115aa00190a6de2783c6c017b4d17a4577e55ebac099c2eda12dd788`.
+
+```python
+"""The window's announcements that count.py's pattern does not take, pair removals aside, counted by the product their
+title names; the titles that name none are printed whole. Reads no price. Run from the repository root: uv run python .local/iter-227/titles.py ."""
+import json, sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+sys.argv = ['count.py', sys.argv[1]]
+src = (Path(sys.argv[1]) / '.local/iter-227/count.py').read_text().split('def announcements')[0]
+exec(src)
+arts = []
+for f in sorted((HERE / 'fetch').glob('p*.json')):
+    arts += json.load(open(f))['data']['catalogs'][0]['articles']
+rest = [(datetime.fromtimestamp(a['releaseDate'] / 1000, UTC), a['title']) for a in arts]
+rest = sorted((r, t) for r, t in rest if LO <= r < HI and not TITLE.match(t) and not t.startswith('Notice of Removal of'))
+KINDS = ('Futures', 'Perpetual Contract', 'Margin', 'Alpha', 'Loan', 'Leveraged Token', 'Earn')
+kind = {}
+for r, t in rest:
+    k = next((k for k in KINDS if k in t), None)
+    kind.setdefault(k, []).append((r, t))
+print(f'{len(rest)} titles:', ', '.join(f'{k} {len(v)}' for k, v in kind.items() if k), f'| naming none of these {len(kind.get(None, []))}:')
+for r, t in kind.get(None, []):
+    print(f'  {r:%Y-%m-%d} {t}')
 ```
