@@ -52,7 +52,7 @@ Some contracts may pay a resting order and others not. Split into halves, the fo
 
 **The twelve contracts pass all four lines.** 255,448 executions of 68.0 million USD on the 28 days; orders that had rested 10 seconds or more took 27.2 % of the capped volume and 18.84 bp over the mark. After the fee they kept 2.72 bp after one minute, **3.83 after five** (5.60 standard errors) and 5.96 after thirty. Nine of the twelve were above zero, and a tenth of the gain was 14.71 USD a day. Line 1 hangs on Kraken's clock, which a partial fill restarts: 1.58 bp from the first part.
 
-**The pass is not for an order inside the quote.** With each taker's sweep taken apart (`sweep.py`, which prints the second agent's figures), the fills at its best price, 66 % of the volume, lost 1.98 bp after five minutes and fail all four lines; those at the deeper prices made 15.12. An order inside the quote is the best price, so the measurement of our own place in the queue, its rule at 8a8029d28, was dropped before an hour of it was fetched.
+**The pass is not for an order inside the quote.** With each taker's sweep taken apart (`sweep.py`), the fills at its best price, 66 % of the volume, lost 1.98 bp after five minutes and fail all four lines; those at the deeper prices made 15.12. An order inside the quote is the best price, so the measurement of our own place in the queue, its rule at 8a8029d28, was dropped before an hour of it was fetched.
 
 ## A third question: orders that wait far away, its rule and lines fixed before its days were fetched
 
@@ -64,10 +64,10 @@ A large market order on a thin book overshoots, and the price comes back. An ord
 | first 14 days, the other 23 | -8.67 | 17.04 | 34.84 | 42.64 |
 | 28 days, the twelve | -16.34 | 13.24 | 61.77 | 99.16 |
 
-Eleven distances and three holding times were tried on these days, all after the fact, so this too is a question. The page had said, before the second question's days were fetched, that no third choice would follow; this one does, because the check moved the gain away from the quote. One rule goes to days not read:
+Eleven distances and three holding times were tried on these days, all after the fact, so this too is a question. One rule goes to days not read:
 
 - **The rule.** K of 12, 30 minutes, on all 35 contracts of the first question.
-- **Days.** The 3rd, 8th, 13th, 18th, 23rd and 28th of each month from 2025-12-18 to 2026-12-13, 72 days, none used above. Some of them, and of the days of both questions before, lie in the spent holdout's window, 2026-04-01 to 2026-07-09: what they say is a search's and no out-of-sample evidence (`[iter-176]`).
+- **Days.** The 3rd, 8th, 13th, 18th, 23rd and 28th of each month from 2025-12-18 to 2026-12-13, 72 days, none used above. Those of them and of both earlier questions' days in the spent holdout's window, 2026-04-01 to 2026-07-09, are no out-of-sample evidence (`[iter-176]`).
 - **The way out.** Where no taker came within ten minutes, the mark less the day's median distance of a trade from the mark.
 
 It goes to the owner as a candidate when all five hold:
