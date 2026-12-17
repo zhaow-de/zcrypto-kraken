@@ -227,3 +227,12 @@ for fall in (.05, .10, .15, .20, .30):
     z = [history(fall) - paid - cost for _ in range(N)]
     print(f'true fall {fall:.2f}: found in {np.mean([stat(x) > mark for x in z]):.2f}, mean net {np.mean([x.mean() for x in z]):.4f}, spread of the mean {np.std([x.mean() for x in z]):.4f}')
 ```
+
+### `power2.py`
+
+`uv run python .local/iter-225/power2.py . 1000` — `power.py` with one line changed. sha256 `b705e63a8350a17203d89be8ea7c32209f7dad9e3b385d887927a0af8d5ac033`.
+
+```diff
+-own = np.array([S[y]['across_coin_sd'] for y in yr])
++own = 2 * np.array([S[y]["across_coin_sd"] for y in yr])
+```
