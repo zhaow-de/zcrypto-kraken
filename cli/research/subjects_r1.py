@@ -6,7 +6,8 @@ Row 0 of every daily array is 2020-10-01, and row `24 * day + hour` of every hou
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from itertools import pairwise
 
 import numpy as np
 import polars as pl
@@ -28,6 +29,7 @@ _FIRST, _LAST, _DAYS = _row(2023, 10, 1), _row(2026, 3, 31), _row(2026, 4, 1)
 _YEARS = np.array([(_START + timedelta(days=row)).year for row in range(_FIRST, _DAYS)])
 _QUARTERS = {f"{y}Q{q}": _row(y, 3 * q - 2, 1) for y in range(2021, 2027) for q in range(1, 5) if (y, q) <= (2026, 1)}
 _TRIAL_QUARTERS = {quarter: start for quarter, start in _QUARTERS.items() if start >= _FIRST}
+_TRIAL_DAYS = dict(zip(_TRIAL_QUARTERS, (slice(*days) for days in pairwise([*_TRIAL_QUARTERS.values(), _DAYS])), strict=True))
 _FITS = (_FIRST, _row(2024, 1, 1), _row(2025, 1, 1), _row(2026, 1, 1))
 _CLOCK_DAYS = (_row(2023, 11, 10), _row(2025, 1, 1), _row(2025, 8, 14))
 _STANDS = 1_000_000  # the closing day of a contract that never closes
@@ -51,6 +53,11 @@ def _r1_rows(reader: ObservedReader, dataset: str, relpath: str, columns: Sequen
         raise SubjectError(f"{dataset}/{relpath}: {exc}") from exc
 
 
+def _r1_refuse_unknown(names: pl.Series, known: list[str], where: str, holder: str) -> None:
+    if unknown := sorted(set(names.unique()) - set(known)):
+        raise SubjectError(f"{where}: the {names.name} {unknown[0]} is not in {holder}")
+
+
 def _r1_grid(frame: pl.DataFrame, key: str, order: list[str], value: str, *, hours: int) -> np.ndarray:
     """`value` by row of the calendar, each of `hours`, and by the place of `key` in `order`, NaN where `frame` has none; what is
     stamped off the calendar is left out."""
@@ -72,6 +79,12 @@ def _r1_panel(reader: ObservedReader, dataset: str) -> tuple[cr.Panel, list[str]
     newest = max(frame["ts"].max() for frame in (bars, contracts, marks, costs, funding))
 
     pairs, names = bars["pair"].unique().sort().to_list(), contracts["contract"].to_list()
+    _r1_refuse_unknown(contracts["pair"], pairs, f"{_R1_PANEL}/contracts.parquet", f"{dataset}/bars.parquet")
+    for name, frame in (("marks", marks), ("costs", costs), ("funding", funding)):
+        _r1_refuse_unknown(frame["contract"], names, f"{_R1_PANEL}/{name}.parquet", f"{_R1_PANEL}/contracts.parquet")
+    other_hour = marks["ts"].filter(marks["ts"].dt.time() != time(1))
+    if len(other_hour):
+        raise SubjectError(f"{_R1_PANEL}/marks.parquet: a price stamped {other_hour[0]}, not at 01:00 UTC")
     open_, high, low, close, volume = (
         _r1_grid(bars, "pair", pairs, value, hours=24) for value in ("open", "high", "low", "close", "volume")
     )
@@ -125,18 +138,24 @@ def _r1_sees_no_later_day(panel: cr.Panel, plan: cr.Plan) -> bool:
     return True
 
 
-def _r1_clock(panel: cr.Panel, names: list[str], listed: np.ndarray) -> tuple[int, dict[str, float]]:
-    """How many coins have a listed day whose close can be held against the 01:00 prices of the day and of the two after it; and
-    those whose close is not, by the middle day, nearest the price one hour after it, each with the share of days on which it is."""
+def _r1_clock(panel: cr.Panel, names: list[str], listed: np.ndarray) -> tuple[dict[str, int], dict[str, dict[str, float]]]:
+    """By quarter, how many coins have a listed day in it whose close can be held against the 01:00 prices of the day and of the two
+    after it; and those whose close is not, by the quarter's middle day, nearest the price one hour after it, each with the share of
+    its days on which it is, a quarter without any left out."""
     close, price = panel.bars.close[:, panel.pair], np.log(panel.mark)
     apart = np.stack([np.abs(close[:-2] - price[ahead : len(price) - 2 + ahead]) for ahead in range(3)])
     held = listed[:-2] & panel.bars.traded[:-2, panel.pair] & np.isfinite(apart).all(0)
-    coins, named = np.flatnonzero(held.any(0)), {}
-    for c in coins:
-        before, hour_after, day_after = apart[:, held[:, c], c]
-        if not np.median(hour_after) < min(np.median(before), np.median(day_after)):
-            named[names[c]] = float((hour_after < np.minimum(before, day_after)).mean())
-    return len(coins), named
+    read, named = {}, {}
+    for quarter, days in _TRIAL_DAYS.items():
+        coins, off = np.flatnonzero(held[days].any(0)), {}
+        for c in coins:
+            before, hour_after, day_after = apart[:, days, c][:, held[days, c]]
+            if not np.median(hour_after) < min(np.median(before), np.median(day_after)):
+                off[names[c]] = float((hour_after < np.minimum(before, day_after)).mean())
+        read[quarter] = len(coins)
+        if off:
+            named[quarter] = off
+    return read, named
 
 
 _R1_CHECK_KEYS = frozenset(
@@ -155,7 +174,7 @@ _R1_CHECK_KEYS = frozenset(
         "cost_when_traded_bp_per_quarter",
         "not_traded_share_per_quarter",
         "not_traded_share",
-        "clock_coins",
+        "clock_coins_per_quarter",
         "clock_coins_not_nearest_the_next_price",
         "check_the_list",
         "check_the_clock",
@@ -167,20 +186,20 @@ _R1_CHECK_KEYS = frozenset(
 
 def _r1_counts(panel: cr.Panel, names: list[str], plan: cr.Plan, newest: datetime) -> dict:
     """What stands on the lists, what its trades cost and how much of its funding is known, each check 1 where it holds. Of the
-    prices' moves it tells the clock's count and shares alone, and no return."""
+    prices' moves it tells the clock's counts and shares by quarter alone, and no return."""
     listed, ever = plan.futures, plan.futures.any(0)
     refused = listed & ~plan.allowed
     without_bar = (listed & ~panel.bars.traded[:, panel.pair]).sum(0)
     own_hours = int(np.isfinite(panel.funding).reshape(_DAYS, 24, -1).sum(1)[listed].sum())
     charged = np.where(np.isfinite(panel.cost[1::24]), panel.cost[1::24], cr.UNRECORDED_COST)
     cost_before, cost_when_traded, not_traded = {}, {}, {}
-    for (quarter, start), end in zip(_TRIAL_QUARTERS.items(), [*list(_TRIAL_QUARTERS.values())[1:], _DAYS], strict=True):
-        days = slice(start, end)
-        hours = panel.cost[24 * (start - cr.LIST_DAYS) : 24 * start, listed[start]]
+    for quarter, days in _TRIAL_DAYS.items():
+        hours = panel.cost[24 * (days.start - cr.LIST_DAYS) : 24 * days.start, listed[days.start]]
         cost_before[quarter] = float(np.nanmean(hours, axis=0).mean())
         cost_when_traded[quarter] = float(charged[days][listed[days] & plan.allowed[days]].mean())
         not_traded[quarter] = float(refused[days].sum() / listed[days].sum())
-    clock_coins, named = _r1_clock(panel, names, listed)
+    read, named = _r1_clock(panel, names, listed)
+    nearest = all(2 * len(named.get(quarter, ())) < coins for quarter, coins in read.items())
     out = {
         "listed_per_quarter": {quarter: int(listed[start].sum()) for quarter, start in _TRIAL_QUARTERS.items()},
         "learning_per_quarter": {quarter: int(plan.learning[start].sum()) for quarter, start in _QUARTERS.items()},
@@ -196,12 +215,12 @@ def _r1_counts(panel: cr.Panel, names: list[str], plan: cr.Plan, newest: datetim
         "cost_when_traded_bp_per_quarter": cost_when_traded,
         "not_traded_share_per_quarter": not_traded,
         "not_traded_share": float(refused.sum() / listed.sum()),
-        "clock_coins": clock_coins,
+        "clock_coins_per_quarter": read,
         "clock_coins_not_nearest_the_next_price": named,
     }
     return out | {
         "check_the_list": int(out["listed_per_quarter"] == _R1_LISTED and out["learning_per_quarter"] == _R1_LEARNING),
-        "check_the_clock": int(2 * len(named) < clock_coins and _r1_sees_no_later_day(panel, plan)),
+        "check_the_clock": int(nearest and _r1_sees_no_later_day(panel, plan)),
         "check_the_funding": int(own_hours >= _R1_FUNDING_FLOOR * out["listed_hours"]),
         "check_the_dates": int(newest < _END),
     }

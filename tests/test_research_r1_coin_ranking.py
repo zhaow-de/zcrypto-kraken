@@ -23,6 +23,11 @@ def _row(day: str) -> int:
     return (date.fromisoformat(day) - date(2020, 10, 1)).days
 
 
+# Each quarter of the trial, its first day and the day after its last.
+_STARTS = [_row(f"{year}-{month:02d}-01") for year in range(2023, 2027) for month in (1, 4, 7, 10)][3:14]
+_SPANS = dict(zip(["2023Q4", *(f"{year}Q{q}" for year in (2024, 2025) for q in (1, 2, 3, 4)), "2026Q1"], zip(_STARTS, _STARTS[1:])))
+
+
 def _same(a, b, atol=1e-12):
     np.testing.assert_allclose(a, b, rtol=0, atol=atol)
 
@@ -47,17 +52,21 @@ def _a_day_early(bars: cr.Bars) -> cr.Bars:
     return cr.Bars(*(np.roll(x, -1, axis=0) for x in bars))
 
 
-def _days_and_nearest(panel: cr.Panel, plan: cr.Plan, coin: int) -> tuple[int, int]:
-    """The coin's listed days with a bar and the three 01:00 prices, and those whose close is nearest the second one."""
-    days = nearest = 0
-    for day in np.flatnonzero(plan.futures[:, coin]):
-        prices = panel.mark[day : day + 3, coin]
-        if len(prices) < 3 or np.isnan(prices).any() or not panel.bars.traded[day, panel.pair[coin]]:
-            continue
-        same, following, last = (abs(panel.bars.close[day, panel.pair[coin]] - math.log(price)) for price in prices)
-        days += 1
-        nearest += following < same and following < last
-    return days, nearest
+def _shares(panel: cr.Panel, names: list[str], plan: cr.Plan, quarter: str) -> dict[str, float]:
+    """Of each coin with a listed day in `quarter` that has a bar and the 01:00 prices of the day and the two after it, the share of
+    those days whose close is nearest the second price."""
+    (start, end), out = _SPANS[quarter], {}
+    for coin, column in enumerate(panel.pair):
+        nearest = []
+        for day in start + np.flatnonzero(plan.futures[start:end, coin]):
+            prices = panel.mark[day : day + 3, coin]
+            if len(prices) < 3 or np.isnan(prices).any() or not panel.bars.traded[day, column]:
+                continue
+            same, following, last = (abs(panel.bars.close[day, column] - math.log(price)) for price in prices)
+            nearest.append(following < same and following < last)
+        if nearest:
+            out[names[coin]] = sum(nearest) / len(nearest)
+    return out
 
 
 def test_the_calendar_is_the_specs(monkeypatch):
@@ -125,6 +134,46 @@ def test_a_panel_file_without_a_column_it_needs_is_refused_by_the_files_name(tmp
         subjects_r1._r1_panel(ObservedReader(root), "ohlc-test")
 
 
+def _another_hour(frame: pl.DataFrame) -> pl.DataFrame:
+    return pl.concat([frame, frame[-1:].with_columns(pl.col("ts") + timedelta(hours=1))])
+
+
+def _another_contract(frame: pl.DataFrame) -> pl.DataFrame:
+    return pl.concat([frame, frame[-1:].with_columns(contract=pl.lit("PF_C126USD"))])
+
+
+@pytest.mark.parametrize(
+    ("spoilt", "spoil", "message"),
+    [
+        (
+            "kraken-futures-panel/marks.parquet",
+            _another_hour,
+            "kraken-futures-panel/marks.parquet: a price stamped 2026-03-31 02:00:00+00:00, not at 01:00 UTC",
+        ),
+        (
+            "ohlc-test/bars.parquet",
+            lambda frame: frame.filter(pl.col("pair") != "C042"),
+            "kraken-futures-panel/contracts.parquet: the pair C042 is not in ohlc-test/bars.parquet",
+        ),
+        *(
+            (
+                f"kraken-futures-panel/{name}.parquet",
+                _another_contract,
+                f"kraken-futures-panel/{name}.parquet: the contract PF_C126USD is not in kraken-futures-panel/contracts.parquet",
+            )
+            for name in ("marks", "costs", "funding")
+        ),
+    ],
+    ids=["mark-at-02", "pair-without-a-bar", "unknown-in-marks", "unknown-in-costs", "unknown-in-funding"],
+)
+def test_a_mark_of_another_hour_and_a_name_no_file_knows_are_refused_by_the_files_name(tmp_path, spoilt, spoil, message):
+    root = ranking_dataset(tmp_path)
+    spoil(pl.read_parquet(root / spoilt)).write_parquet(root / spoilt)
+    with pytest.raises(subjects_r1.SubjectError) as refused:
+        subjects_r1._r1_panel(ObservedReader(root), "ohlc-test")
+    assert str(refused.value) == message
+
+
 def test_a_row_off_the_calendar_moves_the_newest_stamp_and_nothing_else(tmp_path, read):
     root = ranking_dataset(tmp_path)
     # Neither has a row on 2026-03-31, where one stamped the day before the first would land if it counted from the end.
@@ -187,12 +236,12 @@ def test_the_checks_print_counts_and_costs_and_never_reach_a_return(root, read, 
     assert (out["contracts_listed_removed_since"], out["contracts_listed_removed_inside"]) == (1, 1)
     assert (out["listed_coin_days"], out["listed_hours"], out["listed_hours_own_funding"]) == (98831, 2371944, 2371464)
     assert out["listed_days_without_mark"] == 10 and out["listed_days_without_bar"] == {"PF_C007USD": 90}
-    assert out["clock_coins"] == 125 and out["clock_coins_not_nearest_the_next_price"] == {}
 
-    panel, _, plan = read
-    starts = [_row(f"{year}-{month:02d}-01") for year in range(2023, 2027) for month in (1, 4, 7, 10)][3:14]
+    panel, names, plan = read
+    assert out["clock_coins_per_quarter"] == {quarter: len(_shares(panel, names, plan, quarter)) for quarter in _SPANS}
+    assert out["clock_coins_not_nearest_the_next_price"] == {}
     refused_in_all = days_in_all = 0
-    for quarter, start, end in zip(out["listed_per_quarter"], starts, starts[1:]):
+    for quarter, (start, end) in _SPANS.items():
         means = []
         for coin in np.flatnonzero(plan.futures[start]):
             hours = [cost for cost in panel.cost[24 * (start - 90) : 24 * start, coin].tolist() if not math.isnan(cost)]
@@ -225,8 +274,7 @@ def test_the_clock_sees_a_bar_used_one_day_early(read, monkeypatch):
     forecasts = cr.forecasts
     monkeypatch.setattr(cr, "forecasts", lambda bars, *args, **kwargs: forecasts(_a_day_early(bars), *args, **kwargs))
     out = _counts(panel, names, subjects_r1._r1_plan(panel))
-    assert out["clock_coins"] == 125 and out["clock_coins_not_nearest_the_next_price"] == {}
-    assert out["check_the_clock"] == 0
+    assert out["clock_coins_not_nearest_the_next_price"] == {} and out["check_the_clock"] == 0
 
 
 def test_the_clock_sees_bars_that_stand_a_day_early_in_the_panel(read):
@@ -235,23 +283,46 @@ def test_the_clock_sees_bars_that_stand_a_day_early_in_the_panel(read):
     plan = subjects_r1._r1_plan(early)
     assert subjects_r1._r1_sees_no_later_day(early, plan)
     out = _counts(early, names, plan)
-    listed = np.flatnonzero(plan.futures.any(0)).tolist()
-    assert out["clock_coins"] == len(listed) == 125 and out["check_the_clock"] == 0
-    shares = {}
-    for coin in listed:
-        days, nearest = _days_and_nearest(early, plan, coin)
-        shares[names[coin]] = pytest.approx(nearest / days, rel=1e-12)
-    assert out["clock_coins_not_nearest_the_next_price"] == shares
+    shares = {quarter: _shares(early, names, plan, quarter) for quarter in _SPANS}
+    assert out["clock_coins_per_quarter"] == {quarter: len(coins) for quarter, coins in shares.items()}
+    assert out["clock_coins_not_nearest_the_next_price"] == {quarter: pytest.approx(coins) for quarter, coins in shares.items()}
+    assert min(out["clock_coins_per_quarter"].values()) > 80 and out["check_the_clock"] == 0
 
 
-@pytest.mark.parametrize(("late", "holds"), [(62, 1), (63, 0)])
-def test_the_clock_fails_once_more_coins_are_named_than_not(read, late, holds):
+def test_the_clock_sees_one_quarter_of_bars_that_stand_a_day_early(read):
+    panel, names, _ = read
+    days = slice(*_SPANS["2024Q2"])
+    bars, usd = cr.Bars(*(x.copy() for x in panel.bars)), panel.usd.copy()
+    for x, early in zip((*bars, usd), (*_a_day_early(panel.bars), np.roll(panel.usd, -1, axis=0)), strict=True):
+        x[days] = early[days]
+    stretch = panel._replace(bars=bars, usd=usd)
+    plan = subjects_r1._r1_plan(stretch)
+    assert subjects_r1._r1_sees_no_later_day(stretch, plan)
+    out = _counts(stretch, names, plan)
+    assert out["clock_coins_not_nearest_the_next_price"] == {"2024Q2": pytest.approx(_shares(stretch, names, plan, "2024Q2"))}
+    assert out["clock_coins_per_quarter"]["2024Q2"] == 103 and out["check_the_clock"] == 0
+
+
+@pytest.mark.parametrize(("late", "holds"), [(42, 1), (43, 0)])
+def test_the_clock_fails_in_a_quarter_that_names_half_its_coins(read, late, holds):
     panel, names, plan = read
-    coins = np.flatnonzero(plan.futures.any(0))[:late]
+    start, end = _SPANS["2023Q4"]
+    coins = np.flatnonzero(plan.futures[start])[:late]
     mark = panel.mark.copy()
-    mark[1:, coins] = panel.mark[:-1, coins]
+    mark[start:end, coins] = panel.mark[start - 1 : end - 1, coins]
     late_prices = panel._replace(mark=mark)
     out = _counts(late_prices, names, subjects_r1._r1_plan(late_prices))
-    assert out["clock_coins"] == 125
-    assert sorted(out["clock_coins_not_nearest_the_next_price"]) == [names[coin] for coin in coins]
+    assert out["clock_coins_per_quarter"]["2023Q4"] == 86
+    named = out["clock_coins_not_nearest_the_next_price"]
+    assert list(named) == ["2023Q4"] and sorted(named["2023Q4"]) == [names[coin] for coin in coins]
     assert out["check_the_clock"] == holds
+
+
+def test_a_quarter_that_reads_no_coin_fails_the_clock(read, monkeypatch):
+    panel, names, plan = read
+    mark = panel.mark.copy()
+    mark[slice(*_SPANS["2025Q3"])] = math.nan
+    monkeypatch.setattr(subjects_r1, "_r1_sees_no_later_day", lambda *args: True)
+    out = _counts(panel._replace(mark=mark), names, plan)
+    assert out["clock_coins_per_quarter"]["2025Q3"] == 0 and out["clock_coins_not_nearest_the_next_price"] == {}
+    assert out["check_the_clock"] == 0
