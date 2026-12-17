@@ -4,13 +4,13 @@ The scripts behind the `[iter-225]` entries of `docs/research/10.phase4-decision
 
 ## Why ask
 
-- Event studies and exchange reports describe new coins that rise into a listing and fall for weeks after it: early holders sell, and few can short a coin before its perpetual opens. Nobody's test with a perpetual's real funding was found.
+- Event studies and exchange reports describe new coins that rise into a listing and fall for weeks after it: early holders sell, and few can short a coin before its perpetual opens.
 - The trade would be short the new coin's perpetual and long as much of BTC's, held about six weeks. Both legs are futures.
 - Against it: a short's loss has no ceiling and new coins can double in a day, and funding can run against the short for weeks.
 
 ## The limits, written before anything was counted
 
-The idea stops at the first limit it misses. A case is a contract opened from 2023-10-01 to 2026-01-31, within 60 days of the coin's first trade on Kraken, Binance or Bybit, held short from day 3 to day 45.
+The idea stops at the first limit it misses. A case is a contract opened 2023-10-01 to 2026-01-31, within 60 days of its ticker's first trade on Kraken, Binance or Bybit, held short from day 3 to day 45.
 
 1. 60 cases or more.
 2. 18 months or more with a case, and no month with more than 15 % of them.
@@ -28,10 +28,10 @@ The idea stops at the first limit it misses. A case is a contract opened from 20
 | 3 funding, average | 5 % or less | -3.0 %: the short was paid | holds |
 | 3 funding, worst twentieth | 25 % or less | 18.7 % | holds |
 | 4 cost a side, entry and exit | 30 bp or less | 24.3 and 21.3 bp | holds |
-| 5 a fall of 10 % is found | in half or more | in 66 % | holds, run after the miss |
+| 5 a fall of 10 % is found | in half or more | in 66 % | holds |
 
 - **It stops at limit 2**, by two cases. Limit 5 was run after that, for whoever weighs the limit, and changes nothing here.
-- **What the cases could show.** With each coin's own moves twice as large, nearer to what a new coin does, a fall of 10 % is found in 55 % of the histories and one of 5 % in 24 %. The months of entry count as single draws, so 23 months, not 110 cases, set the error.
+- **What the cases could show.** With each coin's own moves twice as large, nearer to what a new coin does, a fall of 10 % is found in 55 % of the histories and one of 5 % in 24 %. The 23 months of entry, not the 108 cases, set the error.
 - **The funding is uneven.** Half the shorts paid and half were paid; the worst paid 51 % of the position.
 - **What is missing.** Two cases have no funding in the holding time and 24 of the other 108 lack a recorded cost on one of the two days. Contracts of coins Kraken never traded against USD are not in the set.
 
@@ -180,7 +180,7 @@ print(f'4 cost a side: entry median {np.median(entry):.1f} of {len(entry)}, exit
 
 ### `power.py`
 
-`uv run python .local/iter-225/power.py . 1000` — limit 5, with the spreads and correlations of `coin-ranking-checks.md`'s `panel_stats.py`; the second run doubles `own`. sha256 `cc01828c7ff379373f4af942ce425739c249ebd6bbdfc4a274f673585f4093c9`.
+`uv run python .local/iter-225/power.py . 1000` — limit 5, with the spreads and correlations of `coin-ranking-checks.md`'s `panel_stats.py`; `power2.py` doubles `own`. sha256 `cc01828c7ff379373f4af942ce425739c249ebd6bbdfc4a274f673585f4093c9`.
 
 ```python
 """Limit 5 of limits.md: can the cases show a true fall of 10 %? Every price here is made up."""
