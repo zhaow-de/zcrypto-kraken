@@ -4,7 +4,7 @@ The scripts behind the `[iter-223]` entries of `docs/research/10.phase4-decision
 
 ## Why ask
 
-- A trade that rests pays 0.02 % on Kraken's perpetuals against 0.40 % on spot, so the width of a quote can be worth more than the fee. On 2026-12-17 at 20:22 UTC 125 of 192 crypto contracts were quoted 5 bp a side or wider and traded 33 million USD in 24 hours (`perp_pie.py`).
+- A trade that rests pays 0.02 % on Kraken's perpetuals against 0.40 % on spot, so the width of a quote can be worth more than the fee. On 2026-12-17 at 20:24 UTC 103 of 154 crypto contracts were quoted 5 bp a side or wider and had traded 30 million USD in 24 hours (`perp_pie.py`).
 - A large firm has no use for a few dollars a day on a small contract. An account of a few thousand euros has.
 - What speaks against it: whoever crosses a wide quote may know where the price goes next, and then the width is the price of being wrong. That is measurable. Kraken publishes every execution of its perpetuals, with the mark price of that moment and when the resting order was last placed or changed.
 
@@ -39,7 +39,7 @@ Both ran from the repository root, from `.local/iter-223/`, where they and the s
 
 ### `perp_pie.py`
 
-sha256 `b68552f69dd934a3afb5c858ef89913e5ebe69fa34fb52de8c5bf6b6948240c1`.
+sha256 `c44d61275fdd472ab791ff69d093723a2b056a2fefb70b6ae2ebb67c67d90461`.
 
 ```python
 """The most every resting order on Kraken's perpetuals together could have earned in the last 24 hours: each contract's dollar volume times half
@@ -53,7 +53,7 @@ for x in t:
     s = x["symbol"]
     if not s.startswith("PF_") or x.get("suspended") or not x.get("bid") or not x.get("ask"): continue
     b, a, v = float(x["bid"]), float(x["ask"]), float(x.get("volumeQuote") or 0)
-    if a > b: h = (a - b) / (a + b) * 1e4; rows.append((v * (h - 2) / 1e4, h, v, s, ins.get(s, {}).get("category"), bool(ins.get(s, {}).get("tradfi"))))
+    if a > b: h = (a - b) / (a + b) * 1e4; rows.append((v * (h - 2) / 1e4, h, v, s, ins.get(s, {}).get("category"), bool(ins.get(s, {}).get("tradfi")) or ins.get(s, {}).get("category") in ("Equities", "Commodities", "xStocks", "Indices", "Forex", "ETFs", "Pre-IPO")))
 rows.sort(reverse=True); wide = [x for x in rows if x[1] >= 5]
 for lab, f in (("crypto", lambda x: not x[5]), ("other", lambda x: x[5])):
     q = [x for x in rows if f(x)]; w = [x for x in wide if f(x)]
@@ -63,7 +63,7 @@ for x in rows[:16]: print(f"{x[3]:16} bound {x[0]:8.2f} USD, half width {x[1]:6.
 
 ### `resting.py`
 
-sha256 `b0b39952d8d7d1998edccf25ed475431fd0601c6d11fb72740a95ad219640bd8`.
+sha256 `8273baa174116ad1c55f020d67cbdf0df39f9e3765db37c39d55189e25cdd293`.
 
 ```python
 """What a resting order on Kraken's smaller perpetuals earns once the price has moved on: every public execution of fourteen days, the maker's
@@ -79,6 +79,7 @@ import numpy as np
 HERE = Path(__file__).parent; FILLS, MARKS, LIST = HERE / "fills", HERE / "marks", HERE / "contracts.json"
 DAYS = [datetime(2026, m, d, tzinfo=UTC) for m in range(5, 13) for d in (1, 15) if (5, 15) <= (m, d) <= (12, 1)]
 FEE, OURS, AGE, AHEAD = 2.0, 500.0, 10_000, (1, 5, 30)  # bp; USD, the most one order of ours holds; ms a fill's order had rested; minutes
+OUT_OF_CRYPTO = ("Equities", "Commodities", "xStocks", "Indices", "Forex", "ETFs", "Pre-IPO")
 FIELDS = ("at", "taker", "price", "mark", "usd", "age", "market")
 
 
@@ -96,7 +97,7 @@ def contracts(out):
     ins = {x["symbol"]: x for x in get("https://futures.kraken.com/derivatives/api/v3/instruments")["instruments"]}; keep = {}
     for x in get("https://futures.kraken.com/derivatives/api/v3/tickers")["tickers"]:
         s = x["symbol"]
-        if not s.startswith("PF_") or x.get("suspended") or not x.get("bid") or not x.get("ask") or ins.get(s, {}).get("tradfi") or ins.get(s, {}).get("category") == "xStocks": continue
+        if not s.startswith("PF_") or x.get("suspended") or not x.get("bid") or not x.get("ask") or ins.get(s, {}).get("tradfi") or ins.get(s, {}).get("category") in OUT_OF_CRYPTO: continue
         b, a, v = float(x["bid"]), float(x["ask"]), float(x.get("volumeQuote") or 0); h = (a - b) / (a + b) * 1e4
         if h >= 5 and v >= 1e5: keep[s] = [round(h, 1), round(v)]
     Path(out).write_text(json.dumps({"at": datetime.now(UTC).isoformat(timespec="seconds"), "contracts": keep}, indent=0)); print(len(keep), "contracts, 24-hour volume USD", sum(v for _, v in keep.values()))
