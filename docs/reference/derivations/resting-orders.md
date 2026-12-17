@@ -4,9 +4,8 @@ The scripts behind the `[iter-223]` entries of `docs/research/10.phase4-decision
 
 ## Why ask
 
-- A trade that rests pays 0.02 % on Kraken's perpetuals against 0.40 % on spot, so the width of a quote can be worth more than the fee. On 2026-12-17 at 20:24 UTC 103 of 154 crypto contracts were quoted 5 bp a side or wider and had traded 30 million USD in 24 hours (`perp_pie.py`).
-- A large firm has no use for a few dollars a day on a small contract. An account of a few thousand euros has.
-- What speaks against it: whoever crosses a wide quote may know where the price goes next, and then the width is the price of being wrong. That is measurable. Kraken publishes every execution of its perpetuals, with the mark price of that moment and when the resting order was last placed or changed.
+- A resting trade pays 0.02 % on Kraken's perpetuals against 0.40 % on spot, so the width of a quote can outweigh the fee. On 2026-12-17 at 20:24 UTC 103 of 154 crypto contracts were quoted 5 bp a side or wider (`perp_pie.py`); the 35 chosen below traded 33 million USD in 24 hours.
+- What speaks against it: whoever crosses a wide quote may know where the price goes next, and then the width is the price of being wrong. That is measurable. Kraken publishes every execution of its perpetuals, with the mark price and when the resting order was last placed, changed or partly filled.
 
 ## The rule and the lines, fixed before any gain was added up
 
@@ -25,8 +24,6 @@ The idea goes on when all four hold for those fills:
 3. It is above zero in 60 % or more of the contracts with 200 such fills or more.
 4. A tenth of it is worth 2 USD a day or more.
 
-Going on buys the next measurement, what an order of ours would have been filled on in books rebuilt from Kraken's public order events. It is no trade, no account, no change to the engine and no registry record; a trial would be a new family and the owner's to open.
-
 Known before the lines were written: the widths and volumes `perp_pie.py` prints, two single executions read for their format, and how many rows six requests returned.
 
 ## What it said
@@ -39,8 +36,8 @@ Known before the lines were written: the widths and volumes `perp_pie.py` prints
 | 1 to 10 seconds | 11.74 | 1.17 | 1.08 | 1.10 |
 | **10 seconds or more** | **12.87** | 0.24 | **-0.26** | 1.15 |
 
-- **The width is the price of being wrong.** A taker paid the resting side 12.87 bp over the mark, and within five minutes the mark had moved by as much. Two standard errors up the gain is 1.15 bp, against a line of 3.
-- 19 of the 35 contracts were above zero, 54 % against a line of 60, and a tenth of the gain is a loss of 7.36 USD a day.
+- **The width is the price of being wrong.** A taker paid 12.87 bp over the mark; in five minutes the mark moved 11.13 of it and the fee took 2. Two standard errors up the gain is 1.15 bp, against a line of 3.
+- 19 of 35 contracts were above zero (21, the line's 60 %, averaged by day); a tenth of the gain is -7.36 USD a day.
 - The verdict does not hang on one contract or on the weighting: -0.42 with every fill alike, -0.19 without the worst contract, -0.29 without the best. With no cap on a fill it is 2.01, still under the line.
 
 ## A second question, its rule and lines fixed before its days were fetched
@@ -51,13 +48,11 @@ Some contracts may pay a resting order and others not. Split into halves, the fo
 - **Days.** The 5th, 10th, 20th and 25th of each month from 2026-05-20 to 2026-12-10, 28 days, none of them among the fourteen.
 - **The gain and the four lines** are the first question's, word for word.
 
-This is the last question of its kind: whatever it says, no third choice of contracts, days, ages or minutes follows it.
-
 ## What the second question said
 
-**The twelve contracts pass all four lines.** 255,448 executions worth 68.0 million USD on the 28 days; orders that had rested 10 seconds or more took 27.2 % of the capped volume and 18.84 bp over the mark. After the fee they kept 2.72 bp after one minute, **3.83 after five** (5.60 standard errors) and 5.96 after thirty. Nine of the twelve contracts were above zero, EIGEN, ETC and NIGHT not, and a tenth of the gain was 14.71 USD a day. Orders under a second old lost 1.01 bp after five minutes.
+**The twelve contracts pass all four lines.** 255,448 executions of 68.0 million USD on the 28 days; orders that had rested 10 seconds or more took 27.2 % of the capped volume and 18.84 bp over the mark. After the fee they kept 2.72 bp after one minute, **3.83 after five** (5.60 standard errors) and 5.96 after thirty. Nine of the twelve were above zero, and a tenth of the gain was 14.71 USD a day. Line 1 hangs on Kraken's clock, which a partial fill restarts: 1.58 bp from the first part.
 
-**The pass is not for an order inside the quote.** A second agent rebuilt both answers from the rule's text, got the same figures, and then took each taker's sweep apart. The fills at a sweep's best price, 66 % of the volume, lost 1.98 bp after five minutes and fail all four lines; those at the deeper prices of the same sweeps made 15.12. An order inside the quote is the best price, so the measurement of our own place in the queue, whose rule stood here at 8a8029d28, was dropped before an hour of it was fetched: an order that joins the best price last is filled there only when everyone before it has been.
+**The pass is not for an order inside the quote.** With each taker's sweep taken apart (`check/break.py`, kept with the scripts), the fills at its best price, 66 % of the volume, lost 1.98 bp after five minutes and fail all four lines; those at the deeper prices made 15.12. An order inside the quote is the best price, so the measurement of our own place in the queue, its rule at 8a8029d28, was dropped before an hour of it was fetched.
 
 ## A third question: orders that wait far away, its rule and lines fixed before its days were fetched
 
@@ -69,10 +64,10 @@ A large market order on a thin book overshoots, and the price comes back. An ord
 | first 14 days, the other 23 | -8.67 | 17.04 | 34.84 | 42.64 |
 | 28 days, the twelve | -16.34 | 13.24 | 61.77 | 99.16 |
 
-Six distances and two holding times were tried on these three sets, all after the fact, so this too is a question. One rule goes to days that were not read:
+Eleven distances and three holding times were tried on these days, all after the fact, so this too is a question. One rule goes to days not read:
 
 - **The rule.** K of 12, 30 minutes, on all 35 contracts of the first question.
-- **Days.** The 3rd, 8th, 13th, 18th, 23rd and 28th of each month from 2025-12-18 to 2026-12-13, 72 days, none used above. Every other day stays unread, for the trial that would follow.
+- **Days.** The 3rd, 8th, 13th, 18th, 23rd and 28th of each month from 2025-12-18 to 2026-12-13, 72 days, none used above.
 - **The way out.** Where no taker came within ten minutes, the mark less the day's median distance of a trade from the mark.
 
 It goes to the owner as a candidate when all five hold:
@@ -87,7 +82,7 @@ Other distances and holding times are printed beside and decide nothing. A pass 
 
 ## What the third question said
 
-**The rule fails four of its five lines, and the idea ends here.** 1,117 trades on 72 days, 353 USD and 118 bp away on average:
+**The rule fails four of its five lines, and the idea ends here.** 1,117 trades on 72 days, mean 353 USD, median 118 bp away:
 
 | Line | Asked | Read |
 | -- | -- | -- |
@@ -98,12 +93,12 @@ Other distances and holding times are printed beside and decide nothing. A pass 
 | 5. USD a day | 5 | 2.82 |
 
 - **Where the gain goes.** Against the mark the trades made 32.43 bp after the maker fee; the way out, its 5 bp fee among it, took 27 of them.
-- **What it risks.** A price that runs away: the worst day lost 259.89 USD on 11 trades with no more than two open at once, and the running total fell by 424.44 at its deepest to end at 202.93. Many orders filling together is the smaller danger here: when all 35 contracts fell at once on 2026-11-08, by 4 % in the middle, 31 positions stood open and made 81.38 USD (`crowd.py`).
+- **What it risks.** The worst day lost 259.89 USD on 11 trades with no more than two open at once, the second worst 170.29 with 18. The fullest half hour, 31 positions when all 35 contracts fell on 2026-11-08, by 4 % in the middle, made 81.38 (`crowd.py`). The running total fell by 424.44 at its deepest to end at 202.93.
 - At a distance of 16 the trades made 32.59 bp, 1.54 standard errors, 8.24 USD a day with a worst day of -226.42. It was not the rule, and it would fail the first line.
 
 ## What was looked at first and fell away
 
-Kraken's stock and fund tokens, where a resting order pays nothing and 316 of 354 listings were quoted 5 bp a side or wider. An EEA client cannot use their order book, in Kraken Pro or through the API, only convert at a fee of 1 % (Kraken's support pages "xstocks-availability" and "xstocks-faq", both updated 2026-11-11). The same closes a slow trend on fund tokens, which would have paid no funding.
+Kraken's stock and fund tokens, where a resting order pays nothing. An EEA client cannot use their order book, in Kraken Pro or through the API, only convert at a fee of 1 % (Kraken's support pages "xstocks-availability" and "xstocks-faq", both updated 2026-11-11). The same closes a slow trend on fund tokens, which would have paid no funding.
 
 ## The scripts
 
