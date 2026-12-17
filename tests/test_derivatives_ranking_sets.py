@@ -301,6 +301,15 @@ _OFF_BY_1E_5 = _rate(_BTC, 80) * (1 + 1e-5)
             (_set("costs", _BTC, "1767225600", float("nan")), r"costs\.json: a value that is no number"),
         ],
         [(lambda raw: raw["lists"].pop("2026Q1"), r"lists\.json: no listed hour from 2023Q4 on")],
+        [
+            (lambda raw: raw["costs"].pop(_CCC), r"costs\.json: no hour told of the listed PF_CCCUSD"),
+            (lambda raw: raw["costs"].update({_BTC: {"1767225600": None}}), r"costs\.json: no hour told of the listed PF_BTCUSD"),
+            (lambda raw: raw["costs"].clear(), r"costs\.json: no hour told of the listed PF_BTCUSD"),
+        ],
+        [
+            (lambda raw: raw["marks"].update({_CCC: raw["marks"][_CCC][::2]}), "mark: no hour told of the listed PF_CCCUSD"),
+            (lambda raw: raw["marks"].update({_CCC: [], _BTC: []}), "mark: no hour told of the listed PF_BTCUSD"),
+        ],
     ],
     ids=[
         "funding after the end",
@@ -315,6 +324,8 @@ _OFF_BY_1E_5 = _rate(_BTC, 80) * (1 + 1e-5)
         "a listed contract without its mark file",
         "a rate or a cost that is no number",
         "lists without a quarter from 2023Q4",
+        "a listed contract without a cost",
+        "a listed contract without a price at 01:00",
     ],
 )
 def test_the_panel_refuses(tmp_path, changes):
