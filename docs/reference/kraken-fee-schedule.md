@@ -3,15 +3,11 @@
 > **How this file stays current.** The **current tier and the 30-day volume are read automatically**
 > by the monthly `zcrypto-refdata-sweep`, from `kraken volume --pair <PAIR> -o json` — the account's
 > own live maker and taker rate, its 30-day volume and the next tier's threshold, authenticated and
-> read-only. **The full ladder below still comes from the logged-in Kraken Pro → Fee tab**, which the public
-> endpoint serves only in its superseded form, so the attended half of the sweep (owner ruling,
-> 2026-08-04) narrows to the ladder's shape, to AoP qualification, and to anything the API contradicts; the result — confirmed, corrected, or **not
-> re-read** — lands in the re-confirmation log of `kraken-snapshot-register.md`. Prefer the API read
-> over the public `AssetPairs` fee columns, which served the pre-2026-07-09 ladder long after it was
-> superseded. **If the tier changes, say what it invalidates:** `cli/costs/fees.py` encodes this
-> ladder verbatim, so every quoted figure that reads it re-prices.
-
-Reference for the cost model. This supersedes the pre-July-9 schedule (0.25%/0.40% base), live **through July 8, 2026 only**. A **new schedule takes effect July 9, 2026** and is recorded below. ⏱ — reconfirm the ladder's shape on the logged-in **Kraken Pro → Fee tab** (authoritative for the ladder; the public fee-schedule page still showed the old schedule when this was captured, and the current tier comes from `kraken volume`). Verified 2026-07-07 against Kraken's official "Cross-platform fee tier changes" article + the margin-trading page.
+> read-only. **The full ladder below still comes from the logged-in Kraken Pro → Fee tab**, which no public
+> endpoint serves, so the attended half of the sweep narrows to the ladder's shape, to AoP qualification,
+> and to anything the API contradicts; the result — confirmed, corrected, or **not re-read** — lands in
+> the re-confirmation log of `kraken-snapshot-register.md`. **If the tier changes, say what it invalidates:**
+> `cli/costs/fees.py` encodes this ladder verbatim, so every quoted figure that reads it re-prices.
 
 ## Spot maker/taker — new schedule (effective 2026-07-09)
 
@@ -54,7 +50,7 @@ An **alternative** qualification path: the real-time USD value of eligible holdi
 
 ## Futures maker/taker (read 2026-12-17)
 
-The one tier above, earned by the best of 30-day spot volume, 30-day futures volume and assets held, sets the futures rate on crypto and FX perpetuals as well (Kraken's blog post of 2026-07-09, "New Kraken Pro fee tiers", and `kraken.com/pro/fees`). Kraken's EEA derivatives fee page (`support.kraken.com/articles/fees-for-derivatives-trading-eea`, updated 2026-10-30) still says spot volume discounts do not carry over to derivatives; at Tier 1 both give the same rate, so only a higher tier would show which holds. Perpetuals on xStocks, indices, equities and commodities have their own ladder, by futures volume alone. A negative maker rate is a rebate.
+The one tier above sets the futures rate on crypto and FX perpetuals as well (Kraken's blog post of 2026-07-09, "New Kraken Pro fee tiers", and `kraken.com/pro/fees`). Kraken's EEA derivatives fee page (`support.kraken.com/articles/fees-for-derivatives-trading-eea`, updated 2026-10-30) still says spot volume discounts do not carry over to derivatives; at Tier 1 both give the same rate, so only a higher tier would show which holds. Perpetuals on xStocks, indices, equities and commodities have their own ladder, by futures volume alone.
 
 | Tier | Maker | Taker | | Tier | Maker | Taker |
 |---|---|---|---|---|---|---|
@@ -75,7 +71,7 @@ The one tier above, earned by the best of 30-day spot volume, 30-day futures vol
 - **$25k+ 30-day turnover → Tier 4: 0.20% / 0.35%** — reachable via volume (this is the old "$10k tier" rate; the July-9 change moved it up to $25k).
 - **AoP is not a lever at our size:** the ladder starts at **$20k held**; $10k of AoP grants **no** discount. Our tier is driven by 30-day volume.
 - **Stablecoin/FX pairs** (EUR/USD, USDC/USD, USDC/USDT) use a **separate, cheaper, near-symmetric** schedule (~0.20%/0.20% at base, dropping with volume) and **do not count** toward the 30-day volume. Instant-Buy / Buy-Crypto purchases also don't count.
-- **Maker discount**: 0.02 points off the maker fee on 634 listed spot pairs, at every tier (`kraken.com/pro/fees`, read 2026-12-17). None of the book's twelve pairs was on the list when it was parsed on 2026-12-16 — not a lever for us.
+- **Maker discount**: 0.02 points off the maker fee at every tier, on the spot pairs `kraken.com/pro/fees` lists; none of the book's pairs is among them — not a lever for us.
 - **Cancelled/untouched orders are free** — resting post-only maker orders cost nothing until filled.
 
 ## Live account confirmation (2026-07-07)
@@ -97,7 +93,7 @@ Charged on the **extended (borrowed) currency**, at that currency's rate — a r
 
 **Confirms + quantifies master-plan §4:** shorting/hedging is cheapest via **short BTC** (0.01–0.02%/4h); **alt shorts cost ~2×** (0.02–0.04%/4h ≈ 44–88%/yr) — *higher* than the §4 snapshot's ~22–44% low-end assumption. This tightens the short-side EV: alt shorts must clear ~44–88%/yr of carry, reinforcing **short-BTC-only** + tactical (days-to-weeks) shorts.
 
-Plus: standard spot trade fees on **both** the open and close of a margin position (none on settling **in kind**) — the maker/taker fee is paid twice on top of the open + rollover; **2% liquidation fee** at index on forced liquidation, with no trading fee on it (support article 206161568, updated 2026-12-10; 3% before).
+Plus: standard spot trade fees on **both** the open and close of a margin position (none on settling **in kind**) — the maker/taker fee is paid twice on top of the open + rollover; **2% liquidation fee** at index on forced liquidation, with no trading fee on it (support article 206161568, updated 2026-12-10).
 
 ## Rewards on spot holdings and the small-balance conversion (read 2026-10-01)
 
