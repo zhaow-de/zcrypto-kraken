@@ -57,7 +57,7 @@ This is the last question of its kind: whatever it says, no third choice of cont
 
 **The twelve contracts pass all four lines.** 255,448 executions worth 68.0 million USD on the 28 days; orders that had rested 10 seconds or more took 27.2 % of the capped volume and 18.84 bp over the mark. After the fee they kept 2.72 bp after one minute, **3.83 after five** (5.60 standard errors) and 5.96 after thirty. Nine of the twelve contracts were above zero, EIGEN, ETC and NIGHT not, and a tenth of the gain was 14.71 USD a day. Orders under a second old lost 1.01 bp after five minutes.
 
-**The pass is not for an order inside the quote.** A second agent rebuilt both answers from the rule's text, got the same figures, and then took each taker's sweep apart. The fills at a sweep's best price, 66 % of the volume, lost 1.98 bp after five minutes and fail all four lines; those at the deeper prices of the same sweeps made 15.12. An order inside the quote is the best price, so the measurement of our own place in the queue, whose rule stood here at 8a8029d28, was dropped before an hour of it was fetched: an order behind everyone at the best price can only do worse.
+**The pass is not for an order inside the quote.** A second agent rebuilt both answers from the rule's text, got the same figures, and then took each taker's sweep apart. The fills at a sweep's best price, 66 % of the volume, lost 1.98 bp after five minutes and fail all four lines; those at the deeper prices of the same sweeps made 15.12. An order inside the quote is the best price, so the measurement of our own place in the queue, whose rule stood here at 8a8029d28, was dropped before an hour of it was fetched: an order that joins the best price last is filled there only when everyone before it has been.
 
 ## A third question: orders that wait far away, its rule and lines fixed before its days were fetched
 
@@ -84,6 +84,22 @@ It goes to the owner as a candidate when all five hold:
 5. 5 USD a day or more.
 
 Other distances and holding times are printed beside and decide nothing. A pass opens no family and places no order: a trial, its budget and its days are the owner's.
+
+## What the third question said
+
+**The rule fails four of its five lines, and the idea ends here.** 1,117 trades on 72 days, 353 USD and 118 bp away on average:
+
+| Line | Asked | Read |
+| -- | -- | -- |
+| 1. net a trade | 20 bp and 2 standard errors | 5.15 bp, 0.45 standard errors |
+| 2. each half of the days above zero | both | -4.98 bp, then 13.07 |
+| 3. contracts above zero | 60 % | 21 of 33, 64 % |
+| 4. without the best day; way out at a real price | both above zero | 2.50 bp; -3.92 bp |
+| 5. USD a day | 5 | 2.82 |
+
+- **Where the gain goes.** Against the mark the trades made 32.43 bp after the maker fee; the way out, its 5 bp fee among it, took 27 of them.
+- **What it risks.** A price that runs away: the worst day lost 259.89 USD on 11 trades with no more than two open at once, and the running total fell by 424.44 at its deepest to end at 202.93. Many orders filling together is the smaller danger here: when all 35 contracts fell at once on 2026-11-08, by 4 % in the middle, 31 positions stood open and made 81.38 USD (`crowd.py`).
+- At a distance of 16 the trades made 32.59 bp, 1.54 standard errors, 8.24 USD a day with a worst day of -226.42. It was not the rule, and it would fail the first line.
 
 ## What was looked at first and fell away
 
@@ -389,7 +405,7 @@ if __name__ == "__main__": {"explore": explore, "selftest": selftest}[sys.argv[1
 
 ### `year.py`
 
-sha256 `323141d02369c93c3d312b65f3fe8ef90230d16adb1845ff1016269c922dbcc7`.
+sha256 `323141d02369c93c3d312b65f3fe8ef90230d16adb1845ff1016269c922dbcc7`. Its 2,520 execution files have sha256 `330db26584ad15b67153da6b11debe4d5395c2dfbf96299e3d15c5887ce449d5` concatenated in the order of their names, and the 2,520 mark files `8e8308cd6c6bf4fb3dfe176f28c54305be4de1a50f70b2c34374a7fc3778cbbc`.
 
 ```python
 """The waiting orders of wait.py, one rule, on 72 days of a year that were not read before.
@@ -426,4 +442,32 @@ if __name__ == "__main__":
     for d in ("fills", "marks"): (HERE / d).mkdir(parents=True, exist_ok=True)
     if sys.argv[1] == "pull": r.DAYS, r.FILLS, r.MARKS = DAYS[int(sys.argv[2])::2], HERE / "fills", HERE / "marks"; r.pull()
     else: read()
+```
+
+### `crowd.py`
+
+sha256 `1e6baf5a777abeaa45f4a4739469157bc5e3dd856b1394d311230395d51e1af3`.
+
+```python
+"""The fullest half hour and the worst days of year.py's rule: when, which side, and what BTC's mark did."""
+import json, sys
+from datetime import UTC, datetime
+from multiprocessing import Pool
+from pathlib import Path
+import numpy as np
+sys.path.insert(0, str(Path(__file__).parent)); import resting as r, wait, year
+if __name__ == "__main__":
+    names = list(json.loads(r.LIST.read_text())["contracts"])
+    with Pool(16) as pool: got = [x for x in pool.map(wait.job, [(s, d, year.HERE) for s in names for d in year.DAYS], chunksize=4) if x[2]]
+    t = np.vstack([np.column_stack([np.full(len(v), names.index(s)), np.full(len(v), d), v]) for s, d, x in got if len(v := x[(year.RULE, year.HOLD)])]); usd = t[:, 4] * t[:, 7] / 1e4; start = t[:, 1] * 1440 + t[:, 2]
+    n = np.array([((start <= s) & (s < start + 32)).sum() for s in start]); s = start[n.argmax()]; k = (start <= s) & (s < start + 32); day = datetime.fromordinal(int(s // 1440))
+    print("fullest", n.max(), day.date(), "minute", int(s % 1440), "bought", int((t[k, 3] == 1).sum()), "sold", int((t[k, 3] == -1).sum()), "they made USD", round(usd[k].sum(), 2))
+    days = {d: usd[t[:, 1] == d].sum() for d in np.unique(t[:, 1])}
+    for d in sorted(days, key=days.get)[:4]: q = t[:, 1] == d; print("worst", datetime.fromordinal(int(d)).date(), round(days[d], 2), "trades", int(q.sum()), "bought", int((t[q, 3] == 1).sum()), "USD bought", round(usd[q & (t[:, 3] == 1)].sum(), 2), "most at once", int(n[q].max()))
+    # how far the 35 contracts' marks moved together in the hour around the fullest minute
+    at = int(day.replace(tzinfo=UTC).timestamp() * 1000) + int(s % 1440) * 60_000; moves = []
+    for c in names:
+        m = {int(a): p for a, p in json.loads((year.HERE / "marks" / f"{c}-{day:%Y%m%d}.json").read_text())}
+        if at - 1_800_000 in m and at + 60_000 in m: moves.append(m[at + 60_000] / m[at - 1_800_000] - 1)
+    print("marks over the half hour before: contracts", len(moves), "median %", round(100 * float(np.median(moves)), 2), "fell", sum(x < 0 for x in moves))
 ```
