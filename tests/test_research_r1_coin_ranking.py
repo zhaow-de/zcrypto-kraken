@@ -293,6 +293,27 @@ def test_the_clock_sees_a_bar_used_one_day_early(read, monkeypatch):
     assert out["clock_coins_not_nearest_the_next_price"] == {} and out["check_the_clock"] == 0
 
 
+@pytest.mark.parametrize("day", ["2023-11-10", "2025-01-01", "2025-08-14"])
+def test_the_clock_sees_one_day_whose_permits_read_the_cost_of_the_day_after(read, monkeypatch, day):
+    panel, day, made = read[0], _row(day), cr.plan
+    # The day after costs just what a trade may: where no later cost is near that line, the check's change moves no permit.
+    cost = panel.cost.copy()
+    cost[24 * (day + 1)] = 40.0
+    panel = panel._replace(cost=cost)
+    assert subjects_r1._r1_sees_no_later_day(panel, subjects_r1._r1_plan(panel))
+
+    def ahead(panel: cr.Panel, **given) -> cr.Plan:
+        out = made(panel, **given)
+        if day >= len(out.allowed):
+            return out
+        days, allowed = np.array([day - 1, day]), out.allowed.copy()
+        allowed[day] = cr.may_trade(panel.mark[days], panel.cost[24 * (days + 1)], days[:, None] >= panel.closed)[1]
+        return out._replace(allowed=allowed)
+
+    monkeypatch.setattr(cr, "plan", ahead)
+    assert not subjects_r1._r1_sees_no_later_day(panel, subjects_r1._r1_plan(panel))
+
+
 def test_the_clock_sees_bars_that_stand_a_day_early_in_the_panel(read):
     panel, names, _ = read
     early = panel._replace(bars=_a_day_early(panel.bars), usd=np.roll(panel.usd, -1, axis=0))
@@ -347,7 +368,7 @@ def test_the_clock_fails_in_a_quarter_that_reads_no_more_than_half_its_list(read
 
 
 def test_a_trade_pays_the_cost_of_its_own_hour_and_a_position_the_move_and_funding_of_the_day_before_it(read, trial):
-    panel, book = read[0], trial[0]
+    (panel, _, plan), book = read, trial[0]
     move = lambda day, coin: panel.mark[day, coin] / panel.mark[day - 1, coin] - 1
     for row in (1, 300, 912):
         day = _FIRST + row
@@ -377,6 +398,14 @@ def test_a_trade_pays_the_cost_of_its_own_hour_and_a_position_the_move_and_fundi
     _same(book.traded[row, :, 3], held * (1 + moved))
     _same(book.crossing[row, :, 3], book.traded[row, :, 3] * 0.0040)
     assert not book.traded[row + 1 :, :, 3].any() and not book.price[row + 1 :, :, 3].any()
+
+    # Over the first seven days each trade fills an empty sleeve, so it is the plan's order of that very day where it may be made.
+    week = slice(_FIRST, _FIRST + 7)
+    wanted = np.stack([np.maximum(plan.target[week], 0), np.maximum(-plan.target[week], 0)], axis=1)
+    _same(book.traded[:7], wanted * plan.allowed[week][:, None] * 0.4 / 7)
+    days = np.arange(_FIRST, _FIRST + _DAYS - 1)
+    refused = ~plan.allowed[days] & (days[:, None] < panel.closed)
+    assert refused.any() and not book.traded[:-1].sum(1)[refused].any()
 
 
 def _leaves(x) -> list:
@@ -484,6 +513,16 @@ def test_a_years_gain_is_taxed_less_the_losses_before_it_and_a_steady_gain_is_no
     assert out["t_rest_turning_slopes"] > 1.645 and out["may_be_market_timing"] == 0
 
 
+def test_a_second_value_just_under_the_line_may_be_market_timing_and_one_just_above_it_not(read, monkeypatch):
+    panel, names, plan = read
+    net_by_coin = cr.net_by_coin
+    # A gain that is the same on every day moves the value and leaves the slopes and the error as they are.
+    for gain, least, most, mark in ((3.6e-4, 1.5, 1.645, 1), (3.7e-4, 1.645, 1.8, 0)):
+        monkeypatch.setattr(cr, "net_by_coin", lambda book, gain=gain, **run: net_by_coin(book, **run) + gain / len(names))
+        out = subjects_r1._r1_results(panel, names, plan)
+        assert least < out["t_rest_turning_slopes"] < most and out["may_be_market_timing"] == mark
+
+
 @pytest.mark.parametrize(
     ("t_net", "t_rest", "verdict"),
     [(1.646, 1.646, "park"), (1.645, 1.646, "reject"), (1.646, 1.645, "reject"), (-2.0, 3.0, "reject")],
@@ -507,6 +546,10 @@ def _a_row_on_the_day_after_the_last(frame: pl.DataFrame) -> pl.DataFrame:
     return pl.concat([frame, frame[-1:].with_columns(ts=pl.lit(datetime(2026, 4, 1, tzinfo=UTC)))])
 
 
+def _the_last_row_on_the_day_after(frame: pl.DataFrame) -> pl.DataFrame:
+    return _a_row_on_the_day_after_the_last(frame).filter(pl.int_range(pl.len()) != len(frame) - 1)
+
+
 def _every_price_moved(days: int):
     """The prices stamped `days` later, none on a day after the last."""
     moved = pl.col("ts") + timedelta(days=days)
@@ -520,6 +563,8 @@ _SPOILS = {
     "holes": (f"{_PANEL}/funding.parquet", lambda frame: frame.filter(pl.int_range(pl.len()) % 50 != 0), "the funding"),
     "late-bar": ("ohlc-test/bars.parquet", _a_row_on_the_day_after_the_last, "the dates"),
     "late-funding": (f"{_PANEL}/funding.parquet", _a_row_on_the_day_after_the_last, "the dates"),
+    "late-cost": (f"{_PANEL}/costs.parquet", _a_row_on_the_day_after_the_last, "the dates"),
+    "late-contract": (f"{_PANEL}/contracts.parquet", _the_last_row_on_the_day_after, "the dates"),
     "prices-a-day-early": (f"{_PANEL}/marks.parquet", _every_price_moved(-1), "the clock"),
     "prices-a-day-late": (f"{_PANEL}/marks.parquet", _every_price_moved(1), "the clock"),
 }
