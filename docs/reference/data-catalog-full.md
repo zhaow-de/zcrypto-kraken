@@ -299,6 +299,24 @@ Unlike the frozen `hot` baskets (pinned at the file level), the accruing operati
 - **Caveats:** Kraken's public history serves one rolling year, so an earlier hour is no longer to be had from it. A missing hour carries no funding and is listed in the manifest's `provenance.missing_hours`. `ts` is the settlement, one hour after Kraken's own stamp, which Kraken's historical-funding-rates page defines as the start of the period the rate applies to.
 - **Consumers:** `s1-short-recent` (spec `00177` D10), `s1-hold-recent` (spec `00179` D7).
 
+### `kraken-usd-daily` (daily bars of every USD pair in Kraken's archive, 2013-10-06 to 2026-03-31; written once)
+
+- **Producer:** `freeze_usd_daily` (`cli/derivatives/ranking_sets.py`), plan `00180` Task 6 Step 4's call at code `d2b406a01`, its manifest written 2026-12-17T08:59:35Z, over the base zip `Kraken_OHLCVT.zip` and the thirteen quarterly ones from Q1 2023 to Q1 2026 of the custody set `kraken-ohlcvt-updates`, their sha256 in the manifest's `provenance.raw_sha256`.
+- **Layout:** `bars.parquet`, 519,498 rows of 683 pairs in order of day and pair; `manifest.json` (identity `set`, `set_sha256` `067db541e999a2118259d88beefedfd43bf1840ff1274c29c569e4bf35f848e2`); 2 files.
+- **Schema:** `ts` (UTC, the bar's day), `pair` (the archive's name without `USD`, so `XBT` and `XDG`), `open`, `high`, `low`, `close`, `volume` (in the coin).
+- **Consumption convention:** read through `ObservedReader`, which attests it against the manifest; the `--dataset` of both subjects. Frozen and never rewritten. In `zcrypto.toml`'s `authored_sets`: pushed once to the hub's `hot/`, where `data fetch` carries it to each research node.
+- **Caveats:** a pair Kraken dropped lacks its last quarter, which no file of the archive holds: eight of the trial's listed coin-quarters, 490 coin-days; `XBT` lacks 2024-03-31. `ETHPY`, `XBTPY`, `XRPRL` and `XBTA` are left out: they end in `USD` and are priced in PYUSD, RLUSD or AUSD. Where two files tell a day, the later file's bar is kept; they tell 9,581 days of 246 pairs differently (by pair in `provenance.days_told_differently`), in volume alone but for 21 on 2026-01-24, the base zip's unfinished last day. A day without a trade has no row.
+- **Consumers:** `r1-coin-ranking-checks` and `r1-coin-ranking` (spec `00180` D5).
+
+### `kraken-futures-panel` (Kraken's perpetual contracts: dates, 01:00 marks, recorded cost and hourly funding, to 2026-03-31; written once)
+
+- **Producer:** `freeze_futures_panel` (`cli/derivatives/ranking_sets.py`), plan `00180` Task 6 Step 4's call at code `d2b406a01`, its manifest written 2026-12-17T08:59:35Z, over Kraken's funding export, the answers of its historical-funding-rates service and of its hourly mark candles, and the recorded cost, gathered by the scripts of `docs/reference/derivations/coin-ranking-checks.md`; the sha256 of each raw file in the manifest's `provenance.raw_sha256`.
+- **Layout:** `contracts.parquet` (345 rows), `marks.parquet` (140,858 rows of the 195 contracts the trial ever lists, 2023-09-30 01:00 on), `costs.parquet` (4,599,991 rows, 2023-05-31 12:00 on) and `funding.parquet` (4,295,725 rows, 2023-09-30 00:00 on); `manifest.json` (identity `set`, `set_sha256` `c4e811fd0e04577f10c34a267fc8ab65d39a9ad15ac7e3fd8c5b03ac0cd3929d`); 5 files.
+- **Schema:** `contracts`: `ts`, `contract`, `pair` (the name in `kraken-usd-daily`), `opened`, `closed` (dates, `closed` null while the contract stands); `marks`: `ts`, `contract`, `mark` (the open of the hourly candle stamped 01:00); `costs`: `ts`, `contract`, `cost_bp` (bp a side: half the gap between the fill prices of a 1,000 USD buy and sell); `funding`: `ts`, `contract`, `funding_rate` (a rate on position value).
+- **Consumption convention:** read through `ObservedReader`, which attests it against the manifest; both subjects read it beside `kraken-usd-daily`. Frozen and never rewritten. In `zcrypto.toml`'s `authored_sets`: pushed once to the hub's `hot/`, where `data fetch` carries it to each research node.
+- **Caveats:** `ts` of `funding` is the hour's **start**, Kraken's own stamp, where `kraken-futures-funding-20261211`'s is the settlement an hour later. `ts` of `contracts` is 2026-03-31 in every row, so that no contract's date shows in the set's span; the dates come from Tardis's instrument list and may not be passed on. 4,107 of the 2,359,296 listed hours have no funding of Kraken's own, and 66 listed coin-days no 01:00 mark, all `PF_FETUSD` around its merger. An hour without a recorded cost has no row.
+- **Consumers:** `r1-coin-ranking-checks` and `r1-coin-ranking` (spec `00180` D5).
+
 ## private
 
 This machine's own state; never synced by `zcrypto data` or any other channel.
