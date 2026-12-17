@@ -204,6 +204,7 @@ def test_the_learning_list_holds_81_days_at_a_median_of_100_000_usd_and_no_name_
     at_both_lines, days_80, thin, named, plain = range(5)
     usd = np.full((130, 5), 1e6)
     usd[10:100, at_both_lines] = np.repeat([1_000.0, math.nan, 100_000.0], [40, 9, 41])
+    usd[[9, 100], at_both_lines] = math.nan  # so a window that starts a day early or late holds 80 of its days
     usd[40:50, days_80] = math.nan
     usd[10:100, thin] = 99_999.0
     bars = _without_bars(_flat_bars(130, 5), np.isnan(usd))
