@@ -12,6 +12,7 @@ The table by quarter is in the spec's *The measured basis*. Beside it, from the 
 - Mark prices: 122 of the 98,304 listed coin-days repeat the day before's daily mark exactly, 115 of them `PF_FETUSD` during its merger.
 - The 01:00 UTC mark price is missing on 66 listed coin-days, all `PF_FETUSD`, 2024-07-27 to 2024-09-30. `hourly_mark.py` printed 92, because the service answers a request that ends inside a gap with nothing at all; asking for every missing hour again in pieces of a day gained none.
 - Spot bars: 490 listed coin-days have none, in eight coin-quarters, because the archive lacks the last quarter of a dropped pair. `counts.py` adds up only coin-quarters that lack ten bars or more; six others lack 11 between them (`PF_AGLDUSD` seven, and `PF_XBTUSD`, `PF_UNFIUSD`, `PF_YGGUSD` and `PF_COOKIEUSD` one each), so the whole count is 501. Bitcoin's is 2024-03-31, missing from both archive files that cover it.
+- Four archive names end in `USD` without being priced in it: `ETHPY`, `XBTPY` (against PYUSD), `XRPRL` (against RLUSD) and `XBTA` (against AUSD), by Kraken's pair list of 2026-12-17. None meets the learning list's rule in any quarter from 2021Q1 to 2026Q1, so no length below counts one.
 - The learning list's length by quarter, 2021Q1 to 2026Q1: 26, 46, 51, 60, 76, 61, 60, 47, 41, 60, 50, 40, 70, 96, 72, 61, 105, 93, 100, 114, 117.
 - Funding against the gap between contract and index, 130 contracts where both exist: middle daily slope 0.0425, against 1/24 = 0.0417. Kraken's help page describes an eighth; an eighth does not fit. Single contracts can be far off.
 - Kraken's funding export, fetched at 2026-12-16T23:04Z on the owner's word, 109,980,750 bytes: 480 contracts to 2026-02-01 00:00 UTC, all 195 ever listed and all 80 since removed among them, 93.46 % of the 2,359,296 listed coin-hours, and 97.36 % of those of contracts since removed. With the public service's answers, which begin on 2025-12-10, 99.83 %. On 180,776 hours both hold, every number is the same.
@@ -76,7 +77,7 @@ Read on 2026-12-16 and 2026-12-17.
 
 ## Inputs, and how far this reproduces
 
-The fetched answers, the scripts and their outputs are kept on the workstation under `.local/three-ideas/`: `design2/` for these scripts and the made-up-data run, `futures/` for the contract list, the instrument list and the first cost and funding pulls, `checks/` for the shape file (`panel_stats.json`). They have no custody copy. `tardis_pf.json` is the `PF_` part of the answer of `api.tardis.dev/v1/exchanges/cryptofacilities`, whose terms bar passing the data on, so counts alone stand here. `pull_all.py`, `hourly_mark.py` and `minsize.py` fetch afresh, and the last reads the day it runs on; the others print their figures again from the kept files.
+The fetched answers, the scripts and their outputs are kept on the workstation under `.local/three-ideas/`: `design2/` for these scripts and the made-up-data run, `futures/` for the contract list, the instrument list and the first cost and funding pulls, `raw/` for the files the freeze reads, with their hashes in `inputs.sha256`, `checks/` for the shape file (`panel_stats.json`). They have no custody copy. `tardis_pf.json` is the `PF_` part of the answer of `api.tardis.dev/v1/exchanges/cryptofacilities`, whose terms bar passing the data on, so counts alone stand here. `pull.py`, `pull_all.py`, `pull_removed.py`, `pull_mark.py`, `fill_mark.py`, `hourly_mark.py` and `minsize.py` fetch afresh, and the last reads the day it runs on; the others print their figures again from the kept files.
 
 ## The scripts
 
@@ -464,6 +465,119 @@ print('contracts', len(R), 'removed before 2026-04-01', len(gone), '| days wante
 for r in R:
     if r[3]: print(r)
 json.dump(R, open('hourly_mark.json', 'w')); print(time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
+```
+
+### `pull.py`
+
+Fetched the first cost hours and, for the contracts Kraken lists today, the public service's hourly funding. sha256 `501de336d3d73fbadceca626edcc06f3307c808c311c420507a90be3bc99aefd`.
+
+```python
+# Public data only: hourly cost beyond mid (1,000 USD) since 2023-05-31 and the last year's hourly funding, per contract. Prices are not kept.
+import json, time, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+C = json.load(open('contracts.json')); END = int(time.time()) // 3600 * 3600
+def g(u):
+    for k in range(6):
+        try: return json.load(urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=45))
+        except Exception as e: err = e; time.sleep(4 * (k + 1))
+    return {'failed': str(err)[:80]}
+def one(s):
+    rows, t, bad = {}, 1685491200, 0
+    while t < END:
+        r = g(f'https://futures.kraken.com/api/charts/v1/analytics/{s}/slippage?since={t}&to={min(t + 60 * 86400, END)}&interval=3600').get('result')
+        if r is None: bad += 1; t += 60 * 86400; continue
+        ts, x = r['timestamp'], r['data']
+        for i, k in enumerate(ts):
+            try:
+                b, a = float(x['bid']['slippage_1k'][i]), float(x['ask']['slippage_1k'][i]); rows[k] = (a - b) / (a + b) * 1e4 if a >= b > 0 else None
+            except (TypeError, ValueError): rows[k] = None
+        t = max(ts) + 3600 if r.get('more') and ts and max(ts) + 3600 > t else t + 60 * 86400
+        time.sleep(0.1)
+    f = g(f'https://futures.kraken.com/derivatives/api/v3/historical-funding-rates?symbol={s}').get('rates') or []
+    print(s, 'hours', len(rows), 'failed spans', bad, 'funding rows', len(f), flush=True)
+    return s, rows, {x['timestamp']: x['relativeFundingRate'] for x in f if x.get('relativeFundingRate') is not None}
+with ThreadPoolExecutor(3) as ex: R = list(ex.map(one, C))
+json.dump({s: r for s, r, _ in R}, open('cost.json', 'w')); json.dump({s: f for s, _, f in R}, open('funding.json', 'w')); print('done', time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
+```
+
+### `pull_removed.py`
+
+The same funding for contracts no longer on that list. sha256 `d0262d924beecebc81a842ad0fc7e65446ec9e03663e904cd73179428c878953`.
+
+```python
+# Saves the public service's hourly funding of the contracts listed in 2026Q1 that pull.py's contract list of today does not name; PF_XBTUSD beside them as a control. Rates only. usage: pull_removed.py <out.json>
+import json, sys, time, urllib.request
+Q = json.load(open('../design2/lists.json')); out = {}
+for s in sorted(set(Q['2026Q1']) - set(json.load(open('../futures/funding.json')))) + ['PF_XBTUSD']:
+    r = json.load(urllib.request.urlopen(urllib.request.Request(f'https://futures.kraken.com/derivatives/api/v4/historicalfundingrates?symbol={s}', headers={'User-Agent': 'curl'}), timeout=60))['rates']
+    out[s] = {x['timestamp']: x['relativeFundingRate'] for x in r}; time.sleep(0.2)
+json.dump(out, open(sys.argv[1], 'w')); print(len(out), 'contracts', sum(map(len, out.values())), 'hours', time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
+```
+
+### `pull_mark.py`
+
+Saved the hourly mark candles the trial's prices are taken from, one file a contract. sha256 `6ade7c0e337b201e9c75eb1e8882ce441802062bcc10e1a9e42fb02c21f19d85`.
+
+```python
+# Saves Kraken's public hourly mark candles for every contract ever listed, as the service gives them. No price is compared with another; no return.
+import json, os, time, datetime as dt, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+B = '../design2/'; Q = json.load(open(B + 'lists.json')); U = json.load(open(B + 'universe.json')); D = dt.date
+ts = lambda d: int(dt.datetime(d.year, d.month, d.day, tzinfo=dt.UTC).timestamp())
+ever = sorted(set().union(*(v for q, v in Q.items() if q >= '2023Q4'))); A, Z = ts(D(2023, 9, 30)) + 3600, ts(D(2026, 3, 31)) + 3600
+def get(s, a, z):
+    for k in range(8):
+        try: return json.load(urllib.request.urlopen(urllib.request.Request(f'https://futures.kraken.com/api/charts/v1/mark/{s}/1h?from={a}&to={z}', headers={'User-Agent': 'curl'}), timeout=60))['candles']
+        except Exception as e: err = e; time.sleep(3 * (k + 1))
+    raise RuntimeError(f'{s} {a} {z}: {err}')
+def one(s):
+    if os.path.exists(f'mark/{s}.json'): return s, 'kept', 0
+    a = max(A, ts(D.fromisoformat(U[s]['open']))); z = min(Z, ts(D.fromisoformat(U[s]['close'])) + 86400) if U[s]['close'] else Z; c = {}; t = a
+    while t <= z:
+        e = min(t + 60 * 86400, z); c |= {x['time']: x for x in get(s, t, e) if a <= x['time'] // 1000 <= z}; t = e + 3600; time.sleep(0.1)
+    json.dump({'candles': [c[k] for k in sorted(c)]}, open(f'mark/{s}.tmp', 'w')); os.replace(f'mark/{s}.tmp', f'mark/{s}.json'); return s, len(c), (z - a) // 3600 + 1
+with ThreadPoolExecutor(4) as ex: R = list(ex.map(one, ever))
+got = [r for r in R if r[1] != 'kept']; print('contracts', len(R), 'candles', sum(r[1] for r in got), 'of hours', sum(r[2] for r in got)); print('short by 24 hours or more', [r for r in got if r[2] - r[1] >= 24]); print(time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
+```
+
+### `fill_mark.py`
+
+Asked again for every hour that one did not get; it gained none. sha256 `ddb07f1f493dcb2553e5f8e1477debbe042e31faf843aaa7c423a06d0c9f98ba`.
+
+```python
+# Asks again for every hour pull_mark.py did not get, one day a call and then one hour a call where the day comes back empty: the service answers a window that ends inside a gap with nothing. Writes a file only when it gains candles.
+import glob, json, os, time, datetime as dt
+from concurrent.futures import ThreadPoolExecutor
+src = open('pull_mark.py').read().split('def one(s):')[0]; exec(src)
+def one(f):
+    s = f[5:-5]; c = {x['time']: x for x in json.load(open(f))['candles']}; a = max(A, ts(D.fromisoformat(U[s]['open']))); z = min(Z, ts(D.fromisoformat(U[s]['close'])) + 86400) if U[s]['close'] else Z
+    want = [h for h in range(a, z + 1, 3600) if h * 1000 not in c]; days = sorted({h // 86400 for h in want}); n0 = len(c); calls = 0
+    for d in days:
+        lo, hi = max(a, d * 86400), min(z, d * 86400 + 82800); got = get(s, lo, hi); calls += 1; time.sleep(0.03)
+        if not got and len(days) < 200:
+            for h in (d * 86400, d * 86400 + 3600, d * 86400 + 43200):
+                if lo <= h <= hi: got = got + get(s, h, h); calls += 1; time.sleep(0.03)
+        c |= {x['time']: x for x in got if a <= x['time'] // 1000 <= z}
+    if len(c) > n0: json.dump({'candles': [c[k] for k in sorted(c)]}, open(f + '.tmp', 'w')); os.replace(f + '.tmp', f)
+    return s, len(want), len(c) - n0, calls
+with ThreadPoolExecutor(4) as ex: R = list(ex.map(one, sorted(glob.glob('mark/*.json'))))
+print('hours asked again', sum(r[1] for r in R), 'gained', sum(r[2] for r in R), 'calls', sum(r[3] for r in R)); print('gained', [r for r in R if r[2]]); print('still short', sorted(((r[0], r[1] - r[2]) for r in R if r[1] - r[2] >= 12), key=lambda t: -t[1]))
+```
+
+### `gather.py`
+
+Puts the freeze's raw files in one folder, the funding and cost answers cut at the window's end. sha256 `d246164c9ac1d1b1684969445040e9580b12f62444be9242097095a86a5bf19e`.
+
+```python
+# Gathers the freeze's raw inputs: the funding export as downloaded, the contract lists, the public service's funding merged as funding_match.py merges it, and the cost file, the last two cut at 2026-04-01 00:00 UTC.
+import json, os, shutil
+D='../design2/'; END={True:1775001600, False:'2026-04-01T00:00:00Z'}
+cut=lambda x:{c:{t:v for t,v in h.items() if (int(t) if t.isdigit() else t)<END[t.isdigit()]} for c,h in x.items()}
+for n in ('universe.json','lists.json'): shutil.copyfile(D+n,n)
+if not os.path.exists('funding.zip'): os.link('../funding-export/funding.zip','funding.zip')
+s=json.load(open('../futures/funding.json'))|{c:v for c,v in json.load(open('../funding-export/removed.json')).items() if c!='PF_XBTUSD'}; c=json.load(open(D+'cost_all.json'))
+for n,x in (('service.json',s),('costs.json',c)):
+    k=cut(x); json.dump(k,open(n,'w')); print(n,len(k),'contracts',sum(map(len,x.values())),'hours',sum(map(len,k.values())),'kept, last',max(max(v) for v in k.values() if v), 'nulls',sum(q is None for v in k.values() for q in v.values()))
 ```
 
 ### `minsize.py`
