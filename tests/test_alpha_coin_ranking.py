@@ -29,6 +29,18 @@ def _without_bars(bars: cr.Bars, missing: np.ndarray) -> cr.Bars:
     return bars._replace(traded=bars.traded & ~missing)
 
 
+def _moving_bars(seed: int, missing: np.ndarray) -> tuple[cr.Bars, np.ndarray, np.ndarray]:
+    """Made-up bars but on the days `missing` marks, and the closes and the traded USD they are made from."""
+    draw = np.random.default_rng(seed)
+    close = 50 * np.exp(np.cumsum(0.03 * draw.standard_t(4, missing.shape), axis=0))
+    open_ = close * np.exp(draw.normal(0, 0.01, close.shape))
+    high, low = np.maximum(open_, close) * 1.01, np.minimum(open_, close) / np.exp(draw.exponential(0.01, close.shape))
+    usd = np.exp(draw.normal(13, 1, close.shape))
+    for x in (open_, high, low, close, usd):
+        x[missing] = math.nan
+    return cr.bars_of(open_, high, low, close, usd), close, usd
+
+
 def _panel(days: int, contracts: int, **given) -> cr.Panel:
     """Every contract on every line of both lists, on the pair of its own column, unless `given` says otherwise."""
     whole = {
@@ -133,14 +145,9 @@ def _ranks_at_unit_spread(values: np.ndarray) -> np.ndarray:
 
 def test_a_day_is_forecast_from_the_bar_before_it_by_a_fit_that_ends_five_days_earlier():
     days, pairs, last = 140, 12, 135
-    draw = np.random.default_rng(180)
-    close = 50 * np.exp(np.cumsum(0.03 * draw.standard_t(4, (days, pairs)), axis=0))
-    open_ = close * np.exp(draw.normal(0, 0.01, close.shape))
-    high, low = np.maximum(open_, close) * 1.01, np.minimum(open_, close) / np.exp(draw.exponential(0.01, close.shape))
-    usd = np.exp(draw.normal(13, 1, close.shape))
-    for x in (open_, high, low, close, usd):
-        x[70:80, 5] = math.nan
-    bars = cr.bars_of(open_, high, low, close, usd)
+    missing = np.zeros((days, pairs), bool)
+    missing[70:80, 5] = True
+    bars, close, _ = _moving_bars(180, missing)
     learning, futures = np.zeros((days, pairs), bool), np.zeros((days, 7), bool)
     learning[:, :10] = True
     futures[100:, :6] = True
@@ -206,27 +213,46 @@ def test_the_learning_list_holds_81_days_at_a_median_of_100_000_usd_and_no_name_
     assert cr.NOT_COINS == set(re.findall(r"`([^`]+)`", left_out)) and len(cr.NOT_COINS) == 61
 
 
-def test_a_list_stands_for_its_quarter_and_a_contract_is_off_it_from_its_closing_day():
-    missing = np.zeros((200, 3), bool)
-    missing[110:, 2] = True  # ten bars in the 90 days before the second quarter
-    cost = np.full((24 * 200, 3), 10.0)
+def test_a_list_stands_for_its_quarter_to_a_closing_day_and_the_plan_buys_its_highest_forecasts_and_shorts_the_lowest():
+    pair = np.array([4, 7, 1, 8, 0, 5, 2, 9, 3, 6])
+    missing = np.zeros((200, 10), bool)
+    missing[110:, pair[2]] = True  # ten bars in the 90 days before the second quarter
+    missing[155, pair[4]] = True
+    cost = np.full((24 * 200, 10), 10.0)
     cost[24 * 120, 0] = cost[24 * 121 + 1, 0] = 41.0
-    closed = np.array([_STANDS, 130, _STANDS])
-    panel = _panel(200, 3, bars=_without_bars(_flat_bars(200, 3), missing), cost=cost, closed=closed)
+    opened, closed = np.zeros(10, int), np.full(10, _STANDS)
+    closed[1], opened[9] = 130, 100  # the last one's first list is that of the second quarter
+    bars, _, usd = _moving_bars(221, missing)
+    panel = _panel(200, 10, bars=bars, usd=usd, pair=pair, cost=cost, opened=opened, closed=closed)
     learning, futures = cr.lists(panel, [100, 190], 100)
-    assert learning.shape == futures.shape == (200, 3)
-    for j, (first, learns, trades) in enumerate([(100, 200, 200), (100, 200, 130), (100, 190, 190)]):
-        assert np.flatnonzero(learning[:, j]).tolist() == list(range(first, learns))
-        assert np.flatnonzero(futures[:, j]).tolist() == list(range(first, trades))
+    assert learning.shape == futures.shape == (200, 10)
+    trades = [range(100, 200)] * 10
+    trades[1], trades[2], trades[9] = range(100, 130), range(100, 190), range(190, 200)
+    for j in range(10):
+        assert np.flatnonzero(learning[:, pair[j]]).tolist() == list(range(100, 190 if j == 2 else 200))
+        assert np.flatnonzero(futures[:, j]).tolist() == list(trades[j])
     later, none_yet = cr.lists(panel, [100, 190], 190)
     assert np.array_equal(later, learning) and np.flatnonzero(none_yet.any(-1)).tolist() == list(range(190, 200))
 
     # A trade is permitted by the cost of the hour before its own: dear at 00:00 on day 120, and at 01:00 on day 121.
-    plan = cr.plan(panel, quarters=[100, 190], learn_from=100, fits=[150], first=100, last=160)
-    assert {len(x) for x in plan} == {161}
-    assert np.array_equal(plan.learning, learning[:161]) and np.array_equal(plan.futures, futures[:161])
+    plan = cr.plan(panel, quarters=[100, 190], learn_from=100, fits=[125, 150], first=100, last=192)
+    assert {len(x) for x in plan} == {193}
+    assert np.array_equal(plan.learning, learning[:193]) and np.array_equal(plan.futures, futures[:193])
     assert np.flatnonzero(~plan.allowed[:, 0]).tolist() == [120]
-    assert np.flatnonzero(~plan.allowed[:, 1]).tolist() == list(range(130, 161))
+    assert np.flatnonzero(~plan.allowed[:, 1]).tolist() == list(range(130, 193))
+
+    _same(plan.forecast, cr.forecasts(bars, learning[:193], futures[:193], pair, learn_from=100, fits=[125, 150], last=192))
+    assert np.isnan(plan.forecast[:125]).all() and not plan.target[:125].any()
+    # The contract whose pair has no bar on day 155 is neither forecast nor wanted on 156, and on the days beside it is forecast.
+    assert np.isnan(plan.forecast[156, 4]) and plan.target[156, 4] == 0 and np.isfinite(plan.forecast[[155, 157], 4]).all()
+    for day in range(125, 193):
+        ranked = [j for j in range(10) if day in trades[j] and not missing[day - 1, pair[j]]]
+        assert np.flatnonzero(np.isfinite(plan.forecast[day])).tolist() == ranked
+        lowest_first = sorted(ranked, key=lambda j: plan.forecast[day, j])
+        picked = 1 if 130 <= day < 190 else 2  # a fifth of the seven ranked, on day 156 of six, and else of eight
+        want = np.zeros(10)
+        want[lowest_first[:picked]], want[lowest_first[-picked:]] = -1 / picked, 1 / picked
+        _same(plan.target[day], want)
 
 
 @pytest.mark.parametrize(("ranked", "picked"), [(1, 0), (2, 1), (7, 1), (8, 2), (12, 2), (13, 3)])
