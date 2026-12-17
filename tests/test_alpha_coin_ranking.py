@@ -117,6 +117,11 @@ def test_a_lesson_is_the_five_day_return_less_the_lists_mean_over_the_spread_cut
     # 0.24 is the mean of 0.10, 0.12 and 0.50; the fourth, 0.26 above it, is 8.7 of its spreads up.
     _same(target, [[-0.14 / 0.02, -0.12 / 0.03, math.nan, 8.0, math.nan]])
     _same(ranked[0, :, 0], np.array([0.5, -1.5, 1.5, -0.5, 0]) / 1.25**0.5)
+    # A day without a bar starts no return, though it carries a close: of seven days, the second coin lacks day 1.
+    missing = np.zeros((7, 2), bool)
+    missing[1, 1] = True
+    there = np.isfinite(cr.moves_ahead(_without_bars(_flat_bars(7, 2), missing)))
+    assert there.tolist() == [[True, True], [True, False]] + [[False, False]] * 5
 
 
 def _ranks_at_unit_spread(values: np.ndarray) -> np.ndarray:
@@ -325,7 +330,9 @@ def test_an_unknown_hour_takes_the_contracts_mean_over_its_quarter():
     funding = np.full((24 * 5, 2), math.nan)
     funding[[24, 30, 71], 0] = 1, 2, 6  # days 1 and 2, the first quarter
     funding[[72, 119], 0] = 10, 30  # days 3 and 4, the second
+    given = funding.copy()
     got = cr.with_stand_in(funding, [1, 3])
+    assert np.array_equal(funding, given, equal_nan=True)
     assert np.isnan(got[:24]).all()
     want = np.zeros((96, 2))
     want[:48, 0], want[48:, 0] = 3, 20
