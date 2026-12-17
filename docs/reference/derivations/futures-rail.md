@@ -57,7 +57,7 @@ Both rails were rebuilt from the rule's text without `rail.py`; no figure of a w
 | the futures' crossing cost times 5, times 10 | 0.770, 0.427 |
 | without its best coin, without its best two | 0.839, 0.695 |
 
-- **The spot fee decides, so the size of the book does.** At Kraken's 0.30 % maker tier the mixed rail saves 0.616, at 0.25 % 0.422, at 0.22 % 0.317, each with 0.0002 of spread and the limit set again by its formula. The tier is the best that thirty-day spot volume, futures volume or the holdings earn, and 20,000 USD held earns the 0.22 % one (`docs/reference/kraken-fee-schedule.md`); the book trades 0.48 of its NAV in thirty days.
+- **The spot fee decides, so the size of the book does.** At Kraken's 0.30 % maker tier the mixed rail saves 0.616, at 0.25 % 0.422, at 0.22 % 0.317, each with 0.0002 of spread and the limit set again by its formula. At Tier 6, 0.12 % on spot and 0.0275 % a side on futures, it saves 0.116 (`tier-6-readings.md`). The tier is the best that thirty-day spot volume, futures volume or the holdings earn, and 20,000 USD held earns the 0.22 % one (`docs/reference/kraken-fee-schedule.md`); the book trades 0.48 of its NAV in thirty days.
 - **Its weak point is what stays on futures after funding rises:** 24 % of the futures holding, paying 0.262 of the 0.463 funding cost.
 - **Buying above the mark costs next to nothing.** The recorded crossing cost is half the gap between a buy and a sell, so it would miss a futures price that stands above the mark just when the book buys. `fill.py` reads that from Kraken's trade candles: it would have cost the mixed rail 0.005 % of NAV a year at once and 0.020 % a quarter of an hour later, and all on futures 0.019 and 0.030 %.
 
