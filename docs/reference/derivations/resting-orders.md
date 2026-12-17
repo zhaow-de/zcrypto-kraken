@@ -53,6 +53,26 @@ Some contracts may pay a resting order and others not. Split into halves, the fo
 
 This is the last question of its kind: whatever it says, no third choice of contracts, days, ages or minutes follows it.
 
+## What the second question said
+
+**The twelve contracts pass all four lines.** 255,448 executions worth 68.0 million USD on the 28 days; orders that had rested 10 seconds or more took 27.2 % of the capped volume and 18.84 bp over the mark. After the fee they kept 2.72 bp after one minute, **3.83 after five** (5.60 standard errors) and 5.96 after thirty. Nine of the twelve contracts were above zero, EIGEN, ETC and NIGHT not, and a tenth of the gain was 14.71 USD a day. Orders under a second old lost 1.01 bp after five minutes.
+
+It says that such orders earned something on these contracts. It does not say that ours would: those orders were placed by others, at a moment and a place in the queue that they chose.
+
+## What an order of ours would have got, its rule and lines fixed before the first hour was fetched
+
+Kraken also publishes every order placed, changed and cancelled, so the book of any past hour can be rebuilt with each order's place in the queue (`ours.py`).
+
+- **Hours.** The same twelve contracts; four hours, six apart, on the 3rd, 8th, 13th, 18th, 23rd and 28th of each month from 2026-05-18 to 2026-12-13: 168 hours on 42 days, none of them a day used above, each hour of the day seven times.
+- **Our orders.** At every whole minute of an hour but the last, one bid and one ask of 500 USD at the best price of the rebuilt book. The order arrives one second after that look, behind everything already there, is refused if it would cross by then, and rests for 60 seconds. No forecast, no limit on what is held, no skipping.
+- **Its fills.** It is filled by what a taker really took from orders behind it: at a worse price, or at its own price from an order that joined the queue later. It is also filled whole, at its own price, when the rebuilt best price of the other side reaches it without a trade. Nobody traded then, and counting it is the cautious choice.
+- **The gain** is the first question's, weighted by the USD filled; the standard error leaves out one day at a time.
+- **The lines** are the first question's four, with our own orders in place of a tenth of everyone's: 3 bp or more after five minutes and 2 standard errors or more above zero; above zero after thirty; above zero in 60 % or more of the contracts with 20 fills or more; 2 USD a day or more.
+- **The reading counts** only if the venue's own executions were at the rebuilt best price in 95 % or more of the first fills of a sweep, and a bid stood below an ask 99 % of the time.
+- The same orders a tick inside the best price are printed beside and decide nothing: others would answer them, which a rebuilt book cannot show.
+
+A pass is the end of what can be measured without an order. What would follow is a design for the owner, a new family and its budget among it.
+
 ## What was looked at first and fell away
 
 Kraken's stock and fund tokens, where a resting order pays nothing and 316 of 354 listings were quoted 5 bp a side or wider. An EEA client cannot use their order book, in Kraken Pro or through the API, only convert at a fee of 1 % (Kraken's support pages "xstocks-availability" and "xstocks-faq", both updated 2026-11-11). The same closes a slow trend on fund tokens, which would have paid no funding.
@@ -233,7 +253,7 @@ print(f"chosen with hindsight, every contract at 3 bp or more ({sum(v >= 3 for v
 
 ### `again.py`
 
-sha256 `95c33cee6600decd84cae505ba31f0f36fde5213b927810e17ce00c8ed4f8d1b`.
+sha256 `95c33cee6600decd84cae505ba31f0f36fde5213b927810e17ce00c8ed4f8d1b`. Its 336 execution files have sha256 `b98dccb24d7d518f469ad84aa3a92ca58cf0d7cb8a6ff3afb02592f2507652a8` concatenated in the order of their names, and the 336 mark files `f714d3f21f1dbc9994b8da42a6104ac87c25a2f36510d059f6ca5247171d4ae0`.
 
 ```python
 """The contracts whose older resting orders gained 3 bp or more over resting.py's fourteen days, measured by the same rule on 28 other days.
@@ -265,4 +285,185 @@ if __name__ == "__main__":
     else:
         assert len(DAYS) == 28 and not set(DAYS) & set(r.DAYS)
         r.DAYS, r.LIST, r.FILLS, r.MARKS = DAYS, HERE / "contracts.json", HERE / "fills", HERE / "marks"; {"pull": r.pull, "read": r.read}[sys.argv[1]]()
+```
+
+### `ours.py`
+
+sha256 `535dbc9fb4af3b4142f9e48ab57b3efde0e4d8b77e8c390f8b67066aa86497d7`.
+
+```python
+"""Which fills a small order of ours would have got on twelve perpetuals, in books rebuilt from Kraken's public order events, one hour at a time.
+
+ours.py pull 0 | pull 1 | selftest | read"""
+import bisect, gzip, heapq, json, sys, time, urllib.request
+from datetime import UTC, datetime
+from multiprocessing import Pool
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent)); import resting as r
+
+HERE = Path(__file__).parent / "ours"; HOUR = 3600_000; LIST = Path(__file__).parent / "again" / "contracts.json"
+DAYS = [(m, d) for m in range(5, 13) for d in (3, 8, 13, 18, 23, 28) if (5, 18) <= (m, d) <= (12, 13)]
+HOURS = [datetime(2026, m, d, (7 * i + 6 * k) % 24, tzinfo=UTC) for k in range(4) for i, (m, d) in enumerate(DAYS)]
+LATE, LIFE, SIZE = 1000, 60_000, 500.0  # ms from the look to the order's arrival; ms it then rests; USD
+
+
+def get(url):
+    for wait in (2, 10, 30, 120, None):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "curl", "Accept-Encoding": "gzip"}), timeout=60) as x: b = x.read(); return json.loads(gzip.decompress(b) if x.headers.get("Content-Encoding") == "gzip" else b)
+        except Exception as e:
+            if wait is None: raise
+            print("once more in", wait, repr(e)[:120], flush=True); time.sleep(wait)
+
+
+def pages(url):
+    token = None
+    while True:
+        x = get(url + (f"&continuationToken={token}" if token else "")); yield from x["elements"]; token = x.get("continuationToken"); time.sleep(0.15)
+        if not token or not x["elements"]: return
+
+
+def event(e):
+    """[ms, kind, order, side, price, size, old price, old size], the new state of one resting order; None where nothing changed."""
+    (k, v), = e["event"].items(); side = lambda o: 1 if o["direction"] == "Buy" else -1
+    if k == "OrderPlaced": o = v["order"]; return [e["timestamp"], "P", o["uid"], side(o), float(o["limitPrice"]), float(o["quantity"]), None, None]
+    if k == "OrderCancelled": o = v["order"]; return [e["timestamp"], "C", o["uid"], side(o), float(o["limitPrice"]), 0.0, float(o["limitPrice"]), float(o["quantity"])]
+    if k == "OrderUpdated": n, o = v["newOrder"], v["oldOrder"]; return [e["timestamp"], "U", o["uid"], side(o), float(n["limitPrice"]), float(n["quantity"] or 0), float(o["limitPrice"]), float(o["quantity"])]
+
+
+def pull(part):
+    for at in HOURS[int(part)::2]:
+        for s in json.loads(LIST.read_text())["contracts"]:
+            a = int(at.timestamp() * 1000); f = HERE / f"{s}-{at:%Y%m%d%H}.json.gz"
+            if f.exists(): continue
+            span = f"sort=asc&count=1000&since={a}&before={a + HOUR}"; base = f"https://futures.kraken.com/api/history/v3/market/{s}"
+            orders = [x for e in pages(f"{base}/orders?{span}") if (x := event(e))]
+            fills = [[*r.row(e), e["event"]["Execution"]["execution"]["makerOrder"]["uid"]] for e in pages(f"{base}/executions?{span}")]
+            marks = [[c["time"], float(c["open"])] for c in get(f"https://futures.kraken.com/api/charts/v1/mark/{s}/1m?from={a // 1000}&to={a // 1000 + 3600 + 2100}")["candles"]]
+            f.write_bytes(gzip.compress(json.dumps([a, orders, fills, marks], separators=(",", ":")).encode(), mtime=0))
+        print(at.isoformat(), datetime.now(UTC).isoformat(timespec="seconds"), flush=True)
+    print("done", flush=True)
+
+
+def rebuild(start, orders):
+    """The best bid and ask after each millisecond with an event, and since when each order has held its place in the queue."""
+    live, place, seen = {}, {}, set()
+    for t, k, u, side, p, q, p0, q0 in orders:  # an order first met as changed or cancelled was resting when the hour began
+        if u not in seen and k != "P" and q0: live[u] = (side, p0); place[u] = [(0, p0)]
+        seen.add(u)
+    count, heaps = {1: {}, -1: {}}, {1: [], -1: []}
+    def add(side, p):
+        c = count[side]; c[p] = c.get(p, 0) + 1
+        if c[p] == 1: heapq.heappush(heaps[side], -side * p)
+    def best(side):
+        h, c = heaps[side], count[side]
+        while h and not c.get(-side * h[0]): heapq.heappop(h)
+        return -side * h[0] if h else np.nan
+    for side, p in live.values(): add(side, p)
+    size = {}; times, bids, asks = [start], [best(1)], [best(-1)]
+    for t, k, u, side, p, q, p0, q0 in orders:
+        was = live.pop(u, None)
+        if was: count[was[0]][was[1]] -= 1
+        if q > 0 and k != "C":
+            live[u] = (side, p); add(side, p); had = size.get(u, q0)
+            if not was or was[1] != p or (had is not None and q > had): place.setdefault(u, []).append((t, p))
+            size[u] = q
+        b, a = best(1), best(-1)
+        if t == times[-1]: bids[-1], asks[-1] = b, a
+        elif b != bids[-1] or a != asks[-1] or not (b == b and a == a): times.append(t); bids.append(b); asks.append(a)
+    return np.array(times), np.array(bids), np.array(asks), place
+
+
+def since(place, u, at, age):
+    """When the maker of a fill took its place in the queue; the venue's own last change where the hour shows no placing."""
+    h = [t for t, _ in place.get(u, []) if t <= at]; return h[-1] if h else at - age
+
+
+def posts(hour, better, book=None):
+    """One order a side a minute: placed at the best price of the whole minute, or a tick inside it, arriving LATE ms later and resting LIFE ms."""
+    start, orders, fills, marks = hour; times, bids, asks, place = book or rebuild(start, orders); state = lambda t: bisect.bisect_right(times, t) - 1; out = []
+    prices = np.unique([x[4] for x in orders]); tick = np.round(np.diff(prices), 10); tick = tick[tick > 0].min() if better else 0.0
+    rows = [(f[0], -f[1], f[2], f[4], since(place, f[7], f[0], f[5])) for f in fills]  # ms, the maker's side, price, USD, in the queue since
+    for minute in range(59):
+        look = start + 60_000 * minute; i = state(look); arrive, end = look + LATE, look + LATE + LIFE
+        if not bids[i] < asks[i]: continue
+        for side, own, other in ((1, bids, asks), (-1, asks, bids)):
+            p = round(own[i] + side * tick, 10)
+            if side * (other[i] - p) <= 0: p = own[i]
+            if side * (other[state(arrive)] - p) <= 0: out.append((side, p, None, 0.0, look, 0)); continue  # would cross: refused
+            left = SIZE; crossed = next((times[j] for j in range(state(arrive) + 1, state(end) + 1) if side * (other[j] - p) <= 0), None)
+            for at, maker, price, usd, queued in rows:
+                if arrive < at <= (crossed or end) and maker == side and left > 0 and (side * (p - price) > 1e-12 or (abs(p - price) <= 1e-12 and queued > arrive)):
+                    got = min(left, usd); left -= got; out.append((side, p, at, got, look, 1))
+            if crossed and left > 0: out.append((side, p, crossed, left, look, 0))  # nobody traded: the other side's quotes moved past ours
+            if left == SIZE and not crossed: out.append((side, p, None, 0.0, look, 0))
+    return out
+
+
+def scored(hour, better, book=None):
+    """[1 for a fill off a real trade, filled USD, gain in bp after the maker fee at each of AHEAD minutes, over the mark at the fill's minute] of each fill; orders; filled."""
+    marks = dict(map(tuple, hour[3])); out = []; o = posts(hour, better, book)
+    for side, p, at, usd, look, real in o:
+        if at is None: continue
+        later = [marks.get(int(np.ceil(at / 60000) + h) * 60000, np.nan) for h in r.AHEAD]; now = marks.get(int(at // 60000) * 60000, np.nan)
+        out.append([real, usd, *(side * (m - p) / p * 1e4 - r.FEE for m in later), side * (now - p) / p * 1e4])
+    return np.array(out).reshape(-1, 3 + len(r.AHEAD)), len({(x[0], x[4]) for x in o}), len({(x[0], x[4]) for x in o if x[3] > 0})
+
+
+def hours(): return [(s, at, f) for s in json.loads(LIST.read_text())["contracts"] for at in HOURS if (f := HERE / f"{s}-{at:%Y%m%d%H}.json.gz").exists()]
+def load(f): return json.loads(gzip.decompress(f.read_bytes()))
+
+
+def agrees(hour, book):
+    """The rebuilt book against the venue's own executions: first fills of a sweep, those at the best price of their side just before, ms without a bid below an ask."""
+    start, _, fills, _ = hour; times, bids, asks, _ = book; n = same = 0; last = None
+    for at, taker, price, *_ in fills:
+        if at == last: continue
+        last = at; i = max(bisect.bisect_left(times, at) - 1, 0); n += 1; same += abs((asks if taker == 1 else bids)[i] - price) < 1e-12
+    return n, same, int(np.diff(np.append(times, start + HOUR))[~(bids < asks)].sum())
+
+
+def one(job):
+    s, at, f = job; hour = load(f); book = rebuild(hour[0], hour[1]); return s, at, agrees(hour, book), scored(hour, False, book), scored(hour, True, book)
+
+
+def read():
+    with Pool(12) as pool: got = pool.map(one, hours(), chunksize=4)
+    n, same, empty = np.array([x[2] for x in got]).sum(axis=0); span = len({x[1] for x in got})
+    print(f"{len(got)} contract hours of {12 * len(HOURS)}, {span} hours on {len({x[1].date() for x in got})} days; first fills of a sweep {n}, at the rebuilt best price {100 * same / n:.2f} %; no bid below an ask {100 * empty / len(got) / HOUR:.3f} % of the time")
+    for lab, at in (("joining the best price", 3), ("a tick inside it", 4)):
+        rows = [(x[0], x[1].date().toordinal(), *v) for x in got for v in x[at][0]]; put, hit = sum(x[at][1] for x in got), sum(x[at][2] for x in got)
+        names, day, real, w, g = np.array([v[0] for v in rows]), np.array([v[1] for v in rows]), np.array([v[2] for v in rows]), np.array([v[3] for v in rows]), np.array([v[4:] for v in rows]); out = []
+        for k, h in enumerate(r.AHEAD):
+            less = np.array([np.average(g[day != d, k], weights=w[day != d]) for d in np.unique(day)]); m = np.average(g[:, k], weights=w); c = len(less)
+            out.append(f"{h} min {m:6.2f} (t {m / np.sqrt((c - 1) / c * ((less - less.mean()) ** 2).sum()):5.2f})")
+        five = r.AHEAD.index(5); per = {s: round(float(np.average(g[p, five], weights=w[p])), 1) for s in np.unique(names) if (p := names == s).sum() >= 20}
+        print(f"{lab}: {put} orders, {100 * hit / put:.1f} % filled at least in part, USD {w.sum():.0f}; over the mark at the fill {np.average(g[:, -1], weights=w):.2f} bp; after the fee, bp: " + ", ".join(out))
+        print(f"  above zero in {sum(v > 0 for v in per.values())} of {len(per)} contracts with 20 fills; USD a day {(w * g[:, five]).sum() / 1e4 / span * 24:.2f}; {per}")
+        for word, p in (("off a real trade", real == 1), ("passed by the market", real == 0)): print(f"  {word}: {100 * w[p].sum() / w.sum():.1f} % of the USD, gain after 5 minutes {np.average(g[p, five], weights=w[p]):.2f} bp")
+
+
+def selftest():
+    P = lambda t, u, side, p, q: [t, "P", u, side, p, q, None, None]; C = lambda t, u, side, p, q: [t, "C", u, side, p, 0.0, p, q]; m = [[60000 * k, 100.0] for k in range(96)]
+    base = [C(3599000, "old", 1, 99.0, 5.0), C(3599001, "a", -1, 101.0, 5.0)]
+    fill = lambda t, taker, p, usd, u: [t, taker, p, 100.0, usd, 0, 1, u]; line = lambda orders: sorted(orders, key=lambda x: x[0]); go = lambda orders, fills: [x[:5] for x in posts([0, line(orders), fills, m], False) if x[3] > 0 and x[4] == 60000]
+    assert go(base, []) == [] and len(posts([0, base, [], m], False)) == 118  # the order resting before the hour began makes the bid
+    assert go(base, [fill(70000, -1, 99.0, 300.0, "old")]) == []  # the one ahead of us is hit, we are not
+    late = [P(65000, "new", 1, 99.0, 5.0), C(90000, "new", 1, 99.0, 5.0)]
+    assert go(base + late, [fill(70000, -1, 99.0, 300.0, "new")]) == [(1, 99.0, 70000, 300.0, 60000)]  # the one behind us is hit, so we were
+    assert go(base, [fill(70000, -1, 98.0, 900.0, "low")]) == [(1, 99.0, 70000, 500.0, 60000)]  # swept past us
+    less = late + [[66000, "U", "old", 1, 99.0, 2.0, 99.0, 5.0]]; assert go(base + less, [fill(70000, -1, 99.0, 300.0, "old")]) == []  # a smaller size keeps the place
+    more = [[66000, "U", "old", 1, 99.0, 9.0, 99.0, 5.0]]; assert go(base + more, [fill(70000, -1, 99.0, 300.0, "old")]) == [(1, 99.0, 70000, 300.0, 60000)]
+    drop = [C(80000, "old", 1, 99.0, 5.0), P(81000, "low", -1, 98.5, 5.0)]; got = go([b for b in base if b[2] != "old"] + drop, []); assert got == [(1, 99.0, 81000, 500.0, 60000)]  # the market leaves us behind
+    x, n, k = scored([0, line(base + late), [fill(70000, -1, 99.0, 300.0, "new")], m], False); assert np.allclose(x[0], [1, 300.0, *[100 / 99 * 100 - 2 + 0.0] * 3, 100 / 99 * 100]) and (n, k) == (118, 1)
+    ins = [y for y in posts([0, line(base + [P(20, "t", 1, 98.5, 1.0)] + late), [], m], True) if y[4] == 60000]; assert {y[1] for y in ins} == {99.5, 100.5}  # a tick inside
+    import again
+    assert len(set(HOURS)) == 168 and len({h.date() for h in HOURS}) == 42 and not {h.date() for h in HOURS} & {d.date() for d in r.DAYS + again.DAYS} and len({h.hour for h in HOURS}) == 24; print("selftest ok")
+
+
+if __name__ == "__main__":
+    HERE.mkdir(exist_ok=True); {"pull": pull, "selftest": selftest, "read": read}[sys.argv[1]](*sys.argv[2:])
 ```
