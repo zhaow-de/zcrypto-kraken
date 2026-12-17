@@ -1,6 +1,6 @@
 # The run of 2026-12-17 at Tier 6
 
-The scripts behind the `[iter-226]` entries of `docs/research/10.phase4-decisions.md`. Tier 6 is 0.12 % maker and 0.25 % taker on spot, 0.0075 % and 0.0275 % on futures (`docs/reference/kraken-fee-schedule.md`). The run's three readings with a fee in them are taken again at those fees, with nothing else changed, and four earlier stops are held against them; no trial is re-run.
+The scripts behind the `[iter-226]` and `[iter-228]` entries of `docs/research/10.phase4-decisions.md`. Tier 6 is 0.12 % maker and 0.25 % taker on spot, 0.0075 % and 0.0275 % on futures (`docs/reference/kraken-fee-schedule.md`). The run's three readings with a fee in them are taken again at those fees, with nothing else changed, and five earlier stops are held against them; no trial is re-run.
 
 ## What changes
 
@@ -30,10 +30,11 @@ Only the rail's verdict moves, and it moves from a pass to a miss.
 - **Weekly buying pressure stays stopped** on a correlation, 0.139 against 0.30, which no fee moves.
 - **The coin ranking, registry trial 69, stays below zero** — arithmetic on its record, no run. It traded 54.12 times NAV a year at a 5 bp fee a side; at Tier 6's 2.75 bp the fee costs 1.218 % of NAV a year less, and its net of -3.170 % becomes -1.952. Its crossing cost and its funding stay as recorded.
 - **The short-term reversal family stays closed.** Reading 8's cells grossed within 0.00064 a trade of zero (`[iter-197]`), a quarter of the 0.0024 a resting round trip costs on spot at Tier 6.
+- **BTC's lead on other coins at 15 minutes (C2) stays closed.** Reading 7's cells (`[iter-195]`) are costed at a round trip on each follower's perpetual, twice the 2.75 bp taker fee and the panel's median hourly cost a side from 2023-05-31 to 2026-03-31: 6.55 to 11.66 bp, where reading 7 charged 120. The two ratio followers' 32 cells, ETH/BTC's and SOL/BTC's, have no perpetual; of the other 140, none grosses more than its round trip in every year of its floor and over the span. The nearest, `AVAX/EUR|L1|th2|H1|up`, grosses 12.32 bp over the span against 11.11, and 7.62 in 2024; reading 7 entered it at the signal bar's close, which overstates it. The rule was written first, in `.local/iter-228/c2/criteria.md`.
 
 ## The scripts
 
-Run from the repository root. `.local/iter-226/` keeps them and their answers; `t6/` holds copies of the resting-order scripts beside links to their data.
+Run from the repository root. `.local/iter-226/` keeps them and their answers; `t6/` holds copies of the resting-order scripts beside links to their data. `.local/iter-228/c2/` keeps C2's script, its rule and its answer.
 
 ### `rail6.py`
 
@@ -93,4 +94,53 @@ for lab, spot, fee in (('tier 6, spot 0.12 + 0.0002, futures fee 0.0275', 0.0014
 +FEE, OURS, AGE, AHEAD = 0.75, 500.0, 10_000, (1, 5, 30)  # bp; USD, the most one order of ours holds; ms a fill's order had rested; minutes
 -SIZE, LATE, MAKER, TAKER, FLOOR, WARM, LAST = 500.0, 1000, 2.0, 5.0, 50.0, 60, 1440 - 45
 +SIZE, LATE, MAKER, TAKER, FLOOR, WARM, LAST = 500.0, 1000, 0.75, 2.75, 50.0, 60, 1440 - 45
+```
+
+### `c2/tier6.py`
+
+`uv run python .local/iter-228/c2/tier6.py .` — reading 7's cells at a Tier 6 round trip on each follower's perpetual. sha256 `78a83655615ab6bbd730202453df2444eadcfe49a5954c034cb8decf377c38cb`.
+
+```python
+"""Reading 7's cells ([iter-195], the table pasted in docs/research/10.phase4-decisions.md) against a Tier 6 round trip on
+the follower's perpetual, as criteria.md sets it. Arithmetic on recorded figures and the panel's costs; reads no price.
+Run from the repository root: uv run python .local/iter-228/c2/tier6.py ."""
+import ast, re, sys
+from pathlib import Path
+
+import polars as pl
+
+ROOT = Path(sys.argv[1]); FEE = 2.75
+LINE = re.compile(r'^  ([A-Z]+/(?:EUR|BTC))\|(L\d)\|(th\d)\|(H\d)\|(up|down) \| floor (\d{4}) to (\d{4}) \| \(n, mean gross\) per year (\{.*?\}) \| span mean gross (\S+) \|')
+text = (ROOT / 'docs/research/10.phase4-decisions.md').read_text().split('\n')
+start = next(i for i, l in enumerate(text) if l.startswith("[iter-195] BTC→alt lead-lag read on frozen ohlc-15m (reading 7)"))
+cells = []
+for l in text[start:start + 400]:
+    m = LINE.match(l)
+    if m:
+        coin, lag, th, h, d, lo, hi, years, span = m.groups()
+        cells.append((coin, f'{coin}|{lag}|{th}|{h}|{d}', int(lo), int(hi), ast.literal_eval(years), float(span)))
+perp = lambda pair: pair[:-4] if pair.endswith('/EUR') else None  # a /BTC ratio is two legs, no one perpetual
+cost = pl.read_parquet(ROOT / 'data/kraken-futures-panel/costs.parquet')
+by = {c[3:-3]: v for c, v in cost.group_by('contract').agg(pl.col('cost_bp').median()).iter_rows() if c.startswith('PF_') and c.endswith('USD')}
+med = {pair: by[perp(pair)] for pair in {c[0] for c in cells} if perp(pair) in by}
+coins = sorted({c[0] for c in cells})
+print(f'cells read {len(cells)} over {len(coins)} followers')
+for k in coins:
+    print(f'  {k}: ' + (f'median cost {med[k]:.2f} bp a side, Tier 6 round trip {2 * (FEE + med[k]):.2f} bp' if k in med else 'no perpetual in the panel'))
+clear, span_only, best = [], [], []
+for coin, key, lo, hi, years, span in cells:
+    if coin not in med:
+        continue
+    rt = 2 * (FEE + med[coin]) / 1e4
+    ys = [years[str(y)][1] for y in range(lo, hi + 1) if str(y) in years]
+    best.append((span - rt, key, span, rt))
+    if span > rt and all(y > rt for y in ys):
+        clear.append(key)
+    elif span > rt:
+        span_only.append(key)
+best.sort(reverse=True)
+print(f'cells costed {len(best)}; clear both legs {len(clear)}; clear the span alone {len(span_only)}')
+for g, key, span, rt in best[:5]:
+    print(f'  {key}: span mean gross {span * 1e4:.2f} bp, round trip {rt * 1e4:.2f} bp, margin {g * 1e4:+.2f} bp')
+print('both legs:', clear)
 ```
