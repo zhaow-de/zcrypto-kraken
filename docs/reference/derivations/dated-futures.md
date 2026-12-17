@@ -28,6 +28,20 @@ A pass opens no family and places no order: a trial, its budget and its quarters
 
 Known before the lines were written: which contracts have marks and on how many days they traded, the quotes of 2026-12-17, and that funding averaged 9.15 % a year over the ten coins of `futures-rail.md`. The funding file begins on 2023-09-30, so the first 16 hours count none and the switching version opens nothing in its first week.
 
+## What it said
+
+**No version passes.** In % of the notional a year after costs, over ten quarters:
+
+| Version | net | standard errors | quarters above zero | BTC, ETH | costs half as high again | without its best quarter | deepest fall |
+| -- | -- | -- | -- | -- | -- | -- | -- |
+| long the dated, short the perpetual | 2.98 | 0.76 | 6 | 3.88, 2.08 | 2.34 | 0.54 | 7.14 |
+| the reverse | -5.55 | -1.42 | 4 | -6.44, -4.65 | -6.19 | -6.66 | 14.77 |
+| switching | 4.45 | 1.29 | 8 | 4.09, 4.81 | 3.81 | 2.01 | 6.15 |
+
+- **The premium is a poor guess, in both directions.** At the roll of 2023-12-29 BTC's future cost 17.57 % a year and the funding paid 31.59; at the next it cost 26.27 and the funding paid 13.48. The quarters of one version run from -416 to 608 bp.
+- **Not shown is not refuted.** With quarters that far apart, switching would have had to make about 8 % a year to stand 2.4 standard errors above zero.
+- **The marks are not all prices.** They agree to some 10 bp until the last hour and then part by up to 102, and the mark of ETH's contracts of December 2025 and March 2026 stood still about 100 bp above the perpetual's (`ends.py`). With every contract settling at the perpetual's last mark, switching makes 3.76, 1.14 standard errors; without the last two quarters as well, 2.32 and 0.60 (`settle.py`).
+
 ## The scripts
 
 They ran from the repository root, from `.local/iter-224/`, where they and the saved answers are kept.
@@ -63,7 +77,7 @@ f = g("https://futures.kraken.com/derivatives/api/v3/historical-funding-rates?sy
 
 ### `dated.py`
 
-sha256 `460b0048ee21a50c1caf3684572eb8d4dbb7f15b640af8b14b0d714a3f28b4ab`.
+sha256 `460b0048ee21a50c1caf3684572eb8d4dbb7f15b640af8b14b0d714a3f28b4ab`. Its 40 mark files have sha256 `08e0e84653b039accc18810a88a25e60ea785a851d345f810998eeb700f9b85a` concatenated in the order of their names, and the funding file, `data/kraken-futures-panel/funding.parquet`, `e31dc498368bfd399e23578f40fa627589260f732597334066774fb9ba9fe26a`.
 
 ```python
 """Long the front quarterly future and short the perpetual of the same coin, or the reverse: what is left when both legs move with the coin and only
@@ -167,4 +181,62 @@ def selftest():
 
 
 if __name__ == "__main__": {"selftest": selftest, "pull": pull, "read": lambda: read(sys.argv[2])}[sys.argv[1]]()
+```
+
+### `ends.py`
+
+sha256 `f9b232fc2dc6c6da98b788090735847fc377dec245fba3f768f77a97bf4573a8`.
+
+```python
+"""The last hours before each expiry: the dated future's mark and its trades against the perpetual's mark, in bp. Says whether the two marks meet."""
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent)); import dated as d
+for c in d.COINS:
+    for b in d.ROLLS[1:]:
+        e = int(b.timestamp() * 1000); s = f"FF_{c}USD_{b:%y%m%d}"; f, p = ({int(t): v for t, *v in json.loads((d.HERE / "marks" / f"{n}-{b:%y%m%d}.json").read_text())} for n in (s, f"PF_{c}USD"))
+        tr = {int(x["time"]): (float(x["close"]), float(x["volume"])) for x in d.get(f"https://futures.kraken.com/api/charts/v1/trade/{s}/1h?from={e // 1000 - 30 * 3600}&to={e // 1000 + 3600}")["candles"]}
+        row = [f"{(f[h][1] / p[h][1] - 1) * 1e4:6.1f}" if h in f and h in p else "   -  " for h in range(e - 8 * d.HOUR, e + d.HOUR, d.HOUR)]
+        last = [(round((v - p[h][1]) / p[h][1] * 1e4, 1), q) for h, (v, q) in sorted(tr.items())[-4:] if h in p]
+        move = (p[e - d.HOUR][1] / p[e - 2 * d.HOUR][1] - 1) * 1e4
+        print(s, "mark to mark by hour, the last eight and the one after:", *row, "| perpetual's last hour", round(move, 1), "| last hours' trades (bp, coins)", last)
+```
+
+### `settle.py`
+
+sha256 `7e5d02a9706dd871fe830073128b6ab5b4a3a759a83995930ec7ddc925da7be7`.
+
+```python
+"""dated.py's three versions again with every dated future settling at the perpetual's last mark, with and without the two ETH contracts whose mark stood
+still 1 % above the perpetual's. Beside the verdict, deciding nothing.
+
+settle.py DATA"""
+import contextlib, io, json, sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent)); import dated as d
+
+kept = {}
+
+
+def book(data, meet):
+    """dated.read's quarters, the dated future's last close put on the perpetual's when `meet`."""
+    true = d.quarter
+
+    def quarter(f, p, rate, a, b):
+        if meet: f = {**f, b - d.HOUR: [f[b - d.HOUR][0], p[b - d.HOUR][1]]}
+        return true(f, p, rate, a, b)
+
+    d.quarter, report, d.report = quarter, d.report, kept.update
+    try:
+        with contextlib.redirect_stdout(io.StringIO()): d.read(data)
+    finally: d.quarter, d.report = true, report
+    return dict(kept)
+
+
+if __name__ == "__main__":
+    print("as dated.py reads them"); d.report(book(sys.argv[1], False)); print("every dated future settling at the perpetual's last mark"); q = book(sys.argv[1], True); d.report(q)
+    print("the same over the eight quarters to 2025-09-26"); d.report({c: v[:8] for c, v in q.items()})
 ```
