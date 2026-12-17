@@ -14,7 +14,7 @@ import polars as pl
 
 from cli.alpha import coin_ranking as cr
 from cli.registry.observed import ObservedReader
-from cli.research.subject_core import Subject, SubjectError, _b2_over
+from cli.research.subject_core import PPY_DAILY, Subject, SubjectError, _b2_over
 
 _SPEC = "docs/specs/00180-coin-ranking-trial-design.md"
 _R1_PANEL = "kraken-futures-panel"
@@ -44,6 +44,9 @@ _R1_LEARNING = dict(
     )
 )
 _R1_FUNDING_FLOOR = 0.99
+_R1_N_TRIALS = 1
+_R1_LINE = 1.645  # one-sided 5 %
+_R1_TAX = {"flat": 0.26375, "top": 0.47475}
 
 
 def _r1_rows(reader: ObservedReader, dataset: str, relpath: str, columns: Sequence[str]) -> pl.DataFrame:
@@ -250,6 +253,122 @@ def _build_r1_checks(
     return _r1_read("r1-coin-ranking-checks", reader, dataset, window, as_of)[-1]
 
 
+def _r1_book(panel: cr.Panel, plan: cr.Plan) -> tuple[cr.Book, np.ndarray]:
+    """The book over the trial's days and the prices' moves it is paid on."""
+    rows = slice(_FIRST, _LAST + 1)
+    gone = np.arange(_FIRST, _LAST + 1)[:, None] >= panel.closed
+    move = cr.moves(panel.mark)[rows]
+    funding = cr.daily_funding(cr.with_stand_in(panel.funding, list(_TRIAL_QUARTERS.values())), _FIRST, _LAST)
+    funding[0] = 0.0  # nothing is held before the first trade, and the stand-in leaves an hour before the first quarter unknown
+    crossing = cr.crossing_cost(panel.cost[1::24][rows], gone)
+    return cr.book(plan.target[rows], plan.allowed[rows], gone, move, funding, crossing), move
+
+
+_R1_KEYS = _R1_CHECK_KEYS | {
+    "days",
+    "t_net",
+    "net_pct_nav_yr",
+    "sd_pct_nav_yr",
+    "t_rest",
+    "rest_pct_nav_yr",
+    "market_pct_yr",
+    "slope_per_year",
+    "t_rest_turning_slopes",
+    "may_be_market_timing",
+    "long_pct_nav_yr",
+    "short_pct_nav_yr",
+    "net_pct_nav_per_year",
+    "t_dearer",
+    "dearer_pct_nav_yr",
+    "t_without_receipts",
+    "without_receipts_pct_nav_yr",
+    "best_coin_pct_nav_yr",
+    "t_without_best_coin",
+    "without_best_coin_pct_nav_yr",
+    "rank_correlation",
+    "worst_day_pct_nav",
+    "worst_coin_day_pct_nav",
+    "largest_fall_pct_nav",
+    "traded_nav_yr",
+    "after_tax_pct_nav_yr",
+}
+
+
+def _r1_pct_yr(daily: np.ndarray) -> float:
+    return float(100 * PPY_DAILY * daily.mean())
+
+
+def _r1_side(b: cr.Book, side: int) -> dict[str, float]:
+    """In % of NAV a year, what is paid negative."""
+    paid = {"fee": cr.FEE * b.traded, "crossing": b.crossing, "funding": b.funding}
+    parts = {"price": b.price[:, side].sum(-1)} | {name: -x[:, side].sum(-1) for name, x in paid.items()}
+    return {name: _r1_pct_yr(daily) for name, daily in (parts | {"net": sum(parts.values())}).items()}
+
+
+def _r1_results(panel: cr.Panel, names: list[str], plan: cr.Plan) -> dict:
+    rows = slice(_FIRST, _LAST + 1)
+    b, move = _r1_book(panel, plan)
+    coins = cr.net_by_coin(b)
+    net = coins.sum(-1)
+    market = cr.list_average(move, plan.futures[rows], np.isfinite(panel.mark[rows]))
+    rest, slopes = cr.without_market(net, market, _YEARS)
+    turning = cr.t_value(cr.without_market(net, market, _YEARS, turning=(20, 60))[0])
+    dearer = cr.net_by_coin(b, stress=1.5).sum(-1)
+    without_receipts = cr.net_by_coin(b, receipts=False).sum(-1)
+    best = int(coins.sum(0).argmax())
+    without_best = net - coins[:, best]
+    years = {str(year): _YEARS == year for year in np.unique(_YEARS)}
+    return {
+        "days": len(net),
+        "t_net": cr.t_value(net),
+        "net_pct_nav_yr": _r1_pct_yr(net),
+        "sd_pct_nav_yr": float(100 * net.std() * np.sqrt(PPY_DAILY)),
+        "t_rest": cr.t_value(rest),
+        "rest_pct_nav_yr": _r1_pct_yr(rest),
+        "market_pct_yr": _r1_pct_yr(market),
+        "slope_per_year": {year: float(slope) for year, slope in zip(years, slopes, strict=True)},
+        "t_rest_turning_slopes": turning,
+        "may_be_market_timing": int(turning <= _R1_LINE),
+        "long_pct_nav_yr": _r1_side(b, 0),
+        "short_pct_nav_yr": _r1_side(b, 1),
+        "net_pct_nav_per_year": {year: float(100 * net[days].sum()) for year, days in years.items()},
+        "t_dearer": cr.t_value(dearer),
+        "dearer_pct_nav_yr": _r1_pct_yr(dearer),
+        "t_without_receipts": cr.t_value(without_receipts),
+        "without_receipts_pct_nav_yr": _r1_pct_yr(without_receipts),
+        "best_coin_pct_nav_yr": {names[best]: _r1_pct_yr(coins[:, best])},
+        "t_without_best_coin": cr.t_value(without_best),
+        "without_best_coin_pct_nav_yr": _r1_pct_yr(without_best),
+        "rank_correlation": cr.rank_correlation(plan.forecast, panel.bars, panel.pair, _FIRST),
+        "worst_day_pct_nav": float(100 * net.min()),
+        "worst_coin_day_pct_nav": float(100 * coins.min()),
+        "largest_fall_pct_nav": 100 * cr.largest_fall(net),
+        "traded_nav_yr": float(PPY_DAILY * b.traded.sum() / len(net)),
+        "after_tax_pct_nav_yr": {
+            name: float(100 * PPY_DAILY / len(net) * (net.sum() - cr.tax(net, _YEARS, rate))) for name, rate in _R1_TAX.items()
+        },
+    }
+
+
+def _r1_verdict(m: dict) -> str:
+    """Both conditions hold: `park`, since a pass opens a forward reading and adopts nothing."""
+    return "park" if m["t_net"] > _R1_LINE and m["t_rest"] > _R1_LINE else "reject"
+
+
+def _build_r1(
+    reader: ObservedReader,
+    dataset: str,
+    window: tuple[str, str] | None,
+    as_of: str | None = None,
+    accept_holes: bool = False,
+) -> dict:
+    panel, names, plan, counts = _r1_read("r1-coin-ranking", reader, dataset, window, as_of)
+    for key in sorted(counts):
+        if key.startswith("check_") and not counts[key]:
+            raise SubjectError(f"a check of the inputs fails: {key.removeprefix('check_').replace('_', ' ')}")
+    return counts | _r1_results(panel, names, plan)
+
+
 R1_SUBJECTS: dict[str, Subject] = {
     # No assets: the two sets' files stand under names of their own, so `required_relpaths` asks for none.
     "r1-coin-ranking-checks": Subject(
@@ -259,5 +378,17 @@ R1_SUBJECTS: dict[str, Subject] = {
         _build_r1_checks,
         spec=_SPEC,
         metric_keys=_R1_CHECK_KEYS,
+    ),
+    "r1-coin-ranking": Subject(
+        "r1-coin-ranking",
+        (1440,),
+        (),
+        _build_r1,
+        spec=_SPEC,
+        metric_keys=_R1_KEYS,
+        verdict=_r1_verdict,
+        no_verdict="instrument finding: a check of the inputs fails; no verdict, no trial spent",
+        family="R1",
+        n_trials=_R1_N_TRIALS,
     ),
 }
