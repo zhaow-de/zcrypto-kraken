@@ -134,8 +134,8 @@ def test_a_panel_file_without_a_column_it_needs_is_refused_by_the_files_name(tmp
         subjects_r1._r1_panel(ObservedReader(root), "ohlc-test")
 
 
-def _another_hour(frame: pl.DataFrame) -> pl.DataFrame:
-    return pl.concat([frame, frame[-1:].with_columns(pl.col("ts") + timedelta(hours=1))])
+def _moved(frame: pl.DataFrame, hours: int) -> pl.DataFrame:
+    return pl.concat([frame, frame[-1:].with_columns(pl.col("ts") + timedelta(hours=hours))])
 
 
 def _another_contract(frame: pl.DataFrame) -> pl.DataFrame:
@@ -147,8 +147,13 @@ def _another_contract(frame: pl.DataFrame) -> pl.DataFrame:
     [
         (
             "kraken-futures-panel/marks.parquet",
-            _another_hour,
+            lambda frame: _moved(frame, 1),
             "kraken-futures-panel/marks.parquet: a price stamped 2026-03-31 02:00:00+00:00, not at 01:00 UTC",
+        ),
+        (
+            "kraken-futures-panel/marks.parquet",
+            lambda frame: _moved(frame, -1),
+            "kraken-futures-panel/marks.parquet: a price stamped 2026-03-31 00:00:00+00:00, not at 01:00 UTC",
         ),
         (
             "ohlc-test/bars.parquet",
@@ -164,7 +169,7 @@ def _another_contract(frame: pl.DataFrame) -> pl.DataFrame:
             for name in ("marks", "costs", "funding")
         ),
     ],
-    ids=["mark-at-02", "pair-without-a-bar", "unknown-in-marks", "unknown-in-costs", "unknown-in-funding"],
+    ids=["mark-at-02", "mark-at-00", "pair-without-a-bar", "unknown-in-marks", "unknown-in-costs", "unknown-in-funding"],
 )
 def test_a_mark_of_another_hour_and_a_name_no_file_knows_are_refused_by_the_files_name(tmp_path, spoilt, spoil, message):
     root = ranking_dataset(tmp_path)
@@ -318,11 +323,13 @@ def test_the_clock_fails_in_a_quarter_that_names_half_its_coins(read, late, hold
     assert out["check_the_clock"] == holds
 
 
-def test_a_quarter_that_reads_no_coin_fails_the_clock(read, monkeypatch):
+@pytest.mark.parametrize(("left", "holds"), [(55, 1), (54, 0)])
+def test_the_clock_fails_in_a_quarter_that_reads_no_more_than_half_its_list(read, left, holds):
     panel, names, plan = read
+    start, end = _SPANS["2025Q3"]
     mark = panel.mark.copy()
-    mark[slice(*_SPANS["2025Q3"])] = math.nan
-    monkeypatch.setattr(subjects_r1, "_r1_sees_no_later_day", lambda *args: True)
-    out = _counts(panel._replace(mark=mark), names, plan)
-    assert out["clock_coins_per_quarter"]["2025Q3"] == 0 and out["clock_coins_not_nearest_the_next_price"] == {}
-    assert out["check_the_clock"] == 0
+    mark[start:end, np.flatnonzero(plan.futures[start])[left:]] = math.nan
+    gaps = panel._replace(mark=mark)
+    out = _counts(gaps, names, subjects_r1._r1_plan(gaps))
+    assert (out["listed_per_quarter"]["2025Q3"], out["clock_coins_per_quarter"]["2025Q3"]) == (108, left)
+    assert out["clock_coins_not_nearest_the_next_price"] == {} and out["check_the_clock"] == holds

@@ -198,10 +198,11 @@ def _r1_counts(panel: cr.Panel, names: list[str], plan: cr.Plan, newest: datetim
         cost_before[quarter] = float(np.nanmean(hours, axis=0).mean())
         cost_when_traded[quarter] = float(charged[days][listed[days] & plan.allowed[days]].mean())
         not_traded[quarter] = float(refused[days].sum() / listed[days].sum())
+    on_list = {quarter: int(listed[start].sum()) for quarter, start in _TRIAL_QUARTERS.items()}
     read, named = _r1_clock(panel, names, listed)
-    nearest = all(2 * len(named.get(quarter, ())) < coins for quarter, coins in read.items())
+    nearest = all(on_list[quarter] < 2 * (coins - len(named.get(quarter, ()))) for quarter, coins in read.items())
     out = {
-        "listed_per_quarter": {quarter: int(listed[start].sum()) for quarter, start in _TRIAL_QUARTERS.items()},
+        "listed_per_quarter": on_list,
         "learning_per_quarter": {quarter: int(plan.learning[start].sum()) for quarter, start in _QUARTERS.items()},
         "contracts_listed": int(ever.sum()),
         "contracts_listed_removed_since": int((ever & (panel.closed < _STANDS)).sum()),
