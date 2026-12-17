@@ -61,21 +61,21 @@ def test_the_24_inputs_of_a_series_worked_out_by_hand():
     # Closes 0, 0.02, 0.01, 0.03, 0.02, ...: day 2k stands at 0.01k and day 2k + 1 at 0.01k + 0.02, so today, day 60, at 0.30.
     # The last 20 changes stand 0.015 either side of their mean, 0.005.
     close = np.concatenate([[0.0], np.cumsum(np.tile([0.02, -0.01], 30))])
-    volume = np.repeat([1.0, 2.0], [56, 5])
+    volume = np.repeat([1.0, 2.0], [57, 4])
     upper, lower = np.full(61, 0.5), np.full(61, 0.7)
     upper[60], lower[60] = 0.03, 0.006
     two = (np.stack([x, x], -1) for x in (close, volume, upper, lower))
     got = cr.model_inputs(cr.Bars(*two, np.ones((61, 2), bool)), np.array([True, False]), 61)
     s, e = 0.015, math.e
-    moved = np.array([0.02, 0.01] * 7 + [0.02] + [0.01 * e, 0.02 * e] * 2 + [0.01 * e])
+    moved = np.array([0.02, 0.01] * 8 + [0.02 * e, 0.01 * e] * 2)
     by_hand = [
         *(-0.01 / s, 0.0, 0.01 / (s * 5**0.5), 0.05 / (s * 10**0.5), 0.1 / (s * 20**0.5), 0.3 / (s * 60**0.5)),
         *(0.04 / 0.05, 0.09 / 0.10, 0.29 / 0.30),
         *(1.0, 0.14 / s),
         *(0.000216**0.5 / s, s),
         *(3.25**2 / (665 * 0.017), 0.5),
-        *(1.0, 2 - 66 / 61, 0.1875**0.5),
-        *(-0.015 / (0.0045 * 0.95) ** 0.5, 0.18 / (0.017 * 3.75) ** 0.5),
+        *(1.0, 1.8 - 65 / 61, 0.4),
+        *(0.015 / (0.0045 * 0.95) ** 0.5, 0.16 / (0.017 * 3.2) ** 0.5),
         *(moved.std() / moved.mean(), 18.0),
         *(0.03 / s, 0.006 / s),
     ]
@@ -85,7 +85,6 @@ def test_the_24_inputs_of_a_series_worked_out_by_hand():
 
 
 def test_a_place_in_the_range_is_among_the_closes_of_its_own_days_alone():
-    # Closes of 0 and 1 in turn and today's at 0.5, then one day's close put under or over them all.
     flat = _flat_bars(61, 1)
     for at, days in ((6, 10), (7, 20), (8, 60)):
         for far, place in ((-1.0, 0.75), (2.0, 0.25)):
