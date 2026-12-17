@@ -4,7 +4,7 @@ The scripts behind the `[iter-229]` entries of `docs/research/10.phase4-decision
 
 ## Why ask
 
-- The delistings of `[iter-227]` stopped at 13 cases. Binance's Monitoring Tag names more coins, 98 in the window against the delistings' 84. Binance's own description of the tag was not read, and no study of prices after it was.
+- The delistings of `[iter-227]` stopped at 13 cases, and Binance's Monitoring Tag names more coins. Binance's own description of the tag was not read, and no study of prices after it was.
 
 ## The limits, written before anything was fetched
 
@@ -27,7 +27,7 @@ The idea stops at the first limit it misses. A case is a coin that an announceme
 | 3 funding, worst twentieth | 5 % or less | 5.49 % | misses |
 | 4 cost a side, entry and exit | 40 bp or less | 20.7 and 46.0 bp | misses at the exit |
 
-- **It stops at limit 1.** 17 announcements named 98 coins in the window; 79 had no Kraken perpetual open at the release. Limits 2 to 4 were printed by the same run and decide nothing, though each misses too. Limit 5 was not run.
+- **It stops at limit 1.** 17 announcements named 98 coins in the window; 79 had no Kraken perpetual open at the release. Limits 2 to 4 were printed by the same run and decide nothing. Limit 5 was not run.
 - Funding is read for 16 of the 19: for GTC, LRC and OXT the panel's funding stops before the entry, though their contracts' listed dates run past the exit. One entry hour has no cost, so the entry median is of 18.
 - `names.py` looks for each of the 79 coins among the contract names. Six have a contract of their own name that was not open at their release: BOND, SUN and UNFI opened after it, GHST, IDEX and NTRN closed before it; the near matches, ASTER and ASTR beside AST and SUNDOG beside SUN, are other coins.
 - Of the window's other 1,163 news titles, one names the Monitoring Tag: the 2025-07-09 notice that removes it from ZEC, which adds no coin. The delisting catalog fetched for `[iter-227]` holds one Monitoring Tag notice the news catalog lacks, released 2026-06-18, after the window.
