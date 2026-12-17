@@ -180,14 +180,15 @@ def test_a_day_is_forecast_from_the_bar_before_it_by_a_fit_that_ends_five_days_e
 
 
 def test_the_futures_list_holds_what_stands_on_every_line_and_drops_what_misses_one():
-    # The window is days 10 to 99. Day 100 and the days before 10 have every bar and cost, so a window that reads either end wider
-    # lists the 80 days and the 719 hours.
+    # The window is days 10 to 99. On days 9 and 100 the first has no bar and no cost, so a window moved by a day drops it, and the
+    # second and the fourth have every one, so a wider window lists them.
     at_the_lines, days_80, dear, hours_719, opened_late, closed_at_start, closed_after, opened_before, unrecorded = range(9)
     missing = np.zeros((130, 9), bool)
-    missing[40:49, at_the_lines] = missing[40:50, days_80] = True
+    missing[40:49, at_the_lines] = missing[[9, 100], at_the_lines] = missing[40:50, days_80] = True
     cost = np.full((24 * 130, 9), 10.0)
     hours = slice(24 * 10, 24 * 100)
-    cost[hours, at_the_lines] = np.repeat([20.0, 90.0, math.nan], [400, 320, 1440])
+    cost[:, at_the_lines] = math.nan
+    cost[hours, at_the_lines] = np.repeat([20.0, math.nan, 90.0], [400, 1440, 320])
     cost[hours, dear] = 20.01
     cost[hours, hours_719] = np.repeat([math.nan, 10.0], [1441, 719])
     cost[:, unrecorded] = math.nan
@@ -204,7 +205,7 @@ def test_the_learning_list_holds_81_days_at_a_median_of_100_000_usd_and_no_name_
     at_both_lines, days_80, thin, named, plain = range(5)
     usd = np.full((130, 5), 1e6)
     usd[10:100, at_both_lines] = np.repeat([1_000.0, math.nan, 100_000.0], [40, 9, 41])
-    usd[[9, 100], at_both_lines] = math.nan  # so a window that starts a day early or late holds 80 of its days
+    usd[[9, 100], at_both_lines] = math.nan  # so a window moved by a day holds 80 of its days
     usd[40:50, days_80] = math.nan
     usd[10:100, thin] = 99_999.0
     bars = _without_bars(_flat_bars(130, 5), np.isnan(usd))
