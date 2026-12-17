@@ -141,7 +141,7 @@ Two frozen sets, each with a manifest of file hashes, neither holding a row afte
 
 - **What the early tests were.** 19 Binance coins, a five-day target, Qlib's 158 inputs and a tree model. Held long five and short five, the yearly Sharpe was −0.65 in 2022, +0.45 in 2023, −0.68 in 2024 and +0.47 in 2025, mean −0.10. It was the buy-only book that lost in 2025. They charged about 8 bp on each coin that came in, nothing on the one that left, and neither funding nor tax, so their level is weak evidence; their sign is not. A ridge on the same inputs was tried buy-only and did no better than the trees.
 - **The project's own momentum tilts** (records 60 to 62) were rejected on ten coins at 60 bp a side.
-- **Elsewhere**, careful public tests report rank correlations of 0.06 to 0.11 over one to ten days, and little of it left after costs; in the closest one the short side lost about 30 % a year.
+- **Elsewhere** (the sources are on the derivations page), careful public tests report rank correlations of 0.06 to 0.11 over one to ten days, and little of it left after costs; in the closest one the short side lost about 30 % a year.
 - **The window is not fresh.** The registry holds 68 records on overlapping history, and public studies of the idea cover the same months. A pass is a reason to test forward, never proof.
 - **Two thirds of it is a what-if.** Kraken opened futures to European clients on 2025-05-20; the owner could not have placed one trade of this book on the 597 days before, of 913.
 - **What is different here**: four and a half to six and a half times as many coins, most of the removed ones kept, each coin's own recorded cost, Kraken's own funding, and a test whose power was measured before the trial.

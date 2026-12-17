@@ -64,6 +64,16 @@ The error of the rate at 0.05 without a trend is 0.020. "Dearer costs" is tradin
 - The pattern is made of the model's own inputs, so 0.05 here is a pattern the model can see whole.
 - The test says whether a pattern could be seen. It says nothing about whether one exists.
 
+## Where the outside statements come from
+
+Read on 2026-12-16 and 2026-12-17.
+
+- **Kraken's futures for European clients, 2025-05-20**: Kraken's own release, businesswire.com/news/home/20250520169459, and its post, blog.kraken.com/news/euro-reg-futures.
+- **The contract dates' licence**: Tardis's terms of service, docs.tardis.dev/legal/terms-of-service. Clause 9.2 bars passing the data on, in whole or in part; clause 9.3 allows statistics and research reports made from it, which is what the counts here are.
+- **The early project's tests**: the public repository `zhaow-de/zcrypto` at `1b40702b752c`: `docs/iterations-history.md`, entry iter-22 ("the first-class L/S strategy should not be built"), and the phase-one summary's Table 5.2 for the four yearly Sharpe figures.
+- **Rank correlations in public tests, 0.06 to 0.11**: github.com/derinteke/crypto-cross-sectional-forecasting (30 Binance coins; a ridge 0.111 one day ahead, 0.087 on the fifth day by itself; return to risk 1.10 a year before costs and -0.06 after 15 bp a side); Cakici and others, 2022 working paper, Table 3 (574 coins, a week ahead, a plain linear model 0.072); CrowdCent's tutorial and leaderboard (about 170 perpetuals, ten days ahead, 0.063 to 0.115).
+- **The closest public book's short side, about -30 % a year**: github.com/ayushk2s/crypto-momentum-survivorship-audit-CRYPTO_XSMOM-, `docs/PAPER.md`: plain momentum on the top 30 Binance perpetuals, removed ones kept, seven daily sleeves, 2021-01 to 2026-03: -29.6 %.
+
 ## Inputs, and how far this reproduces
 
 The fetched answers, the scripts and their outputs are kept on the workstation under `.local/three-ideas/`: `design2/` for these scripts and the made-up-data run, `futures/` for the contract list, the instrument list and the first cost and funding pulls, `checks/` for the shape file (`panel_stats.json`). They have no custody copy. `tardis_pf.json` is the `PF_` part of the answer of `api.tardis.dev/v1/exchanges/cryptofacilities`, whose terms bar passing the data on, so counts alone stand here. `pull_all.py`, `hourly_mark.py` and `minsize.py` fetch afresh, and the last reads the day it runs on; the others print their figures again from the kept files.
