@@ -257,6 +257,11 @@ def fresh(tmp_path) -> Door:
     return Door(tmp_path)
 
 
+def test_a_case_under_a_session_the_guard_reads_as_another_s_is_refused(door):
+    with pytest.raises(AssertionError, match="a session the real-log guard knows"):
+        door.env(ZCRYPTO_SESSION="zcrypto-marco")
+
+
 def _rule(done: subprocess.CompletedProcess) -> str | None:
     m = re.search(r"^host-run: REFUSED \(([a-z-]+)\) — .+; .+$", done.stderr.decode(), re.M)
     return m.group(1) if m else None
