@@ -1,8 +1,4 @@
-# The ops role covers the whole ops-node stack (spec 00051, compute tier): OPS-1 provisions the
-# directories + rsync, OPS-2 renders the liquidations-poller compose file, OPS-3 installs the
-# continuity-replay/verified-path timers, OPS-4 installs the overlay-writer (historically the NAS
-# archive-pull, re-plumbed onto NFS reads by T0058) + panel materialize timers — kept as one role,
-# not split into four.
+# The ops role covers the whole ops-node stack (spec 00051, compute tier) as one role, not split into sub-roles.
 
 - name: ensure the ops data directory exists
   ansible.builtin.file:
@@ -162,38 +158,6 @@
     enabled: true
     state: started
   when: not (ansible_check_mode and ops_clock_timer_install is changed)
-
-# --- The on-chain guard's retirement. A role that stops managing a unit leaves it running on the host; this block
-# can go once the ops host has converged it.
-- name: retire the on-chain guard
-  block:
-    # systemd refuses to stop a unit it cannot find, so a converge after the first skips the stop.
-    - name: read whether the on-chain guard timer is still installed
-      ansible.builtin.stat:
-        path: /etc/systemd/system/zcrypto-onchain-guard.timer
-        get_checksum: false
-      register: ops_onchain_guard_timer
-
-    - name: stop + disable the on-chain guard timer
-      ansible.builtin.systemd_service:
-        name: zcrypto-onchain-guard.timer
-        enabled: false
-        state: stopped
-      when: ops_onchain_guard_timer.stat.exists
-
-    - name: remove the on-chain guard's units and script
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: absent
-      loop:
-        - /etc/systemd/system/zcrypto-onchain-guard.timer
-        - /etc/systemd/system/zcrypto-onchain-guard.service
-        - /usr/local/sbin/zcrypto-onchain-guard
-
-    - name: reload systemd without the on-chain guard's units
-      ansible.builtin.systemd_service:
-        daemon_reload: true
-      when: ops_onchain_guard_timer.stat.exists
 
 - name: install the reboot-check script
   ansible.builtin.copy:
