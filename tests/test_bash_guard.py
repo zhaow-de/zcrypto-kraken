@@ -1041,7 +1041,6 @@ def test_a_case_locks_the_main_checkouts_lock_file(tmp_path: Path, monkeypatch: 
     main_lock = Path(MAIN) / ".tmp" / ".bash-guard-tests.lock"
     main_lock.parent.mkdir(exist_ok=True)
     main_lock.touch()
-    # The op is recorded beside the file: a shared lock lets every xdist worker hold it at once.
     locked, flock = [], fcntl.flock
     monkeypatch.setattr(fcntl, "flock", lambda f, op: (locked.append((os.fstat(f.fileno())[1:3], op)), flock(f, op))[1])
     run_hook(call("true"), cwd=tmp_path)
