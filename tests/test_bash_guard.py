@@ -12,6 +12,7 @@ import os
 import re
 import shlex
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -1007,9 +1008,10 @@ def git_dir(checkout: str | Path) -> Path:
 
 STAMP_NAME = "zcrypto-git-state-stamp"
 # The checkouts the corpus's admitted `git commit`s stamp for the runs-alone arm: the cases run one at a time across
-# xdist workers, each with those stamps gone, or the next admitted commit within 3 s is refused.
+# xdist workers, each with those stamps gone, or the next admitted commit within 3 s is refused. A run in any worktree
+# stamps the main checkout's as well, so the lock is the main checkout's: two checkouts' runs then wait on each other.
 STAMPS = [git_dir(d) / STAMP_NAME for d in (str(REPO), MAIN)]
-LOCK = REPO / ".tmp" / ".bash-guard-tests.lock"
+LOCK = Path(MAIN) / ".tmp" / ".bash-guard-tests.lock"
 
 
 def run_hook(payload: dict | str, cwd: Path, env: dict | None = None, hook: Path = HOOK) -> subprocess.CompletedProcess:
@@ -1032,6 +1034,20 @@ def run_hook(payload: dict | str, cwd: Path, env: dict | None = None, hook: Path
 
 def call(command: str) -> dict:
     return {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(REPO)}
+
+
+def test_a_case_waits_while_the_main_checkouts_lock_is_held(tmp_path: Path):
+    held = Path(MAIN) / ".tmp" / ".bash-guard-tests.lock"
+    held.parent.mkdir(exist_ok=True)
+    done = threading.Event()
+    with open(held, "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        case = threading.Thread(target=lambda: (run_hook(call("true"), cwd=tmp_path), done.set()))
+        case.start()
+        waited = not done.wait(0.5)
+    case.join(30)
+    assert waited, "a case ran while a run elsewhere held the main checkout's lock"
+    assert done.is_set()
 
 
 @pytest.mark.parametrize(("command", "spelling"), REFUSED, ids=[c for c, _ in REFUSED])
