@@ -1009,7 +1009,7 @@ def git_dir(checkout: str | Path) -> Path:
 STAMP_NAME = "zcrypto-git-state-stamp"
 # The checkouts the corpus's admitted `git commit`s stamp for the runs-alone arm: the cases run one at a time across
 # xdist workers, each with those stamps gone, or the next admitted commit within 3 s is refused. A run in any worktree
-# stamps the main checkout's as well, so the lock is the main checkout's: two checkouts' runs then wait on each other.
+# stamps the main checkout's as well, so the lock is the main checkout's.
 STAMPS = [git_dir(d) / STAMP_NAME for d in (str(REPO), MAIN)]
 LOCK = Path(MAIN) / ".tmp" / ".bash-guard-tests.lock"
 
