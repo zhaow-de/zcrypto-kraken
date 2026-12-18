@@ -16,6 +16,8 @@ Three trees: `base/<BASE>/<QUOTE>/15.parquet`, the 12 files of `ohlc-15m-2026100
 
 **`vwap` changes meaning at the seam:** before it, the dump's close-weighted proxy Σ(close·volume)/Σvolume over 1-minute rows; from it, the tape's tick-weighted mean. Over the overlap the two differ on 83,368 of the 91,399 15-minute bars, by up to 2.09 % on a 15-minute bar and 1.20 % on a daily one (basis 1a, 1d). The base line's notes record the change; a reader that needs one definition across the seam reads `close`.
 
+**One zero low.** ETH/BTC's base bar at 2019-08-22 13:15 has a low of 0.0, and a read at 60, 240 or 1440 carries it into the bar holding that quarter hour.
+
 **The index and the pin.** `index/2026/09/30.json` is the base line: `prev` null, `files` the 12 base files each mapped to the sha256 of its bytes, `holes` empty, and notes naming the seam, the base's source and its identity digest, and the vwap change. Each day from 2026-10-01 has a line of `day`, `prev` (the sha256 of the previous day's line's bytes), `files` (that day's files, each relpath mapped to the sha256 of its bytes) and `holes`, whose `files` and `holes` together name the 12 pairs exactly. A pin is an as-of day, identified by the sha256 of that day's line, which commits through `prev` to every earlier line and through each line to every byte it lists. A record's `datasets` block carries, for this set, the one file `index/<YYYY>/<MM>/<DD>.json` and its sha256 in place of the parquet the run read; `zcrypto data rolling verify --as-of <YYYY-MM-DD>` walks the chain from that line down to the base, re-hashes every listed file, and prints the line's sha256 to compare with the pin.
 
 **Holes.** A pair-day with no tape-bars final becomes a hole, named under that day's line's `holes`, once the pair's later final carries the day past tape-bars' 3-day re-scan window; a hole is permanent — a heal that later publishes the day into tape-bars, or a dump that covers it, never fills it. A pair whose finals stop holds the head until the owner closes it with `zcrypto data rolling extend --close-pair <PAIR> --from <YYYY-MM-DD> --owner-word <text> --owner-date <YYYY-MM-DD>`, which makes its days holes, each line's `notes` recording the owner's word, until a final of its own reappears; a line closing every pair ends the set until a later final of one of them reopens it. A read whose window covers a hole of a pair it reads refuses, naming the pair and the day, unless the caller passes `--accept-holes` (`research eval`, `engine seed`), which leaves the day out and prints it.
@@ -75,6 +77,7 @@ Dataset root `data/ohlc-full/` (gitignored); `basket_sha256` `70c2728e0badf7015f
 #### QA (coverage / gaps over the reconstructed grid)
 
 - Series: 36  ·  total gaps: 7807  ·  min coverage: 90.5465623863223
+- ETH/BTC's 60, 240 and 1440 bars holding 2019-08-22 13:15 carry a low of 0.0, the only bars in the set whose low is not positive or whose high and low fail to bound their open and close.
 
 #### Reconciliation vs v0 REST
 
@@ -82,7 +85,7 @@ Dataset root `data/ohlc-full/` (gitignored); `basket_sha256` `70c2728e0badf7015f
 
 ### `ohlc-15m`
 
-12 pairs, full dump history (BTC from 2013-09) at 15-minute cadence, ~3.12M bars, derived from the 1-minute OHLCVT dumps via `cli/backfill/substrate15m.py` (iter-085, spec/plan `00044`). Dataset root `data/ohlc-15m/`; `basket_sha256` `0fed24a6…`. Tick-reconciled bit-exact against Q1-2026 windows across all 12 pairs (100,759 comparisons); the 15m→1h seam is bit-identical on prices, ≤1 ULP on volume, zero Int64 count-leg mismatches over 25,909 hours. Consumer: the B1 seasonality-conditioning family, trials 45–46 ([[T0022]]); a frozen pin for the records that cite it, new work reading `ohlc-rolling`. Its Q3 2026 extension, through 2026-09-30, is the sibling `ohlc-15m-20261007`.
+12 pairs, full dump history (BTC from 2013-09) at 15-minute cadence, ~3.12M bars, derived from the 1-minute OHLCVT dumps via `cli/backfill/substrate15m.py` (iter-085, spec/plan `00044`). Dataset root `data/ohlc-15m/`; `basket_sha256` `0fed24a6…`. Tick-reconciled bit-exact against Q1-2026 windows across all 12 pairs (100,759 comparisons); the 15m→1h seam is bit-identical on prices, ≤1 ULP on volume, zero Int64 count-leg mismatches over 25,909 hours. Consumer: the B1 seasonality-conditioning family, trials 45–46 ([[T0022]]); a frozen pin for the records that cite it, new work reading `ohlc-rolling`. Its Q3 2026 extension, through 2026-09-30, is the sibling `ohlc-15m-20261007`. ETH/BTC's bar at 2019-08-22 13:15 has a low of 0.0, the only bar in the set whose low is not positive or whose high and low fail to bound its open and close; the sibling and `ohlc-rolling`'s base carry it too.
 
 ### `ohlc-reach`
 
@@ -115,6 +118,8 @@ Dataset root `data/ohlc-reach-<stamp>/` — every `data rebuild ohlc-reach` mint
 
 **The gaps are ONE YEAR, not an early-history artifact — measured 2026-09-02.** BTCUSDT's `count_toptrader_long_short_ratio` is **87.3 % null across 2022** (13,387 of 105,120 rows present, none before 2022-01-30) and ~0 % in every other year. The four ratios are not interchangeable either: whole-series on BTCUSDT, `count_long_short_ratio` 0.9 % null, `sum_taker_long_short_vol_ratio` 6.0 %, and both toptrader ratios 14.9 %. **Inside 2022 the four diverge by an order of magnitude** — measured panel-wide over that year's 1,051,199 rows, both toptrader ratios **87.24 %** null, `sum_taker_long_short_vol_ratio` **35.03 %**, `count_long_short_ratio` **5.09 %** — so the 87 % figure belongs to the toptrader pair alone, and `count_long_short_ratio` is 94.9 % *present* through 2022. **A consumer of either toptrader ratio is blind through 2022** — the bear market and the FTX collapse — so a backtest reading a statistic off that column computes it on a sample missing that regime, and a cross-validation fold covering 2022 is near-empty. Check coverage per year, never in aggregate: 14.9 % overall reads as a nuisance and hides a missing year.
 
+**Not every stamp sits on the 5-minute grid.** 2,850 rows' `ts` miss it, 2,849 by seconds past the minute and 142 by falling between grid minutes, so a join on exact grid stamps drops them; floored to 5 minutes, 51 buckets across all ten symbols hold two or more rows, 121 rows in all.
+
 ### `ohlc-holdout-2026-07-10`
 
 The pre-registered out-of-time holdout pull: 100 bars/pair, 2026-04-01 → 2026-07-09 (621 overlap bars/pair verified exact against the canonical `ohlc-full`). Dataset root `data/ohlc-holdout-2026-07-10/`; manifest sha256 `4e251df2…`. The holdout look budget is spent (1 → 0, executed 2026-07-10); see `docs/research/13.phase5-holdout-ledger.md` for the full ledger and the (degenerate) result. **Its freeze manifest exposes no per-series hash**, so the per-series `dataset_hash` values live in `docs/reference/vouched-dataset-hashes.jsonl` instead — that file is what arms the read-time cross-check in `cli/registry/observed.py`, which is otherwise a no-op for this set ([[T0133]]).
@@ -132,7 +137,7 @@ Both hold the owner's account data — balances, positions, ledger rows — and 
 
 ### `kraken-maintenance-feed`
 
-Kraken's scheduled-maintenance feed as read in an attended sitting — a converge, a reboot, a drill or a daily read — one file per read: `<read time>.json` is `https://status.kraken.com/api/v2/scheduled-maintenances.json` read whole, `<read time>-upcoming.json` its `upcoming` list, the read time the file's mtime in UTC as `YYYYMMDDTHHMMSSZ`. Dataset root `data/kraken-maintenance-feed/`; `origins-2026-12-15.jsonl` maps each read it lists to the scratch path it was read into and its sha256.
+Kraken's scheduled-maintenance feed as read in an attended sitting — a converge, a reboot, a drill or a daily read — two files per read: `<read time>.json` is `https://status.kraken.com/api/v2/scheduled-maintenances.json` read whole, `<read time>-upcoming.json` its `upcoming` list, the read time the file's mtime in UTC as `YYYYMMDDTHHMMSSZ`. Dataset root `data/kraken-maintenance-feed/`; `origins-2026-12-15.jsonl` maps each read it lists to the scratch path it was read into and its sha256, and a read it lists may hold one of the two.
 The feed rolls entries off, so a file is the only record of a window the live feed no longer carries: `infra/scripts/deploy-log-audit.py maintenance --from-snapshot <file>` reads one in place of the network, and `COUNT_LIST_FEED_SNAPSHOT` hands one to the count list. converge.sh and `infra/runbooks/order-semantics-verification.md` §1.1's planning read each keep their whole read here in the main checkout and send the set to the NAS's `hot/` with `zcrypto data push --set kraken-maintenance-feed`, converge.sh once it ends; a read kept by hand goes under its own read time the same way.
 
 ## custody
