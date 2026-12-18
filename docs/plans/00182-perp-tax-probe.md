@@ -43,9 +43,9 @@ light tests/fixtures/tax_blockpit/window-2-blockpit.csv.provenance.json
 ---
 ### Before the tasks: the `[00182]` design entry (spec, *The decisions-log entries* 1), the coordinator's
 **Files:** `docs/research/14.phase6-decisions.md`.
-**When:** right after `zcrypto-plan-review`'s round-1 fix, once the owner approves the spec at the commit that fix leaves, that commit named to the owner when the approval is asked (*Rulings where the spec is silent*).
+**When:** right after `zcrypto-plan-review`'s last fix, the round-1 fix resumed for the owner's ruling on rung 3's rule against a deposit or a withdrawal while armed, written over the spec as it stands at the commit that fix leaves, once the owner approves the spec there, that commit named to the owner when the approval is asked (*Rulings where the spec is silent*). A decision the branch's own reads change after the entry is written goes to the owner before the sitting, and the entry is amended on their word.
 - [ ] **Step 1: Load `iteration-closeout`**, whose form the entry follows.
-- [ ] **Step 2: Append the entry**, a blank line after the file's last line, `{{LOGGED}}` the day `date -u +%F` prints when it is written:
+- [ ] **Step 2: Append the entry's two paragraphs**, a blank line after the file's last line and one between them, each `{{LOGGED}}` the day `date -u +%F` prints when it is written:
 ```text
 [00182] How is Blockpit's treatment of Kraken's perpetuals measured while rung 3 runs untouched? (Decision: 1)
   The owner's words, verbatim and in order, as spec 00182's *The owner's word* records them: 2026-12-18, verbatim: "concerning the tax, please design the probe and let's run it without interferring the ongoing rung3."; 2026-12-18, on the wallet choice, verbatim: "Actually I have the choice to select the wallet theme, either Spot+Margin with separately Deriatives, or Unified wallet where all the three together. Moreover, at Blockpit side, Kraken and Kraken Futures are two types of integration, therefore we may need to enhance this cli to produce two types of files for the Blockpit import. Which wallet type I should choose. Concerning the 50 USDC, I don't see it an issue. […]"; 2026-12-18, by about 16:16Z, verbatim: "Yes, please." — the answer to the coordinator's proposal: separate wallets; Blockpit's own Kraken Futures integration first; about 50 USDC deposited into the spot wallet from a wallet outside Kraken that the owner holds, and transferred to the derivatives wallet; 2026-12-18, by about 16:49Z, verbatim: "Re the "two things": (1) Yes, I've chosen the theme of separate wallet. (2) Yes, USDC is in the list from Spot->Derivatives transfer, balance matched. I'm waiting for your signal to do the transfer, though."; 2026-12-18, by 16:52:01Z, after the coordinator's signal, verbatim: "Done. 54.763911 USDC transfered from Spot to Derivatives"; 2026-12-18, verbatim: "Re 00182, does it generate enought figures to cover the cases we would need with meaningful amount?" — the coordinator's answer: legs of USD 17 held six hours earn about USD 0.002 of funding a leg, which Blockpit's report reads 0,00, as T2's report read its "0,00" lines beside "Margin-Gewinn 0,14" (`docs/research/14.phase6-decisions.md:516`); the coordinator proposed legs of about USD 100 held about three days, funded by the USDC already in the derivatives wallet; 2026-12-18, by 17:01:11Z, verbatim: "Yes, please amend the spec and go ahead"; 2026-12-18, by 17:42:38Z, verbatim: "10 days as you recommended" — the answer to the coordinator's two holds: about 10 days, from this weekend to about 2026-12-29, about 240 settlements and roughly three times the cents, or about 3 days as the spec stood. The coordinator had told the owner that a 42–47 % divergence between the two coins "is just as rare over 10 days", which was not measured then; B18 measures it; 2026-12-18, by 18:53:08Z, verbatim: "re the tax probe: as you recommended" — the answer to the coordinator's four options, all on the 10-day hold (B20): 1, USD 50 legs on any pair of the ten, 0.2944 % of 240-hour windows reaching the liquidation line, the coordinator's pick; 2, USD 50 legs on the five calmest pairs only, 0 of 145,700, with the coordinator's warning that those pairs were picked from the same history and that the funding rule may find no fit among them at the sitting; 3, USD 100 legs as amended, 2.3144 %; 4, back to 3 days at USD 100, 0.1629 %. The USDC came into the spot wallet from a wallet outside Kraken that the owner holds, credited at 16:44:12Z, and the owner moved the whole balance to the derivatives wallet at 16:51:12Z.
@@ -60,11 +60,17 @@ light tests/fixtures/tax_blockpit/window-2-blockpit.csv.provenance.json
   9. **Legs of USD 17 held three to six hours.** About USD 0.002 of funding a leg, which the report reads 0,00; over 240 settlements a receiving leg of USD 50 nets a median of USD +0.01884 to +0.05425 (B7).
   The spot transform maps `transfer`/`spottofutures` to a `Withdrawal` and `transfer`/`spotfromfutures` to a `Deposit`, and sets aside the derivatives side's row of a move beside its spot twin where the export carries it (D5). The engine's ledger allowlist stays as it is, the weekly read settling its `ignored` line in `days.md` (D6). A pass makes the classification the probe verifies the reporting treatment of record for Kraken's perpetuals; a fail opens a fallback import built from Kraken's derivatives log, as a topic (D7). The result entry and C7's reading land on short records branches cut from `develop` after this branch merges (D8).
   Logged {{LOGGED}} on feat/00182-perp-tax-probe.
+
+[00182] Does rung 3's rule against a deposit or a withdrawal while armed hold for an asset the mark does not count? (Decision: 1)
+  Put to the owner 2026-12-18 from spec 00182's plan review: `infra/runbooks/engine-procedures.md`'s rung-3 entry reads "make no deposit or withdrawal from here while armed" at the Sunday sitting and "a deposit or a withdrawal since that boundary" at the first draft record, both of every asset, against the probe's USDC, credited at 16:44:12Z while armed and moved to the derivatives wallet at 16:51:12Z, and its return to spot. Answered 2026-12-18, by 19:58:00Z, verbatim: "Narrow the rule to EUR and basket coins, and register a topic for the Tier 6's second batch".
+  1. **Narrow the rule to EUR and basket coins.** The loop's description and step 1's items 4 and 5 each read "of EUR or of a basket coin", as step 6's item 3 already does, and step 6's new item 4 takes a deposit, a withdrawal or a move between the wallets of any other asset armed, with no pause, re-mint or re-birth; the deposit and the transfer of 2026-12-18 stand as taken armed by design, and the USDC's return to spot is taken armed, no pause. **Taken** (owner, 2026-12-18).
+  2. **Keep the rule for every asset.** The deposit of 2026-12-18 stands against it, and the USDC's return to spot is taken paused; a pause spanning a boundary leaves its week measured and not decided, inside the go/no-go's run of weeks.
+  Logged {{LOGGED}} on feat/00182-perp-tax-probe.
 ```
 - [ ] **Step 3: No slot is left.** `grep -c '{{LOGGED}}' docs/research/14.phase6-decisions.md` prints `0`.
 - [ ] **Step 4: Test and commit.** The test command: `uv run pytest tests/test_decisions_log_shape.py tests/test_decisions_log_ties.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt`, every case passing, 50 before the entry. Message `docs(research): the [00182] entry — the perpetuals tax probe's design, the owner's words verbatim`.
 ### Task 1: The runbook lines (spec D5, D6)
-**Files:** `infra/runbooks/engine-procedures.md`, `infra/runbooks/bookkeeping.md`.
+**Files:** `infra/runbooks/engine-procedures.md` — the loop's description, step 1's items 4 (`:683`) and 5 (`:688`), the weekly read's item 3 and step 6's item 4 — and `infra/runbooks/bookkeeping.md`.
 - [ ] **Step 1: `engine-procedures.md`, the loop's description.** The sentence
 ```text
 A deposit or a withdrawal moves equity without a trade, so it is taken paused, with the series re-minted ([step 6](#rung-3-hand-act)).
@@ -73,19 +79,36 @@ becomes
 ```text
 A deposit or a withdrawal of EUR or of a basket coin moves equity without a trade, so it is taken paused, with the series re-minted ([step 6](#rung-3-hand-act)).
 ```
-- [ ] **Step 2: `engine-procedures.md`, the weekly read.** At the end of the item that opens `3. **Read the ledger reconciliation**: each unmatched id explained`, after one space:
+- [ ] **Step 2: `engine-procedures.md`, step 1's items 4 and 5**, by the owner's ruling of 2026-12-18 (the design entry's second paragraph). In item 4, *The first draft record*,
+```text
+a deposit or a withdrawal since that boundary takes [step 6](#rung-3-hand-act)'s re-mint first.
+```
+becomes
+```text
+a deposit or a withdrawal of EUR or of a basket coin since that boundary takes [step 6](#rung-3-hand-act)'s re-mint first.
+```
+and in item 5, *The Sunday sitting opens*,
+```text
+and make no deposit or withdrawal from here while armed.
+```
+becomes
+```text
+and make no deposit or withdrawal of EUR or of a basket coin from here while armed.
+```
+With Step 1 these are the rung-3 procedure's every rule on a deposit or a withdrawal but step 6's item 3, which already reads "of EUR or of a basket coin"; step 6's heading names its step and stays as it is.
+- [ ] **Step 3: `engine-procedures.md`, the weekly read.** At the end of the item that opens `3. **Read the ledger reconciliation**: each unmatched id explained`, after one space:
 ```text
 Each type on the `row types this reader places nowhere:` line is settled against the export in `docs/reference/rung3/days.md`, by the act that wrote it, and a type no act accounts for goes to the owner.
 ```
-- [ ] **Step 3: `engine-procedures.md`, step 6's item 4**, a new line after item 3:
+- [ ] **Step 4: `engine-procedures.md`, step 6's item 4**, a new line after item 3:
 ```text
-4. **A deposit, a withdrawal, or a move between Kraken's spot and derivatives wallets, of an asset the mark does not count — neither EUR nor a basket coin — moves no equity and stops nothing.** It is taken armed, with no re-mint and no re-birth, and kept in spot no longer than the move takes, since a flatten sells any coin Kraken lists a pair for. Its spot rows are read on the weekly read's `rows with no fill behind them by construction:` line, and a move's derivatives-side row on `row types this reader places nowhere:`. The act is recorded in `docs/reference/rung3/days.md`. A trade of such an asset into EUR is item 3's deposit, and into a basket coin item 2's act as well.
+4. **A deposit, a withdrawal, or a move between Kraken's spot and derivatives wallets, of an asset the mark does not count — neither EUR nor a basket coin — moves no equity and stops nothing.** It is taken armed, by the owner's ruling of 2026-12-18 ([`14.phase6-decisions.md`](../../docs/research/14.phase6-decisions.md)), with no re-mint and no re-birth, and kept in spot no longer than the move takes, since a flatten sells any coin Kraken lists a pair for. Its spot rows are read on the weekly read's `rows with no fill behind them by construction:` line, and a move's derivatives-side row on `row types this reader places nowhere:`. The act is recorded in `docs/reference/rung3/days.md`. A trade of such an asset into EUR is item 3's deposit, and into a basket coin item 2's act as well.
 ```
-- [ ] **Step 4: `bookkeeping.md`, step 6.** At the end of the item that opens `6. **Import into Blockpit**`, after one space:
+- [ ] **Step 5: `bookkeeping.md`, step 6.** At the end of the item that opens `6. **Import into Blockpit**`, after one space:
 ```text
 A USDC or other `Withdrawal` or `Deposit` whose comment names `transfer/spottofutures` or `transfer/spotfromfutures` is a move between Kraken's own wallets, merged by Blockpit with the Kraken Futures integration's row of the same asset, or linked by hand on Account Health where it is not.
 ```
-- [ ] **Step 5: Test and commit.** The test command, the internal-terms scan and the three files that read the runbooks: `uv run pytest tests/test_internal_terms_not_operator_visible.py tests/test_engine_draftplan.py tests/test_ops_daily_classify.py tests/test_ops_daily.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -m "not slow"`, every case passing, 1670 before the task. Message `docs(runbooks): a move between Kraken's spot and derivatives wallets, of an asset the mark does not count, is taken armed`.
+- [ ] **Step 6: Test and commit.** The test command, the internal-terms scan and the three files that read the runbooks: `uv run pytest tests/test_internal_terms_not_operator_visible.py tests/test_engine_draftplan.py tests/test_ops_daily_classify.py tests/test_ops_daily.py -q -p no:cacheprovider --basetemp=.tmp/implementer/pt -m "not slow"`, every case passing, 1670 before the task. Message `docs(runbooks): a move between Kraken's spot and derivatives wallets, of an asset the mark does not count, is taken armed`.
 ### Task 2: The transform maps a move between the wallets (spec D5)
 **Files:** `cli/tax/blockpit.py`, `tests/test_tax_blockpit.py`; in branch A `tests/fixtures/tax_blockpit/window-1-blockpit.csv.provenance.json` and `tests/fixtures/tax_blockpit/window-2-blockpit.csv.provenance.json`; in branch B `infra/runbooks/bookkeeping.md`.
 **Interfaces:** Produces `_to_futures(row: LedgerRow, trades: dict[str, TradeRow], mapped: Mapped) -> None` and `_from_futures(...)` of the same signature; in branch A `SET_ASIDE: frozenset[tuple[str, str, str]]` and `set_aside(ledger: list[LedgerRow]) -> tuple[list[LedgerRow], dict[str, list[str]], list[Refusal]]`.
@@ -149,6 +172,7 @@ infra/scripts/mutate-probe.sh --file cli/tax/blockpit.py --control "s/\"a deriva
 ```
   Each prints the script's killed verdict; any other verdict stops the task, the fix a new commit.
 ### Task 3: The `[00182]` result entry and C7's reading, on records branches (spec, *The decisions-log entries*, D8) — attended
+**Home after the merge:** T0236, "Record the perpetuals tax probe's result and its transfer reading", its `ripe_when` the date 2026-12-31, carries Steps 1 to 6 once this branch has merged (the owner's ruling of 2026-12-18).
 **Files:** `docs/research/14.phase6-decisions.md`, on two short records branches, never this one: this branch merges without them (spec D8), so neither waits on it nor holds it open.
 **The read:** the owner's step-10 report, through the coordinator: the contracts, sides, sizes and the tickers read's UTC stamp the coordinator gave at step 2; the fill times of steps 3 and 7; the hour-ends held, at least 240 or fewer at an early close, and a liquidation if one came; whether the derivatives log holds a row before the transfer; and for each of C1 to C6 and C7's first part, its labels, sections, signs, counts and pass or fail. For C7's second part, the owner's read at the December window's import (spec step 11). No agent opens an export to fill a gap: a criterion the report leaves out is asked of the owner.
 - [ ] **Step 1: The result's branch.** Once this branch has merged, the sitting has closed and the step-10 report is in hand: `git fetch origin develop`, its own call, then a worktree of its own on a new branch `records/00182-perp-tax-result` cut from `origin/develop`, its own call; every later step runs from that worktree's root, this branch's worktree being gone after `merge-pr`, and `mkdir -p .tmp/implementer` there comes first, its own call.
