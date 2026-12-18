@@ -60,9 +60,8 @@ def _main_checkout() -> Path:
 REAL_LOG = _main_checkout() / ".local" / "host-commands.jsonl"
 
 
-# A case's line names this session. A live session's line, appended to the real log while a case runs, names its own,
-# or `unknown` when it has none, so `unknown` is never read as a case's: the one case that unsets the session reads
-# its line back from its scratch log instead.
+# A case's line names this session. A live session's line names its own, or `unknown` when it has none, so `unknown`
+# is never read as a case's: a case that unsets the session reads its line back from its scratch log instead.
 CASE_SESSION = "door-test"
 _TAIL = 4096
 
