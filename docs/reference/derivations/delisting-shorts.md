@@ -28,9 +28,9 @@ The idea stops at the first limit it misses. A case is a coin whose spot trading
 | 3 funding, worst twentieth | 5 % or less | 3.71 % | |
 | 4 cost a side, entry and exit | 40 bp or less | 29.8 and 34.1 bp | |
 
-- **It stops at limit 1.** 18 announcements named 84 coins in the window; 70 had no Kraken perpetual at the release, and one closed before the exit. The coins Binance drops are mostly ones Kraken never listed a perpetual for.
+- **It stops at limit 1.** 18 announcements named 84 coins in the window; 71 had no Kraken perpetual open at the release. `count.py` prints the 71st, GHST, as closed before the exit, because its rule takes a contract closed before the release for one closed before the exit; GHST's had closed before the release (`[iter-231]`). The coins Binance drops are mostly ones Kraken never listed a perpetual for.
 - Limits 2 to 4 were printed by the same run and decide nothing. Limit 5 was not run.
-- `names.py` looks for each of the 70 coins in every contract name: its two near matches are other coins, ASTER and ASTR beside AST, COOKIE beside OOKI.
+- `names.py` looks for each of the 70 coins with no contract in Kraken's list at all in every contract name: its two near matches are other coins, ASTER and ASTR beside AST, COOKIE beside OOKI.
 - `titles.py` counts the window's other announcements, pair removals aside, by the product their title names: 47, of which 44 name futures, margin, Alpha listings, loans, a leveraged token or an earn product. Of the three that name none, one updates the delisting date of GFT, already among the 84, and two announce "Upcoming Changes" to RON and to CZK spot trading; no Kraken contract name holds RON or CZK, so neither adds a case.
 
 ## The scripts
