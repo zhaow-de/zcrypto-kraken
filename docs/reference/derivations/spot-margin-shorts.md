@@ -27,9 +27,8 @@ An addendum, written after the first two scripts ran and before `kraken-usd-dail
 | Perpetual delistings, `[iter-230]` | 7 | 31 | 0 | 4 | 23 |
 
 - **No check gains a coin on today's list, and all three stay stopped.** The match can find one: OMG, a case of `[iter-227]`'s and `[iter-230]`'s, and LRC, one of `[iter-229]`'s, are among the 17.
-- Spot delistings and perpetual delistings cannot be reopened by spot margin at any list: 8 and 4 of their coins had a Kraken USD pair at the release, against shortfalls of 17 and 23.
+- Spot delistings and perpetual delistings cannot be reopened by spot margin at any list: their bounds are below their shortfalls.
 - The Monitoring Tag's 13 cover its 11. It stays stopped by the rule written first: reopening it would take 11 of the 13 to have been on margin at their releases, and the earliest of the project's AssetPairs snapshots, `data/snapshots/`, is from 2026-07-07, after the last release. Even then it would meet limit 4 with no cost to read: the trading costs on hand are the perpetuals' and those of the project's own capture, whose ten coins are none of the 13.
-- `[iter-227]`'s count printed GHST as a coin whose contract "closed before the exit". GHST's contract had closed before the release, so it had no perpetual then: 71 coins had none, not 70, and none closed before the exit. Its 13 cases do not change, and its page now says so.
 
 ## The scripts
 
