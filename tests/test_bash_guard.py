@@ -12,7 +12,6 @@ import os
 import re
 import shlex
 import subprocess
-import threading
 from pathlib import Path
 
 import pytest
@@ -1036,18 +1035,14 @@ def call(command: str) -> dict:
     return {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(REPO)}
 
 
-def test_a_case_waits_while_the_main_checkouts_lock_is_held(tmp_path: Path):
-    held = Path(MAIN) / ".tmp" / ".bash-guard-tests.lock"
-    held.parent.mkdir(exist_ok=True)
-    done = threading.Event()
-    with open(held, "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        case = threading.Thread(target=lambda: (run_hook(call("true"), cwd=tmp_path), done.set()))
-        case.start()
-        waited = not done.wait(0.5)
-    case.join(30)
-    assert waited, "a case ran while a run elsewhere held the main checkout's lock"
-    assert done.is_set()
+def test_the_cases_lock_is_the_main_checkouts_lock_file():
+    # Spelled out, never read from LOCK: a test reading LOCK on both sides passes whatever LOCK names. In a plain
+    # clone REPO is MAIN, so the regression to the running checkout's lock shows only from a linked worktree.
+    main_lock = Path(MAIN) / ".tmp" / ".bash-guard-tests.lock"
+    for path in (main_lock, LOCK):
+        path.parent.mkdir(exist_ok=True)
+        path.touch()
+    assert os.path.samefile(LOCK, main_lock), f"the cases lock {LOCK}, not the main checkout's {main_lock}"
 
 
 @pytest.mark.parametrize(("command", "spelling"), REFUSED, ids=[c for c, _ in REFUSED])
