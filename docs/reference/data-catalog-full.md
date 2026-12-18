@@ -75,7 +75,7 @@ Dataset root `data/ohlc-full/` (gitignored); `basket_sha256` `70c2728e0badf7015f
 #### QA (coverage / gaps over the reconstructed grid)
 
 - Series: 36  ·  total gaps: 7807  ·  min coverage: 90.5465623863223
-- ETH/BTC's 60, 240 and 1440 bars holding 2019-08-22 13:15 carry a low of 0.0: they are the 3 of the 1,052,322 bars whose low is not positive or whose high and low fail to bound their open and close.
+- ETH/BTC's 60, 240 and 1440 bars holding 2019-08-22 13:15 carry a low of 0.0, the only bars in the set whose low is not positive or whose high and low fail to bound their open and close.
 
 #### Reconciliation vs v0 REST
 
@@ -83,7 +83,7 @@ Dataset root `data/ohlc-full/` (gitignored); `basket_sha256` `70c2728e0badf7015f
 
 ### `ohlc-15m`
 
-12 pairs, full dump history (BTC from 2013-09) at 15-minute cadence, ~3.12M bars, derived from the 1-minute OHLCVT dumps via `cli/backfill/substrate15m.py` (iter-085, spec/plan `00044`). Dataset root `data/ohlc-15m/`; `basket_sha256` `0fed24a6…`. Tick-reconciled bit-exact against Q1-2026 windows across all 12 pairs (100,759 comparisons); the 15m→1h seam is bit-identical on prices, ≤1 ULP on volume, zero Int64 count-leg mismatches over 25,909 hours. Consumer: the B1 seasonality-conditioning family, trials 45–46 ([[T0022]]); a frozen pin for the records that cite it, new work reading `ohlc-rolling`. Its Q3 2026 extension, through 2026-09-30, is the sibling `ohlc-15m-20261007`. ETH/BTC's bar at 2019-08-22 13:15 has a low of 0.0, the one of its 3,122,044 bars whose low is not positive or whose high and low fail to bound its open and close; `ohlc-full`'s three ETH/BTC bars holding that quarter hour carry it too.
+12 pairs, full dump history (BTC from 2013-09) at 15-minute cadence, ~3.12M bars, derived from the 1-minute OHLCVT dumps via `cli/backfill/substrate15m.py` (iter-085, spec/plan `00044`). Dataset root `data/ohlc-15m/`; `basket_sha256` `0fed24a6…`. Tick-reconciled bit-exact against Q1-2026 windows across all 12 pairs (100,759 comparisons); the 15m→1h seam is bit-identical on prices, ≤1 ULP on volume, zero Int64 count-leg mismatches over 25,909 hours. Consumer: the B1 seasonality-conditioning family, trials 45–46 ([[T0022]]); a frozen pin for the records that cite it, new work reading `ohlc-rolling`. Its Q3 2026 extension, through 2026-09-30, is the sibling `ohlc-15m-20261007`. ETH/BTC's bar at 2019-08-22 13:15 has a low of 0.0, the only bar in the set whose low is not positive or whose high and low fail to bound its open and close; the sibling and `ohlc-rolling`'s base carry it too.
 
 ### `ohlc-reach`
 
@@ -116,7 +116,7 @@ Dataset root `data/ohlc-reach-<stamp>/` — every `data rebuild ohlc-reach` mint
 
 **The gaps are ONE YEAR, not an early-history artifact — measured 2026-09-02.** BTCUSDT's `count_toptrader_long_short_ratio` is **87.3 % null across 2022** (13,387 of 105,120 rows present, none before 2022-01-30) and ~0 % in every other year. The four ratios are not interchangeable either: whole-series on BTCUSDT, `count_long_short_ratio` 0.9 % null, `sum_taker_long_short_vol_ratio` 6.0 %, and both toptrader ratios 14.9 %. **Inside 2022 the four diverge by an order of magnitude** — measured panel-wide over that year's 1,051,199 rows, both toptrader ratios **87.24 %** null, `sum_taker_long_short_vol_ratio` **35.03 %**, `count_long_short_ratio` **5.09 %** — so the 87 % figure belongs to the toptrader pair alone, and `count_long_short_ratio` is 94.9 % *present* through 2022. **A consumer of either toptrader ratio is blind through 2022** — the bear market and the FTX collapse — so a backtest reading a statistic off that column computes it on a sample missing that regime, and a cross-validation fold covering 2022 is near-empty. Check coverage per year, never in aggregate: 14.9 % overall reads as a nuisance and hides a missing year.
 
-**Not every stamp sits on the 5-minute grid.** 2,849 rows' `ts` carry seconds past the minute, from 2024-04-01 to 2026-06-27, and 142 rows fall between grid minutes, all on three days between 2025-04-15 and 2025-07-22. Floored to 5 minutes, 51 buckets across all ten symbols hold two or more rows, 121 rows in all.
+**Not every stamp sits on the 5-minute grid.** 2,850 rows' `ts` miss it, 2,849 by seconds past the minute and 142 by falling between grid minutes, so a join on exact grid stamps drops them; floored to 5 minutes, 51 buckets across all ten symbols hold two or more rows, 121 rows in all.
 
 ### `ohlc-holdout-2026-07-10`
 
