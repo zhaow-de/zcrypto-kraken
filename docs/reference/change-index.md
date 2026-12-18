@@ -500,3 +500,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #1003 | 2026-12-17 | docs(research): iter-228 — C2 held against Tier 6, Upbit not measured | iter-228 | — | — |
 | #1004 | 2026-12-17 | docs(research): iter-229 — shorts after Binance's Monitoring Tag stop | iter-229 | — | — |
 | #1005 | 2026-12-18 | docs(research): iter-230 — shorts after a Binance perpetual's delisting | iter-230 | — | — |
+| #1006 | 2026-12-18 | docs(research): iter-231 — Kraken spot margin reopens no event short | iter-231 | — | — |
