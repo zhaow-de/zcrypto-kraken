@@ -39,7 +39,7 @@ Funding is what longs pay shorts, % of the position a year. Both columns drop th
 | South Korea (EWY) | `PF_EWYUSD` | 2026-10-15 | 1477 | 23.8 | 21.5 |
 | Brazil (EWZ) | `PF_EWZUSD` | 2026-10-21 | 1333 | 51.5 | 29.4 |
 
-- BTC's contract reads 3.6 % a year from the same route, so the unit is read right.
+- BTC's contract reads 3.6 % a year from the same route, over the one rolling year of hours the route serves up to the run, so the unit is read right.
 - The slow trend's stop line was 6 × the cost a side plus the mean absolute gap between funding and the bill rate, above 2 % of NAV a year. It reads 27.0 for the ten markets, 27.6 for the six commodities and 13.4 for gold alone with the bill rate taken as 3 %, and 26.6, 27.2 and 12.4 at 4 %. The bill rate is assumed, not read; no value of it near either changes the answer.
 - The line charges the gap whichever side is held. A rule that sat against the crowd would receive some of it, which months of funding cannot settle.
 - Funding may settle as a market ages: silver's, by month and untrimmed, ran 31, 15 and 10 % a year from October to December 2026, gold's 18, 9 and 11 %.
