@@ -60,15 +60,142 @@ def _main_checkout() -> Path:
 REAL_LOG = _main_checkout() / ".local" / "host-commands.jsonl"
 
 
+# A case's line names this session. A live session's line names its own, or `unknown` when it has none, so `unknown`
+# is never read as a case's: a case that unsets the session reads its line back from its scratch log instead.
+CASE_SESSION = "door-test"
+
+
 def _stat(path: Path):
-    return (path.stat().st_size, path.stat().st_mtime_ns) if path.exists() else None
+    try:
+        st = path.stat()
+    except FileNotFoundError:
+        return None
+    with path.open("rb") as f:
+        return (st.st_ino, st.st_size, hashlib.sha256(f.read(st.st_size)).hexdigest())
+
+
+def _names_a_case_session(line: str) -> bool:
+    try:
+        record = json.loads(line)
+    except ValueError:
+        named = re.search(r'"session"\s*:\s*"([^"]*)"', line)
+        return bool(named) and named.group(1) == CASE_SESSION
+    return isinstance(record, dict) and record.get("session") == CASE_SESSION
+
+
+def _case_lines(path: Path, before) -> list[str]:
+    """What a case wrote to the log since `_stat` read `before`: its lines, or a change to what it held."""
+    now = _stat(path)
+    if now == before:
+        return []
+    if now is None:
+        return ["<the log was removed>"]
+    start = 0
+    if before is not None:
+        ino, size, digest = before
+        if now[0] != ino or now[1] < size:
+            return ["<the log was replaced or cut>"]
+        with path.open("rb") as f:
+            if hashlib.sha256(f.read(size)).hexdigest() != digest:
+                return ["<the log's old content was rewritten>"]
+        start = size
+    with path.open("rb") as f:
+        f.seek(start)
+        added = f.read().decode(errors="replace")
+    return [line for line in added.splitlines() if _names_a_case_session(line)]
 
 
 @pytest.fixture(autouse=True)
 def _the_real_log_is_never_written():
     before = _stat(REAL_LOG)
     yield
-    assert _stat(REAL_LOG) == before, f"a case wrote {REAL_LOG}: every run goes through a scratch checkout"
+    written = _case_lines(REAL_LOG, before)
+    assert not written, (
+        f"a case wrote {REAL_LOG}: every run goes through a scratch checkout; {len(written)}, the first: {written[0][:200]}"
+    )
+
+
+def _line(**fields: object) -> str:
+    return json.dumps(fields) + "\n"
+
+
+def _seeded(tmp_path: Path) -> Path:
+    log = tmp_path / "host-commands.jsonl"
+    log.write_text(_line(kind="begin", session="zcrypto-zebra", sha256="a") + _line(kind="end", sha256="a", rc=0))
+    return log
+
+
+@pytest.mark.parametrize("session", ["zcrypto-marco", "unknown"])
+def test_another_session_s_lines_appended_meanwhile_are_no_case_s(tmp_path, session):
+    log = _seeded(tmp_path)
+    before = _stat(log)
+    with log.open("a") as f:
+        f.write(_line(kind="begin", session=session, sha256="b") + _line(kind="end", sha256="b", rc=0))
+        f.write('{"kind":"begin","session":"' + session + '","sha')
+    assert _case_lines(log, before) == []
+
+
+def test_a_line_naming_the_case_session_is_a_case_s(tmp_path):
+    log = _seeded(tmp_path)
+    before = _stat(log)
+    with log.open("a") as f:
+        f.write(_line(kind="begin", session="zcrypto-marco", sha256="b") + _line(kind="refused", session="door-test", sha256="c"))
+    assert len(_case_lines(log, before)) == 1
+
+
+def test_a_piece_of_a_line_naming_a_case_s_session_is_a_case_s(tmp_path):
+    log = _seeded(tmp_path)
+    before = _stat(log)
+    with log.open("a") as f:
+        f.write('{"kind":"begin","session":"door-test","sha')
+    assert len(_case_lines(log, before)) == 1
+
+
+@pytest.mark.parametrize("creator", ["door-test", "zcrypto-zebra"])
+def test_a_log_made_during_a_case_is_read_whole(tmp_path, creator):
+    log = tmp_path / "host-commands.jsonl"
+    before = _stat(log)
+    log.write_text(_line(kind="begin", session=creator, sha256="a"))
+    assert bool(_case_lines(log, before)) is (creator == "door-test")
+
+
+def test_a_log_whose_size_and_content_hold_is_unchanged_whatever_its_mtime(tmp_path):
+    log = _seeded(tmp_path)
+    before = _stat(log)
+    st = log.stat()
+    os.utime(log, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
+    assert _case_lines(log, before) == []
+
+
+@pytest.mark.parametrize(
+    ("change", "marker"),
+    [
+        ("cut", "<the log was replaced or cut>"),
+        ("rewritten", "<the log's old content was rewritten>"),
+        ("rewritten-far-from-its-end", "<the log's old content was rewritten>"),
+        ("rewritten-then-grown", "<the log's old content was rewritten>"),
+        ("replaced", "<the log was replaced or cut>"),
+        ("removed", "<the log was removed>"),
+    ],
+)
+def test_a_log_cut_rewritten_replaced_or_removed_is_a_case_s(tmp_path, change, marker):
+    log = _seeded(tmp_path)
+    if change == "rewritten-far-from-its-end":
+        log.write_text(log.read_text() + _line(kind="begin", session="zcrypto-marco", sha256="b" * 64) * 100)
+    text = log.read_text()
+    before = _stat(log)
+    if change == "cut":
+        log.write_text(text[: len(text) // 2])
+    elif change in ("rewritten", "rewritten-far-from-its-end"):
+        log.write_text(text.replace("zebra", "zulus"))
+    elif change == "rewritten-then-grown":
+        log.write_text(text.replace("zebra", "zulus") + _line(kind="begin", session="zcrypto-marco", sha256="b"))
+    elif change == "replaced":
+        (tmp_path / "new").write_text(text + text)
+        (tmp_path / "new").replace(log)
+    else:
+        log.unlink()
+    assert _case_lines(log, before) == [marker]
 
 
 class Door:
@@ -108,9 +235,12 @@ class Door:
             FAKE_SSH_LOG=str(self.ssh_log),
             HOME=str(self.root / "home"),
             TMPDIR=str(self.root / "tmp"),
-            ZCRYPTO_SESSION="door-test",
+            ZCRYPTO_SESSION=CASE_SESSION,
         )
         env.update(extra)
+        assert env["ZCRYPTO_SESSION"] == CASE_SESSION, (
+            "a case that keeps its session runs under the one the real-log guard reads as a case's"
+        )
         return env
 
     def run(
@@ -142,6 +272,11 @@ def door(tmp_path_factory) -> Door:
 @pytest.fixture
 def fresh(tmp_path) -> Door:
     return Door(tmp_path)
+
+
+def test_a_case_under_a_session_the_guard_reads_as_another_s_is_refused(door):
+    with pytest.raises(AssertionError, match="the one the real-log guard reads as a case"):
+        door.env(ZCRYPTO_SESSION="zcrypto-marco")
 
 
 def _rule(done: subprocess.CompletedProcess) -> str | None:
