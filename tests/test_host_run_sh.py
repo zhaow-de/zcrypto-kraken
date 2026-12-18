@@ -63,7 +63,6 @@ REAL_LOG = _main_checkout() / ".local" / "host-commands.jsonl"
 # A case's line names this session. A live session's line names its own, or `unknown` when it has none, so `unknown`
 # is never read as a case's: a case that unsets the session reads its line back from its scratch log instead.
 CASE_SESSION = "door-test"
-_TAIL = 4096
 
 
 def _stat(path: Path):
@@ -72,9 +71,7 @@ def _stat(path: Path):
     except FileNotFoundError:
         return None
     with path.open("rb") as f:
-        f.seek(max(0, st.st_size - _TAIL))
-        tail = f.read(min(st.st_size, _TAIL))
-    return (st.st_ino, st.st_size, hashlib.sha256(tail).hexdigest())
+        return (st.st_ino, st.st_size, hashlib.sha256(f.read(st.st_size)).hexdigest())
 
 
 def _names_a_case_session(line: str) -> bool:
@@ -87,7 +84,7 @@ def _names_a_case_session(line: str) -> bool:
 
 
 def _case_lines(path: Path, before) -> list[str]:
-    """What a case wrote to the log since `_stat` read `before`: its lines, or a change to its old tail."""
+    """What a case wrote to the log since `_stat` read `before`: its lines, or a change to what it held."""
     now = _stat(path)
     if now == before:
         return []
@@ -95,13 +92,12 @@ def _case_lines(path: Path, before) -> list[str]:
         return ["<the log was removed>"]
     start = 0
     if before is not None:
-        ino, size, tail = before
+        ino, size, digest = before
         if now[0] != ino or now[1] < size:
             return ["<the log was replaced or cut>"]
         with path.open("rb") as f:
-            f.seek(max(0, size - _TAIL))
-            if hashlib.sha256(f.read(min(size, _TAIL))).hexdigest() != tail:
-                return ["<the log's old tail was rewritten>"]
+            if hashlib.sha256(f.read(size)).hexdigest() != digest:
+                return ["<the log's old content was rewritten>"]
         start = size
     with path.open("rb") as f:
         f.seek(start)
@@ -163,7 +159,7 @@ def test_a_log_made_during_a_case_is_read_whole(tmp_path, creator):
     assert bool(_case_lines(log, before)) is (creator == "door-test")
 
 
-def test_a_log_whose_size_and_tail_hold_is_unchanged_whatever_its_mtime(tmp_path):
+def test_a_log_whose_size_and_content_hold_is_unchanged_whatever_its_mtime(tmp_path):
     log = _seeded(tmp_path)
     before = _stat(log)
     st = log.stat()
@@ -171,15 +167,26 @@ def test_a_log_whose_size_and_tail_hold_is_unchanged_whatever_its_mtime(tmp_path
     assert _case_lines(log, before) == []
 
 
-@pytest.mark.parametrize("change", ["cut", "rewritten", "rewritten-then-grown", "replaced", "removed"])
-def test_a_log_cut_rewritten_replaced_or_removed_is_a_case_s(tmp_path, change):
+@pytest.mark.parametrize(
+    ("change", "marker"),
+    [
+        ("cut", "<the log was replaced or cut>"),
+        ("rewritten", "<the log's old content was rewritten>"),
+        ("rewritten-far-from-its-end", "<the log's old content was rewritten>"),
+        ("rewritten-then-grown", "<the log's old content was rewritten>"),
+        ("replaced", "<the log was replaced or cut>"),
+        ("removed", "<the log was removed>"),
+    ],
+)
+def test_a_log_cut_rewritten_replaced_or_removed_is_a_case_s(tmp_path, change, marker):
     log = _seeded(tmp_path)
+    if change == "rewritten-far-from-its-end":
+        log.write_text(log.read_text() + _line(kind="begin", session="zcrypto-marco", sha256="b" * 64) * 100)
     text = log.read_text()
     before = _stat(log)
-    time.sleep(0.01)
     if change == "cut":
         log.write_text(text[: len(text) // 2])
-    elif change == "rewritten":
+    elif change in ("rewritten", "rewritten-far-from-its-end"):
         log.write_text(text.replace("zebra", "zulus"))
     elif change == "rewritten-then-grown":
         log.write_text(text.replace("zebra", "zulus") + _line(kind="begin", session="zcrypto-marco", sha256="b"))
@@ -188,7 +195,7 @@ def test_a_log_cut_rewritten_replaced_or_removed_is_a_case_s(tmp_path, change):
         (tmp_path / "new").replace(log)
     else:
         log.unlink()
-    assert _case_lines(log, before)
+    assert _case_lines(log, before) == [marker]
 
 
 class Door:
