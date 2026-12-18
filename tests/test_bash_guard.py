@@ -1035,14 +1035,16 @@ def call(command: str) -> dict:
     return {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(REPO)}
 
 
-def test_the_cases_lock_is_the_main_checkouts_lock_file():
+def test_a_case_locks_the_main_checkouts_lock_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     # Spelled out, never read from LOCK: a test reading LOCK on both sides passes whatever LOCK names. In a plain
     # clone REPO is MAIN, so the regression to the running checkout's lock shows only from a linked worktree.
     main_lock = Path(MAIN) / ".tmp" / ".bash-guard-tests.lock"
-    for path in (main_lock, LOCK):
-        path.parent.mkdir(exist_ok=True)
-        path.touch()
-    assert os.path.samefile(LOCK, main_lock), f"the cases lock {LOCK}, not the main checkout's {main_lock}"
+    main_lock.parent.mkdir(exist_ok=True)
+    main_lock.touch()
+    locked, flock = [], fcntl.flock
+    monkeypatch.setattr(fcntl, "flock", lambda f, op: (locked.append(os.fstat(f.fileno())[1:3]), flock(f, op))[1])
+    run_hook(call("true"), cwd=tmp_path)
+    assert locked == [os.stat(main_lock)[1:3]], f"a case locked {locked}, not the main checkout's {main_lock}"
 
 
 @pytest.mark.parametrize(("command", "spelling"), REFUSED, ids=[c for c, _ in REFUSED])
