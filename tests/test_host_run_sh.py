@@ -60,10 +60,10 @@ def _main_checkout() -> Path:
 REAL_LOG = _main_checkout() / ".local" / "host-commands.jsonl"
 
 
+# A case's line names this session. A live session's line, appended to the real log while a case runs, names its own,
+# or `unknown` when it has none, so `unknown` is never read as a case's: the one case that unsets the session reads
+# its line back from its scratch log instead.
 CASE_SESSION = "door-test"
-# A live session's line, appended to the real log while a case runs, is not the case's; a case's line names one of
-# these: the Door's own session, or the fallback both the judge and the wrapper write when a case unsets it.
-CASE_SESSIONS = frozenset({CASE_SESSION, "unknown"})
 _TAIL = 4096
 
 
@@ -83,12 +83,12 @@ def _names_a_case_session(line: str) -> bool:
         record = json.loads(line)
     except ValueError:
         named = re.search(r'"session"\s*:\s*"([^"]*)"', line)
-        return bool(named) and named.group(1) in CASE_SESSIONS
-    return isinstance(record, dict) and record.get("session") in CASE_SESSIONS
+        return bool(named) and named.group(1) == CASE_SESSION
+    return isinstance(record, dict) and record.get("session") == CASE_SESSION
 
 
 def _case_lines(path: Path, before) -> list[str]:
-    """What a case wrote to the log since `_stat` read `before`: its lines, or the change that is no append."""
+    """What a case wrote to the log since `_stat` read `before`: its lines, or a change to its old tail."""
     now = _stat(path)
     if now == before:
         return []
@@ -132,20 +132,21 @@ def _seeded(tmp_path: Path) -> Path:
     return log
 
 
-def test_another_session_s_lines_appended_meanwhile_are_no_case_s(tmp_path):
+@pytest.mark.parametrize("session", ["zcrypto-marco", "unknown"])
+def test_another_session_s_lines_appended_meanwhile_are_no_case_s(tmp_path, session):
     log = _seeded(tmp_path)
     before = _stat(log)
     with log.open("a") as f:
-        f.write(_line(kind="begin", session="zcrypto-marco", sha256="b") + _line(kind="end", sha256="b", rc=0))
+        f.write(_line(kind="begin", session=session, sha256="b") + _line(kind="end", sha256="b", rc=0))
+        f.write('{"kind":"begin","session":"' + session + '","sha')
     assert _case_lines(log, before) == []
 
 
-@pytest.mark.parametrize("session", ["door-test", "unknown"])
-def test_a_line_naming_a_case_s_session_is_a_case_s(tmp_path, session):
+def test_a_line_naming_the_case_session_is_a_case_s(tmp_path):
     log = _seeded(tmp_path)
     before = _stat(log)
     with log.open("a") as f:
-        f.write(_line(kind="begin", session="zcrypto-marco", sha256="b") + _line(kind="refused", session=session, sha256="c"))
+        f.write(_line(kind="begin", session="zcrypto-marco", sha256="b") + _line(kind="refused", session="door-test", sha256="c"))
     assert len(_case_lines(log, before)) == 1
 
 
@@ -223,7 +224,7 @@ class Door:
             ZCRYPTO_SESSION=CASE_SESSION,
         )
         env.update(extra)
-        assert env["ZCRYPTO_SESSION"] in CASE_SESSIONS, "a case runs under a session the real-log guard knows as a case's"
+        assert env["ZCRYPTO_SESSION"] == CASE_SESSION, "a case runs under the one session the real-log guard knows as a case's"
         return env
 
     def run(
@@ -258,7 +259,7 @@ def fresh(tmp_path) -> Door:
 
 
 def test_a_case_under_a_session_the_guard_reads_as_another_s_is_refused(door):
-    with pytest.raises(AssertionError, match="a session the real-log guard knows"):
+    with pytest.raises(AssertionError, match="the one session the real-log guard knows"):
         door.env(ZCRYPTO_SESSION="zcrypto-marco")
 
 
