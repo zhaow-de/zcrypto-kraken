@@ -74,7 +74,7 @@ def _stat(path: Path):
     with path.open("rb") as f:
         f.seek(max(0, st.st_size - _TAIL))
         tail = f.read(min(st.st_size, _TAIL))
-    return (st.st_ino, st.st_size, st.st_mtime_ns, hashlib.sha256(tail).hexdigest())
+    return (st.st_ino, st.st_size, hashlib.sha256(tail).hexdigest())
 
 
 def _names_a_case_session(line: str) -> bool:
@@ -95,15 +95,13 @@ def _case_lines(path: Path, before) -> list[str]:
         return ["<the log was removed>"]
     start = 0
     if before is not None:
-        ino, size, _, tail = before
+        ino, size, tail = before
         if now[0] != ino or now[1] < size:
             return ["<the log was replaced or cut>"]
-        if now[1] == size:
-            return ["<the log was rewritten in place>"]
         with path.open("rb") as f:
             f.seek(max(0, size - _TAIL))
             if hashlib.sha256(f.read(min(size, _TAIL))).hexdigest() != tail:
-                return ["<the log was rewritten before its old end>"]
+                return ["<the log's old tail was rewritten>"]
         start = size
     with path.open("rb") as f:
         f.seek(start)
@@ -165,7 +163,15 @@ def test_a_log_made_during_a_case_is_read_whole(tmp_path, creator):
     assert bool(_case_lines(log, before)) is (creator == "door-test")
 
 
-@pytest.mark.parametrize("change", ["cut", "rewritten", "replaced", "removed"])
+def test_a_log_whose_size_and_tail_hold_is_unchanged_whatever_its_mtime(tmp_path):
+    log = _seeded(tmp_path)
+    before = _stat(log)
+    st = log.stat()
+    os.utime(log, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
+    assert _case_lines(log, before) == []
+
+
+@pytest.mark.parametrize("change", ["cut", "rewritten", "rewritten-then-grown", "replaced", "removed"])
 def test_a_log_cut_rewritten_replaced_or_removed_is_a_case_s(tmp_path, change):
     log = _seeded(tmp_path)
     text = log.read_text()
@@ -175,6 +181,8 @@ def test_a_log_cut_rewritten_replaced_or_removed_is_a_case_s(tmp_path, change):
         log.write_text(text[: len(text) // 2])
     elif change == "rewritten":
         log.write_text(text.replace("zebra", "zulus"))
+    elif change == "rewritten-then-grown":
+        log.write_text(text.replace("zebra", "zulus") + _line(kind="begin", session="zcrypto-marco", sha256="b"))
     elif change == "replaced":
         (tmp_path / "new").write_text(text + text)
         (tmp_path / "new").replace(log)
@@ -223,7 +231,9 @@ class Door:
             ZCRYPTO_SESSION=CASE_SESSION,
         )
         env.update(extra)
-        assert env["ZCRYPTO_SESSION"] == CASE_SESSION, "a case runs under the one session the real-log guard knows as a case's"
+        assert env["ZCRYPTO_SESSION"] == CASE_SESSION, (
+            "a case that keeps its session runs under the one the real-log guard reads as a case's"
+        )
         return env
 
     def run(
@@ -258,7 +268,7 @@ def fresh(tmp_path) -> Door:
 
 
 def test_a_case_under_a_session_the_guard_reads_as_another_s_is_refused(door):
-    with pytest.raises(AssertionError, match="the one session the real-log guard knows"):
+    with pytest.raises(AssertionError, match="the one the real-log guard reads as a case"):
         door.env(ZCRYPTO_SESSION="zcrypto-marco")
 
 
