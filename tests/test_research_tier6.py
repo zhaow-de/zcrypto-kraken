@@ -4,6 +4,7 @@ bars they refuse, the figures they read and keep, and each column's word by its 
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import replace
 from datetime import datetime
 
@@ -264,24 +265,65 @@ def _grid(p: float) -> dict:
     return {f"spa_grid_b{block}_s{seed}": p for block, seed in SPA_GRID}
 
 
+# The registered lines, literals here and never the module's names, so a drifted module line fails the flip case. A figure
+# a flip moves sits at its leg's line where the comparison is strict, and one ULP past it where it is inclusive.
+_SPA_LINE = 0.05
+_DSR_LINE = 0.95
+_TURNOVER_CUT_LINE = 20.0
+_DRAWDOWN_CUT_LINE = 1e-6
+_REENTRY_BOUND_LINE = -20.0
+_R1_T_LINE = 1.645
+_S1_BOUND = 1.2
+_RECORD33_BUDGET = 0.15
+_DD_AWARE_TOLERANCE, _DD_AWARE_MARGIN = 0.02, 0.015
+_RECORD47_SHARPE, _SHARPE_TOLERANCE = 1.5609, 5e-05
+
+
+def _over(line: float) -> float:
+    """The first figure above an inclusive upper line."""
+    return math.nextafter(line, math.inf)
+
+
+def _under(line: float) -> float:
+    """The first figure below an inclusive lower line."""
+    return math.nextafter(line, -math.inf)
+
+
 _BAR_ON = {"spa_p_decisive": 0.01, **_grid(0.01), "dsr": 0.99, "worst_slice_relative_pass": 1, "cost_stress_1_5x_sharpe_ann": 1.0}
 _BAR_OFF = (
-    ("spa_pass", {"spa_p_decisive": 0.05}),
-    ("spa_pass", {"spa_grid_b102_s1234": 0.05}),
-    ("dsr_pass", {"dsr": 0.95}),
+    ("spa_pass", {"spa_p_decisive": _SPA_LINE}),
+    ("spa_pass", {"spa_grid_b102_s1234": _SPA_LINE}),
+    ("dsr_pass", {"dsr": _DSR_LINE}),
     ("worst_slice_relative_pass", {"worst_slice_relative_pass": 0}),
     ("cost_stress_pass", {"cost_stress_1_5x_sharpe_ann": 0.0}),
 )
+_RECORD33_BASE = {"max_drawdown": 0.15, "sharpe_full": 1.45, "benchmark_sharpe_full": 1.40}
+# Record 44's Sharpe-primary branch on, the drawdown-aware off by its drawdown alone.
+_SHARPE_PRIMARY_BASE = _BAR_ON | {
+    "ann_sharpe_noc": 1.41,
+    "incumbent_trial43_sharpe": 1.40,
+    "maxdd": 0.20,
+    "incumbent_trial43_maxdd": 0.20,
+}
+# Its drawdown-aware branch alone on, which reads no bar leg. The incumbent's Sharpe and the drawdown sit where the lines
+# computed here, `0.25 - 0.02` and `0.12 + 0.015`, are floats the comparison holds at: at 1.40 and at 0.15 they round one
+# ULP past it.
+_DD_AWARE_BASE = _BAR_ON | {
+    "ann_sharpe_noc": 0.24,
+    "incumbent_trial43_sharpe": 0.25,
+    "maxdd": 0.12,
+    "incumbent_trial43_maxdd": 0.20,
+}
 # The literal table for the five records whose rule is their spec's text: (figures, word, [(leg off, moved figures, word)]).
 _TABLE: dict[int, list[tuple[dict, str | None, list[tuple[str, dict, str | None]]]]] = {
     33: [
         (
-            {"max_drawdown": 0.15, "sharpe_full": 1.45, "benchmark_sharpe_full": 1.40},
+            _RECORD33_BASE,
             "adopt",
             [
-                ("leg_max_drawdown", {"max_drawdown": 0.1501}, "reject"),
-                ("leg_sharpe_full", {"sharpe_full": 1.39}, "reject"),
-                ("leg_sharpe_full", {"benchmark_sharpe_full": 1.46}, "reject"),
+                ("leg_max_drawdown", {"max_drawdown": _over(_RECORD33_BUDGET)}, "reject"),
+                ("leg_sharpe_full", {"sharpe_full": _under(_RECORD33_BASE["benchmark_sharpe_full"])}, "reject"),
+                ("leg_sharpe_full", {"benchmark_sharpe_full": _over(_RECORD33_BASE["sharpe_full"])}, "reject"),
             ],
         )
     ],
@@ -301,27 +343,39 @@ _TABLE: dict[int, list[tuple[dict, str | None, list[tuple[str, dict, str | None]
                 ("criterion_sharpe_primary", {"criterion_sharpe_primary": 0}, "adopt"),
                 ("criterion_dd_aware", {"criterion_dd_aware": 0, "criterion_sharpe_primary": 0}, "reject"),
             ],
-        )
+        ),
+        # The drawdown-aware criterion off, where the Sharpe-primary alone moves the word.
+        (
+            {"criterion_dd_aware": 0, "criterion_sharpe_primary": 1},
+            None,
+            [("criterion_sharpe_primary", {"criterion_sharpe_primary": 0}, "reject")],
+        ),
     ],
     44: [
-        # The Sharpe-primary branch on, the drawdown-aware off by its drawdown alone.
         (
-            _BAR_ON | {"ann_sharpe_noc": 1.41, "incumbent_trial43_sharpe": 1.40, "maxdd": 0.20, "incumbent_trial43_maxdd": 0.20},
+            _SHARPE_PRIMARY_BASE,
             "adopt",
             [
                 *((leg, moved, "reject") for leg, moved in _BAR_OFF),
-                ("criterion_sharpe_primary", {"ann_sharpe_noc": 1.39}, "reject"),
-                ("criterion_sharpe_primary", {"incumbent_trial43_sharpe": 1.42}, "reject"),
+                (
+                    "criterion_sharpe_primary",
+                    {"ann_sharpe_noc": _under(_SHARPE_PRIMARY_BASE["incumbent_trial43_sharpe"])},
+                    "reject",
+                ),
+                ("criterion_sharpe_primary", {"incumbent_trial43_sharpe": _over(_SHARPE_PRIMARY_BASE["ann_sharpe_noc"])}, "reject"),
             ],
         ),
-        # The drawdown-aware branch alone on, which reads no bar leg.
         (
-            _BAR_ON | {"ann_sharpe_noc": 1.39, "incumbent_trial43_sharpe": 1.40, "maxdd": 0.15, "incumbent_trial43_maxdd": 0.20},
+            _DD_AWARE_BASE,
             "adopt",
             [
-                ("criterion_dd_aware", {"maxdd": 0.19}, "reject"),
-                ("criterion_dd_aware", {"incumbent_trial43_maxdd": 0.16}, "reject"),
-                ("criterion_dd_aware", {"ann_sharpe_noc": 1.37}, "reject"),
+                ("criterion_dd_aware", {"maxdd": _over(_DD_AWARE_BASE["incumbent_trial43_maxdd"] - _DD_AWARE_MARGIN)}, "reject"),
+                ("criterion_dd_aware", {"incumbent_trial43_maxdd": _under(_DD_AWARE_BASE["maxdd"] + _DD_AWARE_MARGIN)}, "reject"),
+                (
+                    "criterion_dd_aware",
+                    {"ann_sharpe_noc": _under(_DD_AWARE_BASE["incumbent_trial43_sharpe"] - _DD_AWARE_TOLERANCE)},
+                    "reject",
+                ),
                 *((leg, moved, "adopt") for leg, moved in _BAR_OFF),
             ],
         ),
@@ -336,9 +390,10 @@ _TABLE: dict[int, list[tuple[dict, str | None, list[tuple[str, dict, str | None]
 }
 
 # For the records whose rule is a function: figures on which it gives its passing word, each leg on, a figure another leg
-# reads off its registered value; the legs, by name; and each leg's figure moved across its line alone.
+# reads off its registered value; the legs, by name; and each leg's figure moved alone to its line.
 _B1_TRIAL = {"arm_a_passes": 1, "passes": 1, "head_to_head_mean_outperf_full": 1e-4}
 _B1_TRIAL |= {"head_to_head_spa_p_full": 0.01, "spa_p_decisive_b102_s42": 0.01}
+_TURNOVER = {"turnover_b": 150.0, "turnover_a": 200.0}
 _PRIMARY = {"arm_a_passes": 1, "passes": 1, "head_to_head_mean_outperf_primary": 1e-4, "head_to_head_spa_p_primary": 0.01}
 _S1_PASSING = _PRIMARY | {"arm_a_returns": 27337, "arm_a_ann_sharpe_noc": 1.5609}
 _S1_PASSING |= {"max_drawdown_primary": 0.20, "arm_a_max_drawdown_primary": 0.30}
@@ -347,8 +402,8 @@ _PASSING: dict[int, dict] = {
         (45, 46),
         {"passes": 1, "head_to_head_mean_outperf_2016": 1e-4, "head_to_head_spa_p_2016": 0.01, "turnover_reduction_pct": 20.0},
     ),
-    48: _B1_TRIAL | {"stamps_weights_differ": 10, "turnover_b": 150.0, "turnover_a": 200.0},
-    49: _B1_TRIAL | {"stamps_directions_differ": 10, "turnover_b": 150.0, "turnover_a": 200.0},
+    48: _B1_TRIAL | {"stamps_weights_differ": 10} | _TURNOVER,
+    49: _B1_TRIAL | {"stamps_directions_differ": 10} | _TURNOVER,
     50: _B1_TRIAL | {"hourly_closes_directions_differ": 10, "max_drawdown_reduction_pct": 5.0},
     51: {
         "arm_a_passes": 1,
@@ -408,31 +463,32 @@ _OFF: dict[str, dict] = {
     "leg_head_to_head_mean_outperf_2016": {"head_to_head_mean_outperf_2016": 0.0},
     "leg_head_to_head_mean_outperf_2021": {"head_to_head_mean_outperf_2021": 0.0},
     "leg_head_to_head_mean_outperf_primary": {"head_to_head_mean_outperf_primary": 0.0},
-    "leg_head_to_head_spa_p_full": {"head_to_head_spa_p_full": 0.05},
-    "leg_head_to_head_spa_p_2016": {"head_to_head_spa_p_2016": 0.05},
-    "leg_head_to_head_spa_p_2021": {"head_to_head_spa_p_2021": 0.05},
-    "leg_head_to_head_spa_p_primary": {"head_to_head_spa_p_primary": 0.05},
-    "leg_spa_p_decisive_b102_s42": {"spa_p_decisive_b102_s42": 0.05},
-    "leg_turnover_b": {"turnover_b": 200.0},
-    "leg_turnover_reduction_pct": {"turnover_reduction_pct": 19.99},
+    "leg_head_to_head_spa_p_full": {"head_to_head_spa_p_full": _SPA_LINE},
+    "leg_head_to_head_spa_p_2016": {"head_to_head_spa_p_2016": _SPA_LINE},
+    "leg_head_to_head_spa_p_2021": {"head_to_head_spa_p_2021": _SPA_LINE},
+    "leg_head_to_head_spa_p_primary": {"head_to_head_spa_p_primary": _SPA_LINE},
+    "leg_spa_p_decisive_b102_s42": {"spa_p_decisive_b102_s42": _SPA_LINE},
+    "leg_turnover_b": {"turnover_b": _TURNOVER["turnover_a"]},
+    "leg_turnover_reduction_pct": {"turnover_reduction_pct": _under(_TURNOVER_CUT_LINE)},
     "leg_engaged_per_year": {"engaged_per_year": _NO_YEAR},
     "leg_overlay_per_year": {"overlay_per_year": _NO_YEAR},
     "leg_reentered_per_year": {"reentered_per_year": _NO_YEAR},
     "leg_ratio_held_per_year": {"ratio_held_per_year": {"ETH/BTC": _NO_YEAR, "SOL/BTC": _NO_YEAR}},
     "leg_registered_basis_returns": {"registered_basis_returns": 27336},
-    "leg_registered_basis_sharpe": {"registered_basis_sharpe": 1.5610},
-    "leg_max_drawdown_primary": {"max_drawdown_primary": 0.37},
-    "leg_t_net": {"t_net": 1.645},
-    "leg_t_rest": {"t_rest": 1.645},
+    "leg_registered_basis_sharpe": {"registered_basis_sharpe": _RECORD47_SHARPE + _SHARPE_TOLERANCE},
+    "leg_max_drawdown_primary": {"max_drawdown_primary": _over(_S1_BOUND * _S1_PASSING["arm_a_max_drawdown_primary"])},
+    "leg_t_net": {"t_net": _R1_T_LINE},
+    "leg_t_rest": {"t_rest": _R1_T_LINE},
 }
 _DRAWDOWN_CUT_OFF = {
-    **dict.fromkeys((50, 51, 52, 53, 54, 57), {"max_drawdown_reduction_pct": 1e-6}),
-    **dict.fromkeys((55, 56, 65), {"max_drawdown_reduction_pct": -20.01}),
+    **dict.fromkeys((50, 51, 52, 53, 54, 57), {"max_drawdown_reduction_pct": _DRAWDOWN_CUT_LINE}),
+    **dict.fromkeys((55, 56, 65), {"max_drawdown_reduction_pct": _under(_REENTRY_BOUND_LINE)}),
 }
-# The legs that compare the challenger with another figure of its column: that figure moved alone past the challenger.
+# The legs that compare the challenger with another figure of its column: that figure moved alone to the line the
+# challenger's figure sets.
 _OTHER_OFF = {
-    "leg_turnover_b": {"turnover_a": 150.0},
-    "leg_max_drawdown_primary": {"arm_a_max_drawdown_primary": 0.15},
+    "leg_turnover_b": {"turnover_a": _TURNOVER["turnover_b"]},
+    "leg_max_drawdown_primary": {"arm_a_max_drawdown_primary": _under(_S1_PASSING["max_drawdown_primary"] / _S1_BOUND)},
 }
 
 
@@ -442,7 +498,7 @@ def _record_rule(record_id: int):
 
 # Records 45's and 46's park branch, their SPA p at its line: there the turnover cut decides between park and reject, which
 # on the adopt base it never reaches.
-_B1_PARK_BRANCH = {"head_to_head_spa_p_2016": 0.05}
+_B1_PARK_BRANCH = {"head_to_head_spa_p_2016": _SPA_LINE}
 _B1_PARK_LEGS = ("leg_passes", "leg_head_to_head_mean_outperf_2016", "leg_turnover_reduction_pct")
 
 
@@ -487,6 +543,13 @@ def test_each_leg_flips_alone_and_the_word_follows_the_rule_function(record_id):
             if record_id not in _TABLE:
                 # The word read off the record's own function, so a leg its rule does not decide on this base fails here.
                 assert moved_word != word, (leg, moved, word)
+            # A scalar moved to its line: one ULP back toward the base, the leg holds and the word is the base's, so the
+            # line is pinned from both sides. A dict, a 0/1 flag or an integer count has no ULP.
+            for key, figure in moved.items():
+                if isinstance(figure, float):
+                    back = passing | {key: math.nextafter(figure, passing[key])}
+                    assert predicates[leg](back), (leg, key, back[key])
+                    assert RULES[record_id](back) == word, (leg, key, back[key])
             flipped.add(leg)
     assert flipped == leg_keys(record_id)
     if record_id not in _TABLE:
