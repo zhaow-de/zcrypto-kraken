@@ -681,7 +681,7 @@ The gaps:
 - `C.stress`, the ×1.5 and ×2 rungs: (1) the ×1 book charged the extra cost on its own turnover, then governed again (`cli/portfolio/record43_book.py:476`, `:483`); (2) the whole book rebuilt at the stressed cost, its weights and governor with it (`cli/portfolio/repricing.py:156`; 13:63, "fees x1.5 (0.009/side) and x2 (0.012/side) applied to BOTH").
 - `C.year`, a bar's year: (1) its start (10:56 and 09:44 for the daily trials before it; `cli/research/subjects_b1.py:170`); (2) its close (`cli/portfolio/record44_legs.py:116`, which record 34's pin slices through, `cli/portfolio/record43_book.py:357`).
 Grid 128.
-Tested: the 23 keys of item 9, `governor_occupancy`'s three counts among them; its notes repeat keys (1.3135, 1.3263, 12.47 %, 14.49 %), tested at their own decimals. `C.year` is read by `n_slices_compared` and `worst_slice_relative_pass` alone (D2's ruling on ties).
+Tested: the 24 keys of item 9, `governor_occupancy`'s three counts among them; its notes repeat keys (1.3135, 1.3263, 12.47 %, 14.49 %), tested at their own decimals. `C.year` is read by `n_slices_compared` and `worst_slice_relative_pass` alone (D2's ruling on ties).
 ## D6 — group D, records 36–39 (iter-074): three gaps, grid 8, record 36's 4
 The book is a 4h arm, `A2Config(lookbacks, short="off", target_vol, vol_lookback=180, basket_lookback=180, periods_per_year=2190)`, `build_a2_sleeve`'s configuration (`cli/portfolio/record43_book.py:393`), whose `A2_ARMS` (`:141`) are 37–39; record 36's arm is its variant's, (20,50,100) at 0.10 (item 10).
 Decides, one candidate each:
@@ -777,7 +777,7 @@ Two cases the ruling above does not settle, each put to the owner before the has
 ## Out of scope
 - Records 1–16, 33, 34 and 43–69, which spec 00181 reads or leaves out with its D2's reasons.
 - A candidate the tree does not hold, and any candidate found after the hash.
-- A family figure computed at Tier 6, unless the owner answers that it is tested.
+- A family figure as a gate: group B's and group D's are recomputed at both columns and reported, never tested (the owner's ruling on family figures).
 - Recomputing a family's dispersion at Tier 6.
 - Any return from 2026-04-01 on, `data/ohlc-rolling` and the holdout set.
 - A new trial and any registry append.
