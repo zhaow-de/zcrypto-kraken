@@ -20,7 +20,7 @@ from cli.alpha.b2 import per_year_max_drawdown, per_year_positions_differ, per_y
 from cli.alpha.b4 import per_year_counts
 from cli.portfolio.record44_legs import calendar_year_slices
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subjects, subjects_b3
 from cli.validation import ValidationError, max_drawdown, sharpe
 from tests.research_b2_fixtures import (
     _ARM_A_BAR_FLAGS,
@@ -66,9 +66,9 @@ def test_the_b3_pair_declares_the_4h_grid_the_specs_keys_and_seeds_and_the_trial
         _B3_SPEC,
         (42, 7, 1234),
     )
-    assert trial.build is subjects._build_b3_rank_tilt and trial.metric_keys == _B3_METRIC_KEYS
-    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects._b3_rank_tilt_verdict, _B3_NO_VERDICT, None)
-    assert (trial.family, trial.n_trials) == ("B3", 1) == ("B3", subjects._B3_N_TRIALS)
+    assert trial.build is subjects_b3._build_b3_rank_tilt and trial.metric_keys == _B3_METRIC_KEYS
+    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects_b3._b3_rank_tilt_verdict, _B3_NO_VERDICT, None)
+    assert (trial.family, trial.n_trials) == ("B3", 1) == ("B3", subjects_b3._B3_N_TRIALS)
     assert (preflight.name, preflight.intervals, preflight.assets, preflight.spec, preflight.seeds) == (
         f"{name}-preflight",
         (240,),
@@ -76,9 +76,9 @@ def test_the_b3_pair_declares_the_4h_grid_the_specs_keys_and_seeds_and_the_trial
         _B3_SPEC,
         (42,),
     )
-    assert preflight.build is subjects._build_b3_rank_tilt_preflight and preflight.metric_keys == _B3_PREFLIGHT_KEYS
+    assert preflight.build is subjects_b3._build_b3_rank_tilt_preflight and preflight.metric_keys == _B3_PREFLIGHT_KEYS
     assert (preflight.verdict, preflight.no_verdict, preflight.incumbent, preflight.family, preflight.n_trials) == (None,) * 5
-    assert (subjects._B3_SCORE_LOOKBACK, subjects._B3_STRENGTH, subjects._B3_FLOOR) == (180, 0.5, 8)
+    assert (subjects_b3._B3_SCORE_LOOKBACK, subjects_b3._B3_STRENGTH, subjects_b3._B3_FLOOR) == (180, 0.5, 8)
 
 
 # Adopting on every key the rule reads, the full window's head-to-head against it, so a rule reading the full window moves
@@ -124,7 +124,7 @@ def test_the_b3_reads_read_the_ten_4h_series_and_no_other_file(tmp_path, name):
     closes = {i: dict(zip(frame["ts"].to_list(), frame["close"].to_list())) for i, frame in frames.items()}
     reader = ObservedReader(root)
 
-    h4_ts, h4_prices = subjects._b3_reads(name, reader, "ohlc-test", None, False)
+    h4_ts, h4_prices = subjects_b3._b3_reads(name, reader, "ohlc-test", None, False)
 
     assert h4_ts == union and h4_prices == {i: [closes[i].get(t) for t in union] for i in _B2_ASSETS}
     assert set(reader.block()["ohlc-test"]["files"]) == {f"{i}/EUR/240.parquet" for i in _B2_ASSETS}
@@ -167,12 +167,12 @@ def test_the_b3_arms_agree_bit_for_bit_until_the_tilt_first_moves_a_position(mon
     untilted = _recording(monkeypatch, "_b4_ensemble", lambda arguments, result: result)
     tilted = _recording(monkeypatch, "_b3_ensemble", lambda arguments, result: result)
 
-    inputs = subjects._b3_inputs(reads)
+    inputs = subjects_b3._b3_inputs(reads)
 
     ((_, raw_a),), ((_, (raw_b, _, longs)),) = untilted, tilted
     differ = [k for k in range(n) if any(raw_b[a][k] != raw_a[a][k] for a in raw_a)]
     first_tilted = min(next(k for k, c in enumerate(counts) if c) for counts in longs.values())
-    assert differ and first_tilted <= differ[0] == subjects._b3_first_engaged(inputs) < n - 2
+    assert differ and first_tilted <= differ[0] == subjects_b3._b3_first_engaged(inputs) < n - 2
     assert all(raw_b[a][:first_tilted] == raw_a[a][:first_tilted] for a in raw_a)
 
 
@@ -183,7 +183,7 @@ def test_the_b3_inputs_build_arm_a_untilted_and_arm_b_tilted_each_through_the_li
     # Non-vacuity: the fixture tilts every arm, so the equalities below compare moved books.
     assert all(max(counts) >= 2 for counts in own["tilted"].values()) and own["limited_b"][0] != own["limited_a"][0]
 
-    inputs = subjects._b3_inputs(reads)
+    inputs = subjects_b3._b3_inputs(reads)
 
     assert (inputs.h4_ts, inputs.h4_prices, inputs.close) == (reads[0], reads[1], [t + timedelta(hours=4) for t in reads[0][:-1]])
     assert inputs.returns == own["returns"] and (inputs.ranked, inputs.tilted) == (own["ranked"], own["tilted"])
@@ -198,14 +198,14 @@ def test_the_b3_inputs_pass_both_arms_through_the_limits(monkeypatch, name):
     # A factor below 1 at every bar, so a book the limits never scale keeps its raw positions and fails the comparison.
     _recording(monkeypatch, "limit_factors", lambda arguments, result: ([0.5] * len(result[0]), result[1]))
 
-    inputs = subjects._b3_inputs(reads)
+    inputs = subjects_b3._b3_inputs(reads)
 
     ((_, raw_a),), ((_, (raw_b, _, _)),) = untilted, tilted
     halved = [{i: [p * 0.5 for p in v] for i, v in book.items()} for book in (raw_a, raw_b)]
     assert [inputs.arm_a, inputs.arm_b] == halved
 
 
-def _b3_own_engagement(inputs: subjects._B3Inputs) -> dict:
+def _b3_own_engagement(inputs: subjects_b3._B3Inputs) -> dict:
     close, n = inputs.close, len(inputs.close)
     start = next(k for k in range(n) if any(inputs.arm_b[a][k] != inputs.arm_a[a][k] for a in inputs.arm_a))
     differ = per_year_positions_differ(inputs.arm_a, inputs.arm_b, close)
@@ -236,7 +236,7 @@ def test_the_b3_trial_reads_each_metric_from_its_own_call(monkeypatch, name):
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
     heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
-    metrics = subjects._b3_metrics(inputs, n_trials=1)
+    metrics = subjects_b3._b3_metrics(inputs, n_trials=1)
 
     bench = _fake_benchmark(inputs.h4_prices, cost_per_side=0.006)
     common = {"n_trials": 1, "var_trials": 0.0, "benchmark_net_returns": bench, "decisive_start": 1380, "n_resamples": 2000}
@@ -313,12 +313,12 @@ def test_the_b3_trial_refuses_fewer_than_2_returns_from_the_tilts_first_engageme
 
     for refused, never in ((1, False), (0, True)):
         with pytest.raises(ValidationError) as caught:
-            subjects._b3_metrics(built._replace(arm_b=built.arm_a if never else moved_from(n - refused)), n_trials=1)
+            subjects_b3._b3_metrics(built._replace(arm_b=built.arm_a if never else moved_from(n - refused)), n_trials=1)
         assert str(caught.value) == (
             f"{refused} of its return indices follow the tilt's first engagement, and the head-to-head from it needs 2"
         )
     assert bars == []
-    admitted = subjects._b3_metrics(built._replace(arm_b=moved_from(n - 2)), n_trials=1)
+    admitted = subjects_b3._b3_metrics(built._replace(arm_b=moved_from(n - 2)), n_trials=1)
     assert (admitted["tilt_first_engaged"], admitted["primary_returns"]) == (n - 2, 2)
 
 
@@ -336,7 +336,7 @@ def test_the_b3_preflight_reads_arm_a_and_the_engagement_and_costs_no_other_book
     costed = _recording(monkeypatch, "_b4_net", lambda arguments, result: result)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
 
-    metrics = subjects._b3_preflight_metrics(inputs, n_trials=1)
+    metrics = subjects_b3._b3_preflight_metrics(inputs, n_trials=1)
 
     bench = _fake_benchmark(inputs.h4_prices, cost_per_side=0.006)
     ((arguments, bar),) = bars

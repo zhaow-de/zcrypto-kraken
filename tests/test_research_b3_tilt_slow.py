@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from cli.__main__ import app
-from cli.research import subjects
+from cli.research import subjects, subjects_b3
 from tests.research_b2_fixtures import _B2_ASSETS, _patching, _recording
 from tests.research_family_fixtures import _B3_METRIC_KEYS, _B3_NO_VERDICT, _B3_PREFLIGHT_KEYS, _b3_own_books
 from tests.research_fixtures import _anchor, runner
@@ -34,9 +34,9 @@ def test_the_b3_slow_pair_declares_trial_1s_keys_seeds_and_rule_its_own_spec_and
         _B3_SLOW_SPEC,
         (42, 7, 1234),
     )
-    assert trial.build is subjects._build_b3_tilt_slow and trial.metric_keys == _B3_METRIC_KEYS
-    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects._b3_rank_tilt_verdict, _B3_NO_VERDICT, None)
-    assert (trial.family, trial.n_trials) == ("B3", 2) == ("B3", subjects._B3_SLOW_N_TRIALS)
+    assert trial.build is subjects_b3._build_b3_tilt_slow and trial.metric_keys == _B3_METRIC_KEYS
+    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects_b3._b3_rank_tilt_verdict, _B3_NO_VERDICT, None)
+    assert (trial.family, trial.n_trials) == ("B3", 2) == ("B3", subjects_b3._B3_SLOW_N_TRIALS)
     assert (preflight.name, preflight.intervals, preflight.assets, preflight.spec, preflight.seeds) == (
         f"{name}-preflight",
         (240,),
@@ -44,9 +44,9 @@ def test_the_b3_slow_pair_declares_trial_1s_keys_seeds_and_rule_its_own_spec_and
         _B3_SLOW_SPEC,
         (42,),
     )
-    assert preflight.build is subjects._build_b3_tilt_slow_preflight and preflight.metric_keys == _B3_PREFLIGHT_KEYS
+    assert preflight.build is subjects_b3._build_b3_tilt_slow_preflight and preflight.metric_keys == _B3_PREFLIGHT_KEYS
     assert (preflight.verdict, preflight.no_verdict, preflight.incumbent, preflight.family, preflight.n_trials) == (None,) * 5
-    assert (subjects._B3_SLOW_SCORE_LOOKBACK, subjects._B3_STRENGTH, subjects._B3_FLOOR) == (540, 0.5, 8)
+    assert (subjects_b3._B3_SLOW_SCORE_LOOKBACK, subjects_b3._B3_STRENGTH, subjects_b3._B3_FLOOR) == (540, 0.5, 8)
 
 
 @pytest.mark.parametrize(
@@ -106,12 +106,12 @@ def test_the_b3_slow_arms_agree_bit_for_bit_until_the_tilt_first_moves_a_positio
     untilted = _recording(monkeypatch, "_b4_ensemble", lambda arguments, result: result)
     tilted = _recording(monkeypatch, "_b3_slow_ensemble", lambda arguments, result: result)
 
-    inputs = subjects._b3_slow_inputs(reads)
+    inputs = subjects_b3._b3_slow_inputs(reads)
 
     ((_, raw_a),), ((_, (raw_b, _, longs)),) = untilted, tilted
     differ = [k for k in range(n) if any(raw_b[a][k] != raw_a[a][k] for a in raw_a)]
     first_tilted = min(next(k for k, c in enumerate(counts) if c) for counts in longs.values())
-    assert differ and first_tilted <= differ[0] == subjects._b3_first_engaged(inputs) == 560 < n - 2
+    assert differ and first_tilted <= differ[0] == subjects_b3._b3_first_engaged(inputs) == 560 < n - 2
     assert all(raw_b[a][:first_tilted] == raw_a[a][:first_tilted] for a in raw_a)
     assert all(sizes == [0] * 540 + [7] * 20 + [8] * (n - 560) for sizes in inputs.ranked.values())
 
@@ -123,7 +123,7 @@ def test_the_b3_slow_inputs_build_arm_a_untilted_and_arm_b_tilted_on_the_540_clo
     # Non-vacuity: the fixture tilts every arm, so the equalities below compare moved books.
     assert all(max(counts) >= 2 for counts in own["tilted"].values()) and own["limited_b"][0] != own["limited_a"][0]
 
-    inputs = subjects._b3_slow_inputs(reads)
+    inputs = subjects_b3._b3_slow_inputs(reads)
 
     assert (inputs.h4_ts, inputs.h4_prices, inputs.close) == (reads[0], reads[1], [t + timedelta(hours=4) for t in reads[0][:-1]])
     assert inputs.returns == own["returns"] and (inputs.ranked, inputs.tilted) == (own["ranked"], own["tilted"])
@@ -138,7 +138,7 @@ def test_the_b3_slow_inputs_pass_both_arms_through_the_limits(monkeypatch, name)
     # A factor below 1 at every bar, so a book the limits never scale keeps its raw positions and fails the comparison.
     _recording(monkeypatch, "limit_factors", lambda arguments, result: ([0.5] * len(result[0]), result[1]))
 
-    inputs = subjects._b3_slow_inputs(reads)
+    inputs = subjects_b3._b3_slow_inputs(reads)
 
     ((_, raw_a),), ((_, (raw_b, _, _)),) = untilted, tilted
     halved = [{i: [p * 0.5 for p in v] for i, v in book.items()} for book in (raw_a, raw_b)]

@@ -22,7 +22,7 @@ from cli.alpha.b4 import limit_factors, per_year_counts, per_year_means, per_yea
 from cli.features import trend_agreement
 from cli.portfolio.crossfreq_system import _ffill_btc
 from cli.portfolio.record44_legs import calendar_year_slices
-from cli.research import subjects
+from cli.research import subjects, subjects_b3
 from cli.validation import max_drawdown, sharpe
 from tests.research_b2_fixtures import (
     _B2_ASSETS,
@@ -66,10 +66,10 @@ def test_the_b3_overlay_pair_declares_trial_1s_keys_with_the_overlays_its_own_sp
         _B3_OVERLAY_SPEC,
         (42, 7, 1234),
     )
-    assert trial.build is subjects._build_b3_btc_overlay
+    assert trial.build is subjects_b3._build_b3_btc_overlay
     assert trial.metric_keys == _B3_METRIC_KEYS | _B3_OVERLAY_ENGAGEMENT_KEYS | _B3_OVERLAY_TWIN_KEYS
-    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects._b3_btc_overlay_verdict, _B3_OVERLAY_NO_VERDICT, None)
-    assert (trial.family, trial.n_trials) == ("B3", 3) == ("B3", subjects._B3_OVERLAY_N_TRIALS)
+    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects_b3._b3_btc_overlay_verdict, _B3_OVERLAY_NO_VERDICT, None)
+    assert (trial.family, trial.n_trials) == ("B3", 3) == ("B3", subjects_b3._B3_OVERLAY_N_TRIALS)
     assert (preflight.name, preflight.intervals, preflight.assets, preflight.spec, preflight.seeds) == (
         f"{name}-preflight",
         (240,),
@@ -77,14 +77,14 @@ def test_the_b3_overlay_pair_declares_trial_1s_keys_with_the_overlays_its_own_sp
         _B3_OVERLAY_SPEC,
         (42,),
     )
-    assert preflight.build is subjects._build_b3_btc_overlay_preflight
+    assert preflight.build is subjects_b3._build_b3_btc_overlay_preflight
     assert preflight.metric_keys == _B3_PREFLIGHT_KEYS | _B3_OVERLAY_ENGAGEMENT_KEYS
     assert (preflight.verdict, preflight.no_verdict, preflight.incumbent, preflight.family, preflight.n_trials) == (None,) * 5
     assert (
-        subjects._B3_OVERLAY_WINDOW,
-        subjects._B3_OVERLAY_BAND,
-        subjects._B3_OVERLAY_LOOKBACKS,
-        subjects._B3_OVERLAY_FRACTION,
+        subjects_b3._B3_OVERLAY_WINDOW,
+        subjects_b3._B3_OVERLAY_BAND,
+        subjects_b3._B3_OVERLAY_LOOKBACKS,
+        subjects_b3._B3_OVERLAY_FRACTION,
     ) == (1200, 0.0, (120, 360, 720), 0.5)
 
 
@@ -209,13 +209,13 @@ def test_the_b3_overlay_arms_agree_bit_for_bit_until_the_overlay_first_shorts_an
     reads = _b3_short_reads()
     n = len(reads[0]) - 1
 
-    inputs = subjects._b3_overlay_inputs(reads)
+    inputs = subjects_b3._b3_overlay_inputs(reads)
 
     trial = inputs.trial
     first = next(k for k, s in enumerate(inputs.short) if s > 0)
     first_tilted = min(next(k for k, c in enumerate(counts) if c) for counts in trial.tilted.values())
     differ = [k for k in range(n) if any(trial.arm_b[a][k] != trial.arm_a[a][k] for a in trial.arm_a)]
-    assert any(inputs.state[:first]) and differ[0] == first == subjects._b3_first_engaged(trial) == 191 < first_tilted == 300
+    assert any(inputs.state[:first]) and differ[0] == first == subjects_b3._b3_first_engaged(trial) == 191 < first_tilted == 300
     assert all(trial.arm_b[a][:first] == trial.arm_a[a][:first] for a in trial.arm_a)
     assert min(trial.arm_b["BTC"]) < 0 and all(p >= 0 for a, v in trial.arm_b.items() if a != "BTC" for p in v)
 
@@ -228,7 +228,7 @@ def test_the_b3_overlay_inputs_build_arm_a_and_arm_b_with_the_short_and_its_twin
     # Non-vacuity: the short borrows BTC at some closes, so the twin and arm B differ.
     assert own["no_borrow"] != own["limited_b"][0] and any(own["short"])
 
-    inputs = subjects._b3_overlay_inputs(reads)
+    inputs = subjects_b3._b3_overlay_inputs(reads)
 
     trial = inputs.trial
     assert (trial.h4_ts, trial.h4_prices, trial.close) == (reads[0], reads[1], [t + timedelta(hours=4) for t in reads[0][:-1]])
@@ -246,7 +246,7 @@ def test_the_b3_overlay_inputs_pass_both_arms_and_the_twin_through_the_limits(mo
     # A factor below 1 at every bar, so a book the limits never scale keeps its raw positions and fails the comparison.
     _recording(monkeypatch, "limit_factors", lambda arguments, result: ([0.5] * len(result[0]), result[1]))
 
-    inputs = subjects._b3_overlay_inputs(reads)
+    inputs = subjects_b3._b3_overlay_inputs(reads)
 
     ((_, raw_a),) = untilted
     borrowed, held = (result for arguments, result in sorted(shorted, key=lambda call: not call[0]["borrow"]))
@@ -254,7 +254,7 @@ def test_the_b3_overlay_inputs_pass_both_arms_and_the_twin_through_the_limits(mo
     assert [inputs.trial.arm_a, inputs.trial.arm_b, inputs.no_borrow] == halved
 
 
-def _b3_overlay_built_inputs() -> subjects._B3OverlayInputs:
+def _b3_overlay_built_inputs() -> subjects_b3._B3OverlayInputs:
     """Trial 1's books with arm B's BTC below 0 over two spans, the second past the decisive start — for the metrics alone."""
     trial = _b3_built_inputs()
     n = len(trial.close)
@@ -262,10 +262,10 @@ def _b3_overlay_built_inputs() -> subjects._B3OverlayInputs:
     no_borrow = arm_b | {"BTC": [max(0.0, p) for p in arm_b["BTC"]]}
     state = [k % 5 < 2 for k in range(n)]
     short = [0.1 + 0.001 * (k % 7) if k % 5 == 0 and k >= 300 else 0.0 for k in range(n)]
-    return subjects._B3OverlayInputs(trial._replace(arm_b=arm_b), no_borrow, state, short)
+    return subjects_b3._B3OverlayInputs(trial._replace(arm_b=arm_b), no_borrow, state, short)
 
 
-def _b3_overlay_own_engagement(inputs: subjects._B3OverlayInputs) -> dict:
+def _b3_overlay_own_engagement(inputs: subjects_b3._B3OverlayInputs) -> dict:
     close = inputs.trial.close
     shortfall = [max(0.0, -p) for p in inputs.trial.arm_b["BTC"]]
     opened = [max(0.0, s - p) for s, p in zip(shortfall, [0.0, *shortfall[:-1]])]
@@ -280,7 +280,7 @@ def _b3_overlay_own_engagement(inputs: subjects._B3OverlayInputs) -> dict:
     }
 
 
-def _b3_overlay_own_net_b(inputs: subjects._B3OverlayInputs, stress: float) -> list[float]:
+def _b3_overlay_own_net_b(inputs: subjects_b3._B3OverlayInputs, stress: float) -> list[float]:
     arm_b = inputs.trial.arm_b
     shortfall = [max(0.0, -p) for p in arm_b["BTC"]]
     opened = [max(0.0, s - p) for s, p in zip(shortfall, [0.0, *shortfall[:-1]])]
@@ -297,11 +297,11 @@ def test_the_b3_overlay_trial_reads_trial_1s_metrics_the_twins_head_to_head_from
     _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
     _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
     _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
-    trial_1s = subjects._b3_metrics(trial, n_trials=3)
+    trial_1s = subjects_b3._b3_metrics(trial, n_trials=3)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
     heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
-    metrics = subjects._b3_overlay_metrics(inputs, n_trials=3)
+    metrics = subjects_b3._b3_overlay_metrics(inputs, n_trials=3)
 
     net_a, net_t = (_b3_own_net(trial, book, 1.0) for book in (trial.arm_a, inputs.no_borrow))
     net_b, net_b_x15 = (_b3_overlay_own_net_b(inputs, stress) for stress in (1.0, 1.5))
@@ -348,10 +348,10 @@ def test_the_b3_overlay_preflight_reads_trial_1s_preflight_and_the_short_and_cos
     _patching(monkeypatch, "net_of_cost_verdict", refused)
     _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
     _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
-    trial_1s = subjects._b3_preflight_metrics(inputs.trial, n_trials=3)
+    trial_1s = subjects_b3._b3_preflight_metrics(inputs.trial, n_trials=3)
     costed = _recording(monkeypatch, "_b4_net", lambda arguments, result: result)
 
-    metrics = subjects._b3_overlay_preflight_metrics(inputs, n_trials=3)
+    metrics = subjects_b3._b3_overlay_preflight_metrics(inputs, n_trials=3)
 
     assert costed and all(arguments["positions"] is inputs.trial.arm_a for arguments, _ in costed)
     assert metrics == trial_1s | _b3_overlay_own_engagement(inputs)

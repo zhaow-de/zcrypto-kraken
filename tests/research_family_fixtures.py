@@ -24,7 +24,7 @@ from cli.features.errors import FeatureError
 from cli.ohlc.dataset import to_frame, write_parquet
 from cli.portfolio.crossfreq_system import _ffill_btc
 from cli.portfolio.errors import PortfolioError
-from cli.research import subject_core, subjects, subjects_s1
+from cli.research import subject_core, subjects, subjects_b3, subjects_s1
 from cli.risk.errors import RiskError
 from cli.validation import ValidationError
 from tests.research_b2_fixtures import (
@@ -419,7 +419,7 @@ def _b3_short_reads(n: int = 480) -> tuple[list[datetime], dict]:
     return h4_ts, h4_prices
 
 
-def _b3_built_inputs(n: int = 1_400) -> subjects._B3Inputs:
+def _b3_built_inputs(n: int = 1_400) -> subjects_b3._B3Inputs:
     """Books made by hand over `n` return indices — three assets, arm B moving ETH down from index 200, SOL from 300 and BTC
     up from 400, each limit engaged at a stamp of its own, each arm's basket sizes and tilted closes a pattern of its own —
     for the metrics alone."""
@@ -439,10 +439,10 @@ def _b3_built_inputs(n: int = 1_400) -> subjects._B3Inputs:
     tilted = {arm: [2 * ((k + j) % 2) for k in range(n)] for j, arm in enumerate(_B3_ARMS)}
     h4_prices = {"BTC": [100.0 + k for k in range(n + 1)]}
     close = [t + timedelta(hours=4) for t in h4_ts[:-1]]
-    return subjects._B3Inputs(h4_ts, h4_prices, close, returns, arm_a, arm_b, engaged_a, engaged_b, ranked, tilted)
+    return subjects_b3._B3Inputs(h4_ts, h4_prices, close, returns, arm_a, arm_b, engaged_a, engaged_b, ranked, tilted)
 
 
-def _b3_own_net(inputs: subjects._B3Inputs, positions: dict, stress: float) -> list[float]:
+def _b3_own_net(inputs: subjects_b3._B3Inputs, positions: dict, stress: float) -> list[float]:
     """Net of each asset's turnover at 0.006 a side times `stress`: a long-only book borrows nothing."""
     return net_of_cost(positions, {i: inputs.returns[i] for i in positions}, cost_per_side=stress * 0.006)
 
