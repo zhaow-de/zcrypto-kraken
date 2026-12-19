@@ -16,7 +16,7 @@ import pytest
 
 from cli.__main__ import app
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subjects, subjects_b1
 from tests.research_b2_fixtures import _B2_ASSETS, _b1_dataset, _recording
 from tests.research_family_fixtures import _B1_UNREADABLE_HISTORIES
 from tests.research_fixtures import _anchor, runner
@@ -69,13 +69,13 @@ _B1_REGISTERED_KEYS = frozenset(
 
 @pytest.mark.retired
 def test_the_b1_subjects_literals_are_the_ones_records_45_and_46_ran_with():
-    assert subjects._B1_COST_PER_SIDE == 0.006
-    assert subjects._B1_A2_ARMS == (((20, 50, 100), 0.12), ((60, 120, 240), 0.10), ((60, 120, 240), 0.12))
-    assert subjects._B1_LOOKBACK == 180
-    assert subjects._B1_DECISIVE_START == 1380
-    assert subjects._B1_N_RESAMPLES == 2000
-    assert subjects._B1_FROM_2016 == datetime(2016, 1, 1, tzinfo=UTC)
-    assert subjects._B1_GRID == ((30, 7), (30, 1234), (102, 42))
+    assert subjects_b1._B1_COST_PER_SIDE == 0.006
+    assert subjects_b1._B1_A2_ARMS == (((20, 50, 100), 0.12), ((60, 120, 240), 0.10), ((60, 120, 240), 0.12))
+    assert subjects_b1._B1_LOOKBACK == 180
+    assert subjects_b1._B1_DECISIVE_START == 1380
+    assert subjects_b1._B1_N_RESAMPLES == 2000
+    assert subjects_b1._B1_FROM_2016 == datetime(2016, 1, 1, tzinfo=UTC)
+    assert subjects_b1._B1_GRID == ((30, 7), (30, 1234), (102, 42))
 
 
 @pytest.mark.parametrize(
@@ -85,7 +85,7 @@ def test_the_b1_subjects_literals_are_the_ones_records_45_and_46_ran_with():
 def test_each_b1_subject_declares_its_records_keys_and_is_evaluate_only(name, trial_id, build):
     subject = subjects.SUBJECTS[name]
     assert subject.metric_keys == _B1_REGISTERED_KEYS == frozenset(_trials()[trial_id]["metrics"])
-    assert subject.build is getattr(subjects, build)
+    assert subject.build is getattr(subjects_b1, build)
     assert (subject.intervals, subject.assets, subject.seeds) == ((240,), _B2_ASSETS, (42, 7, 1234))
     assert subject.spec == "docs/specs/00045-b1-seasonality-conditioning-design.md"
     assert subject.verdict is None and subject.no_verdict is None and subject.incumbent is None

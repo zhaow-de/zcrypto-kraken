@@ -34,7 +34,7 @@ from cli.alpha.b2 import net_of_cost
 from cli.portfolio.crossfreq_system import _ffill_btc
 from cli.portfolio.record44_legs import benchmark_4h_net_of_cost, calendar_year_slices
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subjects, subjects_b1
 from cli.validation import ValidationError, max_drawdown, sharpe
 from cli.validation.dsr import expected_max_sharpe
 from tests.research_b2_fixtures import _ARM_A_BAR_FLAGS, _B1_BARS, _B1_START, _B2_ASSETS, _patching, _recording
@@ -73,8 +73,8 @@ def test_the_b1_hourly_exit_subjects_declare_both_grids_the_specs_keys_and_seeds
         _B1_EXIT_SPEC,
         (42, 7, 1234),
     )
-    assert trial.build is subjects._build_b1_hourly_exit and trial.metric_keys == _B1_EXIT_METRIC_KEYS
-    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects._b1_hourly_exit_verdict, _B1_EXIT_NO_VERDICT, None)
+    assert trial.build is subjects_b1._build_b1_hourly_exit and trial.metric_keys == _B1_EXIT_METRIC_KEYS
+    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects_b1._b1_hourly_exit_verdict, _B1_EXIT_NO_VERDICT, None)
     assert (trial.family, trial.n_trials) == ("B1", 5)
     assert (preflight.name, preflight.intervals, preflight.assets, preflight.spec, preflight.seeds) == (
         "b1-hourly-channel-exits-preflight",
@@ -83,7 +83,7 @@ def test_the_b1_hourly_exit_subjects_declare_both_grids_the_specs_keys_and_seeds
         _B1_EXIT_SPEC,
         (42,),
     )
-    assert preflight.build is subjects._build_b1_hourly_exit_preflight
+    assert preflight.build is subjects_b1._build_b1_hourly_exit_preflight
     assert preflight.metric_keys == _B1_EXIT_PREFLIGHT_KEYS
     assert (preflight.verdict, preflight.no_verdict, preflight.incumbent, preflight.family, preflight.n_trials) == (None,) * 5
 
@@ -91,11 +91,11 @@ def test_the_b1_hourly_exit_subjects_declare_both_grids_the_specs_keys_and_seeds
 @pytest.mark.retired
 def test_the_b1_hourly_exit_dispersion_reads_records_45_46_48_and_49s_registered_sharpes_and_deflates_at_five_trials():
     assert (
-        subjects._B1_EXIT_RECORDED_PER_PERIOD_SHARPES
+        subjects_b1._B1_EXIT_RECORDED_PER_PERIOD_SHARPES
         == (0.02374, 0.02959, 0.030191886721210086, 0.03028127927651177)
         == tuple(_trials()[n]["metrics"]["per_period_sharpe_4h"] for n in (45, 46, 48, 49))
     )
-    assert expected_max_sharpe(subjects._B1_EXIT_N_TRIALS, 1.0) == 1.192594001014789
+    assert expected_max_sharpe(subjects_b1._B1_EXIT_N_TRIALS, 1.0) == 1.192594001014789
 
 
 # Adopting on every key the rule reads, while trading more than arm A, which it does not read; each row moves the keys it names.
@@ -142,7 +142,7 @@ _B1_EXIT_ADOPTING = {
     ],
 )
 def test_the_b1_hourly_exit_rule_maps_its_metrics_to_a_verdict_or_a_stop(change, verdict):
-    assert subjects._b1_hourly_exit_verdict({**_B1_EXIT_ADOPTING, **change}) == verdict
+    assert subjects_b1._b1_hourly_exit_verdict({**_B1_EXIT_ADOPTING, **change}) == verdict
 
 
 @pytest.mark.retired
@@ -154,7 +154,7 @@ def test_the_b1_hourly_exit_subject_registers_each_metric_from_its_own_call(tmp_
     root = _b1_hourly_exit_dataset(tmp_path)
     registry, ledger = tmp_path / "registry.jsonl", tmp_path / "ledger.jsonl"
     _anchor(monkeypatch, root, registry)
-    h4_ts, h4_prices, hourly = subjects._b1_hourly_rv_reads(
+    h4_ts, h4_prices, hourly = subjects_b1._b1_hourly_rv_reads(
         ObservedReader(root), "ohlc-test", None, None, False, subject="b1-hourly-channel-exits"
     )
     n = len(h4_ts) - 1
@@ -458,7 +458,7 @@ def test_b1_hourly_exit_refuses_a_build_whose_arm_a_never_trades_or_never_draws_
 @pytest.mark.parametrize("name", ["b1-hourly-channel-exits", "b1-hourly-channel-exits-preflight"])
 def test_a_b1_hourly_exit_build_without_an_exit_event_is_refused(tmp_path, monkeypatch, name):
     _anchor(monkeypatch, _b1_hourly_exit_dataset(tmp_path))
-    real = subjects.asset_directions_hourly_exit
+    real = asset_directions_hourly_exit
 
     def no_exits(*args, **kwargs):
         directions, events = real(*args, **kwargs)
