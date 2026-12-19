@@ -10,7 +10,7 @@ import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -349,33 +349,48 @@ def test_record34s_and_43s_builds_refuse_a_close_before_they_divide_by_it(tmp_pa
             rederive_record43_book(daily_ts, daily_prices, h4_ts, h4_prices, incumbent=None)
 
 
-def _book_daily_bar_moved(real: Callable) -> Callable:
-    """G1's spoil: the book built on the read's daily prices, returned with one bar of them moved."""
+def _book_figure_spoilt(position: int, spoil: Callable) -> Callable[[Callable], Callable]:
+    """A wrapper on `_crossfreq_book` returning its figure at `position` spoilt, the book built on the read's figures."""
 
-    def book(*args, **kwargs):
-        daily_ts, daily_prices, *rest = real(*args, **kwargs)
-        asset = next(iter(daily_prices))
-        closes = list(daily_prices[asset])
-        closes[-1] *= 1.01
-        return (daily_ts, daily_prices | {asset: closes}, *rest)
+    def wrap(real: Callable) -> Callable:
+        def book(*args, **kwargs):
+            figures = list(real(*args, **kwargs))
+            figures[position] = spoil(figures[position])
+            return tuple(figures)
 
-    return book
+        return book
+
+    return wrap
 
 
-def _book_asset_dropped(real: Callable) -> Callable:
-    """G2's spoil: an asset dropped from the book's targets, so the engine holds an EUR leg the book lacks."""
+def _book_result_spoilt(field: str, spoil: Callable) -> Callable[[Callable], Callable]:
+    return _book_figure_spoilt(4, lambda result: replace(result, **{field: spoil(getattr(result, field))}))
 
-    def book(*args, **kwargs):
-        *grids, result = real(*args, **kwargs)
-        dropped = next(iter(result.final_targets))
-        return (*grids, replace(result, final_targets={a: t for a, t in result.final_targets.items() if a != dropped}))
 
-    return book
+def _last_moved(values: list, move: Callable) -> list:
+    return [*values[:-1], move(values[-1])]
+
+
+def _stamp_moved(stamps: list[datetime]) -> list[datetime]:
+    return _last_moved(stamps, lambda stamp: stamp + timedelta(hours=1))
+
+
+def _first_asset_moved(prices: dict[str, list]) -> dict[str, list]:
+    asset = next(iter(prices))
+    return prices | {asset: _last_moved(prices[asset], lambda close: close * 1.01)}
+
+
+def _return_moved(net: list[float]) -> list[float]:
+    return _last_moved(net, lambda r: r + 1e-3)
+
+
+def _first_asset_dropped(targets: dict[str, list[float]]) -> dict[str, list[float]]:
+    """An asset dropped from the book's targets, so the engine holds an EUR leg the book lacks."""
+    dropped = next(iter(targets))
+    return {asset: weights for asset, weights in targets.items() if asset != dropped}
 
 
 def _engine_btc_leg_held(real: Callable) -> Callable:
-    """G4's spoil: an engine /BTC leg set non-zero at every row."""
-
     def expand(row: dict[str, float]) -> dict[str, float]:
         expanded = real(row)
         return expanded | {next(symbol for symbol in expanded if symbol.endswith("/BTC")): 0.1}
@@ -383,11 +398,20 @@ def _engine_btc_leg_held(real: Callable) -> Callable:
     return expand
 
 
-# Each gate's spoil, a wrapper on the name `_twelve_leg_identity` reads in `subjects_p1`.
-_GATE_SPOILS = {
-    "g1_grids": ("_crossfreq_book", _book_daily_bar_moved),
-    "g2_book": ("_crossfreq_book", _book_asset_dropped),
-    "g4_btc_legs_zero": ("_expand_to_basket", _engine_btc_leg_held),
+_GATES = ("g1_grids", "g2_book", "g4_btc_legs_zero")
+# Each spoil, one clause of its gate's conjunction moved alone: the gate, and the name `_twelve_leg_identity` reads in
+# `subjects_p1` with its wrapper.
+_SPOILS = {
+    "g1-daily_ts": ("g1_grids", "_crossfreq_book", _book_figure_spoilt(0, _stamp_moved)),
+    "g1-daily_prices": ("g1_grids", "_crossfreq_book", _book_figure_spoilt(1, _first_asset_moved)),
+    "g1-h4_ts": ("g1_grids", "_crossfreq_book", _book_figure_spoilt(2, _stamp_moved)),
+    "g1-h4_prices": ("g1_grids", "_crossfreq_book", _book_figure_spoilt(3, _first_asset_moved)),
+    "g2-governed_net": ("g2_book", "_crossfreq_book", _book_result_spoilt("governed_net", _return_moved)),
+    "g2-ungoverned_net": ("g2_book", "_crossfreq_book", _book_result_spoilt("ungoverned_net", _return_moved)),
+    "g2-eur_targets": ("g2_book", "_crossfreq_book", _book_result_spoilt("final_targets", _first_asset_dropped)),
+    "g2-cap_breach_bars": ("g2_book", "_crossfreq_book", _book_result_spoilt("cap_breach_bars", lambda n: n + 1)),
+    "g2-governor_engaged_bars": ("g2_book", "_crossfreq_book", _book_result_spoilt("governor_engaged_bars", lambda n: n + 1)),
+    "g4-btc_leg": ("g4_btc_legs_zero", "_expand_to_basket", _engine_btc_leg_held),
 }
 
 
@@ -400,22 +424,23 @@ def test_record47s_identity_compares_its_two_paths_at_the_column(tmp_path):
     # Neither path breaches a cap or engages the governor here, so a G2 that compared the counts with record 47's registered
     # ones would read 0.
     assert (identity["cap_breach_bars"], identity["governor_engaged_bars"]) == (0, 0)
-    flags = (*_GATE_SPOILS, "criterion_identity")
+    flags = (*_GATES, "criterion_identity")
     assert {key: identity[key] for key in flags} == dict.fromkeys(flags, 1)
     assert subjects_tier6.RULES[47](identity) == "adopt"
 
 
-@pytest.mark.parametrize("gate", sorted(_GATE_SPOILS))
-def test_record47s_word_rejects_when_one_gate_reads_0(tmp_path, monkeypatch, gate):
+@pytest.mark.parametrize("spoil", sorted(_SPOILS))
+def test_record47s_word_rejects_when_one_gate_reads_0(tmp_path, monkeypatch, spoil):
     root, _ = _twelve_symbol_series(tmp_path, subjects.SUBJECTS["record44-crossfreq"])
     _, _, keywords = ENTRY_POINTS[47]
-    name, spoil = _GATE_SPOILS[gate]
-    monkeypatch.setattr(subjects_p1, name, spoil(getattr(subjects_p1, name)))
+    gate, name, wrap = _SPOILS[spoil]
+    monkeypatch.setattr(subjects_p1, name, wrap(getattr(subjects_p1, name)))
 
     identity = _twelve_leg_identity(ObservedReader(root), "ohlc-test", **keywords())
 
-    # The nets are untouched, so the spoilt gate reads 0 by its own compare.
-    assert identity["governed_net_max_abs_diff_vs_record44"] == 0.0
-    assert {key: identity[key] for key in _GATE_SPOILS} == {key: int(key != gate) for key in _GATE_SPOILS}
+    # A net differs only under its own spoil, so every other spoilt gate reads 0 by its own compare.
+    nets = {net: identity[f"{net}_max_abs_diff_vs_record44"] > 0 for net in ("governed_net", "ungoverned_net")}
+    assert nets == {net: spoil == f"g2-{net}" for net in nets}
+    assert {key: identity[key] for key in _GATES} == {key: int(key != gate) for key in _GATES}
     assert identity["criterion_identity"] == 0
     assert subjects_tier6.RULES[47](identity) == "reject"
