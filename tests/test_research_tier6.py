@@ -276,7 +276,7 @@ _R1_T_LINE = 1.645
 _S1_BOUND = 1.2
 _RECORD33_BUDGET = 0.15
 _DD_AWARE_TOLERANCE, _DD_AWARE_MARGIN = 0.02, 0.015
-_RECORD47_SHARPE, _SHARPE_TOLERANCE = 1.5609, 5e-05
+_RECORD47_RETURNS, _RECORD47_SHARPE, _SHARPE_TOLERANCE = 27337, 1.5609, 5e-05
 
 
 def _over(line: float) -> float:
@@ -306,11 +306,10 @@ _SHARPE_PRIMARY_BASE = _BAR_ON | {
     "incumbent_trial43_maxdd": 0.20,
 }
 # Its drawdown-aware branch alone on, which reads no bar leg. The incumbent's Sharpe and the drawdown sit where the lines
-# computed here, `0.25 - 0.02` and `0.12 + 0.015`, are floats the comparison holds at: at 1.40 and at 0.15 they round one
-# ULP past it.
+# computed here, `0.20 - 0.02`, `0.20 + 0.02` and `0.12 + 0.015`, are floats the comparison holds at.
 _DD_AWARE_BASE = _BAR_ON | {
-    "ann_sharpe_noc": 0.24,
-    "incumbent_trial43_sharpe": 0.25,
+    "ann_sharpe_noc": 0.19,
+    "incumbent_trial43_sharpe": 0.20,
     "maxdd": 0.12,
     "incumbent_trial43_maxdd": 0.20,
 }
@@ -375,6 +374,12 @@ _TABLE: dict[int, list[tuple[dict, str | None, list[tuple[str, dict, str | None]
                     "criterion_dd_aware",
                     {"ann_sharpe_noc": _under(_DD_AWARE_BASE["incumbent_trial43_sharpe"] - _DD_AWARE_TOLERANCE)},
                     "reject",
+                ),
+                # Above the band's upper edge the Sharpe-primary holds, so the word stays.
+                (
+                    "criterion_dd_aware",
+                    {"ann_sharpe_noc": _over(_DD_AWARE_BASE["incumbent_trial43_sharpe"] + _DD_AWARE_TOLERANCE)},
+                    "adopt",
                 ),
                 *((leg, moved, "adopt") for leg, moved in _BAR_OFF),
             ],
@@ -474,7 +479,7 @@ _OFF: dict[str, dict] = {
     "leg_overlay_per_year": {"overlay_per_year": _NO_YEAR},
     "leg_reentered_per_year": {"reentered_per_year": _NO_YEAR},
     "leg_ratio_held_per_year": {"ratio_held_per_year": {"ETH/BTC": _NO_YEAR, "SOL/BTC": _NO_YEAR}},
-    "leg_registered_basis_returns": {"registered_basis_returns": 27336},
+    "leg_registered_basis_returns": {"registered_basis_returns": _RECORD47_RETURNS - 1},
     "leg_registered_basis_sharpe": {"registered_basis_sharpe": _RECORD47_SHARPE + _SHARPE_TOLERANCE},
     "leg_max_drawdown_primary": {"max_drawdown_primary": _over(_S1_BOUND * _S1_PASSING["arm_a_max_drawdown_primary"])},
     "leg_t_net": {"t_net": _R1_T_LINE},
@@ -489,6 +494,11 @@ _DRAWDOWN_CUT_OFF = {
 _OTHER_OFF = {
     "leg_turnover_b": {"turnover_a": _TURNOVER["turnover_b"]},
     "leg_max_drawdown_primary": {"arm_a_max_drawdown_primary": _under(_S1_PASSING["max_drawdown_primary"] / _S1_BOUND)},
+}
+# The two-sided legs, a band or an equality: their figure moved alone past the other edge.
+_OTHER_EDGE_OFF = {
+    "leg_registered_basis_returns": {"registered_basis_returns": _RECORD47_RETURNS + 1},
+    "leg_registered_basis_sharpe": {"registered_basis_sharpe": _RECORD47_SHARPE - _SHARPE_TOLERANCE},
 }
 
 
@@ -507,8 +517,9 @@ def _moves(record_id: int, base: dict, legs: tuple[str, ...], rule) -> list[tupl
     for leg in legs:
         moved = _DRAWDOWN_CUT_OFF[record_id] if leg == "leg_max_drawdown_reduction_pct" else _OFF[leg]
         cases.append((leg, moved, rule(base | moved)))
-        if leg in _OTHER_OFF:
-            cases.append((leg, _OTHER_OFF[leg], rule(base | _OTHER_OFF[leg])))
+        for other in (_OTHER_OFF, _OTHER_EDGE_OFF):
+            if leg in other:
+                cases.append((leg, other[leg], rule(base | other[leg])))
     return cases
 
 
@@ -530,7 +541,7 @@ def _flips(record_id: int) -> list[tuple[dict, str | None, list[tuple[str, dict,
 @pytest.mark.parametrize("record_id", _IDS)
 def test_each_leg_flips_alone_and_the_word_follows_the_rule_function(record_id):
     predicates = dict(LEGS[record_id])
-    flipped = set()
+    flipped, decided = set(), set()
     for index, (passing, word, cases) in enumerate(_flips(record_id)):
         assert RULES[record_id](passing) == word
         if record_id not in _TABLE:
@@ -540,18 +551,22 @@ def test_each_leg_flips_alone_and_the_word_follows_the_rule_function(record_id):
             assert predicates[leg](passing), leg
             assert not predicates[leg](passing | moved), (leg, moved)
             assert RULES[record_id](passing | moved) == moved_word, (leg, moved)
-            if record_id not in _TABLE:
-                # The word read off the record's own function, so a leg its rule does not decide on this base fails here.
-                assert moved_word != word, (leg, moved, word)
-            # A scalar moved to its line: one ULP back toward the base, the leg holds and the word is the base's, so the
-            # line is pinned from both sides. A dict, a 0/1 flag or an integer count has no ULP.
+            if moved_word != word:
+                decided.add(leg)
+            else:
+                # A table record's base may hold a leg its rule does not decide there, as record 44's bar on its
+                # drawdown-aware branch; every move of a function-ruled record decides.
+                assert record_id in _TABLE, (leg, moved, word)
+            # A float moved to its line: one ULP back toward the base, the leg holds and the word is the base's, so the
+            # line is pinned from both sides. A dict or a 0/1 flag has no ULP, and an integer moves by whole units:
+            # `registered_basis_returns`'s equality takes a move on each side of it.
             for key, figure in moved.items():
                 if isinstance(figure, float):
                     back = passing | {key: math.nextafter(figure, passing[key])}
                     assert predicates[leg](back), (leg, key, back[key])
                     assert RULES[record_id](back) == word, (leg, key, back[key])
             flipped.add(leg)
-    assert flipped == leg_keys(record_id)
+    assert flipped == decided == leg_keys(record_id)
     if record_id not in _TABLE:
         assert leg_keys(record_id) == set(_LEG_NAMES[record_id])
 
