@@ -155,7 +155,7 @@ def test_a_b3_overlay_subject_reads_through_trial_1s_reads_builds_its_own_inputs
     assert calls == [
         ("_b3_reads", (name, reader, "ohlc-test", window, True), {}),
         ("_b3_overlay_inputs", (reads,), {}),
-        (compute, (inputs,), {"n_trials": 3}),
+        (compute, (inputs,), {"n_trials": 3} | ({"cost_per_side": 0.006} if name == "b3-btc-overlay" else {})),
     ]
 
 

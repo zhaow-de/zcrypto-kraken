@@ -77,6 +77,7 @@ COVERED = {
     "test_research_b4_sol_noborrow_rolling.py": {"research", "liquidations"},
     "test_research_command.py": {"research", "liquidations"},
     "test_research_command_attempts.py": {"research", "liquidations"},
+    "test_research_cost_keywords.py": {"research", "liquidations"},
     "test_research_subjects_contract.py": {"research", "liquidations"},
     "test_research_p1_reprice.py": {"research"},
     "test_research_p1_revalidation.py": {"research"},

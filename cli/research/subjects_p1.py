@@ -9,7 +9,8 @@ from dataclasses import replace
 
 # Bound so the subject contract can patch it on this module; no build here reads it.
 from cli.alpha.killbar import a1_kill_bar
-from cli.portfolio.builder import build_combined_system
+from cli.portfolio.builder import CombinedSystemConfig, build_combined_system
+from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 from cli.portfolio.record44_legs import benchmark_4h_net_of_cost
 from cli.portfolio.repricing import METRIC_KEYS as REPRICING_KEYS
 from cli.portfolio.repricing import RepricingError, repricing_metrics, repricing_verdict
@@ -61,9 +62,11 @@ def _build_combined(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    config: CombinedSystemConfig = _RECORD33_CONFIG,
 ) -> dict:
     _, daily_prices = _capturing_union(reader, dataset, 1440, window, as_of, accept_holes)
-    result = build_combined_system(daily_prices, config=_RECORD33_CONFIG)
+    result = build_combined_system(daily_prices, config=config)
     return {
         "ann_sharpe_noc": sharpe(result.net_of_cost, periods_per_year=PPY_DAILY),
         "per_period_sharpe": sharpe(result.net_of_cost),
@@ -108,6 +111,9 @@ def _build_p1_reprice(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    basis: CrossfreqSystemConfig = _P1_REPRICE_CONFIG,
+    registered: CrossfreqSystemConfig = _RECORD44_CONFIG,
 ) -> dict:
     if window is not None:
         raise SubjectError(
@@ -117,8 +123,8 @@ def _build_p1_reprice(
     try:
         return repricing_metrics(
             *_crossfreq_inputs(reader, dataset, None, as_of, accept_holes),
-            registered=_RECORD44_CONFIG,
-            basis=_P1_REPRICE_CONFIG,
+            registered=registered,
+            basis=basis,
             n_trials=_P1_REPRICE_N_TRIALS,
         )
     except RepricingError as exc:

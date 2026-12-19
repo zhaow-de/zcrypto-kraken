@@ -78,7 +78,7 @@ def test_a_b3_slow_subject_reads_through_trial_1s_reads_builds_its_own_inputs_an
     assert calls == [
         ("_b3_reads", (name, reader, "ohlc-test", window, True), {}),
         ("_b3_slow_inputs", (reads,), {}),
-        (compute, (inputs,), {"n_trials": 2}),
+        (compute, (inputs,), {"n_trials": 2} | ({"cost_per_side": 0.006} if name == "b3-tilt-slow" else {})),
     ]
 
 

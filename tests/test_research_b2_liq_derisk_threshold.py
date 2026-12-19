@@ -69,7 +69,7 @@ def test_each_b2_liq_z3_subject_builds_on_the_specs_signal_threshold_and_count(m
     signal_key, threshold, count = _B2_LIQ_Z3[trial]
     compute = subjects_b2._b2_overlay_metrics if name == trial else subjects_b2._b2_overlay_preflight_metrics
     builds = []
-    _patching(monkeypatch, "_b2_overlay_build", lambda *arguments: builds.append(arguments) or {})
+    _patching(monkeypatch, "_b2_overlay_build", lambda *arguments, **costs: builds.append(arguments) or {})
     reader, window = object(), ("2024-01-01", "2024-06-30")
 
     subjects.SUBJECTS[name].build(reader, "ohlc-test", window, as_of="2026-10-03", accept_holes=True)

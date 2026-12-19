@@ -286,6 +286,7 @@ RESEARCH_TESTS = (
     "test_research_b4_ratio_legs.py",
     "test_research_b4_sol_noborrow_rolling.py",
     "test_research_command_attempts.py",
+    "test_research_cost_keywords.py",
     "test_research_subjects_contract.py",
     "test_research_p1_reprice.py",
     "test_research_p1_revalidation.py",
@@ -317,6 +318,7 @@ LIQUIDATIONS_TESTS = (
     "test_research_b4_sol_noborrow_rolling.py",
     "test_research_command.py",
     "test_research_command_attempts.py",
+    "test_research_cost_keywords.py",
     "test_research_subjects_contract.py",
 )
 

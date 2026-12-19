@@ -122,16 +122,16 @@ def _b4_engagement(inputs: _B4Inputs) -> dict:
     }
 
 
-def _b4_metrics(inputs: _B4Inputs, *, n_trials: int) -> dict:
+def _b4_metrics(inputs: _B4Inputs, *, n_trials: int, cost_per_side: float = _B2_COST_PER_SIDE) -> dict:
     close, start = inputs.close, min(inputs.first_weight.values())
     if len(close) - start < 2:
         raise ValidationError(
             f"{len(close) - start} of its return indices follow a ratio leg's first weight, and the head-to-head from it needs 2"
         )
-    net_b = _b4_net(inputs.arm_b, inputs.returns, stress=1.0)
-    net_b_x15 = _b4_net(inputs.arm_b, inputs.returns, stress=1.5)
-    net_t = _b4_net(inputs.no_borrow, inputs.returns, stress=1.0)
-    bar_a, net_a, bench = _b4_arm_a_bar(inputs, n_trials=n_trials)
+    net_b = _b4_net(inputs.arm_b, inputs.returns, stress=1.0, cost_per_side=cost_per_side)
+    net_b_x15 = _b4_net(inputs.arm_b, inputs.returns, stress=1.5, cost_per_side=cost_per_side)
+    net_t = _b4_net(inputs.no_borrow, inputs.returns, stress=1.0, cost_per_side=cost_per_side)
+    bar_a, net_a, bench = _b4_arm_a_bar(inputs, n_trials=n_trials, cost_per_side=cost_per_side)
     slices_b, slices_bench = calendar_year_slices(net_b, inputs.h4_ts), calendar_year_slices(bench, inputs.h4_ts)
     grid = {
         (block, seed): a1_kill_bar(
@@ -216,6 +216,7 @@ def _b4_build(
     window: tuple[str, str] | None,
     as_of: str | None,
     accept_holes: bool,
+    **costs,
 ) -> dict:
     if as_of is not None:
         raise SubjectError(
@@ -223,7 +224,7 @@ def _b4_build(
             "frozen --dataset"
         )
     try:
-        return compute(_b4_inputs(_b4_reads(subject, reader, dataset, window, accept_holes)), n_trials=_B4_N_TRIALS)
+        return compute(_b4_inputs(_b4_reads(subject, reader, dataset, window, accept_holes)), n_trials=_B4_N_TRIALS, **costs)
     except (AlphaError, BacktestError, BenchmarkError, FeatureError, RiskError, ValidationError) as exc:
         raise SubjectError(f"{_b2_over(subject, window)}: {exc}") from exc
 
@@ -234,8 +235,10 @@ def _build_b4_ratio_legs(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    cost_per_side: float = _B2_COST_PER_SIDE,
 ) -> dict:
-    return _b4_build("b4-ratio-legs", _b4_metrics, reader, dataset, window, as_of, accept_holes)
+    return _b4_build("b4-ratio-legs", _b4_metrics, reader, dataset, window, as_of, accept_holes, cost_per_side=cost_per_side)
 
 
 def _build_b4_ratio_legs_preflight(

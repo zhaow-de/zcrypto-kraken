@@ -190,10 +190,11 @@ def _b2_build(
     window: tuple[str, str] | None,
     as_of: str | None,
     accept_holes: bool,
+    **costs,
 ) -> dict:
     """Reads nothing past `_b2_inputs`, whose block the basis test pins as the trial's."""
     try:
-        return compute(_b2_inputs(reader, dataset, window, as_of, accept_holes, subject=subject))
+        return compute(_b2_inputs(reader, dataset, window, as_of, accept_holes, subject=subject), **costs)
     except (AlphaError, BacktestError, BenchmarkError, FeatureError, ValidationError) as exc:
         # `_b2_inputs` names a funding file's errors; any other a compute package raises, a bad close included, is named
         # as the window's.
@@ -368,8 +369,8 @@ def _b2_verdict(m: dict) -> str | None:
 _B2_FULL_N_TRIALS = 1  # docs/specs/00137 D10: fixed by the spec's hash; a different count is a new subject, never this one raised
 
 
-def _b2_full_arm_a_bar(inputs: _B2Inputs) -> tuple[dict, list[float], list[float]]:
-    cost = _B2_COST_PER_SIDE
+def _b2_full_arm_a_bar(inputs: _B2Inputs, *, cost_per_side: float = _B2_COST_PER_SIDE) -> tuple[dict, list[float], list[float]]:
+    cost = cost_per_side
     returns = _b2_returns(inputs.h4_prices)
     net_a = net_of_cost(inputs.arm_a, returns, cost_per_side=cost)
     net_a_x15 = net_of_cost(inputs.arm_a, returns, cost_per_side=1.5 * cost)
@@ -402,10 +403,10 @@ def _b2_full_engagement(inputs: _B2Inputs) -> dict:
     }
 
 
-def _b2_full_metrics(inputs: _B2Inputs) -> dict:
+def _b2_full_metrics(inputs: _B2Inputs, *, cost_per_side: float = _B2_COST_PER_SIDE) -> dict:
     arm_a, scales, close = inputs.arm_a, inputs.scales, inputs.close
     arm_b = scale_positions(arm_a, scales)
-    cost = _B2_COST_PER_SIDE
+    cost = cost_per_side
     returns = _b2_returns(inputs.h4_prices)
     net_a = net_of_cost(arm_a, returns, cost_per_side=cost)
     net_b = net_of_cost(arm_b, returns, cost_per_side=cost)
@@ -459,7 +460,7 @@ def _b2_full_metrics(inputs: _B2Inputs) -> dict:
         "passes": int(headline["passes"]),
         "decisive_start": _DECISIVE_START,
         "n_resamples": _N_RESAMPLES,
-        "arm_a_passes": int(_b2_full_arm_a_bar(inputs)[0]["passes"]),
+        "arm_a_passes": int(_b2_full_arm_a_bar(inputs, cost_per_side=cost_per_side)[0]["passes"]),
         **{f"spa_p_decisive_b{block}_s{seed}": result["spa_p_value"] for (block, seed), result in grid.items()},
         **head_to_head,
         "max_drawdown": drawdown_b,
@@ -503,13 +504,14 @@ def _b2_full_build(
     window: tuple[str, str] | None,
     as_of: str | None,
     accept_holes: bool,
+    **costs,
 ) -> dict:
     if as_of is not None:
         raise SubjectError(
             f"{subject} evaluates a frozen set's 4h series, never the rolling dataset as of a day: drop --as-of and pass a "
             "frozen --dataset"
         )
-    return _b2_build(subject, compute, reader, dataset, window, None, accept_holes)
+    return _b2_build(subject, compute, reader, dataset, window, None, accept_holes, **costs)
 
 
 def _build_b2_funding_derisk_full(
@@ -518,8 +520,12 @@ def _build_b2_funding_derisk_full(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    cost_per_side: float = _B2_COST_PER_SIDE,
 ) -> dict:
-    return _b2_full_build("b2-funding-derisk-full", _b2_full_metrics, reader, dataset, window, as_of, accept_holes)
+    return _b2_full_build(
+        "b2-funding-derisk-full", _b2_full_metrics, reader, dataset, window, as_of, accept_holes, cost_per_side=cost_per_side
+    )
 
 
 def _build_b2_funding_derisk_full_preflight(
@@ -677,8 +683,10 @@ def _b2_overlay_start(inputs: _B2OverlayInputs) -> int:
     return next((k for k in range(len(inputs.close)) if all(signal[a][k] is not None for a in _ASSETS)), len(inputs.close))
 
 
-def _b2_overlay_arm_a_bar(inputs: _B2OverlayInputs, *, n_trials: int) -> tuple[dict, list[float], list[float]]:
-    cost = _B2_COST_PER_SIDE
+def _b2_overlay_arm_a_bar(
+    inputs: _B2OverlayInputs, *, n_trials: int, cost_per_side: float = _B2_COST_PER_SIDE
+) -> tuple[dict, list[float], list[float]]:
+    cost = cost_per_side
     returns = _b2_returns(inputs.h4_prices)
     net_a = net_of_cost(inputs.arm_a, returns, cost_per_side=cost)
     net_a_x15 = net_of_cost(inputs.arm_a, returns, cost_per_side=1.5 * cost)
@@ -713,7 +721,9 @@ def _b2_overlay_engagement(inputs: _B2OverlayInputs, signal_key: str) -> dict:
     }
 
 
-def _b2_overlay_metrics(inputs: _B2OverlayInputs, *, signal_key: str, n_trials: int) -> dict:
+def _b2_overlay_metrics(
+    inputs: _B2OverlayInputs, *, signal_key: str, n_trials: int, cost_per_side: float = _B2_COST_PER_SIDE
+) -> dict:
     arm_a, scales, close = inputs.arm_a, inputs.scales, inputs.close
     start = _b2_overlay_start(inputs)
     if len(close) - start < 2:
@@ -722,7 +732,7 @@ def _b2_overlay_metrics(inputs: _B2OverlayInputs, *, signal_key: str, n_trials: 
             "signal's own start needs 2"
         )
     arm_b = scale_positions(arm_a, scales)
-    cost = _B2_COST_PER_SIDE
+    cost = cost_per_side
     returns = _b2_returns(inputs.h4_prices)
     net_a = net_of_cost(arm_a, returns, cost_per_side=cost)
     net_b = net_of_cost(arm_b, returns, cost_per_side=cost)
@@ -776,7 +786,7 @@ def _b2_overlay_metrics(inputs: _B2OverlayInputs, *, signal_key: str, n_trials: 
         "passes": int(headline["passes"]),
         "decisive_start": _DECISIVE_START,
         "n_resamples": _N_RESAMPLES,
-        "arm_a_passes": int(_b2_overlay_arm_a_bar(inputs, n_trials=n_trials)[0]["passes"]),
+        "arm_a_passes": int(_b2_overlay_arm_a_bar(inputs, n_trials=n_trials, cost_per_side=cost_per_side)[0]["passes"]),
         **{f"spa_p_decisive_b{block}_s{seed}": result["spa_p_value"] for (block, seed), result in grid.items()},
         **head_to_head,
         "max_drawdown": drawdown_b,
@@ -823,6 +833,7 @@ def _b2_overlay_build(
     window: tuple[str, str] | None,
     as_of: str | None,
     accept_holes: bool,
+    **costs,
 ) -> dict:
     if as_of is not None:
         raise SubjectError(
@@ -831,7 +842,7 @@ def _b2_overlay_build(
         )
     try:
         inputs = _b2_overlay_inputs(subject, read_signal, threshold, reader, dataset, window, accept_holes)
-        return compute(inputs, signal_key=signal_key, n_trials=n_trials)
+        return compute(inputs, signal_key=signal_key, n_trials=n_trials, **costs)
     except (AlphaError, BacktestError, BenchmarkError, FeatureError, ValidationError) as exc:
         raise SubjectError(f"{_b2_over(subject, window)}: {exc}") from exc
 
@@ -842,6 +853,8 @@ def _build_b2_oi_derisk(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    cost_per_side: float = _B2_COST_PER_SIDE,
 ) -> dict:
     return _b2_overlay_build(
         "b2-oi-derisk",
@@ -855,6 +868,7 @@ def _build_b2_oi_derisk(
         window,
         as_of,
         accept_holes,
+        cost_per_side=cost_per_side,
     )
 
 
@@ -886,6 +900,8 @@ def _build_b2_ratio_derisk(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    cost_per_side: float = _B2_COST_PER_SIDE,
 ) -> dict:
     return _b2_overlay_build(
         "b2-ratio-derisk",
@@ -899,6 +915,7 @@ def _build_b2_ratio_derisk(
         window,
         as_of,
         accept_holes,
+        cost_per_side=cost_per_side,
     )
 
 
@@ -930,6 +947,8 @@ def _build_b2_liq_derisk(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    cost_per_side: float = _B2_COST_PER_SIDE,
 ) -> dict:
     return _b2_overlay_build(
         "b2-liq-derisk",
@@ -943,6 +962,7 @@ def _build_b2_liq_derisk(
         window,
         as_of,
         accept_holes,
+        cost_per_side=cost_per_side,
     )
 
 
@@ -1011,6 +1031,8 @@ def _build_b2_liq_z3_derisk(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    cost_per_side: float = _B2_COST_PER_SIDE,
 ) -> dict:
     return _b2_overlay_build(
         "b2-liq-z3-derisk",
@@ -1024,6 +1046,7 @@ def _build_b2_liq_z3_derisk(
         window,
         as_of,
         accept_holes,
+        cost_per_side=cost_per_side,
     )
 
 
@@ -1156,7 +1179,9 @@ def _b2_reentry_engagement(inputs: _B2ReentryInputs, signal_key: str) -> dict:
     }
 
 
-def _b2_reentry_metrics(inputs: _B2ReentryInputs, *, signal_key: str, n_trials: int) -> dict:
+def _b2_reentry_metrics(
+    inputs: _B2ReentryInputs, *, signal_key: str, n_trials: int, cost_per_side: float = _B2_COST_PER_SIDE
+) -> dict:
     """`_b2_overlay_metrics`' body with arm B the re-entry's positions, the read's start the re-entry's and the
     engagement the re-entered stamps (docs/specs/00139 D6)."""
     arm_a, arm_b, close = inputs.arm_a, inputs.arm_b, inputs.close
@@ -1166,7 +1191,7 @@ def _b2_reentry_metrics(inputs: _B2ReentryInputs, *, signal_key: str, n_trials: 
             f"{len(close) - start} of its return indices lie from the read's start, every asset's {signal_key} held and 2021 "
             "begun, and the head-to-head from it needs 2"
         )
-    cost = _B2_COST_PER_SIDE
+    cost = cost_per_side
     returns = _b2_returns(inputs.h4_prices)
     net_a = net_of_cost(arm_a, returns, cost_per_side=cost)
     net_b = net_of_cost(arm_b, returns, cost_per_side=cost)
@@ -1220,7 +1245,7 @@ def _b2_reentry_metrics(inputs: _B2ReentryInputs, *, signal_key: str, n_trials: 
         "passes": int(headline["passes"]),
         "decisive_start": _DECISIVE_START,
         "n_resamples": _N_RESAMPLES,
-        "arm_a_passes": int(_b2_overlay_arm_a_bar(inputs, n_trials=n_trials)[0]["passes"]),
+        "arm_a_passes": int(_b2_overlay_arm_a_bar(inputs, n_trials=n_trials, cost_per_side=cost_per_side)[0]["passes"]),
         **{f"spa_p_decisive_b{block}_s{seed}": result["spa_p_value"] for (block, seed), result in grid.items()},
         **head_to_head,
         "max_drawdown": drawdown_b,
@@ -1269,6 +1294,7 @@ def _b2_reentry_build(
     window: tuple[str, str] | None,
     as_of: str | None,
     accept_holes: bool,
+    **costs,
 ) -> dict:
     if as_of is not None:
         raise SubjectError(
@@ -1277,7 +1303,7 @@ def _b2_reentry_build(
         )
     try:
         inputs = _b2_reentry_inputs(subject, read_signal, fire, hold, threshold, reader, dataset, window, accept_holes)
-        return compute(inputs, signal_key=signal_key, n_trials=n_trials)
+        return compute(inputs, signal_key=signal_key, n_trials=n_trials, **costs)
     except (AlphaError, BacktestError, BenchmarkError, FeatureError, ValidationError) as exc:
         raise SubjectError(f"{_b2_over(subject, window)}: {exc}") from exc
 
@@ -1288,6 +1314,8 @@ def _build_b2_liq_reentry(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    cost_per_side: float = _B2_COST_PER_SIDE,
 ) -> dict:
     return _b2_reentry_build(
         "b2-liq-reentry",
@@ -1303,6 +1331,7 @@ def _build_b2_liq_reentry(
         window,
         as_of,
         accept_holes,
+        cost_per_side=cost_per_side,
     )
 
 
@@ -1336,6 +1365,8 @@ def _build_b2_funding_reentry(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    cost_per_side: float = _B2_COST_PER_SIDE,
 ) -> dict:
     return _b2_reentry_build(
         "b2-funding-reentry",
@@ -1351,6 +1382,7 @@ def _build_b2_funding_reentry(
         window,
         as_of,
         accept_holes,
+        cost_per_side=cost_per_side,
     )
 
 

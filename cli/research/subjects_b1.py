@@ -120,6 +120,7 @@ def _b1_metrics(
     m15: dict[str, tuple[list[datetime], list[float]]] | None,
     *,
     n_trials: int,
+    cost_per_side: float = _B1_COST_PER_SIDE,
 ) -> dict:
     n = len(h4_ts) - 1
     fed = _ffill_btc(h4_prices)
@@ -139,7 +140,7 @@ def _b1_metrics(
     ]
     arm_a = {a: [statistics.mean(arm[a][k] for arm in arms) for k in range(n)] for a in _ASSETS}
     returns = {a: _asset_returns(fed[a]) for a in _ASSETS}
-    cost = _B1_COST_PER_SIDE
+    cost = cost_per_side
     net_a = net_of_cost(arm_a, returns, cost_per_side=cost)
     config = B1Config()
     gates = seasonality_gates(net_a, h4_ts, config=config)
@@ -218,12 +219,14 @@ def _b1_build(
     window: tuple[str, str] | None,
     as_of: str | None,
     accept_holes: bool,
+    *,
+    cost_per_side: float = _B1_COST_PER_SIDE,
 ) -> dict:
     h4_ts, h4_prices = _capturing_union(reader, dataset, 240, window, as_of, accept_holes)
     _b1_refuse_window(subject, h4_ts, window)
     m15 = _b1_m15(reader) if conditioning else None
     try:
-        return _b1_metrics(h4_ts, h4_prices, m15, n_trials=1 if conditioning else 2)
+        return _b1_metrics(h4_ts, h4_prices, m15, n_trials=1 if conditioning else 2, cost_per_side=cost_per_side)
     except (AlphaError, BacktestError, BenchmarkError, FeatureError, ValidationError) as exc:
         # The scaler's extent check (docs/specs/00045 F8) and a bad close among them, named as the window's.
         reason = str(exc).replace(
@@ -239,8 +242,10 @@ def _build_b1_conditioning(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    cost_per_side: float = _B1_COST_PER_SIDE,
 ) -> dict:
-    return _b1_build("b1-conditioning", True, reader, dataset, window, as_of, accept_holes)
+    return _b1_build("b1-conditioning", True, reader, dataset, window, as_of, accept_holes, cost_per_side=cost_per_side)
 
 
 def _build_b1_window_only(
@@ -249,8 +254,10 @@ def _build_b1_window_only(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    cost_per_side: float = _B1_COST_PER_SIDE,
 ) -> dict:
-    return _b1_build("b1-window-only", False, reader, dataset, window, as_of, accept_holes)
+    return _b1_build("b1-window-only", False, reader, dataset, window, as_of, accept_holes, cost_per_side=cost_per_side)
 
 
 # Records 45 and 46's metric keys (docs/specs/00130 D3).
@@ -378,12 +385,14 @@ def _b1_hourly_rv_inputs(reads: _B1HourlyRVReads) -> _B1HourlyRVInputs:
     return _B1HourlyRVInputs(h4_ts, h4_prices, hourly, fed, returns, weights_a, weights_b, arm_a)
 
 
-def _b1_hourly_rv_arm_a(inputs: _B1HourlyRVInputs) -> tuple[dict, float, list[float], list[float]]:
+def _b1_hourly_rv_arm_a(
+    inputs: _B1HourlyRVInputs, *, cost_per_side: float = _B1_COST_PER_SIDE
+) -> tuple[dict, float, list[float], list[float]]:
     """Arm A's bar at the family's dispersion with arm A standing as its third Sharpe (D6), which the pre-flight reads
     before arm B's Sharpe exists."""
-    net_a = net_of_cost(inputs.arm_a, inputs.returns, cost_per_side=_B1_COST_PER_SIDE)
-    net_a_x15 = net_of_cost(inputs.arm_a, inputs.returns, cost_per_side=1.5 * _B1_COST_PER_SIDE)
-    bench = benchmark_4h_net_of_cost(inputs.h4_prices, cost_per_side=_B1_COST_PER_SIDE)
+    net_a = net_of_cost(inputs.arm_a, inputs.returns, cost_per_side=cost_per_side)
+    net_a_x15 = net_of_cost(inputs.arm_a, inputs.returns, cost_per_side=1.5 * cost_per_side)
+    bench = benchmark_4h_net_of_cost(inputs.h4_prices, cost_per_side=cost_per_side)
     arm_a_var_trials = statistics.variance([*_B1_RECORDED_PER_PERIOD_SHARPES, sharpe(net_a)])
     bar = a1_kill_bar(
         net_a,
@@ -401,7 +410,7 @@ def _b1_hourly_rv_arm_a(inputs: _B1HourlyRVInputs) -> tuple[dict, float, list[fl
     return bar, arm_a_var_trials, net_a, bench
 
 
-def _b1_hourly_rv_metrics(inputs: _B1HourlyRVInputs) -> dict:
+def _b1_hourly_rv_metrics(inputs: _B1HourlyRVInputs, *, cost_per_side: float = _B1_COST_PER_SIDE) -> dict:
     h4_ts, fed, returns, arm_a = inputs.h4_ts, inputs.fed, inputs.returns, inputs.arm_a
     weights_a, weights_b = inputs.weights_a, inputs.weights_b
     n = len(h4_ts) - 1
@@ -412,7 +421,7 @@ def _b1_hourly_rv_metrics(inputs: _B1HourlyRVInputs) -> dict:
             f"turnover_a is {turnover_a} and weight_tv_a is {weight_tv_a}, and turnover_reduction_pct and weight_tv_ratio "
             "divide by them"
         )
-    arm_a_bar, arm_a_var_trials, net_a, bench = _b1_hourly_rv_arm_a(inputs)
+    arm_a_bar, arm_a_var_trials, net_a, bench = _b1_hourly_rv_arm_a(inputs, cost_per_side=cost_per_side)
     arms = []
     for lookbacks, target_vol in _B1_A2_ARMS:
         config = A2Config(
@@ -425,8 +434,8 @@ def _b1_hourly_rv_metrics(inputs: _B1HourlyRVInputs) -> dict:
         )
         arms.append(a2_positions_with_weights(fed, weights_b, config=config))
     arm_b = {a: [statistics.mean(arm[a][k] for arm in arms) for k in range(n)] for a in _ASSETS}
-    net_b = net_of_cost(arm_b, returns, cost_per_side=_B1_COST_PER_SIDE)
-    net_b_x15 = net_of_cost(arm_b, returns, cost_per_side=1.5 * _B1_COST_PER_SIDE)
+    net_b = net_of_cost(arm_b, returns, cost_per_side=cost_per_side)
+    net_b_x15 = net_of_cost(arm_b, returns, cost_per_side=1.5 * cost_per_side)
     per_period_sharpe_4h = sharpe(net_b)
     var_trials = statistics.variance([*_B1_RECORDED_PER_PERIOD_SHARPES, per_period_sharpe_4h])
     bar = a1_kill_bar(
@@ -479,8 +488,8 @@ def _b1_hourly_rv_metrics(inputs: _B1HourlyRVInputs) -> dict:
         "head_to_head_spa_p_2016": from_2016["spa_p_value"],
         "max_drawdown": max_drawdown(net_b),
         "arm_a_max_drawdown": max_drawdown(net_a),
-        "spot_drag_pct_yr": turnover_b / n * _B1_COST_PER_SIDE * PPY_4H,
-        "arm_a_spot_drag_pct_yr": turnover_a / n * _B1_COST_PER_SIDE * PPY_4H,
+        "spot_drag_pct_yr": turnover_b / n * cost_per_side * PPY_4H,
+        "arm_a_spot_drag_pct_yr": turnover_a / n * cost_per_side * PPY_4H,
         "turnover_a": turnover_a,
         "turnover_b": turnover_b,
         "turnover_reduction_pct": 100 * (turnover_a - turnover_b) / turnover_a,
@@ -521,10 +530,11 @@ def _b1_hourly_rv_build(
     window: tuple[str, str] | None,
     as_of: str | None,
     accept_holes: bool,
+    **costs,
 ) -> dict:
     reads = _b1_hourly_rv_reads(reader, dataset, window, as_of, accept_holes, subject=subject)
     try:
-        return compute(_b1_hourly_rv_inputs(reads))
+        return compute(_b1_hourly_rv_inputs(reads), **costs)
     except (AlphaError, BacktestError, BenchmarkError, FeatureError, ValidationError) as exc:
         # A bad close, an hourly series the weights refuse and a book that never trades among them, named as the window's.
         raise SubjectError(f"{_b2_over(subject, window)}: {exc}") from exc
@@ -536,8 +546,12 @@ def _build_b1_hourly_rv(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    cost_per_side: float = _B1_COST_PER_SIDE,
 ) -> dict:
-    return _b1_hourly_rv_build("b1-hourly-rv", _b1_hourly_rv_metrics, reader, dataset, window, as_of, accept_holes)
+    return _b1_hourly_rv_build(
+        "b1-hourly-rv", _b1_hourly_rv_metrics, reader, dataset, window, as_of, accept_holes, cost_per_side=cost_per_side
+    )
 
 
 def _build_b1_hourly_rv_preflight(
@@ -726,12 +740,14 @@ def _b1_volume_inputs(reads: _B1VolumeReads) -> _B1VolumeInputs:
     )
 
 
-def _b1_volume_arm_a(inputs: _B1VolumeInputs) -> tuple[dict, float, list[float], list[float]]:
+def _b1_volume_arm_a(
+    inputs: _B1VolumeInputs, *, cost_per_side: float = _B1_COST_PER_SIDE
+) -> tuple[dict, float, list[float], list[float]]:
     """Arm A's bar at the family's dispersion with arm A standing as its fourth Sharpe (D7), which the pre-flight reads
     before arm B's Sharpe exists."""
-    net_a = net_of_cost(inputs.arm_a, inputs.returns, cost_per_side=_B1_COST_PER_SIDE)
-    net_a_x15 = net_of_cost(inputs.arm_a, inputs.returns, cost_per_side=1.5 * _B1_COST_PER_SIDE)
-    bench = benchmark_4h_net_of_cost(inputs.h4_prices, cost_per_side=_B1_COST_PER_SIDE)
+    net_a = net_of_cost(inputs.arm_a, inputs.returns, cost_per_side=cost_per_side)
+    net_a_x15 = net_of_cost(inputs.arm_a, inputs.returns, cost_per_side=1.5 * cost_per_side)
+    bench = benchmark_4h_net_of_cost(inputs.h4_prices, cost_per_side=cost_per_side)
     arm_a_var_trials = statistics.variance([*_B1_VOLUME_RECORDED_PER_PERIOD_SHARPES, sharpe(net_a)])
     bar = a1_kill_bar(
         net_a,
@@ -773,7 +789,7 @@ def _b1_volume_engagement(inputs: _B1VolumeInputs) -> dict:
     }
 
 
-def _b1_volume_metrics(inputs: _B1VolumeInputs) -> dict:
+def _b1_volume_metrics(inputs: _B1VolumeInputs, *, cost_per_side: float = _B1_COST_PER_SIDE) -> dict:
     h4_ts, returns, arm_a = inputs.h4_ts, inputs.returns, inputs.arm_a
     weights_a, vt_a, directions_b = inputs.weights_a, inputs.vt_a, inputs.directions_b
     n = len(h4_ts) - 1
@@ -782,12 +798,12 @@ def _b1_volume_metrics(inputs: _B1VolumeInputs) -> dict:
     if turnover_a == 0:
         raise ValidationError(f"turnover_a is {turnover_a}, and turnover_reduction_pct divides by it")
     engagement = _b1_volume_engagement(inputs)
-    arm_a_bar, arm_a_var_trials, net_a, bench = _b1_volume_arm_a(inputs)
+    arm_a_bar, arm_a_var_trials, net_a, bench = _b1_volume_arm_a(inputs, cost_per_side=cost_per_side)
     # Arm A's weights and each arm's own vol scalar on arm B's confirmed directions (D1).
     arms = [a2_positions_on_directions(weights_a, directions_b[i], vt_a[i]) for i in range(len(_B1_A2_ARMS))]
     arm_b = {a: [statistics.mean(arm[a][k] for arm in arms) for k in range(n)] for a in _ASSETS}
-    net_b = net_of_cost(arm_b, returns, cost_per_side=_B1_COST_PER_SIDE)
-    net_b_x15 = net_of_cost(arm_b, returns, cost_per_side=1.5 * _B1_COST_PER_SIDE)
+    net_b = net_of_cost(arm_b, returns, cost_per_side=cost_per_side)
+    net_b_x15 = net_of_cost(arm_b, returns, cost_per_side=1.5 * cost_per_side)
     per_period_sharpe_4h = sharpe(net_b)
     var_trials = statistics.variance([*_B1_VOLUME_RECORDED_PER_PERIOD_SHARPES, per_period_sharpe_4h])
     bar = a1_kill_bar(
@@ -840,8 +856,8 @@ def _b1_volume_metrics(inputs: _B1VolumeInputs) -> dict:
         "head_to_head_spa_p_2016": from_2016["spa_p_value"],
         "max_drawdown": max_drawdown(net_b),
         "arm_a_max_drawdown": max_drawdown(net_a),
-        "spot_drag_pct_yr": turnover_b / n * _B1_COST_PER_SIDE * PPY_4H,
-        "arm_a_spot_drag_pct_yr": turnover_a / n * _B1_COST_PER_SIDE * PPY_4H,
+        "spot_drag_pct_yr": turnover_b / n * cost_per_side * PPY_4H,
+        "arm_a_spot_drag_pct_yr": turnover_a / n * cost_per_side * PPY_4H,
         "turnover_a": turnover_a,
         "turnover_b": turnover_b,
         "turnover_reduction_pct": 100 * (turnover_a - turnover_b) / turnover_a,
@@ -879,10 +895,11 @@ def _b1_volume_build(
     window: tuple[str, str] | None,
     as_of: str | None,
     accept_holes: bool,
+    **costs,
 ) -> dict:
     reads = _b1_volume_reads(reader, dataset, window, as_of, accept_holes, subject=subject)
     try:
-        return compute(_b1_volume_inputs(reads))
+        return compute(_b1_volume_inputs(reads), **costs)
     except (AlphaError, BacktestError, BenchmarkError, FeatureError, ValidationError) as exc:
         # A bad close or volume, a book that never trades and a build with no entry event among them, named as the window's.
         raise SubjectError(f"{_b2_over(subject, window)}: {exc}") from exc
@@ -894,8 +911,12 @@ def _build_b1_volume_confirmation(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    cost_per_side: float = _B1_COST_PER_SIDE,
 ) -> dict:
-    return _b1_volume_build("b1-volume-confirmation", _b1_volume_metrics, reader, dataset, window, as_of, accept_holes)
+    return _b1_volume_build(
+        "b1-volume-confirmation", _b1_volume_metrics, reader, dataset, window, as_of, accept_holes, cost_per_side=cost_per_side
+    )
 
 
 def _build_b1_volume_confirmation_preflight(
@@ -1056,12 +1077,14 @@ def _b1_hourly_exit_inputs(reads: _B1HourlyRVReads) -> _B1HourlyExitInputs:
     )
 
 
-def _b1_hourly_exit_arm_a(inputs: _B1HourlyExitInputs) -> tuple[dict, float, list[float], list[float]]:
+def _b1_hourly_exit_arm_a(
+    inputs: _B1HourlyExitInputs, *, cost_per_side: float = _B1_COST_PER_SIDE
+) -> tuple[dict, float, list[float], list[float]]:
     """Arm A's bar at the family's dispersion with arm A standing as its fifth Sharpe (D7), which the pre-flight reads
     before arm B's Sharpe exists."""
-    net_a = net_of_cost(inputs.arm_a, inputs.returns, cost_per_side=_B1_COST_PER_SIDE)
-    net_a_x15 = net_of_cost(inputs.arm_a, inputs.returns, cost_per_side=1.5 * _B1_COST_PER_SIDE)
-    bench = benchmark_4h_net_of_cost(inputs.h4_prices, cost_per_side=_B1_COST_PER_SIDE)
+    net_a = net_of_cost(inputs.arm_a, inputs.returns, cost_per_side=cost_per_side)
+    net_a_x15 = net_of_cost(inputs.arm_a, inputs.returns, cost_per_side=1.5 * cost_per_side)
+    bench = benchmark_4h_net_of_cost(inputs.h4_prices, cost_per_side=cost_per_side)
     arm_a_var_trials = statistics.variance([*_B1_EXIT_RECORDED_PER_PERIOD_SHARPES, sharpe(net_a)])
     bar = a1_kill_bar(
         net_a,
@@ -1104,25 +1127,25 @@ def _b1_hourly_exit_engagement(inputs: _B1HourlyExitInputs) -> dict:
     }
 
 
-def _b1_hourly_exit_metrics(inputs: _B1HourlyExitInputs) -> dict:
+def _b1_hourly_exit_metrics(inputs: _B1HourlyExitInputs, *, cost_per_side: float = _B1_COST_PER_SIDE) -> dict:
     h4_ts, arm_a = inputs.h4_ts, inputs.arm_a
     n = len(h4_ts) - 1
     # Before the bars: on a book that never trades, `sharpe(net_a)` would refuse first and this refusal would never fire;
     # the drawdown is read off its own `net_of_cost`, so neither refusal waits on a kill bar.
     turnover_a = book_turnover(arm_a)
-    drawdown_a = max_drawdown(net_of_cost(arm_a, inputs.returns, cost_per_side=_B1_COST_PER_SIDE))
+    drawdown_a = max_drawdown(net_of_cost(arm_a, inputs.returns, cost_per_side=cost_per_side))
     if turnover_a == 0 or drawdown_a == 0:
         raise ValidationError(
             f"turnover_a is {turnover_a} and arm_a_max_drawdown is {drawdown_a}, and turnover_reduction_pct and "
             "max_drawdown_reduction_pct divide by them"
         )
     engagement = _b1_hourly_exit_engagement(inputs)
-    arm_a_bar, arm_a_var_trials, net_a, bench = _b1_hourly_exit_arm_a(inputs)
+    arm_a_bar, arm_a_var_trials, net_a, bench = _b1_hourly_exit_arm_a(inputs, cost_per_side=cost_per_side)
     # Arm A's weights and each arm's own vol scalar on arm B's slot directions (D1).
     arms = [a2_slot_positions(inputs.weights_a, inputs.directions_b[i], inputs.vt_a[i]) for i in range(len(_B1_A2_ARMS))]
     arm_b = {a: [tuple(statistics.mean(arm[a][k][i] for arm in arms) for i in range(4)) for k in range(n)] for a in _ASSETS}
-    net_b = net_of_cost_hourly(arm_b, inputs.paths, cost_per_side=_B1_COST_PER_SIDE)
-    net_b_x15 = net_of_cost_hourly(arm_b, inputs.paths, cost_per_side=1.5 * _B1_COST_PER_SIDE)
+    net_b = net_of_cost_hourly(arm_b, inputs.paths, cost_per_side=cost_per_side)
+    net_b_x15 = net_of_cost_hourly(arm_b, inputs.paths, cost_per_side=1.5 * cost_per_side)
     per_period_sharpe_4h = sharpe(net_b)
     var_trials = statistics.variance([*_B1_EXIT_RECORDED_PER_PERIOD_SHARPES, per_period_sharpe_4h])
     bar = a1_kill_bar(
@@ -1178,8 +1201,8 @@ def _b1_hourly_exit_metrics(inputs: _B1HourlyExitInputs) -> dict:
         "max_drawdown": drawdown_b,
         "arm_a_max_drawdown": drawdown_a,
         "max_drawdown_reduction_pct": 100 * (drawdown_a - drawdown_b) / drawdown_a,
-        "spot_drag_pct_yr": turnover_b / n * _B1_COST_PER_SIDE * PPY_4H,
-        "arm_a_spot_drag_pct_yr": turnover_a / n * _B1_COST_PER_SIDE * PPY_4H,
+        "spot_drag_pct_yr": turnover_b / n * cost_per_side * PPY_4H,
+        "arm_a_spot_drag_pct_yr": turnover_a / n * cost_per_side * PPY_4H,
         "turnover_a": turnover_a,
         "turnover_b": turnover_b,
         "turnover_b_intra": intra_turnover(arm_b),
@@ -1218,10 +1241,11 @@ def _b1_hourly_exit_build(
     window: tuple[str, str] | None,
     as_of: str | None,
     accept_holes: bool,
+    **costs,
 ) -> dict:
     reads = _b1_hourly_rv_reads(reader, dataset, window, as_of, accept_holes, subject=subject)
     try:
-        return compute(_b1_hourly_exit_inputs(reads))
+        return compute(_b1_hourly_exit_inputs(reads), **costs)
     except (AlphaError, BacktestError, BenchmarkError, FeatureError, ValidationError) as exc:
         raise SubjectError(f"{_b2_over(subject, window)}: {exc}") from exc
 
@@ -1232,8 +1256,19 @@ def _build_b1_hourly_exit(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    cost_per_side: float = _B1_COST_PER_SIDE,
 ) -> dict:
-    return _b1_hourly_exit_build("b1-hourly-channel-exits", _b1_hourly_exit_metrics, reader, dataset, window, as_of, accept_holes)
+    return _b1_hourly_exit_build(
+        "b1-hourly-channel-exits",
+        _b1_hourly_exit_metrics,
+        reader,
+        dataset,
+        window,
+        as_of,
+        accept_holes,
+        cost_per_side=cost_per_side,
+    )
 
 
 def _build_b1_hourly_exit_preflight(

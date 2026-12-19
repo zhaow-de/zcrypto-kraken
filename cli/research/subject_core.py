@@ -138,9 +138,11 @@ def _crossfreq_book(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    config: CrossfreqSystemConfig = _RECORD44_CONFIG,
 ) -> tuple[list[datetime], dict[str, list[float | None]], list[datetime], dict[str, list[float | None]], CrossfreqSystemResult]:
     daily_ts, daily_prices, h4_ts, h4_prices = _crossfreq_inputs(reader, dataset, window, as_of, accept_holes)
-    result = build_crossfreq_system_fast(daily_prices, daily_ts, h4_prices, h4_ts, config=_RECORD44_CONFIG)
+    result = build_crossfreq_system_fast(daily_prices, daily_ts, h4_prices, h4_ts, config=config)
     return daily_ts, daily_prices, h4_ts, h4_prices, result
 
 
@@ -217,17 +219,25 @@ def _b4_shortfall(positions: dict[str, list[float]]) -> list[float]:
     return quote_shortfall(base_exposures(positions, _B4_LEGS), "BTC")
 
 
-def _b4_net(positions: dict[str, list[float]], returns: dict[str, list[float | None]], *, stress: float) -> list[float]:
-    """Net of each instrument's own turnover at the family's rate and of the BTC shortfall's carry, both times `stress`."""
-    net = net_of_cost(positions, {i: returns[i] for i in positions}, cost_per_side=stress * _B2_COST_PER_SIDE)
+def _b4_net(
+    positions: dict[str, list[float]],
+    returns: dict[str, list[float | None]],
+    *,
+    stress: float,
+    cost_per_side: float = _B2_COST_PER_SIDE,
+) -> list[float]:
+    """Net of each instrument's own turnover at `cost_per_side` and of the BTC shortfall's carry, both times `stress`."""
+    net = net_of_cost(positions, {i: returns[i] for i in positions}, cost_per_side=stress * cost_per_side)
     carry = shortfall_carry(_b4_shortfall(positions), rate=stress * _B4_CARRY_RATE)
     return [x - c for x, c in zip(net, carry, strict=True)]
 
 
-def _b4_arm_a_bar(inputs: _B4Inputs, *, n_trials: int) -> tuple[dict, list[float], list[float]]:
-    net_a = _b4_net(inputs.arm_a, inputs.returns, stress=1.0)
-    net_a_x15 = _b4_net(inputs.arm_a, inputs.returns, stress=1.5)
-    bench = benchmark_4h_net_of_cost(inputs.h4_prices, cost_per_side=_B2_COST_PER_SIDE)
+def _b4_arm_a_bar(
+    inputs: _B4Inputs, *, n_trials: int, cost_per_side: float = _B2_COST_PER_SIDE
+) -> tuple[dict, list[float], list[float]]:
+    net_a = _b4_net(inputs.arm_a, inputs.returns, stress=1.0, cost_per_side=cost_per_side)
+    net_a_x15 = _b4_net(inputs.arm_a, inputs.returns, stress=1.5, cost_per_side=cost_per_side)
+    bench = benchmark_4h_net_of_cost(inputs.h4_prices, cost_per_side=cost_per_side)
     bar = a1_kill_bar(
         net_a,
         bench,
