@@ -326,12 +326,12 @@ def book(
     return Book(price, paid, traded, traded * crossing[:, None])
 
 
-def net_by_coin(b: Book, *, stress: float = 1.0, receipts: bool = True) -> np.ndarray:
+def net_by_coin(b: Book, *, stress: float = 1.0, receipts: bool = True, fee: float = FEE) -> np.ndarray:
     """Per day and coin. `stress` multiplies every cost and every coin's payment, never a receipt; a coin's funding is that of its
     sleeves together."""
     funding = b.funding.sum(1)
     charged = stress * np.maximum(funding, 0.0) + (np.minimum(funding, 0.0) if receipts else 0.0)
-    return b.price.sum(1) - stress * (FEE * b.traded + b.crossing).sum(1) - charged
+    return b.price.sum(1) - stress * (fee * b.traded + b.crossing).sum(1) - charged
 
 
 def without_market(

@@ -4,6 +4,7 @@ silently moves any of them fails here.
 """
 
 from datetime import datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -28,6 +29,14 @@ UNION_BARS = {1440: 4582, 240: 27338}
 
 def registered_metrics() -> dict:
     return {r.trial_id: r.metrics for r in TrialRegistry(REGISTRY_PATH).records}[44]
+
+
+def at_stored_precision(value: float | int, stored: float | int) -> bool:
+    """A float rounded to the registry's four places, or to the decimals its stored value's `repr` carries where those
+    are more — a `repr` drops trailing zeros, so four is the floor; an int exactly."""
+    if isinstance(value, float):
+        return round(value, max(4, -Decimal(repr(stored)).as_tuple().exponent)) == stored
+    return value == stored
 
 
 def test_var_trials_4h_reproduces_registered_value_exactly():
@@ -85,6 +94,8 @@ def test_record44_legs_reproduce_the_registered_basis():
         ("bench4h_sharpe_decisive", 4),
     ):
         assert round(legs[key], places) == registered[key], key
+    for key in ("maxdd", "maxdd_pre_governor"):
+        assert at_stored_precision(legs[key], registered[key]), key
     assert legs["dsr"] == pytest.approx(registered["dsr"], abs=1e-6)
 
     # Every ratified leg still passes on the reproduced basis (the go/no-go's benchmark-relative arm).

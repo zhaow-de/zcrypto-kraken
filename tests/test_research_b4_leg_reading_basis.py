@@ -12,7 +12,7 @@ import pytest
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subjects
+from cli.research import subjects_b4
 from tests.skip_gates import nothing_found_under
 from tests.test_trial_registry_provenance import _trials
 
@@ -176,7 +176,7 @@ CARRY_PER_YEAR = {
 def reading_inputs():
     """The reading's inputs half over the real set, with the reader that read it."""
     reader = ObservedReader(_DATA_ROOT)
-    return reader, subjects._b4_leg_inputs(subjects._b4_reads("b4-leg-reading", reader, "ohlc-full", None, False))
+    return reader, subjects_b4._b4_leg_inputs(subjects_b4._b4_reads("b4-leg-reading", reader, "ohlc-full", None, False))
 
 
 @pytest.mark.skipif(
@@ -191,7 +191,7 @@ def test_the_leg_readings_inputs_reproduce_the_measured_basis_and_record_58s_boo
     trial, n = inputs.trial, len(inputs.trial.close)
     assert n == RETURN_INDICES
     record = _trials()[58]["metrics"]
-    assert subjects._b4_engagement(trial) == {key: record[key] for key in subjects._B4_ENGAGEMENT_KEYS}
+    assert subjects_b4._b4_engagement(trial) == {key: record[key] for key in subjects_b4._B4_ENGAGEMENT_KEYS}
     assert inputs.first_weight == trial.first_weight == FIRST_WEIGHT
 
     def first_differ(book: dict, other: dict) -> int:
@@ -202,7 +202,7 @@ def test_the_leg_readings_inputs_reproduce_the_measured_basis_and_record_58s_boo
     sol = FIRST_WEIGHT["SOL/BTC"]
     for funding, trial_book in (("carried", trial.arm_b), ("no_borrow", trial.no_borrow)):
         assert first_differ(inputs.books["ETH/BTC"][funding], trial_book) == sol and not any(trial_book["SOL/BTC"][:sol])
-    engagement = subjects._b4_leg_engagement(inputs)
+    engagement = subjects_b4._b4_leg_engagement(inputs)
     assert {key: engagement[key] for key in ENGAGEMENT} == ENGAGEMENT
     assert (engagement["turnover_a"], engagement["turnover_b"]) == (record["turnover_a"], record["turnover_b"])
     carry = {

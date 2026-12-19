@@ -1,7 +1,8 @@
-"""Re-derivation of registry record 44's benchmark-relative validation legs from committed code — no tuning knobs and only
-frozen inputs, because re-running it is the whole point. This basis, not record 44's registered ADOPT vs incumbent
-trial 43, is what the go/no-go gate rests on (T0125 records the ruling). The conventions spec 00038 left
-unwritten are pinned below and never appended to it — its sha256 is the `spec_hash` that verifies records 43 and 44."""
+"""Re-derivation of registry record 44's benchmark-relative validation legs from committed code — its only knobs `config`
+and `n_trials`, and at their defaults only frozen inputs, because re-running it is the whole point. This basis, not
+record 44's registered ADOPT vs incumbent trial 43, is what the go/no-go gate rests on (T0125 records the ruling). The
+conventions spec 00038 left unwritten are pinned below and never appended to it — its sha256 is the `spec_hash` that
+verifies records 43 and 44."""
 
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from cli.benchmark.strategies import dynamic_inverse_vol_basket, sma_gate, vol_t
 from cli.ohlc.dataset import read_parquet
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig, build_crossfreq_system_fast
 from cli.registry import TrialRegistry
-from cli.validation import deflated_sharpe_ratio, reality_check_pvalue, sharpe
+from cli.validation import deflated_sharpe_ratio, max_drawdown, reality_check_pvalue, sharpe
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_ROOT = _REPO_ROOT / "data" / "ohlc-full"
@@ -126,11 +127,13 @@ def rederive_record44_legs(
     h4_prices: dict[str, list[float | None]],
     *,
     var_trials: float,
+    config: CrossfreqSystemConfig = CrossfreqSystemConfig(),
+    n_trials: int = N_TRIALS_IN_FAMILY,
 ) -> dict:
-    """Every re-derivable leg of record 44's benchmark-relative basis, keyed by its registry name — the own-series
-    `cost_stress_*` and `maxdd*` legs are not among them; `worst_slice_relative` carries the summary diagnostic, the per-slice table dropped, because the
-    registered `worst_slice_relative_pass: 1` is a bare flag whose numbers live only in record 44's free-text notes."""
-    config = CrossfreqSystemConfig()
+    """Every re-derivable leg of record 44's benchmark-relative basis, built at `config` and its DSR deflated at
+    `n_trials`, keyed by its registry name — the own-series `cost_stress_*` legs are not among them;
+    `worst_slice_relative` carries the summary diagnostic, the per-slice table dropped, because the registered
+    `worst_slice_relative_pass: 1` is a bare flag whose numbers live only in record 44's free-text notes."""
     result = build_crossfreq_system_fast(daily_prices, daily_ts, h4_prices, h4_ts, config=config)
     book = result.governed_net
     bench = benchmark_4h_net_of_cost(h4_prices, cost_per_side=config.cost_per_side)
@@ -149,11 +152,13 @@ def rederive_record44_legs(
         "ann_sharpe_noc_decisive": sharpe(book[DECISIVE_START:], periods_per_year=PPY_4H),
         "bench4h_sharpe_full": sharpe(bench, periods_per_year=PPY_4H),
         "bench4h_sharpe_decisive": sharpe(bench[DECISIVE_START:], periods_per_year=PPY_4H),
+        "maxdd": max_drawdown(book),
+        "maxdd_pre_governor": max_drawdown(result.ungoverned_net),
         "cap_breach_bars": result.cap_breach_bars,
         "governor_engaged_bars": result.governor_engaged_bars,
         "per_period_sharpe_4h": per_period,
         "var_trials_4h": var_trials,
-        "dsr": deflated_sharpe_ratio(per_period, len(book), N_TRIALS_IN_FAMILY, var_trials),
+        "dsr": deflated_sharpe_ratio(per_period, len(book), n_trials, var_trials),
         "spa_p_full": spa(SPA_HEADLINE_BLOCK, SPA_HEADLINE_SEED, decisive=False),
         "spa_p_decisive": spa(SPA_HEADLINE_BLOCK, SPA_HEADLINE_SEED, decisive=True),
     }

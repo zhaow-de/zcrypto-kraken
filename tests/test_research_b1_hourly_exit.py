@@ -34,10 +34,10 @@ from cli.alpha.b2 import net_of_cost
 from cli.portfolio.crossfreq_system import _ffill_btc
 from cli.portfolio.record44_legs import benchmark_4h_net_of_cost, calendar_year_slices
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subjects, subjects_b1
 from cli.validation import ValidationError, max_drawdown, sharpe
 from cli.validation.dsr import expected_max_sharpe
-from tests.research_b2_fixtures import _ARM_A_BAR_FLAGS, _B1_BARS, _B1_START, _B2_ASSETS, _recording
+from tests.research_b2_fixtures import _ARM_A_BAR_FLAGS, _B1_BARS, _B1_START, _B2_ASSETS, _patching, _recording
 from tests.research_family_fixtures import (
     _B1_EXIT_ENGAGEMENT,
     _B1_EXIT_METRIC_KEYS,
@@ -73,8 +73,8 @@ def test_the_b1_hourly_exit_subjects_declare_both_grids_the_specs_keys_and_seeds
         _B1_EXIT_SPEC,
         (42, 7, 1234),
     )
-    assert trial.build is subjects._build_b1_hourly_exit and trial.metric_keys == _B1_EXIT_METRIC_KEYS
-    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects._b1_hourly_exit_verdict, _B1_EXIT_NO_VERDICT, None)
+    assert trial.build is subjects_b1._build_b1_hourly_exit and trial.metric_keys == _B1_EXIT_METRIC_KEYS
+    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects_b1._b1_hourly_exit_verdict, _B1_EXIT_NO_VERDICT, None)
     assert (trial.family, trial.n_trials) == ("B1", 5)
     assert (preflight.name, preflight.intervals, preflight.assets, preflight.spec, preflight.seeds) == (
         "b1-hourly-channel-exits-preflight",
@@ -83,7 +83,7 @@ def test_the_b1_hourly_exit_subjects_declare_both_grids_the_specs_keys_and_seeds
         _B1_EXIT_SPEC,
         (42,),
     )
-    assert preflight.build is subjects._build_b1_hourly_exit_preflight
+    assert preflight.build is subjects_b1._build_b1_hourly_exit_preflight
     assert preflight.metric_keys == _B1_EXIT_PREFLIGHT_KEYS
     assert (preflight.verdict, preflight.no_verdict, preflight.incumbent, preflight.family, preflight.n_trials) == (None,) * 5
 
@@ -91,11 +91,11 @@ def test_the_b1_hourly_exit_subjects_declare_both_grids_the_specs_keys_and_seeds
 @pytest.mark.retired
 def test_the_b1_hourly_exit_dispersion_reads_records_45_46_48_and_49s_registered_sharpes_and_deflates_at_five_trials():
     assert (
-        subjects._B1_EXIT_RECORDED_PER_PERIOD_SHARPES
+        subjects_b1._B1_EXIT_RECORDED_PER_PERIOD_SHARPES
         == (0.02374, 0.02959, 0.030191886721210086, 0.03028127927651177)
         == tuple(_trials()[n]["metrics"]["per_period_sharpe_4h"] for n in (45, 46, 48, 49))
     )
-    assert expected_max_sharpe(subjects._B1_EXIT_N_TRIALS, 1.0) == 1.192594001014789
+    assert expected_max_sharpe(subjects_b1._B1_EXIT_N_TRIALS, 1.0) == 1.192594001014789
 
 
 # Adopting on every key the rule reads, while trading more than arm A, which it does not read; each row moves the keys it names.
@@ -142,7 +142,7 @@ _B1_EXIT_ADOPTING = {
     ],
 )
 def test_the_b1_hourly_exit_rule_maps_its_metrics_to_a_verdict_or_a_stop(change, verdict):
-    assert subjects._b1_hourly_exit_verdict({**_B1_EXIT_ADOPTING, **change}) == verdict
+    assert subjects_b1._b1_hourly_exit_verdict({**_B1_EXIT_ADOPTING, **change}) == verdict
 
 
 @pytest.mark.retired
@@ -154,7 +154,7 @@ def test_the_b1_hourly_exit_subject_registers_each_metric_from_its_own_call(tmp_
     root = _b1_hourly_exit_dataset(tmp_path)
     registry, ledger = tmp_path / "registry.jsonl", tmp_path / "ledger.jsonl"
     _anchor(monkeypatch, root, registry)
-    h4_ts, h4_prices, hourly = subjects._b1_hourly_rv_reads(
+    h4_ts, h4_prices, hourly = subjects_b1._b1_hourly_rv_reads(
         ObservedReader(root), "ohlc-test", None, None, False, subject="b1-hourly-channel-exits"
     )
     n = len(h4_ts) - 1
@@ -345,8 +345,8 @@ def test_the_b1_hourly_exit_preflight_reads_arm_a_and_the_exits_and_never_builds
     def arm_b(*args, **kwargs):
         raise AssertionError("the pre-flight built arm B's positions or returns")
 
-    monkeypatch.setattr(subjects, "a2_slot_positions", arm_b)
-    monkeypatch.setattr(subjects, "net_of_cost_hourly", arm_b)
+    _patching(monkeypatch, "a2_slot_positions", arm_b)
+    _patching(monkeypatch, "net_of_cost_hourly", arm_b)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
     metrics = subjects.SUBJECTS["b1-hourly-channel-exits-preflight"].build(ObservedReader(root), "ohlc-test", None)
 
@@ -375,7 +375,7 @@ def test_a_b1_hourly_exit_subject_refuses_as_of_before_any_read(tmp_path, monkey
     def read(*args, **kwargs):
         raise AssertionError("the subject read a series before refusing --as-of")
 
-    monkeypatch.setattr(subjects, "_capturing_union", read)
+    _patching(monkeypatch, "_capturing_union", read)
 
     result = runner.invoke(app, [*_b1_hourly_exit_args(name, tmp_path, dataset="ohlc-rolling"), "--as-of", "2026-10-03"])
 
@@ -432,7 +432,7 @@ def test_b1_hourly_exit_refuses_an_hourly_bar_in_a_4h_bar_its_240_file_lacks(tmp
 
 
 def _arm_a_never_draws_down(monkeypatch) -> None:
-    monkeypatch.setattr(subjects, "max_drawdown", lambda returns: 0.0)
+    _patching(monkeypatch, "max_drawdown", lambda returns: 0.0)
 
 
 @pytest.mark.retired
@@ -458,13 +458,13 @@ def test_b1_hourly_exit_refuses_a_build_whose_arm_a_never_trades_or_never_draws_
 @pytest.mark.parametrize("name", ["b1-hourly-channel-exits", "b1-hourly-channel-exits-preflight"])
 def test_a_b1_hourly_exit_build_without_an_exit_event_is_refused(tmp_path, monkeypatch, name):
     _anchor(monkeypatch, _b1_hourly_exit_dataset(tmp_path))
-    real = subjects.asset_directions_hourly_exit
+    real = asset_directions_hourly_exit
 
     def no_exits(*args, **kwargs):
         directions, events = real(*args, **kwargs)
         return directions, {asset: dict.fromkeys(by_lookback, []) for asset, by_lookback in events.items()}
 
-    monkeypatch.setattr(subjects, "asset_directions_hourly_exit", no_exits)
+    _patching(monkeypatch, "asset_directions_hourly_exit", no_exits)
 
     result = runner.invoke(app, _b1_hourly_exit_args(name, tmp_path))
 
@@ -512,7 +512,7 @@ def test_b1_hourly_exit_reads_both_grids_under_the_window(tmp_path, monkeypatch)
         raise ValidationError("stopped after the reads")
 
     monkeypatch.setattr(ObservedReader, "read_series", recording_read)
-    monkeypatch.setattr(subjects, "_b1_hourly_exit_inputs", stop)
+    _patching(monkeypatch, "_b1_hourly_exit_inputs", stop)
 
     with pytest.raises(subjects.SubjectError, match="stopped after the reads"):
         subjects.SUBJECTS["b1-hourly-channel-exits"].build(ObservedReader(root), "ohlc-test", window)

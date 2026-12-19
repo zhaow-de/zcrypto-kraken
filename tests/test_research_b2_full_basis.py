@@ -17,7 +17,7 @@ from cli.portfolio.record44_legs import benchmark_4h_net_of_cost, calendar_year_
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subjects
+from cli.research import subjects_b2
 from cli.validation import max_drawdown, sharpe
 from tests.skip_gates import nothing_found_under
 from tests.test_trial_registry_provenance import _trials
@@ -106,7 +106,7 @@ def coverage() -> dict[str, dict[str, list[int]]]:
 @pytest.fixture(scope="module")
 def _reads():
     reader = ObservedReader(_DATA_ROOT)
-    inputs = subjects._b2_inputs(reader, "ohlc-full", None, None, False, subject="b2-funding-derisk-full")
+    inputs = subjects_b2._b2_inputs(reader, "ohlc-full", None, None, False, subject="b2-funding-derisk-full")
     return inputs, reader.block()
 
 
@@ -144,7 +144,7 @@ def test_the_b2_full_inputs_reproduce_the_measured_basis(_reads):
     for asset, (defined, first, _) in _Z.items():
         held = [k for k in range(_RETURN_INDICES) if z[asset][k] is not None]
         assert (len(held), close[held[0]], close[held[-1]]) == (defined, datetime(*first, tzinfo=UTC), close[-1]), asset
-    assert subjects._b2_full_engagement(inputs) == {
+    assert subjects_b2._b2_full_engagement(inputs) == {
         "engaged_per_asset": ENGAGED_PER_ASSET,
         "engaged_per_year": ENGAGED_PER_YEAR,
         "binperp_funding_z30d_coverage": coverage(),
@@ -170,7 +170,7 @@ def test_the_b2_full_inputs_reproduce_the_measured_basis(_reads):
 )
 def test_the_b2_full_arm_a_reproduces_records_45_and_50s_arm_a(_reads):
     inputs, _ = _reads
-    net_a = net_of_cost(inputs.arm_a, subjects._b2_returns(inputs.h4_prices), cost_per_side=0.006)
+    net_a = net_of_cost(inputs.arm_a, subjects_b2._b2_returns(inputs.h4_prices), cost_per_side=0.006)
     bench = benchmark_4h_net_of_cost(inputs.h4_prices, cost_per_side=0.006)
     turnover_a = book_turnover(inputs.arm_a)
 

@@ -270,6 +270,7 @@ RESEARCH_TESTS = (
     "test_research_b1_hourly_rv.py",
     "test_research_b1_volume.py",
     "test_research_b2.py",
+    "test_research_b2_fixtures.py",
     "test_research_b2_full.py",
     "test_research_b2_liq_derisk_threshold.py",
     "test_research_b2_liq_tape_reading.py",
@@ -285,12 +286,14 @@ RESEARCH_TESTS = (
     "test_research_b4_ratio_legs.py",
     "test_research_b4_sol_noborrow_rolling.py",
     "test_research_command_attempts.py",
+    "test_research_cost_keywords.py",
     "test_research_subjects_contract.py",
     "test_research_p1_reprice.py",
     "test_research_p1_revalidation.py",
     "test_research_p1_revalidation_2.py",
     "test_research_r1_coin_ranking.py",
     "test_research_s1_short.py",
+    "test_research_tier6.py",
 )
 # The research command's own tests alone: the replays read the real liquidations blocks.
 LIQUIDATIONS_TESTS = (
@@ -299,6 +302,7 @@ LIQUIDATIONS_TESTS = (
     "test_research_b1_hourly_rv.py",
     "test_research_b1_volume.py",
     "test_research_b2.py",
+    "test_research_b2_fixtures.py",
     "test_research_b2_full.py",
     "test_research_b2_liq_derisk_threshold.py",
     "test_research_b2_liq_tape_reading.py",
@@ -315,7 +319,9 @@ LIQUIDATIONS_TESTS = (
     "test_research_b4_sol_noborrow_rolling.py",
     "test_research_command.py",
     "test_research_command_attempts.py",
+    "test_research_cost_keywords.py",
     "test_research_subjects_contract.py",
+    "test_research_tier6.py",
 )
 
 

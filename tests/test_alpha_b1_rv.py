@@ -17,7 +17,8 @@ from cli.alpha.b1_rv import (
 from cli.alpha.errors import AlphaError
 from cli.benchmark.strategies import vol_target
 from cli.portfolio.crossfreq_system import _ffill_btc
-from cli.research.subjects import _B1_A2_ARMS, _B1_LOOKBACK, PPY_4H
+from cli.research.subject_core import PPY_4H
+from cli.research.subjects_b1 import _B1_A2_ARMS, _B1_LOOKBACK
 
 START = datetime(2024, 1, 1, tzinfo=timezone.utc)
 H1 = timedelta(hours=1)

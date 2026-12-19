@@ -16,7 +16,7 @@ from cli.portfolio.record44_legs import benchmark_4h_net_of_cost
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subjects
+from cli.research import subject_core, subjects_b2
 from cli.validation import max_drawdown, sharpe
 from tests.skip_gates import nothing_found_under
 from tests.test_trial_registry_provenance import _trials
@@ -146,8 +146,8 @@ def coverage(name: str) -> dict[str, dict[str, list[int]]]:
 @pytest.fixture(scope="module")
 def _reads():
     reader = ObservedReader(_DATA_ROOT)
-    oi = subjects._b2_overlay_inputs("b2-oi-derisk", subjects._b2_oi_signal, 2.5, reader, "ohlc-full", None, False)
-    ratio = subjects._b2_ratio_signal(reader, oi.h4_ts)
+    oi = subjects_b2._b2_overlay_inputs("b2-oi-derisk", subjects_b2._b2_oi_signal, 2.5, reader, "ohlc-full", None, False)
+    ratio = subjects_b2._b2_ratio_signal(reader, oi.h4_ts)
     by_overlay = {
         "b2-oi-derisk": oi,
         "b2-ratio-derisk": oi._replace(signal=ratio, scales=derisk_scales(ratio, config=B2Config(z_threshold=2.5)), threshold=2.5),
@@ -171,7 +171,7 @@ def test_the_oi_and_ratio_signals_reproduce_the_measured_basis(_reads):
     for name, inputs in by_overlay.items():
         first, returns = _START[name]
         assert (len(inputs.close), inputs.close[_RETURN_INDICES - returns]) == (_RETURN_INDICES, first), name
-        assert subjects._b2_overlay_engagement(inputs, _SIGNAL_KEY[name]) == {
+        assert subjects_b2._b2_overlay_engagement(inputs, _SIGNAL_KEY[name]) == {
             "engaged_per_asset": ENGAGED_PER_ASSET[name],
             "engaged_per_year": ENGAGED_PER_YEAR[name],
             f"{_SIGNAL_KEY[name]}_coverage": coverage(name),
@@ -189,17 +189,17 @@ def test_the_oi_and_ratio_signals_reproduce_the_measured_basis(_reads):
 def test_the_daily_block_is_attested_and_its_signal_reproduces_the_completed_basis(_reads):
     inputs = _reads[0]["b2-oi-derisk"]
     reader = ObservedReader(_DATA_ROOT)
-    signal = subjects._b2_liq_signal(reader, inputs.h4_ts)
+    signal = subjects_b2._b2_liq_signal(reader, inputs.h4_ts)
     block, rows = reader.block()["liquidations-daily"], attested("liquidations-daily")
     assert set(reader.block()) == {"liquidations-daily"} and set(block["files"]) == set(rows)
-    assert set(rows) == {f"{asset}/daily.parquet" for asset in subjects._ASSETS}
+    assert set(rows) == {f"{asset}/daily.parquet" for asset in subject_core._ASSETS}
     assert block["rows"] == sum(row["rows"] for row in rows.values())
     assert reader.vouched_status() == {"liquidations-daily": "checked (10 vouched hashes)"}
     basis = daily_basis()
-    threshold = subjects._b2_engagement_threshold(signal, inputs.arm_a)
+    threshold = subjects_b2._b2_engagement_threshold(signal, inputs.arm_a)
     held = inputs._replace(signal=signal, scales=derisk_scales(signal, config=B2Config(z_threshold=threshold)), threshold=threshold)
     keys = ("engaged_per_asset", "engaged_per_year", "binperp_liq_long_z30d_coverage", "primary_returns", "threshold")
-    assert subjects._b2_overlay_engagement(held, "binperp_liq_long_z30d") == {key: basis[key] for key in keys}
+    assert subjects_b2._b2_overlay_engagement(held, "binperp_liq_long_z30d") == {key: basis[key] for key in keys}
     # The fetch's window is longer than trial 4's for a fetch up to 95 days after the probe (D6).
     assert basis["primary_returns"] > _START["b2-ratio-derisk"][1]
 
@@ -210,7 +210,7 @@ def test_the_daily_block_is_attested_and_its_signal_reproduces_the_completed_bas
 )
 def test_the_tape_block_is_attested_file_by_file():
     reader = ObservedReader(_DATA_ROOT)
-    for relpath in ("covered-hours.parquet", *(f"{asset}/buckets.parquet" for asset in subjects._ASSETS)):
+    for relpath in ("covered-hours.parquet", *(f"{asset}/buckets.parquet" for asset in subject_core._ASSETS)):
         reader.read_series("liquidations-frozen", relpath)
     block, rows = reader.block()["liquidations-frozen"], attested("liquidations-frozen")
     assert set(block["files"]) == set(rows) and len(rows) == 11
@@ -225,7 +225,7 @@ def test_the_tape_block_is_attested_file_by_file():
 )
 def test_the_overlays_arm_a_reproduces_records_50_and_51s_arm_a(_reads):
     inputs = _reads[0]["b2-oi-derisk"]
-    net_a = net_of_cost(inputs.arm_a, subjects._b2_returns(inputs.h4_prices), cost_per_side=0.006)
+    net_a = net_of_cost(inputs.arm_a, subjects_b2._b2_returns(inputs.h4_prices), cost_per_side=0.006)
     bench = benchmark_4h_net_of_cost(inputs.h4_prices, cost_per_side=0.006)
     turnover_a = book_turnover(inputs.arm_a)
 

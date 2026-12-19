@@ -216,8 +216,10 @@ def _faked(monkeypatch) -> tuple[list, list]:
     monkeypatch.setattr(subjects_c3, "a1_kill_bar", kill_bar)
     monkeypatch.setattr(subjects_c3, "net_of_cost_verdict", head_to_head)
     monkeypatch.setattr(subjects_c3, "build_combined_system", _fake_system)
-    # A cost of its own, so a benchmark built on the builder's default config differs.
-    monkeypatch.setattr(subjects_c3, "_RECORD33_CONFIG", CombinedSystemConfig(spot_fee_per_side=0.0123))
+    # A default of its own: the trial's benchmark is built on the config the trial hands down, the pre-flight's on this one.
+    monkeypatch.setitem(
+        subjects_c3._c3_reentry_benchmark.__kwdefaults__, "combined_config", CombinedSystemConfig(spot_fee_per_side=0.0123)
+    )
     return bars, reads
 
 
@@ -337,7 +339,12 @@ def test_a_c3_reentry_build_reads_the_readings_sets_and_computes_its_own_half_at
     assert calls == [
         ("reads", (reader, "btc-onchain-test", name)),
         ("inputs", (snapshot, daily_ts, daily_prices)),
-        (own, (built,), {"n_trials": 5}),
+        (
+            own,
+            (built,),
+            {"n_trials": 5}
+            | ({"cost_per_side": 0.006, "combined_config": CombinedSystemConfig(spot_fee_per_side=0.006)} if name == TRIAL else {}),
+        ),
     ]
 
 
@@ -347,7 +354,7 @@ def test_a_c3_reentry_build_reads_the_readings_sets_and_computes_its_own_half_at
 )
 def test_each_c3_reentry_builder_names_its_own_subject_and_compute(monkeypatch, name, compute):
     calls = []
-    monkeypatch.setattr(subjects_c3, "_c3_reentry_build", lambda *args: calls.append(args) or {"built": name})
+    monkeypatch.setattr(subjects_c3, "_c3_reentry_build", lambda *args, **costs: calls.append(args) or {"built": name})
     reader = object()
 
     assert subjects.SUBJECTS[name].build(reader, "btc-onchain-test", ("a", "b"), "2026-03-31", True) == {"built": name}
@@ -557,7 +564,8 @@ def test_the_c3_reentry_preflight_reads_arm_as_anchors_and_bar_and_the_engagemen
     costed = _recording(monkeypatch, "net_of_cost", lambda arguments, result: result, module=subjects_c3)
     arm_a = _own_books()[0]
     net_a, net_a_x15 = _own_net(arm_a, inputs.returns, 0.006), _own_net(arm_a, inputs.returns, 1.5 * 0.006)
-    bench = _fake_system(inputs.daily_prices, config=subjects_c3._RECORD33_CONFIG).benchmark_net_of_cost
+    bench = _fake_system(inputs.daily_prices, config=subjects_c3._c3_reentry_benchmark.__kwdefaults__["combined_config"])
+    bench = bench.benchmark_net_of_cost
     bar = _own_bar(net_a, net_a_x15, bench, inputs.daily_ts, 17, 42)
     turnover_a = subjects_c3.book_turnover(arm_a)
 

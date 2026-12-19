@@ -29,9 +29,9 @@ from cli.alpha.b2 import net_of_cost
 from cli.portfolio.crossfreq_system import _ffill_btc
 from cli.portfolio.record44_legs import benchmark_4h_net_of_cost, calendar_year_slices
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subjects, subjects_b1
 from cli.validation import max_drawdown, sharpe
-from tests.research_b2_fixtures import _ARM_A_BAR_FLAGS, _B2_ASSETS, _recording
+from tests.research_b2_fixtures import _ARM_A_BAR_FLAGS, _B2_ASSETS, _patching, _recording
 from tests.research_family_fixtures import (
     _B1_HOURLY_RV_ANCHORS,
     _B1_HOURLY_RV_ARMS,
@@ -67,9 +67,9 @@ def test_the_b1_hourly_rv_subjects_declare_both_grids_the_specs_keys_and_seeds_a
         _B1_HOURLY_RV_SPEC,
         (42, 7, 1234),
     )
-    assert trial.build is subjects._build_b1_hourly_rv
+    assert trial.build is subjects_b1._build_b1_hourly_rv
     assert trial.metric_keys == _B1_HOURLY_RV_METRIC_KEYS
-    assert trial.verdict is subjects._b1_hourly_rv_verdict
+    assert trial.verdict is subjects_b1._b1_hourly_rv_verdict
     assert trial.no_verdict == _B1_HOURLY_RV_NO_VERDICT
     assert trial.incumbent is None
 
@@ -80,7 +80,7 @@ def test_the_b1_hourly_rv_subjects_declare_both_grids_the_specs_keys_and_seeds_a
         _B1_HOURLY_RV_SPEC,
         (42,),
     )
-    assert preflight.build is subjects._build_b1_hourly_rv_preflight
+    assert preflight.build is subjects_b1._build_b1_hourly_rv_preflight
     assert preflight.metric_keys == _B1_HOURLY_RV_PREFLIGHT_KEYS
     assert preflight.verdict is None and preflight.no_verdict is None and preflight.incumbent is None
 
@@ -88,7 +88,7 @@ def test_the_b1_hourly_rv_subjects_declare_both_grids_the_specs_keys_and_seeds_a
 @pytest.mark.retired
 def test_the_b1_hourly_rv_dispersion_reads_records_45_and_46s_registered_sharpes_over_three_trials():
     assert (
-        subjects._B1_RECORDED_PER_PERIOD_SHARPES
+        subjects_b1._B1_RECORDED_PER_PERIOD_SHARPES
         == (0.02374, 0.02959)
         == tuple(_trials()[n]["metrics"]["per_period_sharpe_4h"] for n in (45, 46))
     )
@@ -136,7 +136,7 @@ _B1_HOURLY_RV_ADOPTING = {
     ],
 )
 def test_the_b1_hourly_rv_rule_maps_its_metrics_to_a_verdict_or_a_stop(change, verdict):
-    assert subjects._b1_hourly_rv_verdict({**_B1_HOURLY_RV_ADOPTING, **change}) == verdict
+    assert subjects_b1._b1_hourly_rv_verdict({**_B1_HOURLY_RV_ADOPTING, **change}) == verdict
 
 
 @pytest.mark.retired
@@ -148,7 +148,7 @@ def test_the_b1_hourly_rv_subject_registers_each_metric_from_its_own_call(tmp_pa
     root = _b1_hourly_rv_dataset(tmp_path)
     registry, ledger = tmp_path / "registry.jsonl", tmp_path / "ledger.jsonl"
     _anchor(monkeypatch, root, registry)
-    h4_ts, h4_prices, hourly = subjects._b1_hourly_rv_reads(
+    h4_ts, h4_prices, hourly = subjects_b1._b1_hourly_rv_reads(
         ObservedReader(root), "ohlc-test", None, None, False, subject="b1-hourly-rv"
     )
     n = len(h4_ts) - 1
@@ -321,7 +321,7 @@ def test_the_b1_hourly_rv_preflight_reads_arm_a_and_the_two_weight_paths_and_nev
     def arm_b_book(*args, **kwargs):
         raise AssertionError("the pre-flight built arm B's book")
 
-    monkeypatch.setattr(subjects, "a2_positions_with_weights", arm_b_book)
+    _patching(monkeypatch, "a2_positions_with_weights", arm_b_book)
     metrics = subjects.SUBJECTS["b1-hourly-rv-preflight"].build(ObservedReader(root), "ohlc-test", None)
 
     ints = _ARM_A_BAR_FLAGS | {"stamps_weights_differ"}
@@ -340,7 +340,7 @@ def test_a_b1_hourly_rv_subject_refuses_as_of_before_any_read(tmp_path, monkeypa
     def read(*args, **kwargs):
         raise AssertionError("the subject read a series before refusing --as-of")
 
-    monkeypatch.setattr(subjects, "_capturing_union", read)
+    _patching(monkeypatch, "_capturing_union", read)
 
     result = runner.invoke(
         app,
@@ -379,7 +379,7 @@ def test_b1_hourly_rv_names_an_hourly_file_it_cannot_read(tmp_path, monkeypatch,
 
 
 def _arm_a_weights_frozen(monkeypatch) -> None:
-    monkeypatch.setattr(subjects, "weight_total_variation", lambda *args, **kwargs: 0.0)
+    _patching(monkeypatch, "weight_total_variation", lambda *args, **kwargs: 0.0)
 
 
 @pytest.mark.retired

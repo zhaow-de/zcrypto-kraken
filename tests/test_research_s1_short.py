@@ -11,6 +11,7 @@ from pytest import approx
 from cli.alpha.b2 import close_grid
 from cli.alpha.short_side import Hold, book_net, book_positions, short_part, worst_rally
 from cli.derivatives.funding import PERP_SYMBOLS
+from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 from cli.portfolio.record44_legs import benchmark_4h_net_of_cost, calendar_year_slices
 from cli.registry.errors import RegistryError
 from cli.registry.observed import ObservedReader
@@ -201,8 +202,8 @@ def test_the_books_cap_each_short_at_the_trials_own_tenth(trial, monkeypatch):
         configs.append(config)
         return book_positions(*args, config=config, **kwargs)
 
-    monkeypatch.setattr(subjects_s1, "_crossfreq_book", lambda *_: (None, None, books.h4_ts, books.h4_prices, books.result))
-    monkeypatch.setattr(subjects_s1, "_RECORD44_CONFIG", replace(subjects_s1._RECORD44_CONFIG, short_cap=0.05))
+    monkeypatch.setattr(subjects_s1, "_crossfreq_book", lambda *_, **__: (None, None, books.h4_ts, books.h4_prices, books.result))
+    monkeypatch.setitem(subjects_s1._s1_books.__kwdefaults__, "config", replace(subjects_s1._RECORD44_CONFIG, short_cap=0.05))
     monkeypatch.setattr(subjects_s1, "book_positions", capped)
 
     rebuilt = subjects_s1._s1_books(None, "ohlc-test", None, False)
@@ -357,7 +358,7 @@ def test_the_held_path_takes_a_bears_thirty_quiet_closes_and_a_hundred_and_twent
         caps.append(config.short_cap)
         return book_positions(*args, config=config)
 
-    monkeypatch.setattr(subjects_s1, "_RECORD44_CONFIG", replace(subjects_s1._RECORD44_CONFIG, short_cap=0.01))
+    monkeypatch.setitem(subjects_s1._s1_held.__kwdefaults__, "config", replace(subjects_s1._RECORD44_CONFIG, short_cap=0.01))
     monkeypatch.setattr(subjects_s1, "book_positions", capped)
 
     held = subjects_s1._s1_held(books)
@@ -427,9 +428,9 @@ def test_the_held_record_is_judged_on_its_own_path_and_set_against_trial_1s(tria
     def handing(name: str) -> None:
         whole = getattr(subjects_s1, name)
 
-        def recorded(*args, start, first):
+        def recorded(*args, start, first, **costs):
             handed.append((name, start, first))
-            return whole(*args, start=start, first=first)
+            return whole(*args, start=start, first=first, **costs)
 
         monkeypatch.setattr(subjects_s1, name, recorded)
 
@@ -488,7 +489,7 @@ def test_the_held_record_is_judged_on_its_own_path_and_set_against_trial_1s(tria
 def test_the_held_build_hands_on_the_fixtures_books_and_funding_the_windows_start_and_its_count(trial, monkeypatch):
     reader, books, funding = trial
     asked, judged, record = [], [], {}
-    monkeypatch.setattr(subjects_s1, "_s1_books", lambda *args: asked.append(args) or books)
+    monkeypatch.setattr(subjects_s1, "_s1_books", lambda *args, **costs: asked.append(args) or books)
     monkeypatch.setattr(subjects_s1, "_s1_funding", lambda *args: asked.append(args) or (funding, {}))
     monkeypatch.setattr(subjects_s1, "_s1_hold_metrics", lambda *args, **kwargs: judged.append((args, kwargs)) or record)
 
@@ -497,7 +498,12 @@ def test_the_held_build_hands_on_the_fixtures_books_and_funding_the_windows_star
     assert asked == [(reader, "ohlc-test", None, True), (reader, "derivatives-funding", PERP_SYMBOLS, books.h4_ts)]
     (((given_books, given_funding), rest),) = judged
     assert given_books is books and given_funding is funding
-    assert rest == {"start": 358, "n_trials": 2}
+    assert rest == {
+        "start": 358,
+        "n_trials": 2,
+        "config": CrossfreqSystemConfig(fee_per_side=0.0040, spread_per_side=0.0020),
+        "futures_cost": 0.0025,
+    }
 
 
 def test_the_held_reading_prices_no_margin_and_counts_the_exits_its_slice_holds(monkeypatch):

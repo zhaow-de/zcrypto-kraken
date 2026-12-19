@@ -19,7 +19,7 @@ from cli.alpha.b2 import liquidation_hourly_totals
 from cli.features.derivatives import funding_zscore
 from cli.ohlc.dataset import write_parquet
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subject_core, subjects, subjects_b2
 from tests.research_b2_fixtures import (
     _B2_ASSETS,
     _B2_NEVER_SPIKES,
@@ -40,7 +40,7 @@ pytestmark = pytest.mark.retired
 def test_the_tape_reading_declares_the_hourly_and_quarter_hour_grids_its_keys_and_no_rule():
     reading = subjects.SUBJECTS["b2-liq-tape-reading"]
     assert (reading.intervals, reading.assets, reading.spec, reading.seeds) == ((60, 15), _B2_ASSETS, _B2_OVERLAY_SPEC, (42,))
-    assert reading.build is subjects._build_b2_liq_tape_reading and reading.metric_keys == _B2_TAPE_SPEC_KEYS
+    assert reading.build is subjects_b2._build_b2_liq_tape_reading and reading.metric_keys == _B2_TAPE_SPEC_KEYS
     assert (reading.verdict, reading.no_verdict, reading.incumbent, reading.family, reading.n_trials) == (None,) * 5
 
 
@@ -52,7 +52,7 @@ def test_the_tape_forwards_read_from_the_close_its_hour_ends_on_and_merge_a_miss
     # The quarter opening at 2h 30min is missing; the one opening at 10h 45min, hour 10's anchor, too.
     fine[10] = fine[43] = None
     hourly = [fine[4 * h + 3] for h in range(30)]
-    out = subjects._b2_tape_forwards(hours, dict.fromkeys(_B2_ASSETS, hourly), quarters, dict.fromkeys(_B2_ASSETS, fine))
+    out = subjects_b2._b2_tape_forwards(hours, dict.fromkeys(_B2_ASSETS, hourly), quarters, dict.fromkeys(_B2_ASSETS, fine))
 
     assert set(out) == {f"fwd_{kind}_{h}h" for kind in ("logret", "rv") for h in (1, 4, 24)}
     btc = {series: values["BTC"] for series, values in out.items()}
@@ -83,8 +83,8 @@ def test_the_tape_reading_flags_an_hour_whose_z_score_exceeds_2_and_hands_its_fo
     metrics = subjects.SUBJECTS["b2-liq-tape-reading"].build(ObservedReader(root), "ohlc-test", None)
 
     reader = ObservedReader(root)
-    hours, hourly = subjects._capturing_union(reader, "ohlc-test", 60, None, None, False)
-    quarters, quarterly = subjects._capturing_union(reader, "ohlc-test", 15, None, None, False)
+    hours, hourly = subject_core._capturing_union(reader, "ohlc-test", 60, None, None, False)
+    quarters, quarterly = subject_core._capturing_union(reader, "ohlc-test", 15, None, None, False)
     covered = pl.read_parquet(root / "liquidations-frozen" / "covered-hours.parquet")["ts"].to_list()
     flags = {}
     for asset in _B2_ASSETS:
@@ -96,7 +96,7 @@ def test_the_tape_reading_flags_an_hour_whose_z_score_exceeds_2_and_hands_its_fo
     ((arguments, result),) = contrasts
     assert arguments == {
         "flags": flags,
-        "forwards": subjects._b2_tape_forwards(hours, hourly, quarters, quarterly),
+        "forwards": subjects_b2._b2_tape_forwards(hours, hourly, quarters, quarterly),
         "mean_block": 24,
         "n_resamples": 2000,
         "seed": 42,

@@ -24,7 +24,7 @@ from cli.features.errors import FeatureError
 from cli.ohlc.dataset import to_frame, write_parquet
 from cli.portfolio.crossfreq_system import _ffill_btc
 from cli.portfolio.errors import PortfolioError
-from cli.research import subjects, subjects_s1
+from cli.research import subject_core, subjects, subjects_b3, subjects_s1
 from cli.risk.errors import RiskError
 from cli.validation import ValidationError
 from tests.research_b2_fixtures import (
@@ -168,7 +168,7 @@ def _b4_own_books(h4_ts: list[datetime], h4_prices: dict, ratios: dict) -> dict:
     }
 
 
-def _b4_built_inputs(n: int = 1_400) -> subjects._B4Inputs:
+def _b4_built_inputs(n: int = 1_400) -> subject_core._B4Inputs:
     """Books made by hand over `n` return indices — three assets and both legs, arm B short of BTC wherever the legs
     outweigh its BTC, a missing return on each leg, each limit engaged at a stamp of its own — for the metrics alone."""
     h4_ts = [datetime(2016, 6, 1, tzinfo=UTC) + timedelta(hours=4 * k) for k in range(n + 1)]
@@ -188,7 +188,7 @@ def _b4_built_inputs(n: int = 1_400) -> subjects._B4Inputs:
     engaged_b = {limit: [k == 900 + j for k in range(n)] for j, limit in enumerate(("gross", "net", "margin"))}
     h4_prices = {"BTC": [100.0 + k for k in range(n + 1)]}
     close = [t + timedelta(hours=4) for t in h4_ts[:-1]]
-    return subjects._B4Inputs(h4_ts, h4_prices, close, returns, first, arm_a, arm_b, no_borrow, engaged_a, engaged_b)
+    return subject_core._B4Inputs(h4_ts, h4_prices, close, returns, first, arm_a, arm_b, no_borrow, engaged_a, engaged_b)
 
 
 def _no_close_column(path: Path) -> None:
@@ -419,7 +419,7 @@ def _b3_short_reads(n: int = 480) -> tuple[list[datetime], dict]:
     return h4_ts, h4_prices
 
 
-def _b3_built_inputs(n: int = 1_400) -> subjects._B3Inputs:
+def _b3_built_inputs(n: int = 1_400) -> subjects_b3._B3Inputs:
     """Books made by hand over `n` return indices — three assets, arm B moving ETH down from index 200, SOL from 300 and BTC
     up from 400, each limit engaged at a stamp of its own, each arm's basket sizes and tilted closes a pattern of its own —
     for the metrics alone."""
@@ -439,10 +439,10 @@ def _b3_built_inputs(n: int = 1_400) -> subjects._B3Inputs:
     tilted = {arm: [2 * ((k + j) % 2) for k in range(n)] for j, arm in enumerate(_B3_ARMS)}
     h4_prices = {"BTC": [100.0 + k for k in range(n + 1)]}
     close = [t + timedelta(hours=4) for t in h4_ts[:-1]]
-    return subjects._B3Inputs(h4_ts, h4_prices, close, returns, arm_a, arm_b, engaged_a, engaged_b, ranked, tilted)
+    return subjects_b3._B3Inputs(h4_ts, h4_prices, close, returns, arm_a, arm_b, engaged_a, engaged_b, ranked, tilted)
 
 
-def _b3_own_net(inputs: subjects._B3Inputs, positions: dict, stress: float) -> list[float]:
+def _b3_own_net(inputs: subjects_b3._B3Inputs, positions: dict, stress: float) -> list[float]:
     """Net of each asset's turnover at 0.006 a side times `stress`: a long-only book borrows nothing."""
     return net_of_cost(positions, {i: inputs.returns[i] for i in positions}, cost_per_side=stress * 0.006)
 
@@ -569,7 +569,7 @@ def _p1_revalidation_dataset(tmp_path: Path, *, end: datetime = datetime(2026, 1
     """The drop from 2026-08-20 is one the governor engages on inside the slice."""
     root = tmp_path / "data"
     start, drop = datetime(2025, 1, 1, tzinfo=UTC), int(datetime(2026, 8, 20, tzinfo=UTC).timestamp())
-    for i, asset in enumerate(subjects._ASSETS):
+    for i, asset in enumerate(subject_core._ASSETS):
         for interval in (1440, 240):
             n = (end - start) // timedelta(minutes=interval) + 1
             rows = [
@@ -586,7 +586,7 @@ _S1_START = datetime(2020, 1, 1, tzinfo=UTC)
 def _s1_series(root: Path, *, start: datetime, end: datetime, peak: datetime) -> None:
     """A rise to `peak`, then a fall, so BTC's confirmed-bear state holds and the arms turn short."""
     top = (peak - start) / timedelta(hours=1)
-    for i, asset in enumerate(subjects._ASSETS):
+    for i, asset in enumerate(subject_core._ASSETS):
         for interval in (1440, 240):
             rows = []
             for k in range((end - start) // timedelta(minutes=interval) + 1):
@@ -860,5 +860,16 @@ def _declared_series(tmp_path: Path, subject: subjects.Subject) -> tuple[Path, d
     return root, datetime.fromtimestamp(_EPOCH_2020, UTC)
 
 
-# Listed here, never read off `subjects.EVALUATION_ERRORS`: a class dropped from the tuple must fail a row, not lose it.
+def _twelve_symbol_series(tmp_path: Path, subject: subjects.Subject) -> tuple[Path, datetime]:
+    """`_declared_series` with the engine basket's two /BTC legs beside its ten EUR legs, at both grids."""
+    root, start = _declared_series(tmp_path, subject)
+    for i, base in enumerate(("ETH", "SOL"), start=len(subject.assets)):
+        for interval in subject.intervals:
+            _write_series(
+                root, "ohlc-test", f"{base}/BTC/{interval}.parquet", 600 * 1440 // interval, phase=i * 0.7, step=60 * interval
+            )
+    return root, start
+
+
+# Listed here, never read off `EVALUATION_ERRORS`: a class dropped from the tuple must fail a row, not lose it.
 _COMPUTE_ERRORS = (AlphaError, BacktestError, BenchmarkError, FeatureError, PortfolioError, RiskError, ValidationError)

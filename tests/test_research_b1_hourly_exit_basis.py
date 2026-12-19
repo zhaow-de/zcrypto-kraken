@@ -19,7 +19,7 @@ from cli.portfolio.record44_legs import benchmark_4h_net_of_cost
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subjects
+from cli.research import subjects_b1
 from cli.validation import max_drawdown, sharpe
 from tests.skip_gates import nothing_found_under
 from tests.test_trial_registry_provenance import _trials
@@ -74,7 +74,7 @@ _ARM_A = {
 def test_the_b1_hourly_exit_reads_reproduce_the_measured_basis():
     assert _DATA_ROOT == research_command._DATA_ROOT
     reader = ObservedReader(_DATA_ROOT)
-    h4_ts, h4_prices, hourly = subjects._b1_hourly_rv_reads(
+    h4_ts, h4_prices, hourly = subjects_b1._b1_hourly_rv_reads(
         reader, "ohlc-full", None, None, False, subject="b1-hourly-channel-exits"
     )
     block = reader.block()
@@ -115,10 +115,10 @@ def test_the_b1_hourly_exit_reads_reproduce_the_measured_basis():
     reason="the frozen ohlc-full set's hourly files are absent under data/",
 )
 def test_the_b1_hourly_exit_arm_a_reproduces_records_48_and_49s_arm_a():
-    reads = subjects._b1_hourly_rv_reads(
+    reads = subjects_b1._b1_hourly_rv_reads(
         ObservedReader(_DATA_ROOT), "ohlc-full", None, None, False, subject="b1-hourly-channel-exits"
     )
-    inputs = subjects._b1_hourly_exit_inputs(reads)
+    inputs = subjects_b1._b1_hourly_exit_inputs(reads)
     net_a = net_of_cost(inputs.arm_a, inputs.returns, cost_per_side=0.006)
     bench = benchmark_4h_net_of_cost(inputs.h4_prices, cost_per_side=0.006)
     turnover_a, n = book_turnover(inputs.arm_a), len(inputs.h4_ts) - 1

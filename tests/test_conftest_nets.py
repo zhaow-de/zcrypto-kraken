@@ -60,6 +60,7 @@ COVERED = {
     "test_research_b1_hourly_rv.py": {"research", "liquidations"},
     "test_research_b1_volume.py": {"research", "liquidations"},
     "test_research_b2.py": {"research", "liquidations"},
+    "test_research_b2_fixtures.py": {"research", "liquidations"},
     "test_research_b2_full.py": {"research", "liquidations"},
     "test_research_b2_liq_derisk_threshold.py": {"research", "liquidations"},
     "test_research_b2_liq_tape_reading.py": {"research", "liquidations"},
@@ -76,12 +77,14 @@ COVERED = {
     "test_research_b4_sol_noborrow_rolling.py": {"research", "liquidations"},
     "test_research_command.py": {"research", "liquidations"},
     "test_research_command_attempts.py": {"research", "liquidations"},
+    "test_research_cost_keywords.py": {"research", "liquidations"},
     "test_research_subjects_contract.py": {"research", "liquidations"},
     "test_research_p1_reprice.py": {"research"},
     "test_research_p1_revalidation.py": {"research"},
     "test_research_p1_revalidation_2.py": {"research"},
     "test_research_r1_coin_ranking.py": {"research"},
     "test_research_s1_short.py": {"research"},
+    "test_research_tier6.py": {"research", "liquidations"},
 }
 # A file importing a net's subject, in any spelling `_importing` reads, borrows the net, but for the files named beside it.
 _RESEARCH = _importing("test_research_command", "research_fixtures", "research_b2_fixtures", "research_family_fixtures")

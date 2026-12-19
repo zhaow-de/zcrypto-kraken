@@ -61,11 +61,38 @@ RETIRED_SUBJECTS = frozenset(
         "engine-cost-reading",
         # The deployable's re-pricing.
         "p1-reprice",
+        # The Tier 6 readings, landed.
+        "tier6-33",
+        "tier6-34",
+        "tier6-43",
+        "tier6-44",
+        "tier6-45",
+        "tier6-46",
+        "tier6-47",
+        "tier6-48",
+        "tier6-49",
+        "tier6-50",
+        "tier6-51",
+        "tier6-52",
+        "tier6-53",
+        "tier6-54",
+        "tier6-55",
+        "tier6-56",
+        "tier6-57",
+        "tier6-58",
+        "tier6-60",
+        "tier6-61",
+        "tier6-62",
+        "tier6-64",
+        "tier6-65",
+        "tier6-67",
+        "tier6-68",
+        "tier6-69",
     }
 )
 # The file whose cases evaluate a subject named in a parameter; a subject's own test file outside the data-gated family
-# is marked `retired` whole once its subject retires, and elsewhere a subject's name is a checker's data, as in the
-# registry provenance cases, which CI keeps.
+# is marked `retired` whole once its subject retires, tests/test_research_cost_keywords.py marks its retired tier6 entries
+# itself, and elsewhere a subject's name is a checker's data, as in the registry provenance cases, which CI keeps.
 SUBJECT_TESTS = "test_research_subjects_contract.py"
 
 

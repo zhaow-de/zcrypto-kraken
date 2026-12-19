@@ -6,20 +6,20 @@ Construction per docs/specs/00038-cross-frequency-combination-design.md (pre-reg
 sleeves on the 4h union calendar — B (daily benchmark w*l3, intraday-held), A1 (A1-lf weekly v0.12
 7-offset-mean positions, intraday-held), A2 (equal-weight ensemble of trials 37-39's native-4h arms)
 — rolling 180-bar inverse-vol sleeve weights through k-1 (ANY degenerate window -> all 1/3), cap
-20%/10%, full per-asset costing at 0.006/side, §10 governor at daily cadence. The adaptive sleeve
-weighting is the `ivol180` of the variant string and the sole PRE-REGISTERED construction
-difference from record 44, which fixes the three weights at 1/3.
+20%/10%, full per-asset costing at `cost_per_side`, the registered 0.006/side by default, §10
+governor at daily cadence. The adaptive sleeve weighting is the `ivol180` of the variant string and
+the sole PRE-REGISTERED construction difference from record 44, which fixes the three weights at 1/3.
 
-Run: `uv run python -m cli.portfolio.record43_book` (~3 min 05 s measured: ~2 min 07 s of it the
-stage-1 derivation, where the three A2 arms and the two daily sleeves dominate, then record 44's
-build and the ~1 min 1151-point cost sweep). It takes no tuning knobs and reads only frozen inputs — re-running it is
-the whole point. Every QA gate the original driver ran is kept as an assert AND its measured value
-returned in the result — under `qa`, or at top level where the registry names it — so a caller
-checks them without re-reading this file.
+Run: `uv run python -m cli.portfolio.record43_book`. Its knobs are the cost keywords — `cost_per_side`,
+`stress_extra`, `combined_config` and record 44's `config`, whose defaults are the registered costs, at
+which it reads only frozen inputs — and `incumbent` and `var_trials`; re-running it is the whole point.
+Every QA gate the original driver ran is kept as an assert at `COST_PER_SIDE` alone, the cost its
+anchors were registered at, AND its measured value returned in the result at every cost — under `qa`,
+or at top level where the registry names it — so a caller checks them without re-reading this file.
 
 ## Provenance — recovered, not reconstructed
 
-Trial 43's `run_ref` names scratchpad scripts that were believed permanently lost. On 2026-08-21 all
+Trial 43's `run_ref` names scratchpad scripts that were believed permanently lost. All
 five were recovered VERBATIM from the iter-080/081 session transcript's `Write`/`Edit` records; the
 transcript itself was destroyed by the tooling's 30-day retention prune before the commit that
 preserved the bytes, so it can never be re-read. The recovered stage-1 driver then reproduced row
@@ -30,7 +30,7 @@ This module is a faithful port of the recovered `crossfreq_run_rederived.py` —
 that reproduced — with two substitutions it already carried, both forced by upstream artifacts also
 lost and both self-validating against REGISTERED figures: the A2 arms are recomputed from committed
 `a2_book_returns` (only iter-074's elementwise cache cross-check is dropped; each arm still asserts
-against its registered Sharpe), and the 4h benchmark comes from committed
+against its registered Sharpe at `COST_PER_SIDE`), and the 4h benchmark comes from committed
 `record44_legs.benchmark_4h_net_of_cost`. Importing that one constructor is why the substitution no
 longer needs an elementwise pin: there is exactly one benchmark constructor in the repo now, so
 there is no substituted series to compare against.
@@ -43,8 +43,7 @@ and this repo merges with merge commits. Retrieve them by PATH, which is stable 
 
 `--full-history` is load-bearing, not decoration: without it git's default history simplification
 prunes the add-commit once the path is absent from the tip tree, the command prints NOTHING, and a
-reader concludes the bytes are gone. Verified on merged develop — the plain form returns empty, this
-form returns the recovery commit. Check what you retrieve against the sha256s below.
+reader concludes the bytes are gone. Check what you retrieve against the sha256s below.
 
 sha256 of the five recovered ORIGINALS (the authenticity anchor now that they are not in HEAD):
 
@@ -66,7 +65,9 @@ registry.
 
 Ported: stage 1 — the three sleeves, their QA gates, the combination and the headline figures —
 plus, from `crossfreq_stage2.py`, the one detail its cost-stress rungs turn on (`noc[k] - turn[k] *
-extra`, re-governed through the same daily cadence) and the 43-vs-44 cost sweep built on it.
+extra`, re-governed through the same daily cadence) and the 43-vs-44 cost sweep built on it. Beside
+the A1 sleeve it shares lives record 34's kill bar, `record34_kill_bar`, the composition its pin
+`tests/test_portfolio_builder.py::test_trial34_verdict_regression` built.
 
 NOT ported, and deliberately: the REST of `crossfreq_stage2.py` — the ratified kill bar it exists
 for (SPA grid, DSR, benchmark-relative worst slice, the ADOPT line) — and all of
@@ -90,27 +91,34 @@ import statistics
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from cli.alpha import A1Config, A2Config, a1_book_returns, a2_book_returns
+from cli.alpha import A1Config, A2Config, a1_book_returns, a1_kill_bar, a2_book_returns
 
 # Deliberate cross-package import of a1's private helpers, for the same reason crossfreq_system.py
 # and the recovered driver import them: the sleeves must run the SAME code path the registered trial
 # ran, and a reimplementation could silently diverge.
 from cli.alpha.a1 import _asset_returns, _inverse_vol_weights
 from cli.benchmark.strategies import dynamic_inverse_vol_basket, sma_gate, vol_target
-from cli.portfolio import build_combined_system
+from cli.portfolio import CombinedSystemConfig, build_combined_system
 from cli.portfolio.crossfreq import daily_cadence_governor, expand_daily_positions
 from cli.portfolio.crossfreq_system import (
     CrossfreqSystemConfig,
+    _validate_grid,
     apply_whole_book_limits,
     build_crossfreq_system_fast,
 )
 
 # One benchmark constructor for both records — see the provenance note above. DATA_ROOT and
 # REGISTRY_PATH are re-exported through this module so its tests gate on the same paths.
-from cli.portfolio.record44_legs import DATA_ROOT, REGISTRY_PATH, benchmark_4h_net_of_cost, load_union
+from cli.portfolio.record44_legs import (
+    DATA_ROOT,
+    REGISTRY_PATH,
+    benchmark_4h_net_of_cost,
+    calendar_year_slices,
+    load_union,
+)
 from cli.registry import TrialRegistry
 from cli.risk import apply_position_caps
-from cli.validation import max_drawdown, sharpe
+from cli.validation import deflated_sharpe_ratio, max_drawdown, sharpe
 
 ASSETS = CrossfreqSystemConfig().assets
 COST_PER_SIDE = 0.006
@@ -196,11 +204,13 @@ def asset_return_grid(prices_ff: dict[str, list[float | None]]) -> dict[str, lis
     return {a: [r if r is not None else 0.0 for r in _asset_returns(prices_ff[a])] for a in ASSETS}
 
 
-def net_of_cost(positions: dict[str, list[float]], returns: dict[str, list[float]], n: int) -> tuple[list[float], list[float]]:
+def net_of_cost(
+    positions: dict[str, list[float]], returns: dict[str, list[float]], n: int, *, cost_per_side: float = COST_PER_SIDE
+) -> tuple[list[float], list[float]]:
     """Per-bar (net-of-cost return, turnover) for a per-asset position book, starting flat.
 
     Turnover is summed per asset against the previous bar's position (bar 0 charged full entry) and
-    priced at `COST_PER_SIDE`; the gross is the position-weighted asset return.
+    priced at `cost_per_side`; the gross is the position-weighted asset return.
     """
     net: list[float] = []
     turnover_series: list[float] = []
@@ -213,7 +223,7 @@ def net_of_cost(positions: dict[str, list[float]], returns: dict[str, list[float
             turnover += abs(p - prev[a])
             prev[a] = p
         turnover_series.append(turnover)
-        net.append(gross - turnover * COST_PER_SIDE)
+        net.append(gross - turnover * cost_per_side)
     return net, turnover_series
 
 
@@ -236,7 +246,9 @@ def position_turnover(positions: dict[str, list[float]], n: int, *, assets: tupl
     return out
 
 
-def build_b_sleeve(daily_prices: dict[str, list[float | None]]) -> tuple[dict[str, list[float]], list[float]]:
+def build_b_sleeve(
+    daily_prices: dict[str, list[float | None]], *, cost_per_side: float = COST_PER_SIDE
+) -> tuple[dict[str, list[float]], list[float]]:
     """B sleeve on the DAILY calendar: (per-asset positions, own net-of-cost series — basket gross,
     per-asset turnover).
 
@@ -267,7 +279,7 @@ def build_b_sleeve(daily_prices: dict[str, list[float | None]]) -> tuple[dict[st
             p = positions[a][k]
             turnover += abs(p - prev[a])
             prev[a] = p
-        net.append(l3[k] * basket[k] - turnover * COST_PER_SIDE)
+        net.append(l3[k] * basket[k] - turnover * cost_per_side)
     return positions, net
 
 
@@ -292,21 +304,99 @@ def a1_offset_mean_positions(offset_books: list[dict[str, list[float]]], n: int)
     return {a: [statistics.mean(book[a][k] for book in offset_books) for k in range(n)] for a in ASSETS}
 
 
-def a1_offset_mean_book(offset_books: list[dict[str, list[float]]], daily_returns: dict[str, list[float]], n: int) -> list[float]:
+def a1_offset_mean_book(
+    offset_books: list[dict[str, list[float]]],
+    daily_returns: dict[str, list[float]],
+    n: int,
+    *,
+    cost_per_side: float = COST_PER_SIDE,
+) -> list[float]:
     """Trial 34's recorded book — the mean of the 7 offsets' net-of-cost SERIES, not of positions.
 
     Distinct from the sleeve above and QA'd against 1.3798: averaging books and averaging positions
     are different objects, and it is the book average that trial 34 registered.
     """
-    offset_nets = [net_of_cost(book, daily_returns, n)[0] for book in offset_books]
+    offset_nets = [net_of_cost(book, daily_returns, n, cost_per_side=cost_per_side)[0] for book in offset_books]
     return [statistics.mean(net[k] for net in offset_nets) for k in range(n)]
 
 
-def build_a2_sleeve(h4_prices_ff: dict[str, list[float | None]]) -> tuple[dict[str, list[float]], dict[tuple, float]]:
+def record34_kill_bar(
+    daily_ts: list[datetime],
+    daily_prices: dict[str, list[float | None]],
+    *,
+    var_trials: float,
+    cost_per_side: float = COST_PER_SIDE,
+    stress_extra: float = 0.003,
+    combined_config: CombinedSystemConfig = CombinedSystemConfig(),
+) -> dict:
+    """Record 34's figures through the ratified kill bar, keyed by their registry names, each flag an int.
+
+    The book is trial 34's 7-offset mean charged `cost_per_side`; its stress is that book charged
+    `stress_extra` more on the offsets' mean turnover; its benchmark is record 33's builder's at
+    `combined_config`. Of record 34's registry keys, `decisive_start` and `n_resamples` are the bar's
+    fixed arguments, and `ann_sharpe_noc_postwarmup` and `worst_slice_book_sharpe_2014_absolute` are
+    not computed here.
+    """
+    _validate_grid("daily", daily_prices, daily_ts, ASSETS)
+    n = len(daily_ts) - 1
+    prices_ff = btc_forward_filled(daily_prices)
+    returns = asset_return_grid(prices_ff)
+    offset_books = a1_offset_books(prices_ff)
+    book = a1_offset_mean_book(offset_books, returns, n, cost_per_side=cost_per_side)
+    turnovers = [net_of_cost(offsets, returns, n, cost_per_side=cost_per_side)[1] for offsets in offset_books]
+    stressed = [book[k] - statistics.mean(turnover[k] for turnover in turnovers) * stress_extra for k in range(n)]
+    bench = build_combined_system(daily_prices, config=combined_config).benchmark_net_of_cost
+    result = a1_kill_bar(
+        book,
+        bench,
+        n_trials=33,
+        var_trials=var_trials,
+        mean_block=17,
+        seed=42,
+        cost_stressed_returns=stressed,
+        regime_slices=calendar_year_slices(book, daily_ts),
+        benchmark_slices=calendar_year_slices(bench, daily_ts),
+        decisive_start=230,
+        n_resamples=2000,
+    )
+    relative = result["worst_slice_relative"]
+    return {
+        "ann_sharpe_noc": sharpe(book, periods_per_year=PPY_DAILY),
+        "per_period_sharpe": sharpe(book),
+        "max_drawdown": max_drawdown(book),
+        "cost_stress_1_5x_sharpe_ann": sharpe(stressed, periods_per_year=PPY_DAILY),
+        "var_trials": var_trials,
+        "dsr": result["dsr"],
+        "dsr_pass": int(result["dsr_pass"]),
+        "spa_p_value_full": result["spa_p_value_full"],
+        "spa_p_value_decisive": result["spa_p_value"],
+        "spa_pass": int(result["spa_pass"]),
+        "cost_stress_pass": int(result["cost_stress_pass"]),
+        "worst_slice_relative_pass": int(result["worst_slice_pass"]),
+        "n_slices_book_smaller_drawdown": relative["n_slices_book_smaller_drawdown"],
+        "n_slices_compared": relative["n_compared"],
+        "passes": int(result["passes"]),
+    }
+
+
+def record34_var_trials(*, registry_path: Path = REGISTRY_PATH) -> float:
+    """Record 34's `var_trials`: the sample variance of the first 32 recorded A1 per-period Sharpes,
+    trial 34's predecessors, as its pin derived it."""
+    sharpes = [
+        r.metrics["per_period_sharpe"]
+        for r in TrialRegistry(registry_path).records
+        if r.family == "A1" and "per_period_sharpe" in r.metrics
+    ]
+    return statistics.variance(sharpes[:32])
+
+
+def build_a2_sleeve(
+    h4_prices_ff: dict[str, list[float | None]], *, cost_per_side: float = COST_PER_SIDE
+) -> tuple[dict[str, list[float]], dict[tuple, float]]:
     """A2 sleeve on the 4h calendar: (equal-weight per-asset mean of the three arms, arm Sharpes).
 
-    Each arm is recomputed from committed `a2_book_returns` and asserted against its REGISTERED
-    full-window Sharpe before it may join the ensemble.
+    Each arm is recomputed from committed `a2_book_returns` and, at `COST_PER_SIDE` alone, asserted
+    against its REGISTERED full-window Sharpe before it may join the ensemble.
     """
     n = len(h4_prices_ff["BTC"]) - 1
     arm_positions: dict[tuple, dict[str, list[float]]] = {}
@@ -330,11 +420,12 @@ def build_a2_sleeve(h4_prices_ff: dict[str, list[float | None]]) -> tuple[dict[s
                 p = positions[a][k]
                 turnover += abs(p - prev[a])
                 prev[a] = p
-            net.append(out["net_returns"][k] - turnover * COST_PER_SIDE)
+            net.append(out["net_returns"][k] - turnover * cost_per_side)
         arm_sharpe = sharpe(net, periods_per_year=PPY_4H)
-        assert abs(arm_sharpe - recorded) < QA_SHARPE_TOLERANCE, (
-            f"arm {(lookbacks, target_vol)} Sharpe {arm_sharpe:.4f} != recorded {recorded}"
-        )
+        if cost_per_side == COST_PER_SIDE:
+            assert abs(arm_sharpe - recorded) < QA_SHARPE_TOLERANCE, (
+                f"arm {(lookbacks, target_vol)} Sharpe {arm_sharpe:.4f} != recorded {recorded}"
+            )
         arm_positions[(lookbacks, target_vol)] = positions
         arm_sharpes[(lookbacks, target_vol)] = arm_sharpe
     sleeve = {a: [statistics.mean(arm[a][k] for arm in arm_positions.values()) for k in range(n)] for a in ASSETS}
@@ -382,9 +473,11 @@ def dense_day_index(h4_ts: list[datetime], n: int) -> list[int]:
     return [seen.setdefault(h4_ts[k + 1].date(), len(seen)) for k in range(n)]
 
 
-def stressed_ungoverned(ungoverned_net: list[float], turnover: list[float], *, cost_multiplier: float) -> list[float]:
+def stressed_ungoverned(
+    ungoverned_net: list[float], turnover: list[float], *, cost_multiplier: float, cost_per_side: float = COST_PER_SIDE
+) -> list[float]:
     """The registered cost-stress axis: the x1.0 book's own ungoverned net, charged the EXTRA
-    per-side cost on its own turnover — `noc[k] - turn[k] * 0.006 * (m - 1)`.
+    per-side cost on its own turnover — `noc[k] - turn[k] * cost_per_side * (m - 1)`.
 
     Positions, sleeve weights, caps and limits are NOT rebuilt. That is what the registered
     `cost_stress_*` figures mean (both drivers wrote exactly this, then re-governed), and for the
@@ -392,11 +485,11 @@ def stressed_ungoverned(ungoverned_net: list[float], turnover: list[float], *, c
     sleeve net-of-cost series, hence the weights, hence a different book — which is a different
     question from "what does THIS book earn when execution costs more".
     """
-    extra = COST_PER_SIDE * (cost_multiplier - 1.0)
+    extra = cost_per_side * (cost_multiplier - 1.0)
     return [ungoverned_net[k] - turnover[k] * extra for k in range(len(ungoverned_net))]
 
 
-def stressed_governed_net(axis: dict, *, cost_multiplier: float) -> list[float]:
+def stressed_governed_net(axis: dict, *, cost_multiplier: float, cost_per_side: float = COST_PER_SIDE) -> list[float]:
     """A stress axis re-costed at `cost_multiplier` and RE-GOVERNED through the daily cadence.
 
     `axis` carries `ungoverned_net`, `turnover` and `day_index`. A day index one row longer than the
@@ -405,14 +498,18 @@ def stressed_governed_net(axis: dict, *, cost_multiplier: float) -> list[float]:
     """
     n = len(axis["ungoverned_net"])
     day_index = axis["day_index"]
-    stressed = stressed_ungoverned(axis["ungoverned_net"], axis["turnover"], cost_multiplier=cost_multiplier)
+    stressed = stressed_ungoverned(
+        axis["ungoverned_net"], axis["turnover"], cost_multiplier=cost_multiplier, cost_per_side=cost_per_side
+    )
     multipliers = daily_cadence_governor(stressed + [0.0] * (len(day_index) - n), day_index)
     return [multipliers[k] * stressed[k] for k in range(n)]
 
 
-def stressed_sharpe(axis: dict, *, cost_multiplier: float) -> float:
+def stressed_sharpe(axis: dict, *, cost_multiplier: float, cost_per_side: float = COST_PER_SIDE) -> float:
     """Annualized net-of-cost Sharpe of a book re-costed at `cost_multiplier` and re-governed."""
-    return sharpe(stressed_governed_net(axis, cost_multiplier=cost_multiplier), periods_per_year=PPY_4H)
+    return sharpe(
+        stressed_governed_net(axis, cost_multiplier=cost_multiplier, cost_per_side=cost_per_side), periods_per_year=PPY_4H
+    )
 
 
 def record44_stress_axis(
@@ -420,8 +517,10 @@ def record44_stress_axis(
     daily_prices: dict[str, list[float | None]],
     h4_ts: list[datetime],
     h4_prices: dict[str, list[float | None]],
+    *,
+    config: CrossfreqSystemConfig = CrossfreqSystemConfig(),
 ) -> dict:
-    """Record 44's book on the same stress axis, from the committed builder — no knobs, frozen config.
+    """Record 44's book on the same stress axis, from the committed builder at `config`, the registered one by default.
 
     `CrossfreqSystemResult` publishes final targets already multiplied by the governor and no
     turnover series, so the pre-governor book is recomputed from the builder's own sleeve positions
@@ -429,7 +528,6 @@ def record44_stress_axis(
     same three calls `apply_whole_book_limits` exists to keep out-of-builder recomputations honest.
     `governed_net_builder` is carried along so a caller can check the x1.0 identity elementwise.
     """
-    config = CrossfreqSystemConfig()
     result = build_crossfreq_system_fast(daily_prices, daily_ts, h4_prices, h4_ts, config=config)
     sleeves = result.sleeve_positions
     n_rows = len(result.day_index)
@@ -590,14 +688,28 @@ def rederive_record43_book(
     daily_prices: dict[str, list[float | None]],
     h4_ts: list[datetime],
     h4_prices: dict[str, list[float | None]],
+    *,
+    incumbent: tuple[float, float] | None,
+    cost_per_side: float = COST_PER_SIDE,
+    combined_config: CombinedSystemConfig = CombinedSystemConfig(),
+    var_trials: float | None = None,
 ) -> dict:
     """Trial 43's stage-1 figures, keyed by their registry names, plus the `qa` block.
 
-    Every QA gate the registered driver ran is asserted here in the order it ran them — a sleeve
-    that does not reproduce its recorded anchor stops the derivation before any headline exists —
-    and each gate's measured value is also returned — under `qa`, or at top level where the registry
-    names the figure — so a caller checks the gates rather than trusting that they ran.
+    Every QA gate the registered driver ran is asserted here at `COST_PER_SIDE` alone, the cost its
+    anchors were registered at, in the order it ran them — a sleeve that does not reproduce its
+    recorded anchor stops the derivation before any headline exists — and each gate's measured value
+    is also returned at every cost — under `qa`, or at top level where the registry names the figure
+    — so a caller checks the gates rather than trusting that they ran. The B sleeve's elementwise
+    check against record 33's builder at `combined_config` and the weight-engagement asserts run at
+    every cost.
+
+    `incumbent` is the (Sharpe, max drawdown) the two criteria read: record 33's registered pair, or
+    `None` for record 33's own figures off the builder this call makes. With `var_trials`, `dsr`
+    deflates the governed net's per-period Sharpe at the count of 3.
     """
+    _validate_grid("daily", daily_prices, daily_ts, ASSETS)
+    _validate_grid("h4", h4_prices, h4_ts, ASSETS)
     n_daily = len(daily_ts) - 1
     n_4h = len(h4_ts) - 1
     daily_prices_ff = btc_forward_filled(daily_prices)
@@ -606,32 +718,45 @@ def rederive_record43_book(
     h4_returns = asset_return_grid(h4_prices_ff)
 
     # ---- B sleeve, QA'd elementwise against the committed builder and against 1.2455 ----
-    b_daily, b_daily_net = build_b_sleeve(daily_prices)
-    builder_bench = build_combined_system(daily_prices).benchmark_net_of_cost
+    b_daily, b_daily_net = build_b_sleeve(daily_prices, cost_per_side=cost_per_side)
+    builder = build_combined_system(daily_prices, config=combined_config)
+    builder_bench = builder.benchmark_net_of_cost
     assert len(builder_bench) == n_daily, f"builder length {len(builder_bench)} != {n_daily}"
     builder_max_diff = max(abs(b_daily_net[k] - builder_bench[k]) for k in range(n_daily))
     assert builder_max_diff < QA_BUILDER_TOLERANCE, f"B sleeve diverges from committed builder: max diff {builder_max_diff}"
     b_daily_sharpe = sharpe(b_daily_net, periods_per_year=PPY_DAILY)
-    assert abs(b_daily_sharpe - QA_BENCH_DAILY) < QA_SHARPE_TOLERANCE, (
-        f"daily bench Sharpe {b_daily_sharpe:.4f} != {QA_BENCH_DAILY}"
-    )
+    if cost_per_side == COST_PER_SIDE:
+        assert abs(b_daily_sharpe - QA_BENCH_DAILY) < QA_SHARPE_TOLERANCE, (
+            f"daily bench Sharpe {b_daily_sharpe:.4f} != {QA_BENCH_DAILY}"
+        )
+    if incumbent is None:
+        record33_sharpe_full = sharpe(builder.net_of_cost, periods_per_year=PPY_DAILY)
+        record33_maxdd = max_drawdown(builder.net_of_cost)
+    else:
+        record33_sharpe_full, record33_maxdd = incumbent
 
     # ---- A1 sleeve, QA'd against trial 34's recorded book ----
     offset_books = a1_offset_books(daily_prices_ff)
     a1_daily = a1_offset_mean_positions(offset_books, n_daily)
-    a1lf_book_sharpe = sharpe(a1_offset_mean_book(offset_books, daily_returns, n_daily), periods_per_year=PPY_DAILY)
-    assert abs(a1lf_book_sharpe - QA_A1LF_BOOK) < QA_SHARPE_TOLERANCE, f"A1-lf book Sharpe {a1lf_book_sharpe:.4f} != {QA_A1LF_BOOK}"
+    a1lf_book_sharpe = sharpe(
+        a1_offset_mean_book(offset_books, daily_returns, n_daily, cost_per_side=cost_per_side), periods_per_year=PPY_DAILY
+    )
+    if cost_per_side == COST_PER_SIDE:
+        assert abs(a1lf_book_sharpe - QA_A1LF_BOOK) < QA_SHARPE_TOLERANCE, (
+            f"A1-lf book Sharpe {a1lf_book_sharpe:.4f} != {QA_A1LF_BOOK}"
+        )
 
     # ---- A2 sleeve (native 4h), each arm QA'd against its registered Sharpe ----
-    a2_4h, a2_arm_sharpes = build_a2_sleeve(h4_prices_ff)
+    a2_4h, a2_arm_sharpes = build_a2_sleeve(h4_prices_ff, cost_per_side=cost_per_side)
 
     # ---- the 4h benchmark comparator, QA'd against its registered readings ----
-    bench_4h = benchmark_4h_net_of_cost(h4_prices, cost_per_side=COST_PER_SIDE)
+    bench_4h = benchmark_4h_net_of_cost(h4_prices, cost_per_side=cost_per_side)
     bench_full = sharpe(bench_4h, periods_per_year=PPY_4H)
     bench_decisive = sharpe(bench_4h[DECISIVE_START:], periods_per_year=PPY_4H)
-    assert abs(bench_full - QA_BENCH_4H[0]) < QA_SHARPE_TOLERANCE and abs(bench_decisive - QA_BENCH_4H[1]) < QA_SHARPE_TOLERANCE, (
-        f"4h benchmark figures {bench_full:.4f}/{bench_decisive:.4f} != {QA_BENCH_4H}"
-    )
+    if cost_per_side == COST_PER_SIDE:
+        assert (
+            abs(bench_full - QA_BENCH_4H[0]) < QA_SHARPE_TOLERANCE and abs(bench_decisive - QA_BENCH_4H[1]) < QA_SHARPE_TOLERANCE
+        ), f"4h benchmark figures {bench_full:.4f}/{bench_decisive:.4f} != {QA_BENCH_4H}"
 
     # ---- expand the daily sleeves to 4h on CLOSE-TIME boundaries ----
     # Both grids stamp bar STARTS; closes materialize at stamp + interval (daily close stamped D ==
@@ -646,14 +771,15 @@ def rederive_record43_book(
     tail_zeroed_bars = sum(1 for k in range(n_4h) if h4_ts_close[k + 1] > daily_ts_close[-1])
 
     # ---- sleeve own net-of-cost series: the weight inputs, and the expansion QA ----
-    sleeve_nets = [net_of_cost(pos, h4_returns, n_4h)[0] for pos in (b_4h, a1_4h, a2_4h)]
+    sleeve_nets = [net_of_cost(pos, h4_returns, n_4h, cost_per_side=cost_per_side)[0] for pos in (b_4h, a1_4h, a2_4h)]
     expansion_sharpes = {}
     for name, net, anchor in (("B", sleeve_nets[0], QA_BENCH_DAILY), ("A1", sleeve_nets[1], QA_A1LF_BOOK)):
         expanded = sharpe(net, periods_per_year=PPY_4H)
         low, high = anchor + QA_EXPANSION_BAND[0], anchor + QA_EXPANSION_BAND[1]
-        assert low <= expanded <= high, (
-            f"{name} expanded 4h Sharpe {expanded:.4f} outside [{low:.3f}, {high:.3f}] — mapping suspect"
-        )
+        if cost_per_side == COST_PER_SIDE:
+            assert low <= expanded <= high, (
+                f"{name} expanded 4h Sharpe {expanded:.4f} outside [{low:.3f}, {high:.3f}] — mapping suspect"
+            )
         expansion_sharpes[name] = expanded
 
     # ---- weights -> combine -> cap -> cost -> govern ----
@@ -665,13 +791,14 @@ def rederive_record43_book(
     capped = apply_position_caps(combined, long_cap=LONG_CAP, short_cap=SHORT_CAP)
     cap_breach_bars = sum(1 for k in range(n_4h) if any(abs(capped[a][k] - combined[a][k]) > 1e-15 for a in ASSETS))
 
-    ungoverned_net, turnover_series = net_of_cost(capped, h4_returns, n_4h)
+    ungoverned_net, turnover_series = net_of_cost(capped, h4_returns, n_4h, cost_per_side=cost_per_side)
     day_index = dense_day_index(h4_ts, n_4h)
     multipliers = daily_cadence_governor(ungoverned_net, day_index)
     governed_net = [multipliers[k] * ungoverned_net[k] for k in range(n_4h)]
 
     # ---- headline + engagement evidence ----
     ann_sharpe = sharpe(governed_net, periods_per_year=PPY_4H)
+    per_period_sharpe_4h = sharpe(governed_net)
     maxdd = max_drawdown(governed_net)
     by_sleeve = list(zip(*weights, strict=True))
     weight_stats = [{"min": min(w), "max": max(w), "mean": statistics.mean(w)} for w in by_sleeve]
@@ -679,8 +806,10 @@ def rederive_record43_book(
         assert stats["max"] - stats["min"] > 1e-6, f"sleeve {i} weight never varies"
         assert stats["max"] < 1.0 - 1e-9 and stats["min"] > 0.0, f"sleeve {i} weight pinned at 0/1"
 
-    dd_aware = abs(ann_sharpe - RECORD33_SHARPE) <= DD_AWARE_SHARPE_TOLERANCE and maxdd <= RECORD33_MAXDD - DD_AWARE_MAXDD_MARGIN
-    return {
+    dd_aware = (
+        abs(ann_sharpe - record33_sharpe_full) <= DD_AWARE_SHARPE_TOLERANCE and maxdd <= record33_maxdd - DD_AWARE_MAXDD_MARGIN
+    )
+    figures = {
         "ann_sharpe_noc": ann_sharpe,
         "ann_sharpe_noc_decisive": sharpe(governed_net[DECISIVE_START:], periods_per_year=PPY_4H),
         "bench4h_sharpe_full": bench_full,
@@ -691,9 +820,12 @@ def rederive_record43_book(
         "governor_engaged_bars": sum(1 for m in multipliers if m < 1.0),
         "weight_warmup_bars": warmup_bars,
         "weight_zero_vol_fallback_bars": zero_vol_bars,
-        "spot_drag_pct_yr": statistics.mean(turnover_series) * COST_PER_SIDE * PPY_4H,
+        "spot_drag_pct_yr": statistics.mean(turnover_series) * cost_per_side * PPY_4H,
+        "per_period_sharpe_4h": per_period_sharpe_4h,
+        "record33_sharpe_full": record33_sharpe_full,
+        "record33_maxdd": record33_maxdd,
         "criterion_dd_aware": int(dd_aware),
-        "criterion_sharpe_primary": int(ann_sharpe >= RECORD33_SHARPE),
+        "criterion_sharpe_primary": int(ann_sharpe >= record33_sharpe_full),
         # Everything the registered cost-stress axis needs from this book, so a sweep re-costs the
         # book that was just QA-gated rather than rebuilding one of its own.
         "stress_axis": {
@@ -712,6 +844,9 @@ def rederive_record43_book(
             "weight_stats": weight_stats,
         },
     }
+    if var_trials is not None:
+        figures["dsr"] = deflated_sharpe_ratio(per_period_sharpe_4h, n_4h, 3, var_trials)
+    return figures
 
 
 def main() -> None:
@@ -719,7 +854,7 @@ def main() -> None:
     daily_ts, daily_prices = load_union(1440)
     h4_ts, h4_prices = load_union(240)
     print(f"union bars: daily {len(daily_ts)}  4h {len(h4_ts)}")
-    book = rederive_record43_book(daily_ts, daily_prices, h4_ts, h4_prices)
+    book = rederive_record43_book(daily_ts, daily_prices, h4_ts, h4_prices, incumbent=(RECORD33_SHARPE, RECORD33_MAXDD))
     axis43 = book.pop("stress_axis")
     qa = book.pop("qa")
     width = max(len(k) for k in book)

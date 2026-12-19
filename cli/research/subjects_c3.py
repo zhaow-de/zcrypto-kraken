@@ -31,7 +31,7 @@ from cli.data.manifest import ManifestError, read_manifest
 from cli.onchain.freeze import SNAPSHOT_RELPATH
 from cli.onchain.series import mvrv_z as onchain_mvrv_z
 from cli.onchain.series import priced as onchain_priced
-from cli.portfolio.builder import build_combined_system
+from cli.portfolio.builder import CombinedSystemConfig, build_combined_system
 from cli.portfolio.crossfreq_system import _ffill_btc
 from cli.portfolio.errors import PortfolioError
 from cli.portfolio.record44_legs import calendar_year_slices
@@ -274,8 +274,10 @@ def _c3_reentry_engagement(inputs: _C3ReentryInputs) -> dict:
     }
 
 
-def _c3_reentry_net(positions: dict[str, list[float]], inputs: _C3ReentryInputs, *, stress: float) -> list[float]:
-    return net_of_cost(positions, inputs.returns, cost_per_side=stress * _B2_COST_PER_SIDE)
+def _c3_reentry_net(
+    positions: dict[str, list[float]], inputs: _C3ReentryInputs, *, stress: float, cost_per_side: float = _B2_COST_PER_SIDE
+) -> list[float]:
+    return net_of_cost(positions, inputs.returns, cost_per_side=stress * cost_per_side)
 
 
 def _c3_reentry_bar(
@@ -297,34 +299,42 @@ def _c3_reentry_bar(
     )
 
 
-def _c3_reentry_benchmark(inputs: _C3ReentryInputs) -> list[float]:
+def _c3_reentry_benchmark(inputs: _C3ReentryInputs, *, combined_config: CombinedSystemConfig = _RECORD33_CONFIG) -> list[float]:
     """Record 33's frozen daily benchmark on the raw union closes, the series record 34's bar read."""
-    return build_combined_system(inputs.daily_prices, config=_RECORD33_CONFIG).benchmark_net_of_cost
+    return build_combined_system(inputs.daily_prices, config=combined_config).benchmark_net_of_cost
 
 
-def _c3_reentry_arm_a_bar(inputs: _C3ReentryInputs, net_a: list[float], bench: list[float], *, n_trials: int) -> dict:
-    stressed = _c3_reentry_net(inputs.arm_a, inputs, stress=1.5)
+def _c3_reentry_arm_a_bar(
+    inputs: _C3ReentryInputs, net_a: list[float], bench: list[float], *, n_trials: int, cost_per_side: float = _B2_COST_PER_SIDE
+) -> dict:
+    stressed = _c3_reentry_net(inputs.arm_a, inputs, stress=1.5, cost_per_side=cost_per_side)
     block, seed = _C3_REENTRY_BLOCKS[0], _C3_REENTRY_SEEDS[0]
     return _c3_reentry_bar(net_a, stressed, bench, inputs, n_trials=n_trials, block=block, seed=seed)
 
 
-def _c3_reentry_metrics(inputs: _C3ReentryInputs, *, n_trials: int) -> dict:
+def _c3_reentry_metrics(
+    inputs: _C3ReentryInputs,
+    *,
+    n_trials: int,
+    cost_per_side: float = _B2_COST_PER_SIDE,
+    combined_config: CombinedSystemConfig = _RECORD33_CONFIG,
+) -> dict:
     close, start = inputs.close, _c3_reentry_first_engaged(inputs)
     if len(close) - start < 2:
         raise ValidationError(
             f"{len(close) - start} of its return indices follow the re-entry's first engagement, and the head-to-head from it "
             "needs 2"
         )
-    net_a = _c3_reentry_net(inputs.arm_a, inputs, stress=1.0)
-    net_b = _c3_reentry_net(inputs.arm_b, inputs, stress=1.0)
+    net_a = _c3_reentry_net(inputs.arm_a, inputs, stress=1.0, cost_per_side=cost_per_side)
+    net_b = _c3_reentry_net(inputs.arm_b, inputs, stress=1.0, cost_per_side=cost_per_side)
     drawdown_a, drawdown_b = max_drawdown(net_a[start:]), max_drawdown(net_b[start:])
     if drawdown_a == 0:
         raise ValidationError(
             "arm A never draws down from the re-entry's first engagement, so max_drawdown_reduction_pct divides by zero"
         )
-    bench = _c3_reentry_benchmark(inputs)
-    bar_a = _c3_reentry_arm_a_bar(inputs, net_a, bench, n_trials=n_trials)
-    net_b_x15 = _c3_reentry_net(inputs.arm_b, inputs, stress=1.5)
+    bench = _c3_reentry_benchmark(inputs, combined_config=combined_config)
+    bar_a = _c3_reentry_arm_a_bar(inputs, net_a, bench, n_trials=n_trials, cost_per_side=cost_per_side)
+    net_b_x15 = _c3_reentry_net(inputs.arm_b, inputs, stress=1.5, cost_per_side=cost_per_side)
     grid = {
         (block, seed): _c3_reentry_bar(net_b, net_b_x15, bench, inputs, n_trials=n_trials, block=block, seed=seed)
         for block in _C3_REENTRY_BLOCKS
@@ -397,6 +407,7 @@ def _c3_reentry_build(
     dataset: str,
     window: tuple[str, str] | None,
     as_of: str | None,
+    **costs,
 ) -> dict:
     if as_of is not None:
         raise SubjectError(f"{subject} evaluates a frozen snapshot whole, never the rolling dataset as of a day: drop --as-of")
@@ -407,7 +418,7 @@ def _c3_reentry_build(
         )
     try:
         _, snapshot, daily_ts, daily_prices = _c3_reads(reader, dataset, subject)
-        return compute(_c3_reentry_inputs(snapshot, daily_ts, daily_prices), n_trials=_C3_ASOPR_REENTRY_N_TRIALS)
+        return compute(_c3_reentry_inputs(snapshot, daily_ts, daily_prices), n_trials=_C3_ASOPR_REENTRY_N_TRIALS, **costs)
     except EVALUATION_ERRORS as exc:
         raise SubjectError(f"{_b2_over(subject, window)}: {exc}") from exc
 
@@ -418,8 +429,20 @@ def _build_c3_asopr_reentry(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    cost_per_side: float = _B2_COST_PER_SIDE,
+    combined_config: CombinedSystemConfig = _RECORD33_CONFIG,
 ) -> dict:
-    return _c3_reentry_build("c3-asopr-reentry", _c3_reentry_metrics, reader, dataset, window, as_of)
+    return _c3_reentry_build(
+        "c3-asopr-reentry",
+        _c3_reentry_metrics,
+        reader,
+        dataset,
+        window,
+        as_of,
+        cost_per_side=cost_per_side,
+        combined_config=combined_config,
+    )
 
 
 def _build_c3_asopr_reentry_preflight(

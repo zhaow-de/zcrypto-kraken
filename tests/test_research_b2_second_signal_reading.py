@@ -24,7 +24,7 @@ from cli.alpha.b2 import (
 )
 from cli.derivatives.funding import PERP_SYMBOLS
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subject_core, subjects, subjects_b2
 from tests.research_b2_fixtures import (
     _B2_ASSETS,
     _B2_OVERLAY_RATIOS,
@@ -33,6 +33,7 @@ from tests.research_b2_fixtures import (
     _B2_SPOILT,
     _b2_overlay_dataset,
     _not_parquet,
+    _patching,
 )
 from tests.research_fixtures import _anchor, _rolling_set, runner
 
@@ -52,30 +53,30 @@ def test_the_second_signal_reading_declares_the_4h_grid_its_keys_and_no_rule():
         _B2_READING_2_SPEC,
         (42,),
     )
-    assert reading.build is subjects._build_b2_second_signal_reading and reading.metric_keys == _B2_READING_2_SPEC_KEYS
+    assert reading.build is subjects_b2._build_b2_second_signal_reading and reading.metric_keys == _B2_READING_2_SPEC_KEYS
     assert (reading.verdict, reading.no_verdict, reading.incumbent, reading.family, reading.n_trials) == (None,) * 5
 
 
 @pytest.mark.retired
 def test_the_second_signal_readings_inputs_are_the_overlays_union_and_arm_a_and_each_untested_signal_by_its_reader(monkeypatch):
     calls = []
-    overlay = subjects._B2OverlayInputs(["ts"], {"BTC": [1.0]}, ["close"], {"BTC": [0.0]}, {"BTC": [-3.0]}, {"BTC": [0.5]}, 2.0)
-    monkeypatch.setattr(subjects, "_b2_overlay_inputs", lambda *arguments: calls.append(arguments) or overlay)
+    overlay = subjects_b2._B2OverlayInputs(["ts"], {"BTC": [1.0]}, ["close"], {"BTC": [0.0]}, {"BTC": [-3.0]}, {"BTC": [0.5]}, 2.0)
+    _patching(monkeypatch, "_b2_overlay_inputs", lambda *arguments: calls.append(arguments) or overlay)
     ratios = {key: f"ratio {key}" for key in _B2_READING_2_SIGNAL_KEYS[2:6]}
     sides = {key: f"side {key}" for key in _B2_READING_2_SIGNAL_KEYS[6:]}
     readers = {"_b2_oi_momentum_signal": "momentum", "_b2_ratio_signals": ratios, "_b2_liq_side_signals": sides}
     for name, out in readers.items():
-        monkeypatch.setattr(subjects, name, lambda reader, h4_ts, name=name, out=out: calls.append((name, reader, h4_ts)) or out)
+        _patching(monkeypatch, name, lambda reader, h4_ts, name=name, out=out: calls.append((name, reader, h4_ts)) or out)
     reader, window = object(), ("2024-01-01", "2024-06-30")
 
-    inputs = subjects._b2_reading_2_inputs("b2-second-signal-reading", reader, "ohlc-test", window, True)
+    inputs = subjects_b2._b2_reading_2_inputs("b2-second-signal-reading", reader, "ohlc-test", window, True)
 
     assert calls == [
-        ("b2-second-signal-reading", subjects._b2_oi_log_delta_signal, 2.0, reader, "ohlc-test", window, True),
+        ("b2-second-signal-reading", subjects_b2._b2_oi_log_delta_signal, 2.0, reader, "ohlc-test", window, True),
         *((name, reader, ["ts"]) for name in readers),
     ]
     signals = dict(zip(_B2_READING_2_SIGNAL_KEYS[:2], (overlay.signal, "momentum"))) | ratios | sides
-    assert inputs == subjects._B2ReadingInputs(overlay.h4_ts, overlay.h4_prices, overlay.close, overlay.arm_a, signals)
+    assert inputs == subjects_b2._B2ReadingInputs(overlay.h4_ts, overlay.h4_prices, overlay.close, overlay.arm_a, signals)
     assert list(inputs.signals) == list(_B2_READING_2_SIGNAL_KEYS)
 
 
@@ -104,10 +105,10 @@ def _untested_signals(root: Path, h4_ts: list[datetime], reader: str) -> dict:
 
 
 _UNTESTED_READERS = {
-    "oi-log-delta": lambda reader, h4_ts: {_B2_READING_2_SIGNAL_KEYS[0]: subjects._b2_oi_log_delta_signal(reader, h4_ts)},
-    "oi-momentum": lambda reader, h4_ts: {_B2_READING_2_SIGNAL_KEYS[1]: subjects._b2_oi_momentum_signal(reader, h4_ts)},
-    "ratios": lambda reader, h4_ts: subjects._b2_ratio_signals(reader, h4_ts),
-    "liquidation-sides": lambda reader, h4_ts: subjects._b2_liq_side_signals(reader, h4_ts),
+    "oi-log-delta": lambda reader, h4_ts: {_B2_READING_2_SIGNAL_KEYS[0]: subjects_b2._b2_oi_log_delta_signal(reader, h4_ts)},
+    "oi-momentum": lambda reader, h4_ts: {_B2_READING_2_SIGNAL_KEYS[1]: subjects_b2._b2_oi_momentum_signal(reader, h4_ts)},
+    "ratios": lambda reader, h4_ts: subjects_b2._b2_ratio_signals(reader, h4_ts),
+    "liquidation-sides": lambda reader, h4_ts: subjects_b2._b2_liq_side_signals(reader, h4_ts),
 }
 
 
@@ -115,7 +116,7 @@ _UNTESTED_READERS = {
 @pytest.mark.parametrize("reader", sorted(_UNTESTED_READERS))
 def test_each_untested_signal_reader_reads_its_signals_off_their_own_columns(tmp_path, reader):
     root = _b2_overlay_dataset(tmp_path)
-    h4_ts, _ = subjects._capturing_union(ObservedReader(root), "ohlc-test", 240, None, None, False)
+    h4_ts, _ = subject_core._capturing_union(ObservedReader(root), "ohlc-test", 240, None, None, False)
 
     signals = _UNTESTED_READERS[reader](ObservedReader(root), h4_ts)
 
@@ -131,24 +132,24 @@ def test_the_second_signal_reading_hands_every_cell_one_shared_draw_and_keys_its
         key: {a: [None if k < j else 3.0 * math.sin(k + i + j) for k in range(29)] for i, a in enumerate(_B2_ASSETS)}
         for j, key in enumerate(_B2_READING_2_SIGNAL_KEYS)
     }
-    inputs = subjects._B2ReadingInputs([], prices, ["close"] * 29, arm_a, signals)
+    inputs = subjects_b2._B2ReadingInputs([], prices, ["close"] * 29, arm_a, signals)
     draws, calls = [], []
-    monkeypatch.setattr(subjects, "stationary_bootstrap_blocks", lambda n_obs, **kwargs: draws.append((n_obs, kwargs)) or "draw")
+    _patching(monkeypatch, "stationary_bootstrap_blocks", lambda n_obs, **kwargs: draws.append((n_obs, kwargs)) or "draw")
 
     def contrast(flags, forwards, blocks, **kwargs):
         calls.append((flags, forwards, blocks, kwargs))
         return {series: {"pooled": [len(calls), index]} for index, series in enumerate(forwards)}
 
-    monkeypatch.setattr(subjects, "event_contrast_blocks", contrast)
+    _patching(monkeypatch, "event_contrast_blocks", contrast)
 
-    metrics = subjects._b2_reading_2_metrics(inputs)
+    metrics = subjects_b2._b2_reading_2_metrics(inputs)
 
     assert draws == [(29, {"mean_block": 102, "n_resamples": 40_000, "seed": 42})]
-    forwards = subjects._b2_reading_forwards(inputs.h4_prices)
+    forwards = subjects_b2._b2_reading_forwards(inputs.h4_prices)
     cells = [(key, tail, state) for key in _B2_READING_2_SIGNAL_KEYS for tail in ("above", "below") for state in ("long", "flat")]
     far = (2.5 / 96, 100 - 2.5 / 96)
     assert calls == [
-        (subjects._b2_reading_flags(inputs.signals[key], inputs.arm_a, tail, state), forwards, "draw", {"far": far})
+        (subjects_b2._b2_reading_flags(inputs.signals[key], inputs.arm_a, tail, state), forwards, "draw", {"far": far})
         for key, tail, state in cells
     ]
     for call, (key, tail, state) in enumerate(cells, start=1):
@@ -157,7 +158,7 @@ def test_the_second_signal_reading_hands_every_cell_one_shared_draw_and_keys_its
     assert set(metrics) == _B2_READING_2_SPEC_KEYS
     assert (metrics["threshold"], metrics["mean_block"], metrics["n_resamples"]) == (2.0, 102, 40_000)
     assert metrics["far_percentiles"] == list(far)
-    counts = subjects._b2_reading_counts(inputs)
+    counts = subjects_b2._b2_reading_counts(inputs)
     assert (metrics["events_per_asset"], metrics["others_per_asset"]) == (counts["events_per_asset"], counts["others_per_asset"])
 
 
@@ -168,7 +169,7 @@ def test_the_second_signal_reading_refuses_as_of_before_any_read(tmp_path, monke
     def read(*args, **kwargs):
         raise AssertionError("the reading read a series before refusing --as-of")
 
-    monkeypatch.setattr(subjects, "_capturing_union", read)
+    _patching(monkeypatch, "_capturing_union", read)
     args = ["research", "eval", "--subject", "b2-second-signal-reading", "--dataset", "ohlc-rolling", "--as-of", "2026-10-03"]
 
     result = runner.invoke(app, args)

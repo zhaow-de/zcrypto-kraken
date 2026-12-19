@@ -22,11 +22,11 @@ from cli.portfolio.repricing import (
     stressed_config,
 )
 from cli.portfolio.revalidation import P1_VAR_TRIALS
-from cli.research import subjects
+from cli.research import subject_core
 from cli.validation import max_drawdown, sharpe
 
 _LAST_H4 = datetime(2026, 3, 31, 20, tzinfo=UTC)
-_REGISTERED = subjects._RECORD44_CONFIG
+_REGISTERED = subject_core._RECORD44_CONFIG
 _BASIS = replace(_REGISTERED, fee_per_side=0.0030, spread_per_side=0.0005)
 _SPA_GRID = ((30, 7), (30, 1234), (102, 42), (102, 7), (102, 1234))
 _SPA_KEYS = ("spa_p_full", "spa_p_decisive", *(f"spa_grid_b{block}_s{seed}" for block, seed in _SPA_GRID))

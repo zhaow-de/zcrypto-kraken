@@ -13,7 +13,7 @@ import pytest
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subjects
+from cli.research import subjects_b1
 from tests.skip_gates import nothing_found_under
 
 pytestmark = pytest.mark.data
@@ -44,7 +44,7 @@ _H4 = timedelta(hours=4)
 def test_the_b1_hourly_rv_reads_reproduce_the_measured_basis():
     assert _DATA_ROOT == research_command._DATA_ROOT
     reader = ObservedReader(_DATA_ROOT)
-    h4_ts, h4_prices, hourly = subjects._b1_hourly_rv_reads(reader, "ohlc-full", None, None, False, subject="b1-hourly-rv")
+    h4_ts, h4_prices, hourly = subjects_b1._b1_hourly_rv_reads(reader, "ohlc-full", None, None, False, subject="b1-hourly-rv")
 
     block = reader.block()
     assert compute_hash(block) == _BLOCK_HASH

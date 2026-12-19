@@ -6,7 +6,10 @@ Its tests reach `cli/alpha/__init__.py`, `cli/alpha/b1.py`, `cli/alpha/b1_exit.p
 `cli/alpha/b2.py`, `cli/alpha/b3.py`, `cli/alpha/b4.py`, `cli/alpha/errors.py`, `cli/backtest/errors.py`,
 `cli/benchmark/errors.py`, `cli/data/__init__.py`, `cli/derivatives/funding.py`, `cli/features/__init__.py`,
 `cli/features/errors.py`, `cli/ohlc/dataset.py`, `cli/portfolio/errors.py`, `cli/registry/attempts.py`,
-`cli/research/command.py`, `cli/risk/errors.py`, `cli/validation/dsr.py` and `tests/rolling_fixtures.py` through the
+`cli/research/command.py`, `cli/research/subject_core.py`, `cli/research/subjects_b1.py`, `cli/research/subjects_b2.py`,
+`cli/research/subjects_b3.py`, `cli/research/subjects_b4.py`, `cli/research/subjects_c3.py`,
+`cli/research/subjects_p1.py`, `cli/research/subjects_r1.py`, `cli/research/subjects_s1.py`,
+`cli/research/subjects_tier6.py`, `cli/risk/errors.py`, `cli/validation/dsr.py` and `tests/rolling_fixtures.py` through the
 research fixtures modules; each is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
@@ -30,7 +33,8 @@ from cli.portfolio.builder import CombinedSystemConfig, build_combined_system
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 from cli.registry import budget
 from cli.registry.observed import ObservedReader
-from cli.research import subject_core, subjects, subjects_c3, subjects_p1, subjects_r1, subjects_s1
+from cli.research import subjects
+from cli.research.subjects_tier6 import RECORD_SUBJECTS
 from cli.validation import ValidationError
 from tests.l2_fills_fixtures import write_l2_fills_set
 from tests.l2_ladder_fixtures import write_l2_ladder_set
@@ -48,6 +52,7 @@ from tests.research_b2_fixtures import (
     _B2_START,
     _B2_TAPE_SPEC_KEYS,
     _B2_TAPE_START,
+    SUBJECT_MODULES,
     _b1_dataset,
     _b2_dataset,
     _b2_overlay_dataset,
@@ -55,6 +60,7 @@ from tests.research_b2_fixtures import (
     _b2_tape_dataset,
     _overlay_metric_keys,
     _overlay_preflight_keys,
+    _patching,
 )
 from tests.research_family_fixtures import (
     _B1_EXIT_METRIC_KEYS,
@@ -86,6 +92,7 @@ from tests.research_family_fixtures import (
     _p1_revalidation_dataset,
     _s1_recent_dataset,
     _s1_trial_dataset,
+    _twelve_symbol_series,
 )
 from tests.research_fixtures import (
     _COMBINED_METRIC_KEYS,
@@ -282,7 +289,7 @@ def test_every_ruled_subjects_kill_bar_deflates_at_its_declared_count(tmp_path, 
         counts.append(n_trials)
         return 0.5
 
-    monkeypatch.setattr(module, "a1_kill_bar", recorder)
+    _patching(monkeypatch, "a1_kill_bar", recorder)
     monkeypatch.setattr("cli.portfolio.revalidation.deflated_sharpe_ratio", dsr_recorder)
     monkeypatch.setattr("cli.portfolio.repricing.deflated_sharpe_ratio", dsr_recorder)
 
@@ -385,6 +392,13 @@ _CONTRACT_DATASETS = {
     "r1-coin-ranking-checks": lambda tmp_path, subject: (ranking_dataset(tmp_path), datetime(2020, 10, 1, tzinfo=UTC)),
     "r1-coin-ranking": lambda tmp_path, subject: (ranking_dataset(tmp_path), datetime(2020, 10, 1, tzinfo=UTC)),
 }
+_CONTRACT_DATASETS |= {
+    **{f"tier6-{record_id}": _CONTRACT_DATASETS.get(name, _declared_series) for record_id, name in RECORD_SUBJECTS.items()},
+    "tier6-34": _declared_series,
+    "tier6-43": _declared_series,
+    "tier6-44": _declared_series,
+    "tier6-47": _twelve_symbol_series,
+}
 
 
 def _a_close_zeroed(path: Path) -> None:
@@ -457,10 +471,6 @@ def test_every_subject_evaluates_its_fixture_and_ends_an_input_it_cannot_evaluat
     elif result.exit_code == 1:
         # A subject may evaluate an asset that never closes or a late first BTC bar; one that refuses names where.
         assert f"{name} over the full history" in result.output or spoilt in result.output
-
-
-# Every module a subject is built in, by name, so `infra/scripts/consumers.sh --direct` maps a change to any of them here.
-SUBJECT_MODULES = (subject_core, subjects, subjects_c3, subjects_p1, subjects_r1, subjects_s1)
 
 
 def test_the_contract_names_every_subject_module():

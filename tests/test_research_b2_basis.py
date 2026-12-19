@@ -15,7 +15,7 @@ from cli.portfolio.crossfreq_system import CrossfreqSystemConfig, build_crossfre
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subjects
+from cli.research import subject_core, subjects_b2
 from tests.skip_gates import nothing_found_under
 
 pytestmark = pytest.mark.data
@@ -51,7 +51,7 @@ def test_the_b2_inputs_reproduce_the_measured_basis_and_arm_a_is_the_builders_a2
     assert _DATA_ROOT == research_command._DATA_ROOT
     assets = CrossfreqSystemConfig().assets
     reader = ObservedReader(_DATA_ROOT)
-    inputs = subjects._b2_inputs(reader, "ohlc-rolling", _WINDOW, _AS_OF, True, subject="b2-funding-derisk")
+    inputs = subjects_b2._b2_inputs(reader, "ohlc-rolling", _WINDOW, _AS_OF, True, subject="b2-funding-derisk")
     assert compute_hash(reader.block()) == _BLOCK_HASH
 
     assert len(inputs.close) == _RETURN_INDICES
@@ -67,6 +67,6 @@ def test_the_b2_inputs_reproduce_the_measured_basis_and_arm_a_is_the_builders_a2
     assert defined == dict.fromkeys(assets, _RETURN_INDICES) | {"AVAX": 12_464, "SOL": 12_287}
     assert {*inputs.scales[a] for a in assets} == {0.5, 1.0}
 
-    daily_ts, daily_prices = subjects._capturing_union(reader, "ohlc-rolling", 1440, _WINDOW, _AS_OF, True)
+    daily_ts, daily_prices = subject_core._capturing_union(reader, "ohlc-rolling", 1440, _WINDOW, _AS_OF, True)
     sleeve = build_crossfreq_system_fast(daily_prices, daily_ts, inputs.h4_prices, inputs.h4_ts).sleeve_positions["A2"]
     assert max(abs(sleeve[a][k] - inputs.arm_a[a][k]) for a in assets for k in range(_RETURN_INDICES)) <= 1e-12

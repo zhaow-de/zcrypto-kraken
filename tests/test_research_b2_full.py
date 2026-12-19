@@ -20,7 +20,7 @@ from cli.features.derivatives import coverage_by_year
 from cli.portfolio.crossfreq_system import _ffill_btc
 from cli.portfolio.record44_legs import calendar_year_slices
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subjects, subjects_b2
 from cli.validation import max_drawdown, sharpe
 from tests.research_b2_fixtures import (
     _ARM_A_BAR_FLAGS,
@@ -38,6 +38,7 @@ from tests.research_b2_fixtures import (
     _fake_benchmark,
     _fake_head_to_head,
     _fake_kill_bar,
+    _patching,
     _recording,
 )
 from tests.research_fixtures import _anchor, _as_trial, _rolling_set, runner
@@ -62,9 +63,9 @@ def test_the_b2_full_subjects_declare_the_4h_grid_the_specs_keys_and_seeds_and_t
         _B2_FULL_SPEC,
         (42, 7, 1234),
     )
-    assert trial.build is subjects._build_b2_funding_derisk_full and trial.metric_keys == _B2_METRIC_KEYS
-    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects._b2_verdict, _B2_FULL_NO_VERDICT, None)
-    assert (trial.family, trial.n_trials) == ("B2", 1) == ("B2", subjects._B2_FULL_N_TRIALS)
+    assert trial.build is subjects_b2._build_b2_funding_derisk_full and trial.metric_keys == _B2_METRIC_KEYS
+    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects_b2._b2_verdict, _B2_FULL_NO_VERDICT, None)
+    assert (trial.family, trial.n_trials) == ("B2", 1) == ("B2", subjects_b2._B2_FULL_N_TRIALS)
     assert (preflight.name, preflight.intervals, preflight.assets, preflight.spec, preflight.seeds) == (
         "b2-funding-derisk-full-preflight",
         (240,),
@@ -72,7 +73,7 @@ def test_the_b2_full_subjects_declare_the_4h_grid_the_specs_keys_and_seeds_and_t
         _B2_FULL_SPEC,
         (42,),
     )
-    assert preflight.build is subjects._build_b2_funding_derisk_full_preflight
+    assert preflight.build is subjects_b2._build_b2_funding_derisk_full_preflight
     assert preflight.metric_keys == _B2_FULL_PREFLIGHT_KEYS
     assert (preflight.verdict, preflight.no_verdict, preflight.incumbent, preflight.family, preflight.n_trials) == (None,) * 5
 
@@ -124,19 +125,19 @@ def test_the_b2_full_rule_maps_spec_00128s_matrix_to_a_verdict_or_a_stop(change,
 
 @pytest.mark.retired
 def test_the_b2_full_metrics_are_b2_metrics_on_calendar_year_slices_at_one_trial_2020_kept(tmp_path, monkeypatch):
-    inputs = subjects._b2_inputs(
+    inputs = subjects_b2._b2_inputs(
         ObservedReader(_b2_dataset(tmp_path)), "ohlc-test", None, None, False, subject="b2-funding-derisk-full"
     )
     n = len(inputs.close)
     k21 = next(k for k, t in enumerate(inputs.close) if t >= datetime(2021, 1, 1, tzinfo=UTC))
     assert (n, k21) == (_B2_BARS - 1, 551)
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
     head_to_heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
-    full = subjects._b2_full_metrics(inputs)
+    full = subjects_b2._b2_full_metrics(inputs)
 
     assert set(full) == _B2_METRIC_KEYS
     assert sorted((arguments["mean_block"], arguments["seed"]) for arguments, _ in bars) == sorted([*_B2_GRID, (30, 42)])
@@ -151,24 +152,24 @@ def test_the_b2_full_metrics_are_b2_metrics_on_calendar_year_slices_at_one_trial
     assert [len(arguments["book_net_of_cost"]) for arguments, _ in head_to_heads] == [n, n - k21]
     # Spec 00128's metrics, `_b2_slices` read as the stub years alone and at the full subject's count: `_b2_full_metrics`
     # must not call `_b2_slices`.
-    monkeypatch.setattr(subjects, "_b2_slices", calendar_year_slices)
-    monkeypatch.setattr(subjects, "_B2_N_TRIALS", subjects._B2_FULL_N_TRIALS)
-    assert subjects._b2_metrics(inputs) == full
+    _patching(monkeypatch, "_b2_slices", calendar_year_slices)
+    _patching(monkeypatch, "_B2_N_TRIALS", subjects_b2._B2_FULL_N_TRIALS)
+    assert subjects_b2._b2_metrics(inputs) == full
 
 
 @pytest.mark.retired
 def test_where_no_z_score_is_defined_the_b2_full_subjects_arm_b_is_arm_a_bit_for_bit(tmp_path, monkeypatch):
-    inputs = subjects._b2_inputs(
+    inputs = subjects_b2._b2_inputs(
         ObservedReader(_b2_dataset(tmp_path)), "ohlc-test", None, None, False, subject="b2-funding-derisk-full"
     )
     dark = {a: [None] * len(inputs.close) for a in _B2_ASSETS}
     inputs = inputs._replace(binperp_funding_z30d=dark, scales=derisk_scales(dark, config=B2Config()))
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
     head_to_heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
-    full = subjects._b2_full_metrics(inputs)
+    full = subjects_b2._b2_full_metrics(inputs)
 
     assert [arguments["book_net_of_cost"] == arguments["benchmark_net_of_cost"] for arguments, _ in head_to_heads] == [True] * 2
     assert (full["stamps_positions_differ"], full["turnover_b"], full["max_drawdown"], full["max_drawdown_reduction_pct"]) == (
@@ -182,13 +183,13 @@ def test_where_no_z_score_is_defined_the_b2_full_subjects_arm_b_is_arm_a_bit_for
 
 @pytest.mark.retired
 def test_the_b2_full_preflight_reads_arm_a_and_the_engagement_and_never_builds_arm_b(tmp_path, monkeypatch):
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
 
     def arm_b(*args, **kwargs):
         raise AssertionError("the pre-flight built arm B's positions")
 
-    monkeypatch.setattr(subjects, "scale_positions", arm_b)
+    _patching(monkeypatch, "scale_positions", arm_b)
     reads = _recording(monkeypatch, "_b2_inputs", lambda arguments, result: result)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
 
@@ -245,7 +246,7 @@ def test_a_b2_full_subject_refuses_as_of_before_any_read(tmp_path, monkeypatch, 
     def read(*args, **kwargs):
         raise AssertionError("the subject read a series before refusing --as-of")
 
-    monkeypatch.setattr(subjects, "_capturing_union", read)
+    _patching(monkeypatch, "_capturing_union", read)
     args = ["research", "eval", "--subject", name, "--dataset", "ohlc-rolling", "--as-of", "2026-10-03"]
 
     result = runner.invoke(app, [*args, *_as_trial(name, tmp_path)])

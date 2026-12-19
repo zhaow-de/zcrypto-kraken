@@ -14,7 +14,7 @@ import pytest
 from cli.__main__ import app
 from cli.alpha.b2 import B2Config
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subjects, subjects_b2
 from tests.research_b2_fixtures import (
     _B2_ASSETS,
     _B2_LIQ_Z3,
@@ -25,6 +25,7 @@ from tests.research_b2_fixtures import (
     _fake_kill_bar,
     _overlay_metric_keys,
     _overlay_preflight_keys,
+    _patching,
     _recording,
 )
 from tests.research_fixtures import _anchor, _as_trial, _rolling_set, runner
@@ -47,8 +48,8 @@ def test_the_b2_liq_z3_pair_declares_the_4h_grid_the_specs_keys_and_seeds_and_th
         _B2_LIQ_Z3_SPEC,
         (42, 7, 1234),
     )
-    assert trial.build is getattr(subjects, builder) and trial.metric_keys == _overlay_metric_keys(signal_key)
-    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects._b2_overlay_verdict, _B2_OVERLAY_NO_VERDICT, None)
+    assert trial.build is getattr(subjects_b2, builder) and trial.metric_keys == _overlay_metric_keys(signal_key)
+    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects_b2._b2_overlay_verdict, _B2_OVERLAY_NO_VERDICT, None)
     assert (trial.family, trial.n_trials) == ("B2", count)
     assert (preflight.name, preflight.intervals, preflight.assets, preflight.spec, preflight.seeds) == (
         f"{name}-preflight",
@@ -57,7 +58,7 @@ def test_the_b2_liq_z3_pair_declares_the_4h_grid_the_specs_keys_and_seeds_and_th
         _B2_LIQ_Z3_SPEC,
         (42,),
     )
-    assert preflight.build is getattr(subjects, f"{builder}_preflight")
+    assert preflight.build is getattr(subjects_b2, f"{builder}_preflight")
     assert preflight.metric_keys == _overlay_preflight_keys(signal_key)
     assert (preflight.verdict, preflight.no_verdict, preflight.incumbent, preflight.family, preflight.n_trials) == (None,) * 5
 
@@ -66,14 +67,14 @@ def test_the_b2_liq_z3_pair_declares_the_4h_grid_the_specs_keys_and_seeds_and_th
 def test_each_b2_liq_z3_subject_builds_on_the_specs_signal_threshold_and_count(monkeypatch, name):
     trial = name.removesuffix("-preflight")
     signal_key, threshold, count = _B2_LIQ_Z3[trial]
-    compute = subjects._b2_overlay_metrics if name == trial else subjects._b2_overlay_preflight_metrics
+    compute = subjects_b2._b2_overlay_metrics if name == trial else subjects_b2._b2_overlay_preflight_metrics
     builds = []
-    monkeypatch.setattr(subjects, "_b2_overlay_build", lambda *arguments: builds.append(arguments) or {})
+    _patching(monkeypatch, "_b2_overlay_build", lambda *arguments, **costs: builds.append(arguments) or {})
     reader, window = object(), ("2024-01-01", "2024-06-30")
 
     subjects.SUBJECTS[name].build(reader, "ohlc-test", window, as_of="2026-10-03", accept_holes=True)
 
-    instrument = (name, signal_key, subjects._b2_liq_signal, threshold, compute, count)
+    instrument = (name, signal_key, subjects_b2._b2_liq_signal, threshold, compute, count)
     assert builds == [(*instrument, reader, "ohlc-test", window, "2026-10-03", True)]
     assert type(builds[0][3]) is float
 
@@ -81,14 +82,14 @@ def test_each_b2_liq_z3_subject_builds_on_the_specs_signal_threshold_and_count(m
 @pytest.mark.parametrize("name", sorted(_B2_LIQ_Z3))
 def test_the_b2_liq_z3_preflight_halves_above_its_threshold_and_never_builds_arm_b(tmp_path, monkeypatch, name):
     signal_key, threshold, count = _B2_LIQ_Z3[name]
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
 
     def refused(*args, **kwargs):
         raise AssertionError("the pre-flight built arm B's positions or read the engagement rule")
 
-    monkeypatch.setattr(subjects, "scale_positions", refused)
-    monkeypatch.setattr(subjects, "_b2_engagement_threshold", refused)
+    _patching(monkeypatch, "scale_positions", refused)
+    _patching(monkeypatch, "_b2_engagement_threshold", refused)
     scalings = _recording(monkeypatch, "derisk_scales", lambda arguments, result: result)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
     # ADA's spikes capped at 2.8, between 2.5 and 3.0: the threshold alone decides whether ADA engages.
@@ -116,7 +117,7 @@ def test_a_b2_liq_z3_subject_refuses_as_of_before_any_read(tmp_path, monkeypatch
     def read(*args, **kwargs):
         raise AssertionError("the subject read a series before refusing --as-of")
 
-    monkeypatch.setattr(subjects, "_capturing_union", read)
+    _patching(monkeypatch, "_capturing_union", read)
     args = ["research", "eval", "--subject", name, "--dataset", "ohlc-rolling", "--as-of", "2026-10-03"]
 
     result = runner.invoke(app, [*args, *_as_trial(name, tmp_path)])

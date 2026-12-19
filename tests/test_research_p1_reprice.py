@@ -7,7 +7,7 @@ import pytest
 from cli.portfolio.crossfreq_system import build_crossfreq_system_fast
 from cli.portfolio.repricing import METRIC_KEYS, repricing_metrics
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subject_core, subjects, subjects_p1
 from tests.research_family_fixtures import _declared_series, _p1_revalidation_dataset
 from tests.test_portfolio_repricing import _bench_recorder, _spa_recorder
 from tests.test_research_p1_revalidation import _UnreadReader
@@ -43,11 +43,11 @@ def test_the_build_returns_exactly_the_declared_keys(tmp_path, monkeypatch):
 
 def test_the_build_is_the_scoring_at_the_registered_basis_and_the_pick(tmp_path, monkeypatch):
     root, build = _built(tmp_path, monkeypatch)
-    pick = subjects._P1_REPRICE_CONFIG
+    pick = subjects_p1._P1_REPRICE_CONFIG
 
     assert build == repricing_metrics(
-        *subjects._crossfreq_inputs(ObservedReader(root), "ohlc-test", None),
-        registered=subjects._RECORD44_CONFIG,
+        *subject_core._crossfreq_inputs(ObservedReader(root), "ohlc-test", None),
+        registered=subject_core._RECORD44_CONFIG,
         basis=pick,
         n_trials=7,
     )
@@ -60,26 +60,26 @@ def test_the_pick_is_the_specs_and_every_other_field_record_47s():
     assert len(picks) == 1
     fee, spread = (re.findall(rf"`{term}=([^`]*)`", picks[0]) for term in ("fee_per_side", "spread_per_side"))
     assert len(fee) == len(spread) == 1
-    pick = subjects._P1_REPRICE_CONFIG
+    pick = subjects_p1._P1_REPRICE_CONFIG
 
     assert (pick.fee_per_side, pick.spread_per_side) == (float(fee[0]), float(spread[0]))
-    assert replace(pick, fee_per_side=0.0040, spread_per_side=0.0020) == subjects._RECORD44_CONFIG
+    assert replace(pick, fee_per_side=0.0040, spread_per_side=0.0020) == subject_core._RECORD44_CONFIG
 
 
 def test_the_crossfreq_book_is_its_inputs_built_at_the_registered_basis(tmp_path):
     root = _fixture(tmp_path)
     reader, reader2, reader3 = (ObservedReader(root) for _ in range(3))
     reads = (
-        *subjects._capturing_union(reader2, "ohlc-test", 1440, None, None, False),
-        *subjects._capturing_union(reader2, "ohlc-test", 240, None, None, False),
+        *subject_core._capturing_union(reader2, "ohlc-test", 1440, None, None, False),
+        *subject_core._capturing_union(reader2, "ohlc-test", 240, None, None, False),
     )
     daily_ts, daily_prices, h4_ts, h4_prices = reads
-    *_, result = subjects._crossfreq_book(reader3, "ohlc-test", None)
+    *_, result = subject_core._crossfreq_book(reader3, "ohlc-test", None)
 
-    assert subjects._crossfreq_inputs(reader, "ohlc-test", None) == reads
+    assert subject_core._crossfreq_inputs(reader, "ohlc-test", None) == reads
     assert (
         result.governed_net
-        == build_crossfreq_system_fast(daily_prices, daily_ts, h4_prices, h4_ts, config=subjects._RECORD44_CONFIG).governed_net
+        == build_crossfreq_system_fast(daily_prices, daily_ts, h4_prices, h4_ts, config=subject_core._RECORD44_CONFIG).governed_net
     )
 
 
@@ -94,7 +94,7 @@ def test_the_crossfreq_book_forwards_its_as_of_and_accept_holes(monkeypatch):
     monkeypatch.setattr("cli.research.subject_core.build_crossfreq_system_fast", lambda *inputs, **kwargs: None)
     reader = object()
 
-    subjects._crossfreq_book(reader, "ohlc-test", None, as_of="2026-03-31", accept_holes=True)
+    subject_core._crossfreq_book(reader, "ohlc-test", None, as_of="2026-03-31", accept_holes=True)
 
     assert reads == [(reader, "ohlc-test", None, "2026-03-31", True)]
 
@@ -134,8 +134,8 @@ def test_the_build_forwards_its_as_of_and_accept_holes(monkeypatch):
         reads.append(arguments)
         return ()
 
-    monkeypatch.setattr("cli.research.subjects._crossfreq_inputs", _record)
-    monkeypatch.setattr("cli.research.subjects.repricing_metrics", lambda *inputs, **kwargs: {})
+    monkeypatch.setattr("cli.research.subjects_p1._crossfreq_inputs", _record)
+    monkeypatch.setattr("cli.research.subjects_p1.repricing_metrics", lambda *inputs, **kwargs: {})
     reader = object()
 
     subjects.SUBJECTS[SUBJECT].build(reader, "ohlc-test", None, as_of="2026-03-31", accept_holes=True)

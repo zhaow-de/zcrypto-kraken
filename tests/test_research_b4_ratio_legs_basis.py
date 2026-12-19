@@ -13,7 +13,7 @@ from cli.alpha.b1 import book_turnover
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subjects
+from cli.research import subject_core, subjects_b4
 from tests.skip_gates import nothing_found_under
 from tests.test_trial_registry_provenance import _trials
 
@@ -97,7 +97,7 @@ CARRY_PER_YEAR = {
 def trial_inputs():
     """The trial's inputs half over the real set, with the reader that read it."""
     reader = ObservedReader(_DATA_ROOT)
-    return reader, subjects._b4_inputs(subjects._b4_reads("b4-ratio-legs", reader, "ohlc-full", None, False))
+    return reader, subjects_b4._b4_inputs(subjects_b4._b4_reads("b4-ratio-legs", reader, "ohlc-full", None, False))
 
 
 @pytest.mark.skipif(
@@ -115,8 +115,8 @@ def test_the_ratio_legs_inputs_reproduce_the_measured_basis_and_record_57s_arm_a
     assert {p: h for p, h in block["ohlc-full"]["files"].items() if "/EUR/" in p} == record["datasets"]["ohlc-full"]["files"]
     assert book_turnover(inputs.arm_a) == record["metrics"]["turnover_a"]
     start = min(ENGAGEMENT["ratio_first_weight"].values())
-    assert all(inputs.arm_b[a][:start] == inputs.arm_a[a][:start] for a in subjects._ASSETS)
-    engagement = subjects._b4_engagement(inputs)
+    assert all(inputs.arm_b[a][:start] == inputs.arm_a[a][:start] for a in subject_core._ASSETS)
+    engagement = subjects_b4._b4_engagement(inputs)
     assert {key: engagement[key] for key in ENGAGEMENT} == ENGAGEMENT
     assert round(engagement["turnover_b"], 2) == TURNOVER_B
     assert {year: round(v, 6) for year, v in engagement["carry_per_year"].items() if v} == CARRY_PER_YEAR

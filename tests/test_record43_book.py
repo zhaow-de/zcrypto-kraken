@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 
 from cli.portfolio.record43_book import (
+    RECORD33_MAXDD,
+    RECORD33_SHARPE,
     REGISTRY_PATH,
     WEIGHT_WINDOW,
     bisect_sign_change,
@@ -22,7 +24,9 @@ from cli.portfolio.record43_book import (
     sleeve_weights,
     stressed_ungoverned,
 )
+from cli.portfolio.record44_legs import a1_family_var_trials_4h
 from cli.registry import TrialRegistry
+from tests.test_record44_legs import at_stored_precision
 
 pytestmark = pytest.mark.data
 
@@ -140,7 +144,9 @@ def unions():
 @pytest.fixture(scope="module")
 def book(unions):
     daily_ts, daily_prices, h4_ts, h4_prices = unions
-    return rederive_record43_book(daily_ts, daily_prices, h4_ts, h4_prices)
+    return rederive_record43_book(
+        daily_ts, daily_prices, h4_ts, h4_prices, incumbent=(RECORD33_SHARPE, RECORD33_MAXDD), var_trials=a1_family_var_trials_4h()
+    )
 
 
 @pytest.fixture(scope="module")
@@ -176,6 +182,8 @@ def test_record43_stage1_reproduces_the_registered_row(book):
         ("spot_drag_pct_yr", 4),
     ):
         assert round(book[key], places) == registered[key], key
+    for key in ("dsr", "per_period_sharpe_4h"):
+        assert at_stored_precision(book[key], registered[key]), key
 
     # The row's own headline reading of itself: ADOPT under the Sharpe-primary branch, not the
     # DD-aware one.
@@ -196,6 +204,18 @@ def test_record43_stage1_reproduces_the_registered_row(book):
     for stats in qa["weight_stats"]:
         assert stats["max"] - stats["min"] > 1e-6
         assert 0.0 < stats["min"] and stats["max"] < 1.0
+
+
+@pytest.mark.skipif(not DATA_ROOT.exists(), reason="canonical dataset not present")
+def test_an_incumbent_of_none_reads_record_33s_registered_pair_off_the_builder(unions):
+    """The pair the criteria read when no incumbent is given, at the registered cost: record 33's own registered figures,
+    which record 43's row stores under its own names."""
+    registered = registered_metrics(43)
+
+    book = rederive_record43_book(*unions, incumbent=None)
+
+    for key in ("record33_sharpe_full", "record33_maxdd"):
+        assert at_stored_precision(book[key], registered[key]), key
 
 
 @pytest.mark.skipif(not DATA_ROOT.exists(), reason="canonical dataset not present")

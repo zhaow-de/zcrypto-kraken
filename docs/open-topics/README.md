@@ -5,6 +5,7 @@ Topics worth follow-up are parked here, one file per topic; the file mechanics a
 ## Open
 
 - [T0221 — engine-procedures.md without the one-time rungs](T0221-engine-procedures-without-the-rungs.md) — ripe when: a milestone: rung 3's go/no-go decided, `engine-rung-3` step 9; check: `grep -c -E "^\[[^]]+\] Rung 3.s go/no-go" docs/research/14.phase6-decisions.md` prints at least 1
+- [T0235 — Read the second batch of registered trials at Tier 6](T0235-read-the-second-batch-of-registered-trials-at-tier-6.md) — ripe when: the iter-232 pull request, spec 00181's Tier 6 re-run of 26 registered records, is merged into develop; check: `git fetch origin develop && git log origin/develop --first-parent --merges --grep='feat/iter-232-tier6-rerun' --format=%h | head -1` prints a hash
 - [T0236 — Record the perpetuals tax probe's result and its transfer reading](T0236-record-the-perpetuals-tax-probes-result-and-its-transfer-reading.md) — ripe when: a date: 2026-12-31, by which every row of spec 00182's probe has landed (its D6, by 2026-12-31T12:00Z) and the owner's step-10 report on the derivatives log is due — check: date -u +%F reads 2026-12-31 or later
 
 ## Partially done

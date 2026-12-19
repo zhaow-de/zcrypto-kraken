@@ -10,11 +10,12 @@ from pathlib import Path
 
 import pytest
 
+from cli.alpha.b1 import book_turnover
 from cli.alpha.b2 import B2Config, derisk_scales, per_year_engaged_counts, per_year_positions_differ, scale_positions
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subjects
+from cli.research import subjects_b2
 from tests.skip_gates import nothing_found_under
 from tests.test_trial_registry_provenance import _trials
 
@@ -51,8 +52,8 @@ TURNOVER_B = 150.32
 def trial_inputs():
     """The trial's inputs half over the real sets, with the reader that read them."""
     reader = ObservedReader(_DATA_ROOT)
-    return reader, subjects._b2_overlay_inputs(
-        "b2-liq-z3-derisk", subjects._b2_liq_signal, THRESHOLD, reader, "ohlc-full", None, False
+    return reader, subjects_b2._b2_overlay_inputs(
+        "b2-liq-z3-derisk", subjects_b2._b2_liq_signal, THRESHOLD, reader, "ohlc-full", None, False
     )
 
 
@@ -72,8 +73,8 @@ def test_the_de_risk_at_3_0_reproduces_the_measured_basis_and_record_54_at_2_5()
     assert compute_hash(reader.block()) == BLOCK
     assert {d: s for d, s in reader.vouched_status().items() if d != "ohlc-full"} == VOUCHED
     index, first, returns = START
-    assert (len(inputs.close), inputs.close[index], subjects._b2_overlay_start(inputs)) == (_RETURN_INDICES, first, index)
-    assert subjects._b2_overlay_engagement(inputs, SIGNAL_KEY) == {
+    assert (len(inputs.close), inputs.close[index], subjects_b2._b2_overlay_start(inputs)) == (_RETURN_INDICES, first, index)
+    assert subjects_b2._b2_overlay_engagement(inputs, SIGNAL_KEY) == {
         "engaged_per_asset": ENGAGED_PER_ASSET,
         "engaged_per_year": ENGAGED_PER_YEAR,
         f"{SIGNAL_KEY}_coverage": coverage(),
@@ -82,7 +83,7 @@ def test_the_de_risk_at_3_0_reproduces_the_measured_basis_and_record_54_at_2_5()
     }
     arm_b = scale_positions(inputs.arm_a, inputs.scales)
     differ = per_year_positions_differ(inputs.arm_a, arm_b, inputs.close)
-    assert (sum(differ.values()), round(subjects.book_turnover(arm_b), 2)) == (POSITIONS_DIFFER, TURNOVER_B)
+    assert (sum(differ.values()), round(book_turnover(arm_b), 2)) == (POSITIONS_DIFFER, TURNOVER_B)
     # Record 54's threshold over the same inputs gives its stored engagement, closes and turnovers.
     record_54 = _trials()[54]["metrics"]
     scales = derisk_scales(inputs.signal, config=B2Config(z_threshold=2.5))
@@ -90,6 +91,6 @@ def test_the_de_risk_at_3_0_reproduces_the_measured_basis_and_record_54_at_2_5()
     assert (
         per_year_engaged_counts(inputs.arm_a, scales, inputs.close),
         sum(per_year_positions_differ(inputs.arm_a, arm_b_54, inputs.close).values()),
-        subjects.book_turnover(inputs.arm_a),
-        subjects.book_turnover(arm_b_54),
+        book_turnover(inputs.arm_a),
+        book_turnover(arm_b_54),
     ) == tuple(record_54[key] for key in ("engaged_per_year", "stamps_positions_differ", "turnover_a", "turnover_b"))
