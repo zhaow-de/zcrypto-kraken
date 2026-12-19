@@ -8,9 +8,9 @@ Its tests reach `cli/alpha/__init__.py`, `cli/alpha/b1.py`, `cli/alpha/b1_exit.p
 `cli/features/errors.py`, `cli/ohlc/dataset.py`, `cli/portfolio/errors.py`, `cli/registry/attempts.py`,
 `cli/research/command.py`, `cli/research/subject_core.py`, `cli/research/subjects_b1.py`, `cli/research/subjects_b2.py`,
 `cli/research/subjects_b3.py`, `cli/research/subjects_b4.py`, `cli/research/subjects_c3.py`,
-`cli/research/subjects_p1.py`, `cli/research/subjects_r1.py`, `cli/research/subjects_s1.py`, `cli/risk/errors.py`,
-`cli/validation/dsr.py` and `tests/rolling_fixtures.py` through the research fixtures modules; each is named here so
-`infra/scripts/consumers.sh --direct` maps it to this file."""
+`cli/research/subjects_p1.py`, `cli/research/subjects_r1.py`, `cli/research/subjects_s1.py`,
+`cli/research/subjects_tier6.py`, `cli/risk/errors.py`, `cli/validation/dsr.py` and `tests/rolling_fixtures.py` through the
+research fixtures modules; each is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 from cli.registry import budget
 from cli.registry.observed import ObservedReader
 from cli.research import subjects
+from cli.research.subjects_tier6 import RECORD_SUBJECTS
 from cli.validation import ValidationError
 from tests.l2_fills_fixtures import write_l2_fills_set
 from tests.l2_ladder_fixtures import write_l2_ladder_set
@@ -91,6 +92,7 @@ from tests.research_family_fixtures import (
     _p1_revalidation_dataset,
     _s1_recent_dataset,
     _s1_trial_dataset,
+    _twelve_symbol_series,
 )
 from tests.research_fixtures import (
     _COMBINED_METRIC_KEYS,
@@ -389,6 +391,15 @@ _CONTRACT_DATASETS = {
     "s1-hold-recent": lambda tmp_path, subject: (_s1_recent_dataset(tmp_path), _S1_RECENT_FROM),
     "r1-coin-ranking-checks": lambda tmp_path, subject: (ranking_dataset(tmp_path), datetime(2020, 10, 1, tzinfo=UTC)),
     "r1-coin-ranking": lambda tmp_path, subject: (ranking_dataset(tmp_path), datetime(2020, 10, 1, tzinfo=UTC)),
+}
+# Each tier6 subject is fed its record's fixture: its record subject's, and for 34, 43 and 44, which have none, record 44's
+# declared series, and for 47 those with the engine basket's two /BTC legs.
+_CONTRACT_DATASETS |= {
+    **{f"tier6-{record_id}": _CONTRACT_DATASETS.get(name, _declared_series) for record_id, name in RECORD_SUBJECTS.items()},
+    "tier6-34": _declared_series,
+    "tier6-43": _declared_series,
+    "tier6-44": _declared_series,
+    "tier6-47": _twelve_symbol_series,
 }
 
 

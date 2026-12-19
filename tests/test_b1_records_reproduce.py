@@ -13,6 +13,7 @@ from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research.subjects import SUBJECTS
 from cli.research.subjects_b1 import _b1_record_matrix
+from cli.research.subjects_tier6 import RECORD_SUBJECTS
 from tests.test_trial_registry_provenance import REGISTRY
 
 pytestmark = pytest.mark.data
@@ -38,14 +39,14 @@ def _stored(key: str, value):
     [
         pytest.param(
             45,
-            "b1-conditioning",
+            RECORD_SUBJECTS[45],
             "349b04f3808e6364ff6a3b60f13b306d50c4157a6cc43530f5502a8122edf520",
             marks=pytest.mark.skipif(
                 not (_DATA_ROOT / "ohlc-15m").is_dir(), reason="data/ohlc-15m absent — the reproduction runs on the data host only"
             ),
             id="record-45",
         ),
-        pytest.param(46, "b1-window-only", "ff2e5700695b3fbc9e077a3d4bc2c4618720f61cd9c1a024430fbf7501719a69", id="record-46"),
+        pytest.param(46, RECORD_SUBJECTS[46], "ff2e5700695b3fbc9e077a3d4bc2c4618720f61cd9c1a024430fbf7501719a69", id="record-46"),
     ],
 )
 @pytest.mark.skipif(

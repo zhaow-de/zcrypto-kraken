@@ -4,7 +4,8 @@ A replay builds through `cli.research.subjects`' registry, which reaches the mod
 `infra/scripts/consumers.sh --direct` maps it to this file:
 `cli/research/subject_core.py`, `cli/research/subjects_b1.py`, `cli/research/subjects_b2.py`,
 `cli/research/subjects_b3.py`, `cli/research/subjects_b4.py`, `cli/research/subjects_c3.py`,
-`cli/research/subjects_p1.py`, `cli/research/subjects_r1.py`, `cli/research/subjects_s1.py`."""
+`cli/research/subjects_p1.py`, `cli/research/subjects_r1.py`, `cli/research/subjects_s1.py`,
+`cli/research/subjects_tier6.py`."""
 
 from __future__ import annotations
 

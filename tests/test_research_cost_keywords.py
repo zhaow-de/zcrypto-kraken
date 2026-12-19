@@ -1,5 +1,7 @@
 """Each in-scope build's cost keywords, by effect: at the maker column's keywords a build holds once every module-level cost
-name and every cost-named default it could read in their place is poisoned, and the keywords move its metrics."""
+name and every cost-named default it could read in their place is poisoned, and the keywords move its metrics. A
+`tier6-<id>` subject, whose build passes its own columns' keywords, is called with none: it holds under the poison, and its
+maker figures differ from its taker figures."""
 
 from __future__ import annotations
 
@@ -20,7 +22,7 @@ from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 from cli.portfolio.record43_book import record34_kill_bar, record34_var_trials, rederive_record43_book
 from cli.portfolio.record44_legs import a1_family_var_trials_4h, rederive_record44_legs
 from cli.registry.observed import ObservedReader
-from cli.research import subject_core, subjects, subjects_p1
+from cli.research import subject_core, subjects, subjects_p1, subjects_tier6
 from cli.research.subject_core import _capturing_union, _crossfreq_inputs
 from cli.research.subjects_p1 import _combined_result, _twelve_leg_identity
 from cli.validation import max_drawdown, sharpe
@@ -29,6 +31,7 @@ from tests.research_family_fixtures import _declared_series, _twelve_symbol_seri
 from tests.research_fixtures import _write_series
 from tests.test_portfolio_repricing import _bench_recorder, _spa_recorder
 from tests.test_research_subjects_contract import _CONTRACT_DATASETS
+from tests.test_research_tier6 import _record43_recorder
 
 # Tier 6's spot fees, `SPOT_FEE_TIERS[5]` (cli/costs/fees.py), S1's short part at Tier 6's futures taker fee with the
 # registered 0.0020 allowance, and R1's fee, that taker fee alone.
@@ -100,7 +103,7 @@ def _record34_keywords() -> dict:
     return {"cost_per_side": cost, "stress_extra": 0.5 * cost, "combined_config": _combined()}
 
 
-ENTRY_POINTS: dict[int, tuple[Callable, Callable[[Path], tuple[Path, datetime]], Callable[[], dict]]] = {
+ENTRY_POINTS: dict[int | str, tuple[Callable, Callable[[Path], tuple[Path, datetime]], Callable[[], dict]]] = {
     33: _entry("record33-combined", lambda: {"config": _combined()}, _combined_result),
     34: _book_entry(_record34, _record34_keywords),
     43: _book_entry(_record43, lambda: _cost() | {"combined_config": _combined()}),
@@ -127,6 +130,7 @@ ENTRY_POINTS: dict[int, tuple[Callable, Callable[[Path], tuple[Path, datetime]],
     67: _entry("s1-short-futures", _s1),
     68: _entry("s1-hold-futures", _s1),
     69: _entry("r1-coin-ranking", lambda: {"fee": _R1_FEE}),
+    **{name: _entry(name, dict) for name in sorted(subjects_tier6.TIER6_SUBJECTS)},
 }
 
 # The closed list of cost names, the parameter names a cost default takes, and the modules whose bindings the poison sets.
@@ -187,12 +191,16 @@ def _poison(monkeypatch) -> None:
     monkeypatch.setattr(CrossfreqSystemConfig.__init__, "__defaults__", _PoisonedCrossfreqDefaults.__init__.__defaults__)
 
 
-@pytest.mark.parametrize("record", sorted(ENTRY_POINTS))
+@pytest.mark.parametrize("record", sorted(ENTRY_POINTS, key=str))
 def test_a_builds_cost_keyword_reaches_every_site_it_charges(tmp_path, monkeypatch, record):
     build, write, keywords = ENTRY_POINTS[record]
     root, _ = write(tmp_path)
     at = keywords()
     first = build(ObservedReader(root), "ohlc-test", None, **at)
+    if isinstance(record, str):
+        # Its columns, computed from the registered configs the poison sets.
+        fixed = subjects_tier6.columns(int(record.removeprefix("tier6-")))
+        monkeypatch.setattr(subjects_tier6, "columns", lambda record_id: fixed)
 
     _poison(monkeypatch)
 
@@ -201,10 +209,16 @@ def test_a_builds_cost_keyword_reaches_every_site_it_charges(tmp_path, monkeypat
 
 # Record 43's build at its defaults asserts the registered anchors, which a synthetic set fails; record 47's identity holds at
 # every cost, and on its fixture neither path breaches a cap or engages the governor at either, so none of its figures moves.
-@pytest.mark.parametrize("record", sorted(set(ENTRY_POINTS) - {43, 47}))
+# A tier6 subject's maker column against its taker column, which record 69's one column has none of.
+@pytest.mark.parametrize("record", sorted(set(ENTRY_POINTS) - {43, 47, "tier6-69"}, key=str))
 def test_a_builds_cost_keyword_moves_its_metrics(tmp_path, record):
     build, write, keywords = ENTRY_POINTS[record]
     root, _ = write(tmp_path)
+    if isinstance(record, str):
+        metrics = build(ObservedReader(root), "ohlc-test", None)
+        maker, taker = ({k.removeprefix(c): v for k, v in metrics.items() if k.startswith(c)} for c in ("maker_", "taker_"))
+        assert set(maker) == set(taker) and maker != taker
+        return
     maker = build(ObservedReader(root), "ohlc-test", None, **keywords())
     default = build(ObservedReader(root), "ohlc-test", None)
 
@@ -236,6 +250,15 @@ def test_record44s_dsr_deflates_at_the_count_it_is_given(tmp_path, monkeypatch):
 
     assert counts == [5]
     assert legs["dsr"] == 0.5
+
+    # The two tier6 builds that call it, once a column: record 47's at its family's count with itself, record 44's at the
+    # function's own. Record 44's incumbent stands in for record 43's book, which would take about 23 s a column.
+    monkeypatch.setattr(subjects_tier6, "rederive_record43_book", _record43_recorder([]))
+    for name, count in (("tier6-47", 5), ("tier6-44", 4)):
+        counts.clear()
+        root, _ = _CONTRACT_DATASETS[name](tmp_path / name, subjects.SUBJECTS[name])
+        subjects.SUBJECTS[name].build(ObservedReader(root), "ohlc-test", None)
+        assert counts == [count] * len(subjects_tier6.columns(int(name.removeprefix("tier6-")))), name
 
 
 _BOOK_DAYS = 240
