@@ -301,23 +301,23 @@ def _r1_pct_yr(daily: np.ndarray) -> float:
     return float(100 * PPY_DAILY * daily.mean())
 
 
-def _r1_side(b: cr.Book, side: int) -> dict[str, float]:
+def _r1_side(b: cr.Book, side: int, *, fee: float = cr.FEE) -> dict[str, float]:
     """In % of NAV a year, what is paid negative."""
-    paid = {"fee": cr.FEE * b.traded, "crossing": b.crossing, "funding": b.funding}
+    paid = {"fee": fee * b.traded, "crossing": b.crossing, "funding": b.funding}
     parts = {"price": b.price[:, side].sum(-1)} | {name: -x[:, side].sum(-1) for name, x in paid.items()}
     return {name: _r1_pct_yr(daily) for name, daily in (parts | {"net": sum(parts.values())}).items()}
 
 
-def _r1_results(panel: cr.Panel, names: list[str], plan: cr.Plan) -> dict:
+def _r1_results(panel: cr.Panel, names: list[str], plan: cr.Plan, *, fee: float = cr.FEE) -> dict:
     rows = slice(_FIRST, _LAST + 1)
     b, move = _r1_book(panel, plan)
-    coins = cr.net_by_coin(b)
+    coins = cr.net_by_coin(b, fee=fee)
     net = coins.sum(-1)
     market = cr.list_average(move, plan.futures[rows], np.isfinite(panel.mark[rows]))
     rest, slopes = cr.without_market(net, market, _YEARS)
     turning = cr.t_value(cr.without_market(net, market, _YEARS, turning=(20, 60))[0])
-    dearer = cr.net_by_coin(b, stress=1.5).sum(-1)
-    without_receipts = cr.net_by_coin(b, receipts=False).sum(-1)
+    dearer = cr.net_by_coin(b, stress=1.5, fee=fee).sum(-1)
+    without_receipts = cr.net_by_coin(b, receipts=False, fee=fee).sum(-1)
     best = int(coins.sum(0).argmax())
     without_best = net - coins[:, best]
     years = {str(year): _YEARS == year for year in np.unique(_YEARS)}
@@ -332,8 +332,8 @@ def _r1_results(panel: cr.Panel, names: list[str], plan: cr.Plan) -> dict:
         "slope_per_year": {year: float(slope) for year, slope in zip(years, slopes, strict=True)},
         "t_rest_turning_slopes": turning,
         "may_be_market_timing": int(turning <= _R1_LINE),
-        "long_pct_nav_yr": _r1_side(b, 0),
-        "short_pct_nav_yr": _r1_side(b, 1),
+        "long_pct_nav_yr": _r1_side(b, 0, fee=fee),
+        "short_pct_nav_yr": _r1_side(b, 1, fee=fee),
         "net_pct_nav_per_year": {year: float(100 * net[days].sum()) for year, days in years.items()},
         "t_dearer": cr.t_value(dearer),
         "dearer_pct_nav_yr": _r1_pct_yr(dearer),
@@ -364,12 +364,14 @@ def _build_r1(
     window: tuple[str, str] | None,
     as_of: str | None = None,
     accept_holes: bool = False,
+    *,
+    fee: float = cr.FEE,
 ) -> dict:
     panel, names, plan, counts = _r1_read("r1-coin-ranking", reader, dataset, window, as_of)
     for key in sorted(counts):
         if key.startswith("check_") and not counts[key]:
             raise SubjectError(f"a check of the inputs fails: {key.removeprefix('check_').replace('_', ' ')}")
-    return counts | _r1_results(panel, names, plan)
+    return counts | _r1_results(panel, names, plan, fee=fee)
 
 
 R1_SUBJECTS: dict[str, Subject] = {

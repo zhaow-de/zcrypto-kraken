@@ -142,16 +142,7 @@ def _poison(monkeypatch) -> None:
     monkeypatch.setattr(CrossfreqSystemConfig.__init__, "__defaults__", _PoisonedCrossfreqDefaults.__init__.__defaults__)
 
 
-_RECORDS = [
-    pytest.param(
-        record,
-        marks=pytest.mark.xfail(strict=True, reason="keyword in the next commit") if record in (65, 67, 68, 69) else (),
-    )
-    for record in sorted(ENTRY_POINTS)
-]
-
-
-@pytest.mark.parametrize("record", _RECORDS)
+@pytest.mark.parametrize("record", sorted(ENTRY_POINTS))
 def test_a_builds_cost_keyword_reaches_every_site_it_charges(tmp_path, monkeypatch, record):
     build, write, keywords = ENTRY_POINTS[record]
     root, _ = write(tmp_path)
@@ -163,7 +154,7 @@ def test_a_builds_cost_keyword_reaches_every_site_it_charges(tmp_path, monkeypat
     assert build(ObservedReader(root), "ohlc-test", None, **at) == first
 
 
-@pytest.mark.parametrize("record", _RECORDS)
+@pytest.mark.parametrize("record", sorted(ENTRY_POINTS))
 def test_a_builds_cost_keyword_moves_its_metrics(tmp_path, record):
     build, write, keywords = ENTRY_POINTS[record]
     root, _ = write(tmp_path)
