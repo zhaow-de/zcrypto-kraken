@@ -4,6 +4,8 @@ name and every cost-named default it could read in their place is poisoned, and 
 from __future__ import annotations
 
 import inspect
+import math
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -12,13 +14,19 @@ from pathlib import Path
 import pytest
 
 from cli.alpha import coin_ranking
-from cli.portfolio import record43_book, record44_legs
+from cli.portfolio import PortfolioError, record43_book, record44_legs
 from cli.portfolio.builder import CombinedSystemConfig
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
+from cli.portfolio.record43_book import record34_kill_bar, record34_var_trials, rederive_record43_book
+from cli.portfolio.record44_legs import a1_family_var_trials_4h, rederive_record44_legs
 from cli.registry.observed import ObservedReader
 from cli.research import subject_core, subjects, subjects_p1
+from cli.research.subject_core import _capturing_union, _crossfreq_inputs
+from cli.validation import max_drawdown, sharpe
 from tests.research_b2_fixtures import SUBJECT_MODULES
 from tests.research_family_fixtures import _declared_series
+from tests.research_fixtures import _write_series
+from tests.test_portfolio_repricing import _bench_recorder, _spa_recorder
 from tests.test_research_subjects_contract import _CONTRACT_DATASETS
 
 # Tier 6's spot fees, `SPOT_FEE_TIERS[5]` (cli/costs/fees.py), S1's short part at Tier 6's futures taker fee with the
@@ -59,8 +67,39 @@ def _entry(name: str, keywords: Callable[[], dict]) -> tuple:
     return subjects.SUBJECTS[name].build, write, keywords
 
 
+def _book_entry(build: Callable, keywords: Callable[[], dict]) -> tuple:
+    """An earlier record's function over record44-crossfreq's fixture, called as a subject's build is."""
+
+    def write(tmp_path: Path) -> tuple[Path, datetime]:
+        return _declared_series(tmp_path, subjects.SUBJECTS["record44-crossfreq"])
+
+    return build, write, keywords
+
+
+def _record34(reader: ObservedReader, dataset: str, window: None, **keywords) -> dict:
+    daily_ts, daily_prices = _capturing_union(reader, dataset, 1440, None, None, False)
+    return record34_kill_bar(daily_ts, daily_prices, var_trials=record34_var_trials(), **keywords)
+
+
+def _record43(reader: ObservedReader, dataset: str, window: None, **keywords) -> dict:
+    return rederive_record43_book(*_crossfreq_inputs(reader, dataset, None), incumbent=None, **keywords)
+
+
+def _record44(reader: ObservedReader, dataset: str, window: None, **keywords) -> dict:
+    return rederive_record44_legs(*_crossfreq_inputs(reader, dataset, None), var_trials=a1_family_var_trials_4h(), **keywords)
+
+
+def _record34_keywords() -> dict:
+    """Record 34's stress extra is half the base cost, as registered."""
+    cost = _spot().cost_per_side
+    return {"cost_per_side": cost, "stress_extra": 0.5 * cost, "combined_config": _combined()}
+
+
 ENTRY_POINTS: dict[int, tuple[Callable, Callable[[Path], tuple[Path, datetime]], Callable[[], dict]]] = {
     33: _entry("record33-combined", lambda: {"config": _combined()}),
+    34: _book_entry(_record34, _record34_keywords),
+    43: _book_entry(_record43, lambda: _cost() | {"combined_config": _combined()}),
+    44: _book_entry(_record44, lambda: {"config": _spot()}),
     45: _entry("b1-conditioning", _cost),
     46: _entry("b1-window-only", _cost),
     48: _entry("b1-hourly-rv", _cost),
@@ -154,9 +193,127 @@ def test_a_builds_cost_keyword_reaches_every_site_it_charges(tmp_path, monkeypat
     assert build(ObservedReader(root), "ohlc-test", None, **at) == first
 
 
-@pytest.mark.parametrize("record", sorted(ENTRY_POINTS))
+# Record 43's build at its defaults asserts the registered anchors, which a synthetic set fails.
+@pytest.mark.parametrize("record", sorted(set(ENTRY_POINTS) - {43}))
 def test_a_builds_cost_keyword_moves_its_metrics(tmp_path, record):
     build, write, keywords = ENTRY_POINTS[record]
     root, _ = write(tmp_path)
+    maker = build(ObservedReader(root), "ohlc-test", None, **keywords())
+    default = build(ObservedReader(root), "ohlc-test", None)
 
-    assert build(ObservedReader(root), "ohlc-test", None, **keywords()) != build(ObservedReader(root), "ohlc-test", None)
+    assert maker != default
+    if record == 34:
+        # The two charges record 34's pin wrote as literals, which no poisoned name reaches: the base cost alone moves the
+        # offset book's own figures, and the stress extra alone moves the stress between these two builds.
+        for key in ("ann_sharpe_noc", "per_period_sharpe"):
+            assert maker[key] != default[key], key
+        base_only = {key: value for key, value in keywords().items() if key != "stress_extra"}
+        stressed = build(ObservedReader(root), "ohlc-test", None, **base_only)["cost_stress_1_5x_sharpe_ann"]
+        assert maker["cost_stress_1_5x_sharpe_ann"] != stressed
+
+
+def test_record44s_dsr_deflates_at_the_count_it_is_given(tmp_path, monkeypatch):
+    root, _ = _declared_series(tmp_path, subjects.SUBJECTS["record44-crossfreq"])
+    inputs = _crossfreq_inputs(ObservedReader(root), "ohlc-test", None)
+    counts = []
+
+    def dsr(sr, n_obs, n_trials, var_trials):
+        counts.append(n_trials)
+        return 0.5
+
+    monkeypatch.setattr(record44_legs, "benchmark_4h_net_of_cost", _bench_recorder([]))
+    monkeypatch.setattr(record44_legs, "reality_check_pvalue", _spa_recorder([]))
+    monkeypatch.setattr(record44_legs, "deflated_sharpe_ratio", dsr)
+
+    legs = rederive_record44_legs(*inputs, var_trials=a1_family_var_trials_4h(), n_trials=5)
+
+    assert counts == [5]
+    assert legs["dsr"] == 0.5
+
+
+_BOOK_DAYS = 240
+
+
+def _book_set(tmp_path: Path) -> tuple:
+    """Record44-crossfreq's ten assets at both grids over 240 days, written as `_declared_series` writes its 600: past the
+    B sleeve's 200-day gate on the daily grid and `DECISIVE_START`'s 1380 bars on the 4h grid."""
+    root = tmp_path / "data"
+    subject = subjects.SUBJECTS["record44-crossfreq"]
+    for i, asset in enumerate(subject.assets):
+        for interval in subject.intervals:
+            relpath = f"{asset}/EUR/{interval}.parquet"
+            _write_series(root, "ohlc-test", relpath, _BOOK_DAYS * 1440 // interval, phase=i * 0.7, step=60 * interval)
+    return _crossfreq_inputs(ObservedReader(root), "ohlc-test", None)
+
+
+def _stand_ins(monkeypatch) -> None:
+    """Record 43's two slow callees, its 4h benchmark and its A2 sleeve."""
+    monkeypatch.setattr(record43_book, "benchmark_4h_net_of_cost", _bench_recorder([]))
+
+    def a2_sleeve(h4_prices_ff, **keywords):
+        n = len(h4_prices_ff["BTC"]) - 1
+        return {a: [0.3 * math.sin(k / 40 + i) for k in range(n)] for i, a in enumerate(record43_book.ASSETS)}, {}
+
+    monkeypatch.setattr(record43_book, "build_a2_sleeve", a2_sleeve)
+
+
+def _maker43() -> dict:
+    return _cost() | {"combined_config": _combined()}
+
+
+def test_record43s_registered_anchors_are_asserted_at_the_registered_cost_alone(tmp_path, monkeypatch):
+    inputs = _book_set(tmp_path)
+    _stand_ins(monkeypatch)
+    build = record43_book.build_combined_system
+    nets = []
+
+    # On this set record 33's net and its benchmark agree to 6.5e-19 a bar: a figure read off the benchmark in place of the
+    # net would pass, so one bar of the net is lowered.
+    def lowered(daily_prices, **kwargs):
+        real = build(daily_prices, **kwargs)
+        net = [r - 0.5 if k == len(real.net_of_cost) // 2 else r for k, r in enumerate(real.net_of_cost)]
+        nets.append(net)
+        return replace(real, net_of_cost=net)
+
+    monkeypatch.setattr(record43_book, "build_combined_system", lowered)
+
+    anchor = re.escape(f"!= {record43_book.QA_BENCH_DAILY}")
+    with pytest.raises(AssertionError, match=rf"^daily bench Sharpe -?\d+\.\d{{4}} {anchor}$"):
+        rederive_record43_book(*inputs, incumbent=None)
+
+    book = rederive_record43_book(*inputs, incumbent=None, **_maker43())
+
+    assert isinstance(book["qa"]["b_sleeve_daily_sharpe"], float)
+    assert (book["record33_sharpe_full"], book["record33_maxdd"]) == (
+        sharpe(nets[-1], periods_per_year=365),
+        max_drawdown(nets[-1]),
+    )
+
+
+def test_record43s_criteria_follow_the_incumbent_they_are_given(tmp_path, monkeypatch):
+    inputs = _book_set(tmp_path)
+    _stand_ins(monkeypatch)
+
+    def criteria(incumbent: tuple[float, float]) -> tuple[int, int]:
+        book = rederive_record43_book(*inputs, incumbent=incumbent, **_maker43())
+        return book["criterion_sharpe_primary"], book["criterion_dd_aware"]
+
+    first = rederive_record43_book(*inputs, incumbent=(1e9, 0.0), **_maker43())
+
+    assert (first["criterion_sharpe_primary"], first["criterion_dd_aware"]) == (0, 0)
+    assert criteria((first["ann_sharpe_noc"], first["maxdd"] + 1.0)) == (1, 1)
+    assert criteria((first["ann_sharpe_noc"], 0.0)) == (1, 0)
+
+
+@pytest.mark.parametrize("row", ["34-daily", "43-daily", "43-h4"])
+def test_record34s_and_43s_builds_refuse_a_close_before_they_divide_by_it(tmp_path, row):
+    record, grid = row.split("-")
+    daily_ts, daily_prices, h4_ts, h4_prices = _book_set(tmp_path)
+    prices = daily_prices if grid == "daily" else h4_prices
+    prices["ETH"] = [0.0 if k == len(prices["ETH"]) // 2 else close for k, close in enumerate(prices["ETH"])]
+
+    with pytest.raises(PortfolioError, match=re.escape(f"{grid}_prices['ETH']")):
+        if record == "34":
+            record34_kill_bar(daily_ts, daily_prices, var_trials=0.01)
+        else:
+            rederive_record43_book(daily_ts, daily_prices, h4_ts, h4_prices, incumbent=None)
