@@ -302,6 +302,18 @@ _B1_METRIC_KEYS = frozenset(
 )
 
 
+def _b1_record_matrix(m: dict) -> str:
+    """docs/specs/00045's decision matrix, the from-2016 read primary."""
+    if not m["passes"]:
+        return "reject"
+    if m["head_to_head_mean_outperf_2016"] > 0:
+        if m["head_to_head_spa_p_2016"] < 0.05:
+            return "adopt"
+        if m["turnover_reduction_pct"] >= 20:
+            return "park"
+    return "reject"
+
+
 # B1 trial 3 (docs/specs/00132) reads the B1 literals above as its instrument too.
 # Records 45 and 46's registered per_period_sharpe_4h: the dispersion reads the registry's values, never a re-derivation (D6).
 _B1_RECORDED_PER_PERIOD_SHARPES = (0.02374, 0.02959)

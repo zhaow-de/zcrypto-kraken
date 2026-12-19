@@ -22,9 +22,10 @@ from cli.portfolio.record44_legs import a1_family_var_trials_4h, rederive_record
 from cli.registry.observed import ObservedReader
 from cli.research import subject_core, subjects, subjects_p1
 from cli.research.subject_core import _capturing_union, _crossfreq_inputs
+from cli.research.subjects_p1 import _combined_result, _twelve_leg_identity
 from cli.validation import max_drawdown, sharpe
 from tests.research_b2_fixtures import SUBJECT_MODULES
-from tests.research_family_fixtures import _declared_series
+from tests.research_family_fixtures import _declared_series, _twelve_symbol_series
 from tests.research_fixtures import _write_series
 from tests.test_portfolio_repricing import _bench_recorder, _spa_recorder
 from tests.test_research_subjects_contract import _CONTRACT_DATASETS
@@ -60,18 +61,18 @@ def _s1() -> dict:
     return {"config": _spot(), "futures_cost": _S1_FUTURES_COST}
 
 
-def _entry(name: str, keywords: Callable[[], dict]) -> tuple:
+def _entry(name: str, keywords: Callable[[], dict], build: Callable | None = None) -> tuple:
     def write(tmp_path: Path) -> tuple[Path, datetime]:
         return _CONTRACT_DATASETS.get(name, _declared_series)(tmp_path, subjects.SUBJECTS[name])
 
-    return subjects.SUBJECTS[name].build, write, keywords
+    return build or subjects.SUBJECTS[name].build, write, keywords
 
 
-def _book_entry(build: Callable, keywords: Callable[[], dict]) -> tuple:
+def _book_entry(build: Callable, keywords: Callable[[], dict], series: Callable = _declared_series) -> tuple:
     """An earlier record's function over record44-crossfreq's fixture, called as a subject's build is."""
 
     def write(tmp_path: Path) -> tuple[Path, datetime]:
-        return _declared_series(tmp_path, subjects.SUBJECTS["record44-crossfreq"])
+        return series(tmp_path, subjects.SUBJECTS["record44-crossfreq"])
 
     return build, write, keywords
 
@@ -89,6 +90,10 @@ def _record44(reader: ObservedReader, dataset: str, window: None, **keywords) ->
     return rederive_record44_legs(*_crossfreq_inputs(reader, dataset, None), var_trials=a1_family_var_trials_4h(), **keywords)
 
 
+def _record47(reader: ObservedReader, dataset: str, window: None, **keywords) -> dict:
+    return _twelve_leg_identity(reader, dataset, **keywords)
+
+
 def _record34_keywords() -> dict:
     """Record 34's stress extra is half the base cost, as registered."""
     cost = _spot().cost_per_side
@@ -96,10 +101,11 @@ def _record34_keywords() -> dict:
 
 
 ENTRY_POINTS: dict[int, tuple[Callable, Callable[[Path], tuple[Path, datetime]], Callable[[], dict]]] = {
-    33: _entry("record33-combined", lambda: {"config": _combined()}),
+    33: _entry("record33-combined", lambda: {"config": _combined()}, _combined_result),
     34: _book_entry(_record34, _record34_keywords),
     43: _book_entry(_record43, lambda: _cost() | {"combined_config": _combined()}),
     44: _book_entry(_record44, lambda: {"config": _spot()}),
+    47: _book_entry(_record47, lambda: {"config": _spot()}, _twelve_symbol_series),
     45: _entry("b1-conditioning", _cost),
     46: _entry("b1-window-only", _cost),
     48: _entry("b1-hourly-rv", _cost),
@@ -193,8 +199,9 @@ def test_a_builds_cost_keyword_reaches_every_site_it_charges(tmp_path, monkeypat
     assert build(ObservedReader(root), "ohlc-test", None, **at) == first
 
 
-# Record 43's build at its defaults asserts the registered anchors, which a synthetic set fails.
-@pytest.mark.parametrize("record", sorted(set(ENTRY_POINTS) - {43}))
+# Record 43's build at its defaults asserts the registered anchors, which a synthetic set fails; record 47's identity holds at
+# every cost, and on its fixture neither path breaches a cap or engages the governor at either, so none of its figures moves.
+@pytest.mark.parametrize("record", sorted(set(ENTRY_POINTS) - {43, 47}))
 def test_a_builds_cost_keyword_moves_its_metrics(tmp_path, record):
     build, write, keywords = ENTRY_POINTS[record]
     root, _ = write(tmp_path)
@@ -317,3 +324,15 @@ def test_record34s_and_43s_builds_refuse_a_close_before_they_divide_by_it(tmp_pa
             record34_kill_bar(daily_ts, daily_prices, var_trials=0.01)
         else:
             rederive_record43_book(daily_ts, daily_prices, h4_ts, h4_prices, incumbent=None)
+
+
+def test_record47s_identity_compares_its_two_paths_at_the_column(tmp_path):
+    root, _ = _twelve_symbol_series(tmp_path, subjects.SUBJECTS["record44-crossfreq"])
+    _, _, keywords = ENTRY_POINTS[47]
+
+    identity = _twelve_leg_identity(ObservedReader(root), "ohlc-test", **keywords())
+
+    # Neither path breaches a cap or engages the governor here, so a G2 that compared the counts with record 47's registered
+    # ones would read 0.
+    assert (identity["cap_breach_bars"], identity["governor_engaged_bars"]) == (0, 0)
+    assert identity["g2_book"] == 1

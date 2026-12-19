@@ -12,6 +12,7 @@ from cli.registry import TrialRegistry
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research.subjects import SUBJECTS
+from cli.research.subjects_b1 import _b1_record_matrix
 from tests.test_trial_registry_provenance import REGISTRY
 
 pytestmark = pytest.mark.data
@@ -26,18 +27,6 @@ _DECIMALS = {
     "turnover_reduction_pct": 2,
     "head_to_head_mean_outperf_2016": 9,
 }
-
-
-def _matrix(m: dict) -> str:
-    """docs/specs/00045's decision matrix, the from-2016 read primary: the test's check, no subject's rule."""
-    if not m["passes"]:
-        return "reject"
-    if m["head_to_head_mean_outperf_2016"] > 0:
-        if m["head_to_head_spa_p_2016"] < 0.05:
-            return "adopt"
-        if m["turnover_reduction_pct"] >= 20:
-            return "park"
-    return "reject"
 
 
 def _stored(key: str, value):
@@ -70,7 +59,7 @@ def test_the_b1_subject_reproduces_its_record(trial_id, name, block_hash):
     assert compute_hash(reader.block()) == block_hash
     assert set(metrics) == set(record.metrics)
     assert {key: _stored(key, value) for key, value in metrics.items()} == record.metrics
-    assert _matrix(metrics) == record.verdict
+    assert _b1_record_matrix(metrics) == record.verdict
 
 
 @pytest.mark.parametrize(
@@ -91,4 +80,4 @@ def test_the_matrix_gives_each_leaf_its_verdict(passes, outperf, p_value, turnov
         "turnover_reduction_pct": turnover_cut,
     }
 
-    assert _matrix(metrics) == verdict
+    assert _b1_record_matrix(metrics) == verdict

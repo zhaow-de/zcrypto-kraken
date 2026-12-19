@@ -860,5 +860,16 @@ def _declared_series(tmp_path: Path, subject: subjects.Subject) -> tuple[Path, d
     return root, datetime.fromtimestamp(_EPOCH_2020, UTC)
 
 
+def _twelve_symbol_series(tmp_path: Path, subject: subjects.Subject) -> tuple[Path, datetime]:
+    """`_declared_series` with the engine basket's two /BTC legs beside its ten EUR legs, at both grids."""
+    root, start = _declared_series(tmp_path, subject)
+    for i, base in enumerate(("ETH", "SOL"), start=len(subject.assets)):
+        for interval in subject.intervals:
+            _write_series(
+                root, "ohlc-test", f"{base}/BTC/{interval}.parquet", 600 * 1440 // interval, phase=i * 0.7, step=60 * interval
+            )
+    return root, start
+
+
 # Listed here, never read off `subjects.EVALUATION_ERRORS`: a class dropped from the tuple must fail a row, not lose it.
 _COMPUTE_ERRORS = (AlphaError, BacktestError, BenchmarkError, FeatureError, PortfolioError, RiskError, ValidationError)

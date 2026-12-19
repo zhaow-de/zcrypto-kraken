@@ -9,8 +9,10 @@ from dataclasses import replace
 
 # Bound so the subject contract can patch it on this module; no build here reads it.
 from cli.alpha.killbar import a1_kill_bar
-from cli.portfolio.builder import CombinedSystemConfig, build_combined_system
-from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
+from cli.engine.cycle import _expand_to_basket, select_model_inputs
+from cli.engine.store import PAIR_KEYS
+from cli.portfolio.builder import CombinedSystemConfig, CombinedSystemResult, build_combined_system
+from cli.portfolio.crossfreq_system import CrossfreqSystemConfig, build_crossfreq_system_fast
 from cli.portfolio.record44_legs import benchmark_4h_net_of_cost
 from cli.portfolio.repricing import METRIC_KEYS as REPRICING_KEYS
 from cli.portfolio.repricing import RepricingError, repricing_metrics, repricing_verdict
@@ -56,6 +58,19 @@ def _build_crossfreq(
     }
 
 
+def _combined_result(
+    reader: ObservedReader,
+    dataset: str,
+    window: tuple[str, str] | None,
+    as_of: str | None = None,
+    accept_holes: bool = False,
+    *,
+    config: CombinedSystemConfig = _RECORD33_CONFIG,
+) -> CombinedSystemResult:
+    _, daily_prices = _capturing_union(reader, dataset, 1440, window, as_of, accept_holes)
+    return build_combined_system(daily_prices, config=config)
+
+
 def _build_combined(
     reader: ObservedReader,
     dataset: str,
@@ -65,14 +80,69 @@ def _build_combined(
     *,
     config: CombinedSystemConfig = _RECORD33_CONFIG,
 ) -> dict:
-    _, daily_prices = _capturing_union(reader, dataset, 1440, window, as_of, accept_holes)
-    result = build_combined_system(daily_prices, config=config)
+    result = _combined_result(reader, dataset, window, as_of, accept_holes, config=config)
     return {
         "ann_sharpe_noc": sharpe(result.net_of_cost, periods_per_year=PPY_DAILY),
         "per_period_sharpe": sharpe(result.net_of_cost),
         "bench_ann_sharpe": sharpe(result.benchmark_net_of_cost, periods_per_year=PPY_DAILY),
         "cap_breach_bars": result.cap_breach_bars,
         "n_periods": result.n_periods,
+    }
+
+
+def _twelve_leg_identity(reader: ObservedReader, dataset: str, *, config: CrossfreqSystemConfig = _RECORD44_CONFIG) -> dict:
+    """Record 47's identity at `config`, the registered config by default: the engine's path, its twelve symbols at both
+    grids contracted to the ten EUR legs, builds record44-crossfreq's book. G1, both paths read the same grids; G2, the
+    same nets, EUR targets and cap and governor counts; G4, the engine's /BTC legs are 0.0 at every row."""
+    grids = {}
+    for interval in (1440, 240):
+        series = {}
+        for symbol in PAIR_KEYS:
+            frame = reader.read_series(dataset, f"{symbol}/{interval}.parquet")
+            series[symbol] = (frame["ts"].to_list(), frame["close"].to_list())
+        grids[interval] = select_model_inputs(series)
+    (daily_ts, daily_prices), (h4_ts, h4_prices) = grids[1440], grids[240]
+    engine = build_crossfreq_system_fast(daily_prices, daily_ts, h4_prices, h4_ts, config=config)
+    book_daily_ts, book_daily_prices, book_h4_ts, book_h4_prices, book = _crossfreq_book(reader, dataset, None, config=config)
+
+    def rows(final_targets: dict[str, list[float]]) -> list[dict[str, float]]:
+        return [dict(zip(final_targets, values, strict=True)) for values in zip(*final_targets.values(), strict=True)]
+
+    engine_rows = [_expand_to_basket(row) for row in rows(engine.final_targets)]
+    book_rows = rows(book.final_targets)
+    pairs = [
+        (row[f"{base}/EUR"], weight)
+        for row, book_row in zip(engine_rows, book_rows, strict=True)
+        for base, weight in book_row.items()
+    ]
+    btc_legs = [symbol for symbol in PAIR_KEYS if symbol.endswith("/BTC")]
+
+    g1 = book_daily_ts == daily_ts and book_h4_ts == h4_ts and book_daily_prices == daily_prices and book_h4_prices == h4_prices
+    g2 = (
+        book.governed_net == engine.governed_net
+        and book.ungoverned_net == engine.ungoverned_net
+        and all(engine_weight == book_weight for engine_weight, book_weight in pairs)
+        and (book.cap_breach_bars, book.governor_engaged_bars) == (engine.cap_breach_bars, engine.governor_engaged_bars)
+    )
+    g4 = all(row[symbol] == 0.0 for row in engine_rows for symbol in btc_legs)
+
+    def max_abs_diff(left: list[float], right: list[float]) -> float:
+        return max((abs(a - b) for a, b in zip(left, right, strict=True)), default=0.0)
+
+    return {
+        "g1_grids": int(g1),
+        "g2_book": int(g2),
+        "g4_btc_legs_zero": int(g4),
+        "criterion_identity": int(g1 and g2 and g4),
+        "governed_net_max_abs_diff_vs_record44": max_abs_diff(engine.governed_net, book.governed_net),
+        "ungoverned_net_max_abs_diff_vs_record44": max_abs_diff(engine.ungoverned_net, book.ungoverned_net),
+        "eur_targets_max_abs_diff_vs_record44": max((abs(a - b) for a, b in pairs), default=0.0),
+        "n_bars_compared_4h": len(book.governed_net),
+        "n_target_rows_compared": len(pairs),
+        "daily_union_bars": len(daily_ts),
+        "h4_union_bars": len(h4_ts),
+        "cap_breach_bars": book.cap_breach_bars,
+        "governor_engaged_bars": book.governor_engaged_bars,
     }
 
 
