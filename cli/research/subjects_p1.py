@@ -118,7 +118,11 @@ def _twelve_leg_identity(reader: ObservedReader, dataset: str, *, config: Crossf
     g2 = (
         book.governed_net == engine.governed_net
         and book.ungoverned_net == engine.ungoverned_net
-        and all(engine_weight == book_weight for engine_weight, book_weight in pairs)
+        and all(
+            {symbol: weight for symbol, weight in row.items() if symbol.endswith("/EUR")}
+            == {f"{base}/EUR": weight for base, weight in book_row.items()}
+            for row, book_row in zip(engine_rows, book_rows, strict=True)
+        )
         and (book.cap_breach_bars, book.governor_engaged_bars) == (engine.cap_breach_bars, engine.governor_engaged_bars)
     )
     g4 = all(row[symbol] == 0.0 for row in engine_rows for symbol in btc_legs)

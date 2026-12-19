@@ -359,3 +359,22 @@ def test_record47s_identity_compares_its_two_paths_at_the_column(tmp_path):
     # ones would read 0.
     assert (identity["cap_breach_bars"], identity["governor_engaged_bars"]) == (0, 0)
     assert identity["g2_book"] == 1
+
+
+def test_record47s_g2_reads_0_when_the_engine_holds_an_eur_leg_the_book_lacks(tmp_path, monkeypatch):
+    root, _ = _twelve_symbol_series(tmp_path, subjects.SUBJECTS["record44-crossfreq"])
+    _, _, keywords = ENTRY_POINTS[47]
+    real = subjects_p1._crossfreq_book
+
+    def without_one_asset(*args, **kwargs):
+        *grids, book = real(*args, **kwargs)
+        dropped = next(iter(book.final_targets))
+        return (*grids, replace(book, final_targets={a: t for a, t in book.final_targets.items() if a != dropped}))
+
+    monkeypatch.setattr(subjects_p1, "_crossfreq_book", without_one_asset)
+
+    identity = _twelve_leg_identity(ObservedReader(root), "ohlc-test", **keywords())
+
+    # The nets are untouched, so only the EUR legs' compare can read 0.
+    assert identity["governed_net_max_abs_diff_vs_record44"] == 0.0
+    assert identity["g2_book"] == 0
