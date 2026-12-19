@@ -442,32 +442,53 @@ def _record_rule(record_id: int):
     return _b1_record_matrix if record_id in (45, 46) else subjects.SUBJECTS[RECORD_SUBJECTS[record_id]].verdict
 
 
+# Records 45's and 46's park branch, their SPA p at its line: there the turnover cut decides between park and reject, which
+# on the adopt base it never reaches.
+_B1_PARK_BRANCH = {"head_to_head_spa_p_2016": 0.05}
+_B1_PARK_LEGS = ("leg_passes", "leg_head_to_head_mean_outperf_2016", "leg_turnover_reduction_pct")
+
+
+def _moves(record_id: int, base: dict, legs: tuple[str, ...], rule) -> list[tuple[str, dict, str | None]]:
+    cases = []
+    for leg in legs:
+        moved = _DRAWDOWN_CUT_OFF[record_id] if leg == "leg_max_drawdown_reduction_pct" else _OFF[leg]
+        cases.append((leg, moved, rule(base | moved)))
+        if leg in _OTHER_OFF:
+            cases.append((leg, _OTHER_OFF[leg], rule(base | _OTHER_OFF[leg])))
+    return cases
+
+
 def _flips(record_id: int) -> list[tuple[dict, str | None, list[tuple[str, dict, str | None]]]]:
+    """Each base, its word and its flips; the first base of a function-ruled record has every leg on."""
     if record_id in _TABLE:
         return _TABLE[record_id]
     passing, rule = _PASSING[record_id], _record_rule(record_id)
-    cases = []
-    for leg in _LEG_NAMES[record_id]:
-        moved = _DRAWDOWN_CUT_OFF[record_id] if leg == "leg_max_drawdown_reduction_pct" else _OFF[leg]
-        cases.append((leg, moved, rule(passing | moved)))
-        if leg in _OTHER_OFF:
-            cases.append((leg, _OTHER_OFF[leg], rule(passing | _OTHER_OFF[leg])))
-    return [(passing, "park" if record_id == 69 else "adopt", cases)]
+    if record_id not in (45, 46):
+        return [(passing, "park" if record_id == 69 else "adopt", _moves(record_id, passing, _LEG_NAMES[record_id], rule))]
+    park = passing | _B1_PARK_BRANCH
+    adopt_legs = tuple(leg for leg in _LEG_NAMES[record_id] if leg != "leg_turnover_reduction_pct")
+    return [
+        (passing, "adopt", _moves(record_id, passing, adopt_legs, rule)),
+        (park, "park", _moves(record_id, park, _B1_PARK_LEGS, rule)),
+    ]
 
 
 @pytest.mark.parametrize("record_id", _IDS)
 def test_each_leg_flips_alone_and_the_word_follows_the_rule_function(record_id):
     predicates = dict(LEGS[record_id])
     flipped = set()
-    for passing, word, cases in _flips(record_id):
+    for index, (passing, word, cases) in enumerate(_flips(record_id)):
         assert RULES[record_id](passing) == word
         if record_id not in _TABLE:
             assert _record_rule(record_id)(passing) == word
-            assert all(predicate(passing) for predicate in predicates.values())
+            assert index > 0 or all(predicate(passing) for predicate in predicates.values())
         for leg, moved, moved_word in cases:
             assert predicates[leg](passing), leg
             assert not predicates[leg](passing | moved), (leg, moved)
             assert RULES[record_id](passing | moved) == moved_word, (leg, moved)
+            if record_id not in _TABLE:
+                # The word read off the record's own function, so a leg its rule does not decide on this base fails here.
+                assert moved_word != word, (leg, moved, word)
             flipped.add(leg)
     assert flipped == leg_keys(record_id)
     if record_id not in _TABLE:
