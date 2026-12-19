@@ -174,7 +174,7 @@ _DECISIVE_START = 1380
 _B2_A2_ARMS = (((20, 50, 100), 0.12), ((60, 120, 240), 0.10), ((60, 120, 240), 0.12))
 _B2_LOOKBACK = 180
 
-# `_B4_LEGS` and `_B4_CARRY_RATE`: B4's trial 1's two ratio legs and its BTC rollover rate (docs/specs/00144 D2-D9).
+# `_B4_LEGS`: B4's trial 1's two ratio legs (docs/specs/00144 D2-D9).
 _B4_LEGS = {"ETH/BTC": ("ETH", "BTC"), "SOL/BTC": ("SOL", "BTC")}
 _B4_CARRY_RATE = 0.0002  # docs/specs/00144 D5: margin_rate("BTC", band="high"), the extended currency's rollover per 4h
 

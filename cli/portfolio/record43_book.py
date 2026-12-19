@@ -10,18 +10,16 @@ sleeves on the 4h union calendar — B (daily benchmark w*l3, intraday-held), A1
 governor at daily cadence. The adaptive sleeve weighting is the `ivol180` of the variant string and
 the sole PRE-REGISTERED construction difference from record 44, which fixes the three weights at 1/3.
 
-Run: `uv run python -m cli.portfolio.record43_book` (~3 min 05 s measured: ~2 min 07 s of it the
-stage-1 derivation, where the three A2 arms and the two daily sleeves dominate, then record 44's
-build and the ~1 min 1151-point cost sweep). Its only knobs are the cost keywords — `cost_per_side`,
-`combined_config` and record 44's `config` — whose defaults are the registered costs, and at them it
-reads only frozen inputs — re-running it is the whole point. Every QA gate the original driver ran
-is kept as an assert at `COST_PER_SIDE` alone, the cost its anchors were registered at, AND its
-measured value returned in the result at every cost — under `qa`, or at top level where the registry
-names it — so a caller checks them without re-reading this file.
+Run: `uv run python -m cli.portfolio.record43_book`. Its knobs are the cost keywords — `cost_per_side`,
+`stress_extra`, `combined_config` and record 44's `config`, whose defaults are the registered costs, at
+which it reads only frozen inputs — and `incumbent` and `var_trials`; re-running it is the whole point.
+Every QA gate the original driver ran is kept as an assert at `COST_PER_SIDE` alone, the cost its
+anchors were registered at, AND its measured value returned in the result at every cost — under `qa`,
+or at top level where the registry names it — so a caller checks them without re-reading this file.
 
 ## Provenance — recovered, not reconstructed
 
-Trial 43's `run_ref` names scratchpad scripts that were believed permanently lost. On 2026-08-21 all
+Trial 43's `run_ref` names scratchpad scripts that were believed permanently lost. All
 five were recovered VERBATIM from the iter-080/081 session transcript's `Write`/`Edit` records; the
 transcript itself was destroyed by the tooling's 30-day retention prune before the commit that
 preserved the bytes, so it can never be re-read. The recovered stage-1 driver then reproduced row
@@ -45,8 +43,7 @@ and this repo merges with merge commits. Retrieve them by PATH, which is stable 
 
 `--full-history` is load-bearing, not decoration: without it git's default history simplification
 prunes the add-commit once the path is absent from the tip tree, the command prints NOTHING, and a
-reader concludes the bytes are gone. Verified on merged develop — the plain form returns empty, this
-form returns the recovery commit. Check what you retrieve against the sha256s below.
+reader concludes the bytes are gone. Check what you retrieve against the sha256s below.
 
 sha256 of the five recovered ORIGINALS (the authenticity anchor now that they are not in HEAD):
 
@@ -73,8 +70,7 @@ the A1 sleeve it shares lives record 34's kill bar, `record34_kill_bar`, the com
 `tests/test_portfolio_builder.py::test_trial34_verdict_regression` built.
 
 NOT ported, and deliberately: the REST of `crossfreq_stage2.py` — the ratified kill bar it exists
-for (SPA grid, DSR, benchmark-relative worst slice, the ADOPT line); the `dsr` returned beside
-`var_trials` is this module's own, at the count of 3 — and all of
+for (SPA grid, DSR, benchmark-relative worst slice, the ADOPT line) — and all of
 `stage1b_verify.py`, which is the independent stage-1 reproduction against the now-vanished cache
 plus the win-structure probes (the fixed-1/3 counterfactual, sleeve correlations, the per-year
 table); and trial 44's two drivers, whose instrument already exists as `record44_legs.py`. Those
@@ -337,9 +333,9 @@ def record34_kill_bar(
 
     The book is trial 34's 7-offset mean charged `cost_per_side`; its stress is that book charged
     `stress_extra` more on the offsets' mean turnover; its benchmark is record 33's builder's at
-    `combined_config`. The defaults are the registered 0.006, 0.003 and builder. Of record 34's
-    registry keys, `decisive_start` and `n_resamples` are the bar's fixed arguments, and
-    `ann_sharpe_noc_postwarmup` and `worst_slice_book_sharpe_2014_absolute` are not computed here.
+    `combined_config`. Of record 34's registry keys, `decisive_start` and `n_resamples` are the bar's
+    fixed arguments, and `ann_sharpe_noc_postwarmup` and `worst_slice_book_sharpe_2014_absolute` are
+    not computed here.
     """
     _validate_grid("daily", daily_prices, daily_ts, ASSETS)
     n = len(daily_ts) - 1

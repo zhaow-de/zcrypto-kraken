@@ -871,5 +871,5 @@ def _twelve_symbol_series(tmp_path: Path, subject: subjects.Subject) -> tuple[Pa
     return root, start
 
 
-# Listed here, never read off `subjects.EVALUATION_ERRORS`: a class dropped from the tuple must fail a row, not lose it.
+# Listed here, never read off `EVALUATION_ERRORS`: a class dropped from the tuple must fail a row, not lose it.
 _COMPUTE_ERRORS = (AlphaError, BacktestError, BenchmarkError, FeatureError, PortfolioError, RiskError, ValidationError)

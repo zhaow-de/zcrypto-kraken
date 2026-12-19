@@ -61,7 +61,7 @@ FUTURES_TAKER_FEE = 0.000275
 # The records the 26 subjects re-run, in the registry's order.
 _RECORD_IDS = (33, 34, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 60, 61, 62, 64, 65, 67, 68, 69)
 
-# The subject each record's own build is, where one is: the one line of this module that names a record's subject.
+# The subject each record's own build is, where one is; no other line of this module names one.
 RECORD_SUBJECTS: dict[int, str] = {
     33: "record33-combined",
     45: "b1-conditioning",
@@ -108,8 +108,8 @@ class Column(NamedTuple):
 
 
 def _record64_maker_fee() -> float:
-    """Record 64's maker fill: its registered fee's place between Tier 1's maker and taker fees, 0.0040 and 0.0080, the
-    share of its fills taken, carried to Tier 6's two fees."""
+    """Record 64's maker fill: its registered fee's place between Tier 1's maker and taker fees, the share of its fills
+    taken, carried to Tier 6's two fees."""
     share = (_P1_REPRICE_CONFIG.fee_per_side - 0.0040) / (0.0080 - 0.0040)
     return (1 - share) * SPOT_MAKER_FEE + share * SPOT_TAKER_FEE
 
@@ -232,7 +232,7 @@ def _record43_figures(reader: ObservedReader, dataset: str, cols: tuple[Column, 
     var_trials = a1_family_var_trials_4h()
     out = []
     for column in cols:
-        # Record 33 at the column, which `None` has the book build beside it, never the registered pair.
+        # `None` has the build compute record 33 at the column, never the registered pair.
         book = rederive_record43_book(*inputs, **column.keywords, incumbent=None, var_trials=var_trials)
         out.append(book | _stressed(book["stress_axis"], column.keywords["cost_per_side"]))
     return out
@@ -373,7 +373,7 @@ READ_KEYS: dict[int, frozenset[str]] = {
 }
 
 _SPA_BELOW = 0.05
-# Record 33's adopt rule: a drawdown within the budget and a Sharpe at or above its benchmark's.
+# Record 33's adopt rule's drawdown budget.
 _RECORD33_DRAWDOWN_BUDGET = 0.15
 
 _Leg = tuple[str, Callable[[dict], bool]]

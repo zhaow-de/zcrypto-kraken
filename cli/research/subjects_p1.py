@@ -1,14 +1,11 @@
 """P1's subjects beside the frozen `cli/research/subjects.py`, which merges `P1_SUBJECTS` into its registry: record 44's
 cross-frequency book (`record44-crossfreq`), record 33's one-sleeve combined system (`record33-combined`), and record
-47's book revalidated as of a day (`p1-revalidation`, `p1-revalidation-2`) and re-priced at the fee and spread the owner
-picked (`p1-reprice`)."""
+47's book revalidated as of a day (`p1-revalidation`, `p1-revalidation-2`) and re-priced (`p1-reprice`)."""
 
 from __future__ import annotations
 
 from dataclasses import replace
 
-# Bound so the subject contract can patch it on this module; no build here reads it.
-from cli.alpha.killbar import a1_kill_bar
 from cli.engine.cycle import _expand_to_basket, select_model_inputs
 from cli.engine.store import PAIR_KEYS
 from cli.portfolio.builder import CombinedSystemConfig, CombinedSystemResult, build_combined_system

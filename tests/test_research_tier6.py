@@ -246,7 +246,6 @@ def test_each_records_word_on_its_registered_figures_is_its_registered_verdict(r
     word = RULES[record_id](entry["metrics"])
 
     if record_id == 43:
-        # Drawdown-aware 0 and Sharpe-primary 1: the word rests on the kill bar, which the rule does not read.
         assert (entry["metrics"]["criterion_dd_aware"], entry["metrics"]["criterion_sharpe_primary"], word) == (0, 1, None)
     else:
         assert word == entry["verdict"]
@@ -426,7 +425,6 @@ _OFF: dict[str, dict] = {
     "leg_t_net": {"t_net": 1.645},
     "leg_t_rest": {"t_rest": 1.645},
 }
-# The drawdown cut's line is above 1e-6 for the de-risks and at -20 % for the re-entries.
 _DRAWDOWN_CUT_OFF = {
     **dict.fromkeys((50, 51, 52, 53, 54, 57), {"max_drawdown_reduction_pct": 1e-6}),
     **dict.fromkeys((55, 56, 65), {"max_drawdown_reduction_pct": -20.01}),

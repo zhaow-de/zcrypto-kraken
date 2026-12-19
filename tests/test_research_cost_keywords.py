@@ -53,7 +53,7 @@ def _combined() -> CombinedSystemConfig:
 
 
 def _reprice() -> dict:
-    """Record 64's own blend of maker and taker fills at Tier 6's two fees, and its rebuild at the registered basis."""
+    """Record 64's blend of maker and taker fills at Tier 6's two fees, and the registered config its rebuild reads."""
     basis = subjects_p1._P1_REPRICE_CONFIG
     share = (basis.fee_per_side - 0.0040) / (0.0080 - 0.0040)
     fee = (1 - share) * _SPOT_MAKER_FEE + share * _SPOT_TAKER_FEE
@@ -252,7 +252,7 @@ def test_record44s_dsr_deflates_at_the_count_it_is_given(tmp_path, monkeypatch):
     assert legs["dsr"] == 0.5
 
     # The two tier6 builds that call it, once a column: record 47's at its family's count with itself, record 44's at the
-    # function's own. Record 44's incumbent stands in for record 43's book, which would take about 23 s a column.
+    # function's own. Record 44's incumbent stands in for record 43's book, which is slow.
     monkeypatch.setattr(subjects_tier6, "rederive_record43_book", _record43_recorder([]))
     for name, count in (("tier6-47", 5), ("tier6-44", 4)):
         counts.clear()
@@ -297,7 +297,7 @@ def test_record43s_registered_anchors_are_asserted_at_the_registered_cost_alone(
     build = record43_book.build_combined_system
     nets = []
 
-    # On this set record 33's net and its benchmark agree to 6.5e-19 a bar: a figure read off the benchmark in place of the
+    # On this set record 33's net and its benchmark agree to rounding: a figure read off the benchmark in place of the
     # net would pass, so one bar of the net is lowered.
     def lowered(daily_prices, **kwargs):
         real = build(daily_prices, **kwargs)
