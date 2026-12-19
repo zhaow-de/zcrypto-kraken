@@ -29,7 +29,7 @@ from cli.features.derivatives import coverage_by_year
 from cli.portfolio.crossfreq_system import _ffill_btc
 from cli.portfolio.record44_legs import calendar_year_slices
 from cli.registry.observed import ObservedReader
-from cli.research import subjects, subjects_b2
+from cli.research import subject_core, subjects, subjects_b2
 from cli.validation import max_drawdown, sharpe
 from tests.research_b2_fixtures import (
     _ARM_A_BAR_FLAGS,
@@ -406,7 +406,7 @@ def test_a_b2_overlay_subject_refuses_a_file_of_its_signal_it_cannot_read_naming
 @pytest.mark.parametrize("name", sorted(_B2_OVERLAYS))
 def test_each_b2_overlay_reads_its_signal_off_its_own_columns(tmp_path, name):
     root = _b2_overlay_dataset(tmp_path)
-    h4_ts, _ = subjects._capturing_union(ObservedReader(root), "ohlc-test", 240, None, None, False)
+    h4_ts, _ = subject_core._capturing_union(ObservedReader(root), "ohlc-test", 240, None, None, False)
     expected = {}
     for asset in _B2_ASSETS:
         oi = pl.read_parquet(root / "derivatives-oi" / PERP_SYMBOLS[asset] / "oi.parquet")

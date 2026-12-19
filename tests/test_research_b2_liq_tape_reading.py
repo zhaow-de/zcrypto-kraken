@@ -19,7 +19,7 @@ from cli.alpha.b2 import liquidation_hourly_totals
 from cli.features.derivatives import funding_zscore
 from cli.ohlc.dataset import write_parquet
 from cli.registry.observed import ObservedReader
-from cli.research import subjects, subjects_b2
+from cli.research import subject_core, subjects, subjects_b2
 from tests.research_b2_fixtures import (
     _B2_ASSETS,
     _B2_NEVER_SPIKES,
@@ -83,8 +83,8 @@ def test_the_tape_reading_flags_an_hour_whose_z_score_exceeds_2_and_hands_its_fo
     metrics = subjects.SUBJECTS["b2-liq-tape-reading"].build(ObservedReader(root), "ohlc-test", None)
 
     reader = ObservedReader(root)
-    hours, hourly = subjects._capturing_union(reader, "ohlc-test", 60, None, None, False)
-    quarters, quarterly = subjects._capturing_union(reader, "ohlc-test", 15, None, None, False)
+    hours, hourly = subject_core._capturing_union(reader, "ohlc-test", 60, None, None, False)
+    quarters, quarterly = subject_core._capturing_union(reader, "ohlc-test", 15, None, None, False)
     covered = pl.read_parquet(root / "liquidations-frozen" / "covered-hours.parquet")["ts"].to_list()
     flags = {}
     for asset in _B2_ASSETS:

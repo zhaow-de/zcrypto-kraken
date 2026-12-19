@@ -7,6 +7,7 @@ import pytest
 from cli.portfolio.revalidation import METRIC_KEYS, revalidation_metrics
 from cli.registry.observed import ObservedReader
 from cli.research import subjects, subjects_p1
+from tests.research_b2_fixtures import _patching
 from tests.research_family_fixtures import _p1_revalidation_dataset
 from tests.test_research_p1_revalidation import NO_VERDICT, _bench, _bench_recorder, _UnreadReader
 
@@ -109,8 +110,7 @@ def test_the_subject_declares_family_p1_its_count_and_spec():
 
 def test_the_two_revalidations_differ_in_count_and_spec_alone(tmp_path, monkeypatch):
     root = _p1_revalidation_dataset(tmp_path)
-    for module in (subjects, subjects_p1):
-        monkeypatch.setattr(module, "benchmark_4h_net_of_cost", partial(_bench_recorder, []))
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", partial(_bench_recorder, []))
     first, second = subjects.SUBJECTS["p1-revalidation"], subjects.SUBJECTS[SUBJECT]
 
     one, two = (subject.build(ObservedReader(root), "ohlc-test", None) for subject in (first, second))

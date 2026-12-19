@@ -24,7 +24,7 @@ from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 from cli.registry import attempts
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subjects
+from cli.research import subject_core, subjects
 from cli.validation import ValidationError
 from tests.research_b2_fixtures import _B2_START, _B2_WINDOW_BARS, _b2_dataset, _b2_eval
 from tests.research_fixtures import (
@@ -890,7 +890,7 @@ def _rolling_subject(monkeypatch, **declared) -> list:
 
     def build(reader, dataset, window, as_of=None, accept_holes=False):
         calls.append(as_of)
-        subjects._capturing_union(reader, dataset, 1440, window, as_of, accept_holes)
+        subject_core._capturing_union(reader, dataset, 1440, window, as_of, accept_holes)
         return {"sharpe": 1.0}
 
     assets = CrossfreqSystemConfig().assets

@@ -6,7 +6,6 @@ dataset its `build` reads goes undeclared, and the build names a file of it that
 from __future__ import annotations
 
 import statistics
-from dataclasses import replace
 from datetime import datetime
 from typing import NamedTuple
 
@@ -41,30 +40,12 @@ from cli.alpha.errors import AlphaError
 from cli.costs import ladder as costs_ladder
 from cli.data.manifest import ManifestError, read_manifest
 from cli.panel import ladder as panel_ladder
-from cli.portfolio.builder import build_combined_system
-from cli.portfolio.record44_legs import benchmark_4h_net_of_cost
-from cli.portfolio.repricing import METRIC_KEYS as REPRICING_KEYS
-from cli.portfolio.repricing import RepricingError, repricing_metrics, repricing_verdict
-from cli.portfolio.revalidation import (
-    BENCH_COST_PER_SIDE,
-    METRIC_KEYS,
-    RevalidationError,
-    revalidation_metrics,
-    revalidation_verdict,
-)
 from cli.registry.observed import ObservedReader
 from cli.research.subject_core import (
     _ASSETS,
-    _RECORD33_CONFIG,
-    _RECORD44_CONFIG,
-    PPY_4H,
-    PPY_DAILY,
     Subject,
     SubjectError,
     _b2_over,
-    _capturing_union,
-    _crossfreq_book,
-    _crossfreq_inputs,
 )
 from cli.research.subjects_b1 import B1_SUBJECTS
 from cli.research.subjects_b2 import B2_SUBJECTS
@@ -74,47 +55,11 @@ from cli.research.subjects_c3 import C3_SUBJECTS
 from cli.research.subjects_p1 import P1_SUBJECTS
 from cli.research.subjects_r1 import R1_SUBJECTS
 from cli.research.subjects_s1 import S1_SUBJECTS
-from cli.validation import ValidationError, sharpe
+from cli.validation import ValidationError
 
 
 def required_relpaths(subject: Subject) -> list[str]:
     return [f"{a}/EUR/{i}.parquet" for a in subject.assets for i in subject.intervals]
-
-
-def _build_crossfreq(
-    reader: ObservedReader,
-    dataset: str,
-    window: tuple[str, str] | None,
-    as_of: str | None = None,
-    accept_holes: bool = False,
-) -> dict:
-    *_, result = _crossfreq_book(reader, dataset, window, as_of, accept_holes)
-    return {
-        "ann_sharpe_noc": sharpe(result.governed_net, periods_per_year=PPY_4H),
-        "per_period_sharpe_4h": sharpe(result.governed_net),
-        "ann_sharpe_ungoverned": sharpe(result.ungoverned_net, periods_per_year=PPY_4H),
-        "cap_breach_bars": result.cap_breach_bars,
-        "governor_engaged_bars": result.governor_engaged_bars,
-        "n_periods": result.n_periods,
-    }
-
-
-def _build_combined(
-    reader: ObservedReader,
-    dataset: str,
-    window: tuple[str, str] | None,
-    as_of: str | None = None,
-    accept_holes: bool = False,
-) -> dict:
-    _, daily_prices = _capturing_union(reader, dataset, 1440, window, as_of, accept_holes)
-    result = build_combined_system(daily_prices, config=_RECORD33_CONFIG)
-    return {
-        "ann_sharpe_noc": sharpe(result.net_of_cost, periods_per_year=PPY_DAILY),
-        "per_period_sharpe": sharpe(result.net_of_cost),
-        "bench_ann_sharpe": sharpe(result.benchmark_net_of_cost, periods_per_year=PPY_DAILY),
-        "cap_breach_bars": result.cap_breach_bars,
-        "n_periods": result.n_periods,
-    }
 
 
 # docs/specs/00150 D2-D6: C2's lead-lag reading.
@@ -415,58 +360,6 @@ def _build_c1_maker_fill_reading(
 _C1_READING_KEYS = frozenset({"fill_table", "cells", "coverage", "constants"})
 
 
-# docs/specs/00152 D7: P1's true count with this record.
-_P1_REVALIDATION_N_TRIALS = 6
-
-
-def _build_p1_revalidation(
-    reader: ObservedReader,
-    dataset: str,
-    window: tuple[str, str] | None,
-    as_of: str | None = None,
-    accept_holes: bool = False,
-) -> dict:
-    if window is not None:
-        raise SubjectError(
-            f"{_b2_over('p1-revalidation', window)}: it scores a slice of the full build, so it reads no window; drop --window"
-        )
-    *_, h4_ts, h4_prices, result = _crossfreq_book(reader, dataset, None, as_of, accept_holes)
-    bench = benchmark_4h_net_of_cost(h4_prices, cost_per_side=BENCH_COST_PER_SIDE)
-    try:
-        return revalidation_metrics(result.governed_net, result.ungoverned_net, bench, h4_ts, n_trials=_P1_REVALIDATION_N_TRIALS)
-    except RevalidationError as exc:
-        raise SubjectError(f"{_b2_over('p1-revalidation', None)} of {dataset}: {exc}") from exc
-
-
-# docs/specs/00154 D7: P1's true count with this record.
-_P1_REPRICE_N_TRIALS = 7
-# docs/specs/00154 D3's pick, a-rung2-box.
-_P1_REPRICE_CONFIG = replace(_RECORD44_CONFIG, fee_per_side=0.004124, spread_per_side=0.0020)
-
-
-def _build_p1_reprice(
-    reader: ObservedReader,
-    dataset: str,
-    window: tuple[str, str] | None,
-    as_of: str | None = None,
-    accept_holes: bool = False,
-) -> dict:
-    if window is not None:
-        raise SubjectError(
-            f"{_b2_over('p1-reprice', window)}: it rebuilds record 47's book over the full history, so it reads no window; "
-            "drop --window"
-        )
-    try:
-        return repricing_metrics(
-            *_crossfreq_inputs(reader, dataset, None, as_of, accept_holes),
-            registered=_RECORD44_CONFIG,
-            basis=_P1_REPRICE_CONFIG,
-            n_trials=_P1_REPRICE_N_TRIALS,
-        )
-    except RepricingError as exc:
-        raise SubjectError(f"{_b2_over('p1-reprice', None)} of {dataset}: {exc}") from exc
-
-
 # docs/specs/00153 D3: the engine's execution cost read from its ladder replayed at the cycle boundaries.
 _ENGINE_COST_PARAMS = {**panel_ladder.LADDER_PARAMS, "depth": 100}
 _ENGINE_COST_LEGS = tuple(f"{asset}/EUR" for asset in _ASSETS)
@@ -517,31 +410,6 @@ def _build_engine_cost_reading(
 
 
 SUBJECTS: dict[str, Subject] = {
-    "record44-crossfreq": Subject(
-        "record44-crossfreq",
-        (1440, 240),
-        _ASSETS,
-        _build_crossfreq,
-        spec="docs/specs/00038-cross-frequency-combination-design.md",
-        metric_keys=frozenset(
-            {
-                "ann_sharpe_noc",
-                "per_period_sharpe_4h",
-                "ann_sharpe_ungoverned",
-                "cap_breach_bars",
-                "governor_engaged_bars",
-                "n_periods",
-            }
-        ),
-    ),
-    "record33-combined": Subject(
-        "record33-combined",
-        (1440,),
-        _ASSETS,
-        _build_combined,
-        spec="docs/specs/00035-combination-trial-design.md",
-        metric_keys=frozenset({"ann_sharpe_noc", "per_period_sharpe", "bench_ann_sharpe", "cap_breach_bars", "n_periods"}),
-    ),
     "c2-lead-lag-reading": Subject(
         "c2-lead-lag-reading",
         (15,),
@@ -560,38 +428,6 @@ SUBJECTS: dict[str, Subject] = {
         spec="docs/specs/00151-c1-maker-fill-reading-design.md",
         metric_keys=_C1_READING_KEYS,
         seeds=(alpha_c1.SEED,),
-    ),
-    "p1-revalidation": Subject(
-        "p1-revalidation",
-        (1440, 240),
-        _ASSETS,
-        _build_p1_revalidation,
-        spec="docs/specs/00152-deployable-revalidation-design.md",
-        metric_keys=METRIC_KEYS,
-        seeds=(),
-        verdict=revalidation_verdict,
-        no_verdict=(
-            "instrument finding: the read's in-sample prefix does not rebuild record 47's book, 27337 returns at Sharpe 1.5609; "
-            "no verdict, the trial unspent"
-        ),
-        family="P1",
-        n_trials=_P1_REVALIDATION_N_TRIALS,
-    ),
-    "p1-reprice": Subject(
-        "p1-reprice",
-        (1440, 240),
-        _ASSETS,
-        _build_p1_reprice,
-        spec="docs/specs/00154-cost-basis-repricing-design.md",
-        metric_keys=REPRICING_KEYS,
-        seeds=(42, 7, 1234),
-        verdict=repricing_verdict,
-        no_verdict=(
-            "instrument finding: the data does not rebuild record 47's book at its registered cost, 27337 returns at Sharpe "
-            "1.5609; no verdict, the trial unspent"
-        ),
-        family="P1",
-        n_trials=_P1_REPRICE_N_TRIALS,
     ),
     "engine-cost-reading": Subject(
         "engine-cost-reading",

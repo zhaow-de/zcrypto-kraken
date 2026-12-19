@@ -24,7 +24,7 @@ from cli.alpha.b2 import (
 )
 from cli.derivatives.funding import PERP_SYMBOLS
 from cli.registry.observed import ObservedReader
-from cli.research import subjects, subjects_b2
+from cli.research import subject_core, subjects, subjects_b2
 from tests.research_b2_fixtures import (
     _B2_ASSETS,
     _B2_OVERLAY_RATIOS,
@@ -116,7 +116,7 @@ _UNTESTED_READERS = {
 @pytest.mark.parametrize("reader", sorted(_UNTESTED_READERS))
 def test_each_untested_signal_reader_reads_its_signals_off_their_own_columns(tmp_path, reader):
     root = _b2_overlay_dataset(tmp_path)
-    h4_ts, _ = subjects._capturing_union(ObservedReader(root), "ohlc-test", 240, None, None, False)
+    h4_ts, _ = subject_core._capturing_union(ObservedReader(root), "ohlc-test", 240, None, None, False)
 
     signals = _UNTESTED_READERS[reader](ObservedReader(root), h4_ts)
 

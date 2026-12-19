@@ -6,7 +6,7 @@ import pytest
 
 from cli.portfolio.revalidation import METRIC_KEYS, revalidation_metrics
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subjects, subjects_p1
 from tests.research_b2_fixtures import _patching
 from tests.research_family_fixtures import _p1_revalidation_dataset
 
@@ -47,7 +47,7 @@ def test_the_build_scores_the_governed_book_beside_the_ungoverned_and_the_benchm
 
     build = subjects.SUBJECTS[SUBJECT].build(ObservedReader(root), "ohlc-test", None)
 
-    *_, h4_ts, h4_prices, result = subjects._crossfreq_book(ObservedReader(root), "ohlc-test", None)
+    *_, h4_ts, h4_prices, result = subjects_p1._crossfreq_book(ObservedReader(root), "ohlc-test", None)
     assert calls == [(h4_prices, 0.006)]
     assert build == revalidation_metrics(result.governed_net, result.ungoverned_net, _bench(len(h4_ts) - 1), h4_ts, n_trials=6)
     assert build["slice_sharpe"] != build["slice_sharpe_ungoverned"]

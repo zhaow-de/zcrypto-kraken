@@ -12,7 +12,7 @@ from cli.engine.store import BASKET, PAIR_KEYS, read_store_series
 from cli.portfolio.crossfreq_system import build_crossfreq_system_fast
 from cli.registry import TrialRegistry
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subject_core
 
 pytestmark = pytest.mark.data
 
@@ -42,15 +42,15 @@ def test_the_twelve_leg_engine_path_is_record44_crossfreqs_book_on_the_ten_eur_l
     }
     record47 = {r.trial_id: r for r in TrialRegistry(_REGISTRY).records}[_RECORD_47]
     assert digests == record47.datasets["ohlc-full"]["files"]
-    assert subjects._RECORD44_CONFIG.cost_per_side == 0.006
+    assert subject_core._RECORD44_CONFIG.cost_per_side == 0.006
 
     raw = {(symbol, interval): read_store_series(_CANONICAL, symbol, interval) for symbol in PAIR_KEYS for interval in (1440, 240)}
     daily_ts, daily_prices = select_model_inputs({symbol: raw[(symbol, 1440)] for symbol in PAIR_KEYS})
     h4_ts, h4_prices = select_model_inputs({symbol: raw[(symbol, 240)] for symbol in PAIR_KEYS})
-    engine = build_crossfreq_system_fast(daily_prices, daily_ts, h4_prices, h4_ts, config=subjects._RECORD44_CONFIG)
+    engine = build_crossfreq_system_fast(daily_prices, daily_ts, h4_prices, h4_ts, config=subject_core._RECORD44_CONFIG)
     engine_rows = [_expand_to_basket(row) for row in _rows(engine.final_targets)]
 
-    book_daily_ts, book_daily_prices, book_h4_ts, book_h4_prices, book = subjects._crossfreq_book(
+    book_daily_ts, book_daily_prices, book_h4_ts, book_h4_prices, book = subject_core._crossfreq_book(
         ObservedReader(_DATA_ROOT), "ohlc-full", None
     )
     book_rows = _rows(book.final_targets)

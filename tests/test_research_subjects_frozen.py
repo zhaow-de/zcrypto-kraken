@@ -20,17 +20,13 @@ CORE = "cli/research/subject_core.py"
 # The subjects its own registry literal holds at the freeze; one leaves with its family's move, none arrives.
 FROZEN_SUBJECTS = frozenset(
     {
-        "record44-crossfreq",
-        "record33-combined",
         "c2-lead-lag-reading",
         "c1-maker-fill-reading",
-        "p1-revalidation",
-        "p1-reprice",
         "engine-cost-reading",
     }
 )
 # Its top-level statements, imports and the module docstring out, at the freeze: a move out lowers it, nothing raises it.
-CEILING = 29
+CEILING = 22
 
 
 def _tree(path: Path) -> ast.Module:
