@@ -536,7 +536,7 @@ def _b1_hourly_rv_preflight_metrics(inputs: _B1HourlyRVInputs) -> dict:
 
 def _b1_hourly_rv_build(
     subject: str,
-    compute: Callable[[_B1HourlyRVInputs], dict],
+    compute: Callable[..., dict],
     reader: ObservedReader,
     dataset: str,
     window: tuple[str, str] | None,
@@ -901,7 +901,7 @@ def _b1_volume_preflight_metrics(inputs: _B1VolumeInputs) -> dict:
 
 def _b1_volume_build(
     subject: str,
-    compute: Callable[[_B1VolumeInputs], dict],
+    compute: Callable[..., dict],
     reader: ObservedReader,
     dataset: str,
     window: tuple[str, str] | None,
@@ -1247,7 +1247,7 @@ def _b1_hourly_exit_preflight_metrics(inputs: _B1HourlyExitInputs) -> dict:
 
 def _b1_hourly_exit_build(
     subject: str,
-    compute: Callable[[_B1HourlyExitInputs], dict],
+    compute: Callable[..., dict],
     reader: ObservedReader,
     dataset: str,
     window: tuple[str, str] | None,

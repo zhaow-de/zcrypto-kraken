@@ -184,7 +184,7 @@ def _b2_arm_a_bar(inputs: _B2Inputs, *, n_trials: int) -> dict:
 
 def _b2_build(
     subject: str,
-    compute: Callable[[_B2Inputs], dict],
+    compute: Callable[..., dict],
     reader: ObservedReader,
     dataset: str,
     window: tuple[str, str] | None,
@@ -498,7 +498,7 @@ def _b2_full_preflight_metrics(inputs: _B2Inputs) -> dict:
 
 def _b2_full_build(
     subject: str,
-    compute: Callable[[_B2Inputs], dict],
+    compute: Callable[..., dict],
     reader: ObservedReader,
     dataset: str,
     window: tuple[str, str] | None,

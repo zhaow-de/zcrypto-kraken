@@ -392,8 +392,8 @@ _CONTRACT_DATASETS = {
     "r1-coin-ranking-checks": lambda tmp_path, subject: (ranking_dataset(tmp_path), datetime(2020, 10, 1, tzinfo=UTC)),
     "r1-coin-ranking": lambda tmp_path, subject: (ranking_dataset(tmp_path), datetime(2020, 10, 1, tzinfo=UTC)),
 }
-# Each tier6 subject is fed its record's fixture: its record subject's, and for 34, 43 and 44, which have none, record 44's
-# declared series, and for 47 those with the engine basket's two /BTC legs.
+# Each tier6 subject is fed its record's fixture: its record subject's, and for 34, 43 and 44, which have none, a series
+# declared on its own grids, and for 47 those with the engine basket's two /BTC legs.
 _CONTRACT_DATASETS |= {
     **{f"tier6-{record_id}": _CONTRACT_DATASETS.get(name, _declared_series) for record_id, name in RECORD_SUBJECTS.items()},
     "tier6-34": _declared_series,
