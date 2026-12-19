@@ -142,6 +142,23 @@ def _deposit(row: LedgerRow, trades: dict[str, TradeRow], mapped: Mapped) -> Non
     )
 
 
+def _to_futures(row: LedgerRow, trades: dict[str, TradeRow], mapped: Mapped) -> None:
+    if row.dec("amount") >= 0:
+        mapped.refuse([row], "transfer/spottofutures", "a transfer to the derivatives wallet that debits nothing")
+        return
+    out = _unsigned(row.amount)
+    comment = "kraken transfer/spottofutures"
+    mapped.rows.append(OutRow(row.time, "Withdrawal", row.asset, out, "", "", *_fee(row), comment, row.txid, mapped.at([row])))
+
+
+def _from_futures(row: LedgerRow, trades: dict[str, TradeRow], mapped: Mapped) -> None:
+    if row.dec("amount") <= 0:
+        mapped.refuse([row], "transfer/spotfromfutures", "a transfer from the derivatives wallet that credits nothing")
+        return
+    comment = "kraken transfer/spotfromfutures"
+    mapped.rows.append(OutRow(row.time, "Deposit", "", "", row.asset, row.amount, *_fee(row), comment, row.txid, mapped.at([row])))
+
+
 def _reward(row: LedgerRow, trades: dict[str, TradeRow], mapped: Mapped) -> None:
     if row.dec("amount") <= 0:
         mapped.refuse([row], "earn/reward", "a reward that credits nothing")
@@ -304,7 +321,14 @@ def _sweep(refid: str, rows: list[LedgerRow], trades: dict[str, TradeRow], mappe
         mapped.rows.append(row)
 
 
-SINGLE = {("deposit", ""): _deposit, ("earn", "reward"): _reward, ("rollover", ""): _rollover, ("margin", ""): _margin}
+SINGLE = {
+    ("deposit", ""): _deposit,
+    ("earn", "reward"): _reward,
+    ("rollover", ""): _rollover,
+    ("margin", ""): _margin,
+    ("transfer", "spottofutures"): _to_futures,
+    ("transfer", "spotfromfutures"): _from_futures,
+}
 
 
 GROUPED = {

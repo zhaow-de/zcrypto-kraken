@@ -312,6 +312,23 @@ def test_a_one_leg_debit_writes_the_absent_leg_incoming_at_zero(tmp_path):
     assert (row.out_asset, row.out_amount, row.in_asset, row.in_amount) == ("XTZ", "0.00004", "EUR", "0")
 
 
+def test_the_mapped_keys_are_the_closed_world():
+    assert set(blockpit.SINGLE) | set(blockpit.GROUPED) == {
+        ("deposit", ""),
+        ("earn", "reward"),
+        ("rollover", ""),
+        ("margin", ""),
+        ("transfer", "spottofutures"),
+        ("transfer", "spotfromfutures"),
+        ("trade", "tradespot"),
+        ("settled", ""),
+        ("collateralconversion", ""),
+        ("spend", "dustsweeping"),
+        ("receive", "dustsweeping"),
+    }
+    assert not hasattr(blockpit, "SET_ASIDE")
+
+
 REFUSALS = [
     (
         "unknown_type",
@@ -324,6 +341,24 @@ REFUSALS = [
         "unknown_type_at_zero",
         LEDGER_1,
         [("LFX013-SYNTH-LEDGER", "type", "adjustment"), ("LFX013-SYNTH-LEDGER", "fee", "0.0")],
+        "no mapping is written",
+    ),
+    (
+        "transfer_other_subtype",
+        LEDGER_1,
+        [("LFX027-SYNTH-LEDGER", "type", "transfer"), ("LFX027-SYNTH-LEDGER", "subtype", "spottostaking")],
+        "no mapping is written",
+    ),
+    (
+        "transfer_empty_subtype",
+        LEDGER_1,
+        [("LFX027-SYNTH-LEDGER", "type", "transfer"), ("LFX027-SYNTH-LEDGER", "subtype", "")],
+        "no mapping is written",
+    ),
+    (
+        "derivatives_transfer",
+        LEDGER_1,
+        [("LFX027-SYNTH-LEDGER", "type", "derivativestransfer"), ("LFX027-SYNTH-LEDGER", "subtype", "")],
         "no mapping is written",
     ),
     ("wallet", LEDGER_1, [("LFX027-SYNTH-LEDGER", "wallet", "earn / flexible")], "is not 'spot / main'"),
@@ -377,6 +412,22 @@ REFUSALS = [
     ("deposit_credits_nothing", LEDGER_1, [("LFX001-SYNTH-LEDGER", "amount", "-1250.0")], "a deposit that credits nothing"),
     ("reward_credits_nothing", LEDGER_1, [("LFX026-SYNTH-LEDGER", "amount", "-0.35")], "a reward that credits nothing"),
     ("rollover_moves_an_amount", LEDGER_1, [("LFX013-SYNTH-LEDGER", "amount", "0.0035")], "a rollover that moves an amount"),
+    (
+        "to_futures_credits",
+        LEDGER_1,
+        [("LFX027-SYNTH-LEDGER", "type", "transfer"), ("LFX027-SYNTH-LEDGER", "subtype", "spottofutures")],
+        "a transfer to the derivatives wallet that debits nothing",
+    ),
+    (
+        "from_futures_debits",
+        LEDGER_1,
+        [
+            ("LFX001-SYNTH-LEDGER", "type", "transfer"),
+            ("LFX001-SYNTH-LEDGER", "subtype", "spotfromfutures"),
+            ("LFX001-SYNTH-LEDGER", "amount", "-1250.0"),
+        ],
+        "a transfer from the derivatives wallet that credits nothing",
+    ),
     ("sweep_without_a_receive", LEDGER_1, [("LFX031-SYNTH-LEDGER", None, None)], "not one receive without a fee"),
     ("sweep_with_two_receives", LEDGER_1, [("LFX029-SYNTH-LEDGER", "type", "receive")], "not one receive without a fee"),
     (
@@ -603,6 +654,36 @@ def test_a_row_moving_nothing_is_counted_and_written_nowhere(tmp_path):
     written = _run(tmp_path, ledger=_edited(tmp_path, LEDGER_1, edits))
     assert json.loads(written.provenance.read_text())["no_movement"] == 1
     assert "LFX013-SYNTH-LEDGER" not in written.out.read_text()
+
+
+MOVE_OUT_AND_BACK = (
+    '"LMV001-SYNTH-LEDGER","FMV0001-SYNTH-DEPOSIT","2031-03-03 09:00:00","deposit","","currency","stable_coin","USDC","spot / main",50.0,0.0,50.0,50.0,0.0,50.0,""\n'
+    '"LMV002-SYNTH-LEDGER","TMV0002-SYNTH-TRANSFER","2031-03-03 09:05:00","transfer","spottofutures","currency","stable_coin","USDC","spot / main",-50.0,0.0,0.0,-50.0,0.0,0.0,""\n'
+    '"LMV003-SYNTH-LEDGER","TMV0003-SYNTH-TRANSFER","2031-03-04 09:00:00","transfer","spotfromfutures","currency","fiat","EUR","spot / main",20.0,0.0,20.0,25.0,0.0,25.0,""\n'
+)
+
+
+def test_a_move_out_and_back_maps_to_a_withdrawal_and_a_deposit(tmp_path):
+    (tmp_path / "move").mkdir()
+    ledger, trades = tmp_path / "move" / LEDGER_1.name, tmp_path / "move" / TRADES_1.name
+    ledger.write_text(LEDGER_1.read_text().splitlines()[0] + "\n" + MOVE_OUT_AND_BACK)
+    trades.write_text(TRADES_1.read_text().splitlines()[0] + "\n")
+    written = _run(tmp_path, ledger=ledger, trades=trades)
+    columns = (
+        "Label",
+        "Outgoing Asset",
+        "Outgoing Amount",
+        "Incoming Asset",
+        "Incoming Amount",
+        "Comment (optional)",
+        "Trx. ID (optional)",
+    )
+    assert [tuple(row[column] for column in columns) for row in csv.DictReader(io.StringIO(written.out.read_text()))] == [
+        ("Deposit", "", "", "USDC", "50.0", "kraken deposit", "LMV001-SYNTH-LEDGER"),
+        ("Withdrawal", "USDC", "50.0", "", "", "kraken transfer/spottofutures", "LMV002-SYNTH-LEDGER"),
+        ("Deposit", "", "", "EUR", "20.0", "kraken transfer/spotfromfutures", "LMV003-SYNTH-LEDGER"),
+    ]
+    assert written.closing == {"EUR": "20", "USDC": "0"}
 
 
 def test_a_run_over_a_ledger_without_a_column_writes_nothing(tmp_path):
