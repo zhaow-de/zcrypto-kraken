@@ -21,7 +21,7 @@ from cli.alpha.b4 import base_exposures, borrow_unavailable, per_year_counts, pe
 from cli.costs.margin import margin_rate
 from cli.portfolio.record44_legs import calendar_year_slices
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subject_core, subjects
 from cli.validation import ValidationError, max_drawdown, sharpe
 from tests.research_b2_fixtures import (
     _ARM_A_BAR_FLAGS,
@@ -32,6 +32,7 @@ from tests.research_b2_fixtures import (
     _fake_head_to_head,
     _fake_kill_bar,
     _not_parquet,
+    _patching,
     _recording,
 )
 from tests.research_family_fixtures import (
@@ -96,8 +97,8 @@ def test_the_b4_pair_declares_the_4h_grid_the_specs_keys_and_seeds_and_the_trial
     )
     assert preflight.build is subjects._build_b4_ratio_legs_preflight and preflight.metric_keys == _B4_PREFLIGHT_KEYS
     assert (preflight.verdict, preflight.no_verdict, preflight.incumbent, preflight.family, preflight.n_trials) == (None,) * 5
-    assert subjects._B4_CARRY_RATE == margin_rate("BTC", band="high") == 0.0002
-    assert subjects._B4_LEGS == {leg: (base, "BTC") for leg, base in _B4_LEGS.items()}
+    assert subject_core._B4_CARRY_RATE == margin_rate("BTC", band="high") == 0.0002
+    assert subject_core._B4_LEGS == {leg: (base, "BTC") for leg, base in _B4_LEGS.items()}
 
 
 # Adopting on every key the rule reads, the full window's head-to-head against it, so a rule reading the full window moves
@@ -198,7 +199,7 @@ def test_the_b4_books_scale_each_bar_by_the_limits_factor_of_their_per_base_expo
     positions |= {"ETH/BTC": [0.25, 0.5, 0.125], "SOL/BTC": [0.0, 0.25, 0.0]}
     calls = _recording(monkeypatch, "limit_factors", lambda arguments, result: ([1.0, 0.5, 1.0], result[1]))
 
-    limited, engaged = subjects._b4_limited(positions)
+    limited, engaged = subject_core._b4_limited(positions)
 
     ((arguments, (_, flags)),) = calls
     assert arguments["exposures"] == base_exposures(positions, {leg: (base, "BTC") for leg, base in _B4_LEGS.items()})
@@ -221,7 +222,7 @@ def test_the_b4_inputs_pass_arm_a_arm_b_and_the_twin_each_through_the_limits(mon
     assert [inputs.arm_a, inputs.arm_b, inputs.no_borrow] == halved
 
 
-def _b4_own_net(inputs: subjects._B4Inputs, positions: dict, stress: float) -> list[float]:
+def _b4_own_net(inputs: subject_core._B4Inputs, positions: dict, stress: float) -> list[float]:
     n = len(inputs.close)
     gross = net_of_cost(positions, {i: inputs.returns[i] for i in positions}, cost_per_side=stress * 0.006)
     held = (
@@ -234,7 +235,7 @@ def _b4_own_net(inputs: subjects._B4Inputs, positions: dict, stress: float) -> l
     return [g - c for g, c in zip(gross, carry)]
 
 
-def _b4_own_engagement(inputs: subjects._B4Inputs) -> dict:
+def _b4_own_engagement(inputs: subject_core._B4Inputs) -> dict:
     close, arm_b, n = inputs.close, inputs.arm_b, len(inputs.close)
     held = [arm_b["BTC"][k] - arm_b["ETH/BTC"][k] - arm_b["SOL/BTC"][k] for k in range(n)]
     short = [max(0.0, -x) for x in held]
@@ -263,9 +264,9 @@ def test_the_b4_trial_reads_each_metric_from_its_own_call(monkeypatch, name):
     net_a_x15, net_b_x15 = (_b4_own_net(inputs, book, 1.5) for book in (inputs.arm_a, inputs.arm_b))
     # Arm B is short of BTC at some stamps, so the carry moves its net.
     assert net_b != net_of_cost(inputs.arm_b, {i: inputs.returns[i] for i in inputs.arm_b}, cost_per_side=0.006)
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
     heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
@@ -340,9 +341,9 @@ def test_the_b4_trial_refuses_fewer_than_2_returns_from_the_first_weight_before_
     built = _b4_built_inputs()
     n = len(built.close)
     inputs = built._replace(first_weight={"ETH/BTC": n - 1, "SOL/BTC": n})
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
 
     with pytest.raises(ValidationError) as refused:
@@ -360,9 +361,9 @@ def test_the_b4_preflight_reads_arm_a_and_the_engagement_and_costs_no_other_book
     def refused(*args, **kwargs):
         raise AssertionError("the pre-flight read a head-to-head")
 
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", refused)
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "net_of_cost_verdict", refused)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
     costed = _recording(monkeypatch, "_b4_net", lambda arguments, result: result)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
 
@@ -393,7 +394,7 @@ def test_a_b4_subject_refuses_as_of_before_any_read(tmp_path, monkeypatch, name)
     def read(*args, **kwargs):
         raise AssertionError("the subject read a series before refusing --as-of")
 
-    monkeypatch.setattr(subjects, "_capturing_union", read)
+    _patching(monkeypatch, "_capturing_union", read)
     args = ["research", "eval", "--subject", name, "--dataset", "ohlc-rolling", "--as-of", "2026-10-03"]
 
     result = runner.invoke(app, [*args, *_as_trial(name, tmp_path)])

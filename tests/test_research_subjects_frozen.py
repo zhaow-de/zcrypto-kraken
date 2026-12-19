@@ -69,7 +69,7 @@ FROZEN_SUBJECTS = frozenset(
     }
 )
 # Its top-level statements, imports and the module docstring out, at the freeze: a move out lowers it, nothing raises it.
-CEILING = 306
+CEILING = 293
 
 
 def _tree(path: Path) -> ast.Module:

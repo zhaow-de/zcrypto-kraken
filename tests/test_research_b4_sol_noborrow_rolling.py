@@ -22,7 +22,7 @@ from cli.alpha.b2 import net_of_cost, per_year_max_drawdown, per_year_positions_
 from cli.alpha.b4 import per_year_counts, per_year_means, per_year_sums
 from cli.portfolio.record44_legs import calendar_year_slices
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subject_core, subjects
 from cli.validation import ValidationError, max_drawdown, sharpe
 from tests.research_b2_fixtures import (
     _ARM_A_BAR_FLAGS,
@@ -33,6 +33,7 @@ from tests.research_b2_fixtures import (
     _fake_head_to_head,
     _fake_kill_bar,
     _not_parquet,
+    _patching,
     _recording,
 )
 from tests.research_family_fixtures import (
@@ -247,7 +248,7 @@ def test_the_b4_sol_inputs_hold_sol_btc_to_the_books_own_btc_and_cost_it_on_its_
     assert inputs.no_borrow is inputs.arm_b
 
 
-def _b4_sol_built_inputs(n: int = 1_600) -> subjects._B4Inputs:
+def _b4_sol_built_inputs(n: int = 1_600) -> subject_core._B4Inputs:
     """Books made by hand over `n` return indices whose closes cross the last one reading 6 read — three assets and SOL/BTC,
     arm B short of BTC wherever the leg outweighs its BTC, a missing return on the leg, each limit engaged at a stamp of its
     own — for the metrics alone."""
@@ -266,10 +267,10 @@ def _b4_sol_built_inputs(n: int = 1_600) -> subjects._B4Inputs:
     engaged_b = {limit: [k == 900 + j for k in range(n)] for j, limit in enumerate(("gross", "net", "margin"))}
     h4_prices = {"BTC": [100.0 + k for k in range(n + 1)]}
     close = [t + timedelta(hours=4) for t in h4_ts[:-1]]
-    return subjects._B4Inputs(h4_ts, h4_prices, close, returns, {"SOL/BTC": first}, arm_a, arm_b, arm_b, engaged_a, engaged_b)
+    return subject_core._B4Inputs(h4_ts, h4_prices, close, returns, {"SOL/BTC": first}, arm_a, arm_b, arm_b, engaged_a, engaged_b)
 
 
-def _b4_sol_own_net(inputs: subjects._B4Inputs, positions: dict, stress: float) -> list[float]:
+def _b4_sol_own_net(inputs: subject_core._B4Inputs, positions: dict, stress: float) -> list[float]:
     """Net of each instrument's turnover at 0.006 a side and of the carry on the BTC its SOL/BTC outweighs, both times
     `stress`."""
     gross = net_of_cost(positions, {i: inputs.returns[i] for i in positions}, cost_per_side=stress * 0.006)
@@ -279,7 +280,7 @@ def _b4_sol_own_net(inputs: subjects._B4Inputs, positions: dict, stress: float) 
     return [g - c for g, c in zip(gross, carry)]
 
 
-def _b4_sol_own_engagement(inputs: subjects._B4Inputs) -> dict:
+def _b4_sol_own_engagement(inputs: subject_core._B4Inputs) -> dict:
     close, arm_b, n = inputs.close, inputs.arm_b, len(inputs.close)
     short = [max(0.0, -(b - p)) for b, p in zip(arm_b["BTC"], arm_b["SOL/BTC"])]
     differ = per_year_positions_differ(inputs.arm_a | {"SOL/BTC": [0.0] * n}, arm_b, close)
@@ -310,9 +311,9 @@ def test_the_b4_sol_trial_reads_each_metric_from_its_own_call(monkeypatch, name)
     net_a_x15, net_b_x15 = (_b4_sol_own_net(inputs, book, 1.5) for book in (inputs.arm_a, inputs.arm_b))
     # Arm B is short of BTC at some stamps, so the carry moves its net.
     assert net_b != net_of_cost(inputs.arm_b, {i: inputs.returns[i] for i in inputs.arm_b}, cost_per_side=0.006)
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
     heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
@@ -390,9 +391,9 @@ def test_the_b4_sol_preflight_reads_arm_a_over_both_spans_and_the_engagement_and
     def refused(*args, **kwargs):
         raise AssertionError("the pre-flight read a head-to-head")
 
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", refused)
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "net_of_cost_verdict", refused)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
     costed = _recording(monkeypatch, "_b4_net", lambda arguments, result: result)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
 
@@ -441,9 +442,9 @@ def test_the_b4_sol_trial_refuses_fewer_than_2_returns_from_the_first_weight_or_
         "1 of its return indices close after 2026-03-31 20:00:00+00:00, and the head-to-head over them needs 2"
     )
     assert bars == [] and heads == []
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
     admitted = [
         subjects._b4_sol_metrics(built._replace(first_weight={"SOL/BTC": n - 2}), n_trials=2)["primary_returns"],
         subjects._b4_sol_metrics(_b4_sol_built_inputs(1_459), n_trials=2)["unseen_returns"],

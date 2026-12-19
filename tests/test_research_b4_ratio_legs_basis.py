@@ -13,7 +13,7 @@ from cli.alpha.b1 import book_turnover
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subjects
+from cli.research import subject_core, subjects
 from tests.skip_gates import nothing_found_under
 from tests.test_trial_registry_provenance import _trials
 
@@ -115,7 +115,7 @@ def test_the_ratio_legs_inputs_reproduce_the_measured_basis_and_record_57s_arm_a
     assert {p: h for p, h in block["ohlc-full"]["files"].items() if "/EUR/" in p} == record["datasets"]["ohlc-full"]["files"]
     assert book_turnover(inputs.arm_a) == record["metrics"]["turnover_a"]
     start = min(ENGAGEMENT["ratio_first_weight"].values())
-    assert all(inputs.arm_b[a][:start] == inputs.arm_a[a][:start] for a in subjects._ASSETS)
+    assert all(inputs.arm_b[a][:start] == inputs.arm_a[a][:start] for a in subject_core._ASSETS)
     engagement = subjects._b4_engagement(inputs)
     assert {key: engagement[key] for key in ENGAGEMENT} == ENGAGEMENT
     assert round(engagement["turnover_b"], 2) == TURNOVER_B

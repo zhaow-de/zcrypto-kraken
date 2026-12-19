@@ -34,6 +34,7 @@ from tests.research_b2_fixtures import (
     _fake_benchmark,
     _fake_head_to_head,
     _fake_kill_bar,
+    _patching,
     _recording,
 )
 from tests.research_family_fixtures import (
@@ -229,9 +230,9 @@ def test_the_b3_trial_reads_each_metric_from_its_own_call(monkeypatch, name):
     close, start = inputs.close, 200
     net_a, net_b = (_b3_own_net(inputs, book, 1.0) for book in (inputs.arm_a, inputs.arm_b))
     net_a_x15, net_b_x15 = (_b3_own_net(inputs, book, 1.5) for book in (inputs.arm_a, inputs.arm_b))
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
     heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
@@ -305,9 +306,9 @@ def test_the_b3_trial_refuses_fewer_than_2_returns_from_the_tilts_first_engageme
     def moved_from(k: int) -> dict:
         return {a: [*built.arm_a[a][:k], *(p + 0.01 for p in built.arm_a[a][k:])] for a in built.arm_a}
 
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
 
     for refused, never in ((1, False), (0, True)):
@@ -329,9 +330,9 @@ def test_the_b3_preflight_reads_arm_a_and_the_engagement_and_costs_no_other_book
     def refused(*args, **kwargs):
         raise AssertionError("the pre-flight read a head-to-head")
 
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", refused)
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "net_of_cost_verdict", refused)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
     costed = _recording(monkeypatch, "_b4_net", lambda arguments, result: result)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
 
@@ -372,7 +373,7 @@ def test_a_b3_subject_refuses_as_of_before_any_read(tmp_path, monkeypatch, name)
     def read(*args, **kwargs):
         raise AssertionError("the subject read a series before refusing --as-of")
 
-    monkeypatch.setattr(subjects, "_capturing_union", read)
+    _patching(monkeypatch, "_capturing_union", read)
     args = ["research", "eval", "--subject", name, "--dataset", "ohlc-rolling", "--as-of", "2026-10-03"]
 
     result = runner.invoke(app, [*args, *_as_trial(name, tmp_path)])

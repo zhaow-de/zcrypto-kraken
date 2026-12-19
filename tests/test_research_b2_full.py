@@ -38,6 +38,7 @@ from tests.research_b2_fixtures import (
     _fake_benchmark,
     _fake_head_to_head,
     _fake_kill_bar,
+    _patching,
     _recording,
 )
 from tests.research_fixtures import _anchor, _as_trial, _rolling_set, runner
@@ -130,9 +131,9 @@ def test_the_b2_full_metrics_are_b2_metrics_on_calendar_year_slices_at_one_trial
     n = len(inputs.close)
     k21 = next(k for k, t in enumerate(inputs.close) if t >= datetime(2021, 1, 1, tzinfo=UTC))
     assert (n, k21) == (_B2_BARS - 1, 551)
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
     head_to_heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
@@ -151,8 +152,8 @@ def test_the_b2_full_metrics_are_b2_metrics_on_calendar_year_slices_at_one_trial
     assert [len(arguments["book_net_of_cost"]) for arguments, _ in head_to_heads] == [n, n - k21]
     # Spec 00128's metrics, `_b2_slices` read as the stub years alone and at the full subject's count: `_b2_full_metrics`
     # must not call `_b2_slices`.
-    monkeypatch.setattr(subjects, "_b2_slices", calendar_year_slices)
-    monkeypatch.setattr(subjects, "_B2_N_TRIALS", subjects._B2_FULL_N_TRIALS)
+    _patching(monkeypatch, "_b2_slices", calendar_year_slices)
+    _patching(monkeypatch, "_B2_N_TRIALS", subjects._B2_FULL_N_TRIALS)
     assert subjects._b2_metrics(inputs) == full
 
 
@@ -163,9 +164,9 @@ def test_where_no_z_score_is_defined_the_b2_full_subjects_arm_b_is_arm_a_bit_for
     )
     dark = {a: [None] * len(inputs.close) for a in _B2_ASSETS}
     inputs = inputs._replace(binperp_funding_z30d=dark, scales=derisk_scales(dark, config=B2Config()))
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
     head_to_heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
     full = subjects._b2_full_metrics(inputs)
@@ -182,13 +183,13 @@ def test_where_no_z_score_is_defined_the_b2_full_subjects_arm_b_is_arm_a_bit_for
 
 @pytest.mark.retired
 def test_the_b2_full_preflight_reads_arm_a_and_the_engagement_and_never_builds_arm_b(tmp_path, monkeypatch):
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
 
     def arm_b(*args, **kwargs):
         raise AssertionError("the pre-flight built arm B's positions")
 
-    monkeypatch.setattr(subjects, "scale_positions", arm_b)
+    _patching(monkeypatch, "scale_positions", arm_b)
     reads = _recording(monkeypatch, "_b2_inputs", lambda arguments, result: result)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
 
@@ -245,7 +246,7 @@ def test_a_b2_full_subject_refuses_as_of_before_any_read(tmp_path, monkeypatch, 
     def read(*args, **kwargs):
         raise AssertionError("the subject read a series before refusing --as-of")
 
-    monkeypatch.setattr(subjects, "_capturing_union", read)
+    _patching(monkeypatch, "_capturing_union", read)
     args = ["research", "eval", "--subject", name, "--dataset", "ohlc-rolling", "--as-of", "2026-10-03"]
 
     result = runner.invoke(app, [*args, *_as_trial(name, tmp_path)])

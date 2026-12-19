@@ -50,6 +50,7 @@ from tests.research_b2_fixtures import (
     _not_parquet,
     _overlay_metric_keys,
     _overlay_preflight_keys,
+    _patching,
     _recording,
 )
 from tests.research_fixtures import _anchor, _as_trial, _block_and_metrics, _rolling_set, runner
@@ -149,9 +150,9 @@ def test_a_b2_overlays_metrics_are_trial_2s_read_from_its_signals_own_start_at_i
         (inputs.signal, B2Config(z_threshold=ruled))
     ]
     assert inputs.threshold == ruled
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
 
     metrics = subjects._b2_overlay_metrics(inputs, signal_key=signal_key, n_trials=count)
@@ -159,8 +160,8 @@ def test_a_b2_overlays_metrics_are_trial_2s_read_from_its_signals_own_start_at_i
     assert set(metrics) == _overlay_metric_keys(signal_key) and {arguments["n_trials"] for arguments, _ in bars} == {count}
     # Trial 2's metrics over the same positions and signal, its from-2021 read moved to this signal's start and its count to
     # this trial's: `_b2_full_metrics`' own test proves it against a hand computation.
-    monkeypatch.setattr(subjects, "_FROM_2021", inputs.close[start])
-    monkeypatch.setattr(subjects, "_B2_FULL_N_TRIALS", count)
+    _patching(monkeypatch, "_FROM_2021", inputs.close[start])
+    _patching(monkeypatch, "_B2_FULL_N_TRIALS", count)
     trial_2 = subjects._b2_full_metrics(subjects._B2Inputs(*inputs[:6]))
     renamed = {
         "head_to_head_mean_outperf_2021": "head_to_head_mean_outperf_primary",
@@ -179,9 +180,9 @@ def test_where_no_signal_crosses_its_threshold_a_b2_overlays_arm_b_is_arm_a_bit_
     inputs = subjects._b2_overlay_inputs("b2-oi-derisk", subjects._b2_oi_signal, 2.5, reader, "ohlc-test", None, False)
     calm = {a: [0.0] * len(inputs.close) for a in _B2_ASSETS}
     inputs = inputs._replace(signal=calm, scales=derisk_scales(calm, config=B2Config(z_threshold=2.5)))
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
     head_to_heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
     metrics = subjects._b2_overlay_metrics(inputs, signal_key="binperp_oi_z30d", n_trials=2)
@@ -204,13 +205,13 @@ def test_where_no_signal_crosses_its_threshold_a_b2_overlays_arm_b_is_arm_a_bit_
 @pytest.mark.parametrize("name", sorted(_B2_OVERLAYS))
 def test_a_b2_overlays_preflight_reads_arm_a_and_the_engagement_and_never_builds_arm_b(tmp_path, monkeypatch, name):
     signal_key, threshold, count = _B2_OVERLAYS[name]
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
 
     def arm_b(*args, **kwargs):
         raise AssertionError("the pre-flight built arm B's positions")
 
-    monkeypatch.setattr(subjects, "scale_positions", arm_b)
+    _patching(monkeypatch, "scale_positions", arm_b)
     reads = _recording(monkeypatch, "_b2_overlay_inputs", lambda arguments, result: result)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
 
@@ -271,8 +272,8 @@ def test_a_b2_overlay_preflight_whose_signal_no_close_carries_prints_its_figures
     # The daily block opening where the union ends: no close carries the signal, and the rule reads no long stamp.
     root = _b2_overlay_dataset(tmp_path, from_bar=_B2_BARS)
     _anchor(monkeypatch, root)
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
 
     result = runner.invoke(app, ["research", "eval", "--subject", "b2-liq-derisk-preflight", "--dataset", "ohlc-test"])
 
@@ -294,7 +295,7 @@ def test_a_b2_overlay_subject_refuses_as_of_before_any_read(tmp_path, monkeypatc
     def read(*args, **kwargs):
         raise AssertionError("the subject read a series before refusing --as-of")
 
-    monkeypatch.setattr(subjects, "_capturing_union", read)
+    _patching(monkeypatch, "_capturing_union", read)
     args = ["research", "eval", "--subject", name, "--dataset", "ohlc-rolling", "--as-of", "2026-10-03"]
 
     result = runner.invoke(app, [*args, *_as_trial(name, tmp_path)])
@@ -450,6 +451,6 @@ def _ruled_signal(held: list[float | None], flat: list[float]) -> tuple[dict, di
 )
 def test_the_engagement_threshold_is_the_nearer_of_2_0_and_2_5_to_trial_2s_share(monkeypatch, held, flat, share, threshold):
     if share is not None:
-        monkeypatch.setattr(subjects, "_B2_TRIAL_2_ENGAGED_SHARE", share)
+        _patching(monkeypatch, "_B2_TRIAL_2_ENGAGED_SHARE", share)
     assert subjects._B2_TRIAL_2_ENGAGED_SHARE == (share if share is not None else 3_486 / 70_682)
     assert subjects._b2_engagement_threshold(*_ruled_signal(held, flat)) == threshold

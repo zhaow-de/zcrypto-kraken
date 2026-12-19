@@ -37,7 +37,7 @@ from cli.registry.observed import ObservedReader
 from cli.research import subjects
 from cli.validation import ValidationError, max_drawdown, sharpe
 from cli.validation.dsr import expected_max_sharpe
-from tests.research_b2_fixtures import _ARM_A_BAR_FLAGS, _B1_BARS, _B1_START, _B2_ASSETS, _recording
+from tests.research_b2_fixtures import _ARM_A_BAR_FLAGS, _B1_BARS, _B1_START, _B2_ASSETS, _patching, _recording
 from tests.research_family_fixtures import (
     _B1_EXIT_ENGAGEMENT,
     _B1_EXIT_METRIC_KEYS,
@@ -345,8 +345,8 @@ def test_the_b1_hourly_exit_preflight_reads_arm_a_and_the_exits_and_never_builds
     def arm_b(*args, **kwargs):
         raise AssertionError("the pre-flight built arm B's positions or returns")
 
-    monkeypatch.setattr(subjects, "a2_slot_positions", arm_b)
-    monkeypatch.setattr(subjects, "net_of_cost_hourly", arm_b)
+    _patching(monkeypatch, "a2_slot_positions", arm_b)
+    _patching(monkeypatch, "net_of_cost_hourly", arm_b)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
     metrics = subjects.SUBJECTS["b1-hourly-channel-exits-preflight"].build(ObservedReader(root), "ohlc-test", None)
 
@@ -375,7 +375,7 @@ def test_a_b1_hourly_exit_subject_refuses_as_of_before_any_read(tmp_path, monkey
     def read(*args, **kwargs):
         raise AssertionError("the subject read a series before refusing --as-of")
 
-    monkeypatch.setattr(subjects, "_capturing_union", read)
+    _patching(monkeypatch, "_capturing_union", read)
 
     result = runner.invoke(app, [*_b1_hourly_exit_args(name, tmp_path, dataset="ohlc-rolling"), "--as-of", "2026-10-03"])
 
@@ -432,7 +432,7 @@ def test_b1_hourly_exit_refuses_an_hourly_bar_in_a_4h_bar_its_240_file_lacks(tmp
 
 
 def _arm_a_never_draws_down(monkeypatch) -> None:
-    monkeypatch.setattr(subjects, "max_drawdown", lambda returns: 0.0)
+    _patching(monkeypatch, "max_drawdown", lambda returns: 0.0)
 
 
 @pytest.mark.retired
@@ -464,7 +464,7 @@ def test_a_b1_hourly_exit_build_without_an_exit_event_is_refused(tmp_path, monke
         directions, events = real(*args, **kwargs)
         return directions, {asset: dict.fromkeys(by_lookback, []) for asset, by_lookback in events.items()}
 
-    monkeypatch.setattr(subjects, "asset_directions_hourly_exit", no_exits)
+    _patching(monkeypatch, "asset_directions_hourly_exit", no_exits)
 
     result = runner.invoke(app, _b1_hourly_exit_args(name, tmp_path))
 
@@ -512,7 +512,7 @@ def test_b1_hourly_exit_reads_both_grids_under_the_window(tmp_path, monkeypatch)
         raise ValidationError("stopped after the reads")
 
     monkeypatch.setattr(ObservedReader, "read_series", recording_read)
-    monkeypatch.setattr(subjects, "_b1_hourly_exit_inputs", stop)
+    _patching(monkeypatch, "_b1_hourly_exit_inputs", stop)
 
     with pytest.raises(subjects.SubjectError, match="stopped after the reads"):
         subjects.SUBJECTS["b1-hourly-channel-exits"].build(ObservedReader(root), "ohlc-test", window)

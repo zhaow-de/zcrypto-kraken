@@ -48,6 +48,7 @@ from tests.research_b2_fixtures import (
     _not_parquet,
     _overlay_metric_keys,
     _overlay_preflight_keys,
+    _patching,
     _recording,
 )
 from tests.research_fixtures import _anchor, _as_trial, _rolling_set, runner
@@ -96,7 +97,7 @@ def test_each_b2_reentry_subject_builds_on_the_specs_signal_comparison_hold_thre
     signal_key, threshold, fire, hold, count = _B2_REENTRIES[trial]
     compute = subjects._b2_reentry_metrics if name == trial else subjects._b2_reentry_preflight_metrics
     builds = []
-    monkeypatch.setattr(subjects, "_b2_reentry_build", lambda *arguments: builds.append(arguments) or {})
+    _patching(monkeypatch, "_b2_reentry_build", lambda *arguments: builds.append(arguments) or {})
     reader, window = object(), ("2024-01-01", "2024-06-30")
 
     subjects.SUBJECTS[name].build(reader, "ohlc-test", window, as_of="2026-10-03", accept_holes=True)
@@ -204,9 +205,9 @@ def test_a_b2_reentrys_metrics_are_the_overlays_with_its_positions_its_start_and
     k21 = next(k for k, t in enumerate(inputs.close) if t >= datetime(2021, 1, 1, tzinfo=UTC))
     defined = next(k for k in range(len(inputs.close)) if all(inputs.signal[a][k] is not None for a in _B2_ASSETS))
     assert start == max(defined, k21) and 0 < start < len(inputs.close) - 2
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
 
     metrics = subjects._b2_reentry_metrics(inputs, signal_key=signal_key, n_trials=count)
@@ -215,9 +216,9 @@ def test_a_b2_reentrys_metrics_are_the_overlays_with_its_positions_its_start_and
     # The overlays' metrics over the same arm A and signal, their arm B, start and engagement the re-entry's:
     # `_b2_overlay_metrics`' own test proves that body.
     overlay = subjects._B2OverlayInputs(inputs.h4_ts, inputs.h4_prices, inputs.close, inputs.arm_a, inputs.signal, {}, threshold)
-    monkeypatch.setattr(subjects, "scale_positions", lambda positions, scales: inputs.arm_b)
-    monkeypatch.setattr(subjects, "_b2_overlay_start", lambda _: start)
-    monkeypatch.setattr(subjects, "_b2_overlay_engagement", lambda _, key: subjects._b2_reentry_engagement(inputs, key))
+    _patching(monkeypatch, "scale_positions", lambda positions, scales: inputs.arm_b)
+    _patching(monkeypatch, "_b2_overlay_start", lambda _: start)
+    _patching(monkeypatch, "_b2_overlay_engagement", lambda _, key: subjects._b2_reentry_engagement(inputs, key))
     assert subjects._b2_overlay_metrics(overlay, signal_key=signal_key, n_trials=count) == metrics
     assert metrics["primary_returns"] == len(inputs.close) - start and metrics["threshold"] == threshold
 
@@ -229,9 +230,9 @@ def test_where_no_signal_fires_a_b2_reentrys_arm_b_is_arm_a_bit_for_bit(tmp_path
     calm = {a: [0.0] * n for a in _B2_ASSETS}
     quiet = {a: [False] * n for a in _B2_ASSETS}
     inputs = inputs._replace(signal=calm, arm_b=reentry_positions(inputs.arm_a, inputs.full_long, quiet, hold=1))
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
     head_to_heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
     metrics = subjects._b2_reentry_metrics(inputs, signal_key="binperp_liq_long_z30d", n_trials=5)
@@ -253,9 +254,9 @@ def test_a_b2_reentry_refuses_fewer_than_2_returns_from_its_start(tmp_path, monk
     inputs = _reentry_inputs("b2-liq-reentry", _b2_reentry_dataset(tmp_path))
     n = len(inputs.close)
     inputs = inputs._replace(signal={a: [None] * (n - left) + [0.0] * left for a in _B2_ASSETS})
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
     cause = (
         f"{left} of its return indices lie from the read's start, every asset's binperp_liq_long_z30d held and 2021 begun, and "
         "the head-to-head from it needs 2"
@@ -273,8 +274,8 @@ def test_a_b2_reentry_refuses_fewer_than_2_returns_from_its_start(tmp_path, monk
 @pytest.mark.parametrize("name", sorted(_B2_REENTRIES))
 def test_a_b2_reentrys_preflight_reads_arm_a_and_the_engagement_and_never_a_return_of_arm_b(tmp_path, monkeypatch, name):
     signal_key, threshold, fire, hold, count = _B2_REENTRIES[name]
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
     reads = _recording(monkeypatch, "_b2_reentry_inputs", lambda arguments, result: result)
     nets = _recording(monkeypatch, "net_of_cost", lambda arguments, result: result)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
@@ -340,7 +341,7 @@ def test_a_b2_reentry_subject_refuses_as_of_before_any_read(tmp_path, monkeypatc
     def read(*args, **kwargs):
         raise AssertionError("the subject read a series before refusing --as-of")
 
-    monkeypatch.setattr(subjects, "_capturing_union", read)
+    _patching(monkeypatch, "_capturing_union", read)
     args = ["research", "eval", "--subject", name, "--dataset", "ohlc-rolling", "--as-of", "2026-10-03"]
 
     result = runner.invoke(app, [*args, *_as_trial(name, tmp_path)])

@@ -16,7 +16,7 @@ from cli.portfolio.record44_legs import benchmark_4h_net_of_cost
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subjects
+from cli.research import subject_core, subjects
 from cli.validation import max_drawdown, sharpe
 from tests.skip_gates import nothing_found_under
 from tests.test_trial_registry_provenance import _trials
@@ -192,7 +192,7 @@ def test_the_daily_block_is_attested_and_its_signal_reproduces_the_completed_bas
     signal = subjects._b2_liq_signal(reader, inputs.h4_ts)
     block, rows = reader.block()["liquidations-daily"], attested("liquidations-daily")
     assert set(reader.block()) == {"liquidations-daily"} and set(block["files"]) == set(rows)
-    assert set(rows) == {f"{asset}/daily.parquet" for asset in subjects._ASSETS}
+    assert set(rows) == {f"{asset}/daily.parquet" for asset in subject_core._ASSETS}
     assert block["rows"] == sum(row["rows"] for row in rows.values())
     assert reader.vouched_status() == {"liquidations-daily": "checked (10 vouched hashes)"}
     basis = daily_basis()
@@ -210,7 +210,7 @@ def test_the_daily_block_is_attested_and_its_signal_reproduces_the_completed_bas
 )
 def test_the_tape_block_is_attested_file_by_file():
     reader = ObservedReader(_DATA_ROOT)
-    for relpath in ("covered-hours.parquet", *(f"{asset}/buckets.parquet" for asset in subjects._ASSETS)):
+    for relpath in ("covered-hours.parquet", *(f"{asset}/buckets.parquet" for asset in subject_core._ASSETS)):
         reader.read_series("liquidations-frozen", relpath)
     block, rows = reader.block()["liquidations-frozen"], attested("liquidations-frozen")
     assert set(block["files"]) == set(rows) and len(rows) == 11

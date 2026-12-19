@@ -14,7 +14,7 @@ from cli.features.derivatives import coverage_by_year
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subjects
+from cli.research import subject_core, subjects
 from tests.skip_gates import nothing_found_under
 
 pytestmark = pytest.mark.data
@@ -120,13 +120,15 @@ def _check(name: str) -> None:
     index, first, returns = START[name]
     assert (len(inputs.close), inputs.close[index], _RETURN_INDICES - index) == (_RETURN_INDICES, first, returns)
     signal = inputs.signal
-    assert next(k for k in range(_RETURN_INDICES) if all(signal[a][k] is not None for a in subjects._ASSETS)) == _SIGNAL_FROM[name]
+    assert (
+        next(k for k in range(_RETURN_INDICES) if all(signal[a][k] is not None for a in subject_core._ASSETS)) == _SIGNAL_FROM[name]
+    )
     arm_a, full_long = inputs.arm_a, inputs.full_long
-    assert sum(arm_a[a][k] > full_long[a][k] + 1e-12 for a in subjects._ASSETS for k in range(_RETURN_INDICES)) == 0
+    assert sum(arm_a[a][k] > full_long[a][k] + 1e-12 for a in subject_core._ASSETS for k in range(_RETURN_INDICES)) == 0
     assert (
         sum(
             abs(arm_a[a][k] - full_long[a][k]) <= 1e-12 and arm_a[a][k] > 0
-            for a in subjects._ASSETS
+            for a in subject_core._ASSETS
             for k in range(_RETURN_INDICES)
         )
         == 30_632

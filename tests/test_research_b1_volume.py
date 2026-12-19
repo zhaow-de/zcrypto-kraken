@@ -33,7 +33,7 @@ from cli.portfolio.record44_legs import benchmark_4h_net_of_cost, calendar_year_
 from cli.registry.observed import ObservedReader
 from cli.research import subjects
 from cli.validation import max_drawdown, sharpe
-from tests.research_b2_fixtures import _ARM_A_BAR_FLAGS, _B1_BARS, _B1_START, _B2_ASSETS, _recording
+from tests.research_b2_fixtures import _ARM_A_BAR_FLAGS, _B1_BARS, _B1_START, _B2_ASSETS, _patching, _recording
 from tests.research_family_fixtures import (
     _B1_HOURLY_RV_ANCHORS,
     _B1_HOURLY_RV_ARMS,
@@ -346,7 +346,7 @@ def test_the_b1_volume_preflight_reads_arm_a_and_the_entry_events_and_never_buil
     def arm_b_positions(*args, **kwargs):
         raise AssertionError("the pre-flight built arm B's positions")
 
-    monkeypatch.setattr(subjects, "a2_positions_on_directions", arm_b_positions)
+    _patching(monkeypatch, "a2_positions_on_directions", arm_b_positions)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
     metrics = subjects.SUBJECTS["b1-volume-confirmation-preflight"].build(ObservedReader(root), "ohlc-test", None)
 
@@ -370,7 +370,7 @@ def test_a_b1_volume_subject_refuses_as_of_before_any_read(tmp_path, monkeypatch
     def read(*args, **kwargs):
         raise AssertionError("the subject read a series before refusing --as-of")
 
-    monkeypatch.setattr(subjects, "_capturing_union", read)
+    _patching(monkeypatch, "_capturing_union", read)
 
     result = runner.invoke(app, [*_b1_volume_args(name, tmp_path, dataset="ohlc-rolling"), "--as-of", "2026-10-03"])
 
@@ -442,7 +442,7 @@ def test_a_b1_volume_build_without_an_entry_event_is_refused(tmp_path, monkeypat
         directions, events = real(*args, **kwargs)
         return directions, {asset: dict.fromkeys(by_lookback, []) for asset, by_lookback in events.items()}
 
-    monkeypatch.setattr(subjects, "asset_directions_confirmed", no_events)
+    _patching(monkeypatch, "asset_directions_confirmed", no_events)
 
     result = runner.invoke(app, _b1_volume_args(name, tmp_path))
 

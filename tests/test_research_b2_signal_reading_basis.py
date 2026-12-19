@@ -12,7 +12,7 @@ import pytest
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subjects
+from cli.research import subject_core, subjects
 from tests.skip_gates import nothing_found_under
 
 pytestmark = pytest.mark.data
@@ -116,7 +116,7 @@ def per_asset(cells: dict) -> dict:
     """A cell table keyed by asset, as `_b2_reading_counts` returns it."""
     return {
         key: {
-            tail: {state: dict(zip(subjects._ASSETS, counts)) for state, counts in by_state.items()}
+            tail: {state: dict(zip(subject_core._ASSETS, counts)) for state, counts in by_state.items()}
             for tail, by_state in by_tail.items()
         }
         for key, by_tail in cells.items()
@@ -144,8 +144,8 @@ def test_the_signal_readings_inputs_reproduce_the_measured_basis():
     assert len(inputs.close) == _RETURN_INDICES
     for key, (index, first) in SIGNAL_FROM.items():
         signal = inputs.signals[key]
-        assert next(k for k in range(_RETURN_INDICES) if all(signal[a][k] is not None for a in subjects._ASSETS)) == index, key
+        assert next(k for k in range(_RETURN_INDICES) if all(signal[a][k] is not None for a in subject_core._ASSETS)) == index, key
         assert inputs.close[index] == first, key
-    assert tuple(sum(p > 0 for p in inputs.arm_a[a]) for a in subjects._ASSETS) == ARM_A_LONG
-    assert tuple(sum(p == 0 for p in inputs.arm_a[a]) for a in subjects._ASSETS) == ARM_A_FLAT
+    assert tuple(sum(p > 0 for p in inputs.arm_a[a]) for a in subject_core._ASSETS) == ARM_A_LONG
+    assert tuple(sum(p == 0 for p in inputs.arm_a[a]) for a in subject_core._ASSETS) == ARM_A_FLAT
     assert subjects._b2_reading_counts(inputs) == {"events_per_asset": per_asset(EVENTS), "others_per_asset": per_asset(OTHERS)}

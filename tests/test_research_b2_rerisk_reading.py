@@ -24,6 +24,7 @@ from tests.research_b2_fixtures import (
     _B2_SPOILT,
     _b2_reentry_dataset,
     _not_parquet,
+    _patching,
     _recording,
 )
 from tests.research_fixtures import _anchor, _rolling_set, runner
@@ -35,14 +36,14 @@ pytestmark = pytest.mark.retired
 def test_the_rerisk_readings_inputs_are_the_overlays_union_and_arm_a_its_full_long_size_and_each_signal_by_its_reader(monkeypatch):
     calls = []
     overlay = subjects._B2OverlayInputs(["ts"], {"BTC": [1.0]}, ["close"], {"BTC": [0.0]}, {"BTC": [-3.0]}, {"BTC": [0.5]}, 2.0)
-    monkeypatch.setattr(subjects, "_b2_overlay_inputs", lambda *arguments: calls.append(arguments) or overlay)
-    monkeypatch.setattr(subjects, "_b2_full_long", lambda h4_prices: calls.append(("_b2_full_long", h4_prices)) or "full long")
+    _patching(monkeypatch, "_b2_overlay_inputs", lambda *arguments: calls.append(arguments) or overlay)
+    _patching(monkeypatch, "_b2_full_long", lambda h4_prices: calls.append(("_b2_full_long", h4_prices)) or "full long")
     ratios = {key: f"ratio {key}" for key in _B2_READING_2_SIGNAL_KEYS[2:6]}
     sides = {key: f"side {key}" for key in _B2_READING_2_SIGNAL_KEYS[6:]}
     singles = ("_b2_oi_signal", "_b2_ratio_signal", "_b2_liq_signal", "_b2_oi_log_delta_signal", "_b2_oi_momentum_signal")
     readers = {name: name for name in singles} | {"_b2_ratio_signals": ratios, "_b2_liq_side_signals": sides}
     for name, out in readers.items():
-        monkeypatch.setattr(subjects, name, lambda reader, h4_ts, name=name, out=out: calls.append((name, reader, h4_ts)) or out)
+        _patching(monkeypatch, name, lambda reader, h4_ts, name=name, out=out: calls.append((name, reader, h4_ts)) or out)
     reader, window = object(), ("2024-01-01", "2024-06-30")
 
     inputs = subjects._b2_rerisk_inputs("b2-rerisk-reading", reader, "ohlc-test", window, True)
@@ -157,13 +158,13 @@ def test_the_rerisk_reading_hands_every_cell_one_shared_draw_and_keys_its_rows(m
     }
     inputs = subjects._B2ReriskInputs([], prices, ["close"] * 29, arm_a, full_long, signals)
     draws, calls = [], []
-    monkeypatch.setattr(subjects, "stationary_bootstrap_blocks", lambda n_obs, **kwargs: draws.append((n_obs, kwargs)) or "draw")
+    _patching(monkeypatch, "stationary_bootstrap_blocks", lambda n_obs, **kwargs: draws.append((n_obs, kwargs)) or "draw")
 
     def contrast(flags, forwards, blocks, **kwargs):
         calls.append((flags, forwards, blocks, kwargs))
         return {series: {"pooled": [len(calls), index]} for index, series in enumerate(forwards)}
 
-    monkeypatch.setattr(subjects, "event_contrast_blocks", contrast)
+    _patching(monkeypatch, "event_contrast_blocks", contrast)
 
     metrics = subjects._b2_rerisk_metrics(inputs)
 
@@ -197,7 +198,7 @@ def test_the_rerisk_reading_refuses_as_of_before_any_read(tmp_path, monkeypatch)
     def read(*args, **kwargs):
         raise AssertionError("the reading read a series before refusing --as-of")
 
-    monkeypatch.setattr(subjects, "_capturing_union", read)
+    _patching(monkeypatch, "_capturing_union", read)
     args = ["research", "eval", "--subject", "b2-rerisk-reading", "--dataset", "ohlc-rolling", "--as-of", "2026-10-03"]
 
     result = runner.invoke(app, args)

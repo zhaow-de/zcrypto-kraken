@@ -14,7 +14,7 @@ import pytest
 
 from cli.__main__ import app
 from cli.research import subjects
-from tests.research_b2_fixtures import _B2_ASSETS, _recording
+from tests.research_b2_fixtures import _B2_ASSETS, _patching, _recording
 from tests.research_family_fixtures import _B3_METRIC_KEYS, _B3_NO_VERDICT, _B3_PREFLIGHT_KEYS, _b3_own_books
 from tests.research_fixtures import _anchor, runner
 
@@ -68,9 +68,9 @@ def test_a_b3_slow_subject_reads_through_trial_1s_reads_builds_its_own_inputs_an
         calls.append((compute, args, kwargs))
         return {"built": name}
 
-    monkeypatch.setattr(subjects, "_b3_reads", read)
-    monkeypatch.setattr(subjects, "_b3_slow_inputs", build)
-    monkeypatch.setattr(subjects, compute, computed)
+    _patching(monkeypatch, "_b3_reads", read)
+    _patching(monkeypatch, "_b3_slow_inputs", build)
+    _patching(monkeypatch, compute, computed)
 
     built = subjects.SUBJECTS[name].build(reader, "ohlc-test", window, None, True)
 

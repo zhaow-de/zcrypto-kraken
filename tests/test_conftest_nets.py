@@ -60,6 +60,7 @@ COVERED = {
     "test_research_b1_hourly_rv.py": {"research", "liquidations"},
     "test_research_b1_volume.py": {"research", "liquidations"},
     "test_research_b2.py": {"research", "liquidations"},
+    "test_research_b2_fixtures.py": {"research", "liquidations"},
     "test_research_b2_full.py": {"research", "liquidations"},
     "test_research_b2_liq_derisk_threshold.py": {"research", "liquidations"},
     "test_research_b2_liq_tape_reading.py": {"research", "liquidations"},

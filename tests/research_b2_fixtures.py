@@ -1,6 +1,6 @@
 """What more than one research test file reads of B2's: its instrument and datasets, B1's daily set beside them, and the
-build spies -- `_recording` and the fake kill bar, benchmark and head-to-head. Every file imports them from here as
-`tests.research_b2_fixtures`."""
+build spies -- `_recording`, `_patching` and the fake kill bar, benchmark and head-to-head. Every file imports them from
+here as `tests.research_b2_fixtures`."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import polars as pl
 from cli.derivatives.funding import PERP_SYMBOLS
 from cli.ohlc.dataset import to_frame, write_parquet
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
-from cli.research import subjects
+from cli.research import subject_core, subjects, subjects_c3, subjects_p1, subjects_r1, subjects_s1
 from tests.research_fixtures import _rows
 
 # Spec 00128 D7's metric keys, pinned as literals for the reason `_COMBINED_METRIC_KEYS` is.
@@ -125,11 +125,34 @@ def _b1_dataset(tmp_path: Path, *, start: datetime = _B1_START, bars: int = _B1_
     return root
 
 
-def _recording(monkeypatch, name: str, rewrite, module=subjects) -> list[tuple[dict, dict]]:
-    """`<module>.<name>` as a pass-through keeping each call's arguments, bound with defaults applied, and the result
-    `rewrite` makes of the real one; the module is the one whose build reads the name, `cli.research.subjects` unless a
-    family's own."""
-    real = getattr(module, name)
+# Every module a subject is built in: `_patching` and `_recording` reach a name on each of them that binds it, and the
+# contract holds the tuple to `cli/research/subject*.py`.
+SUBJECT_MODULES = (subject_core, subjects, subjects_c3, subjects_p1, subjects_r1, subjects_s1)
+
+
+def _binding(name: str) -> tuple:
+    """Every module of `SUBJECT_MODULES` that binds `name`, which must all bind the one object: a patch on each reaches
+    every build that reads it, in whichever module its family's move left the build."""
+    modules = tuple(module for module in SUBJECT_MODULES if name in vars(module))
+    if not modules:
+        raise AssertionError(f"no subject module binds {name}")
+    if len({id(vars(module)[name]) for module in modules}) > 1:
+        raise AssertionError(f"{name} is bound to different objects in {', '.join(m.__name__ for m in modules)}: name the module")
+    return modules
+
+
+def _patching(monkeypatch, name: str, value) -> None:
+    """`<name>` set to `value` on every subject module that binds it."""
+    for module in _binding(name):
+        monkeypatch.setattr(module, name, value)
+
+
+def _recording(monkeypatch, name: str, rewrite, module=None) -> list[tuple[dict, dict]]:
+    """`<name>` as a pass-through keeping each call's arguments, bound with defaults applied, and the result `rewrite`
+    makes of the real one, on `module` or, with none named, on every subject module that binds the name: one wrapper, so
+    the calls keep their order across modules."""
+    modules = _binding(name) if module is None else (module,)
+    real = getattr(modules[0], name)
     signature = inspect.signature(real)
     calls = []
 
@@ -140,7 +163,8 @@ def _recording(monkeypatch, name: str, rewrite, module=subjects) -> list[tuple[d
         calls.append((dict(bound.arguments), result))
         return result
 
-    monkeypatch.setattr(module, name, wrapper)
+    for target in modules:
+        monkeypatch.setattr(target, name, wrapper)
     return calls
 
 

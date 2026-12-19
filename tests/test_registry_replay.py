@@ -19,7 +19,7 @@ import pytest
 from cli.__main__ import app
 from cli.data.sync import _VOUCHED_SIDECAR
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subject_core, subjects
 from cli.research.subjects import SubjectError
 from cli.validation import ValidationError
 from tests.research_fixtures import (
@@ -79,7 +79,7 @@ def replay(entry: dict, kind: str, data_root: Path) -> list[str]:
         metrics = subject.build(
             reader, invocation["dataset"], window, as_of=invocation["as_of"], accept_holes=invocation["accept_holes"]
         )
-    except subjects.EVALUATION_ERRORS + (SubjectError,) as exc:
+    except subject_core.EVALUATION_ERRORS + (SubjectError,) as exc:
         return [f"{label}: {subject.name} refuses the recorded invocation at HEAD: {type(exc).__name__}: {exc}"]
     found = []
     if (block := reader.block()) != entry["datasets"]:

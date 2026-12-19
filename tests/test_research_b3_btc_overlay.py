@@ -24,7 +24,15 @@ from cli.portfolio.crossfreq_system import _ffill_btc
 from cli.portfolio.record44_legs import calendar_year_slices
 from cli.research import subjects
 from cli.validation import max_drawdown, sharpe
-from tests.research_b2_fixtures import _B2_ASSETS, _B2_GRID, _fake_benchmark, _fake_head_to_head, _fake_kill_bar, _recording
+from tests.research_b2_fixtures import (
+    _B2_ASSETS,
+    _B2_GRID,
+    _fake_benchmark,
+    _fake_head_to_head,
+    _fake_kill_bar,
+    _patching,
+    _recording,
+)
 from tests.research_family_fixtures import (
     _B3_ARMS,
     _B3_METRIC_KEYS,
@@ -137,9 +145,9 @@ def test_a_b3_overlay_subject_reads_through_trial_1s_reads_builds_its_own_inputs
         calls.append((compute, args, kwargs))
         return {"built": name}
 
-    monkeypatch.setattr(subjects, "_b3_reads", read)
-    monkeypatch.setattr(subjects, "_b3_overlay_inputs", build)
-    monkeypatch.setattr(subjects, compute, computed)
+    _patching(monkeypatch, "_b3_reads", read)
+    _patching(monkeypatch, "_b3_overlay_inputs", build)
+    _patching(monkeypatch, compute, computed)
 
     built = subjects.SUBJECTS[name].build(reader, "ohlc-test", window, None, True)
 
@@ -154,8 +162,8 @@ def test_a_b3_overlay_subject_reads_through_trial_1s_reads_builds_its_own_inputs
 def _b3_overlay_short_state(monkeypatch) -> tuple[int, tuple[int, ...]]:
     """A1's state on a 40-close SMA and trend agreement over 5, 10 and 20 closes, so that on `_b3_short_reads` it holds
     before arm B's book holds anything long, and the overlay first shorts before the tilt first moves a position."""
-    monkeypatch.setattr(subjects, "_B3_OVERLAY_WINDOW", 40)
-    monkeypatch.setattr(subjects, "_B3_OVERLAY_LOOKBACKS", (5, 10, 20))
+    _patching(monkeypatch, "_B3_OVERLAY_WINDOW", 40)
+    _patching(monkeypatch, "_B3_OVERLAY_LOOKBACKS", (5, 10, 20))
     return 40, (5, 10, 20)
 
 
@@ -286,9 +294,9 @@ def test_the_b3_overlay_trial_reads_trial_1s_metrics_the_twins_head_to_head_from
 ):
     inputs = _b3_overlay_built_inputs()
     trial, start = inputs.trial, 200
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
     trial_1s = subjects._b3_metrics(trial, n_trials=3)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
     heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
@@ -337,9 +345,9 @@ def test_the_b3_overlay_preflight_reads_trial_1s_preflight_and_the_short_and_cos
     def refused(*args, **kwargs):
         raise AssertionError("the pre-flight read a head-to-head")
 
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", refused)
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "net_of_cost_verdict", refused)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
     trial_1s = subjects._b3_preflight_metrics(inputs.trial, n_trials=3)
     costed = _recording(monkeypatch, "_b4_net", lambda arguments, result: result)
 

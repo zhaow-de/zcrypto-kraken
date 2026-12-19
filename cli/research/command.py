@@ -18,7 +18,8 @@ from cli.registry import VERDICTS, ReadingLedger, TrialRegistry, attempts, budge
 from cli.registry.errors import RegistryError
 from cli.registry.observed import ObservedReader
 from cli.registry.record import validate_metrics
-from cli.research.subjects import EVALUATION_ERRORS, LEGACY_INCUMBENTS, SUBJECTS, Subject, SubjectError, required_relpaths
+from cli.research.subject_core import EVALUATION_ERRORS
+from cli.research.subjects import LEGACY_INCUMBENTS, SUBJECTS, Subject, SubjectError, required_relpaths
 
 # Repo-anchored, never cwd-relative: a dataset name must mean one directory from any working directory, and a cwd-relative
 # `_REGISTRY` or `_LEDGER` default would silently mint a fresh, chainless file on a WRITE instead of appending to the real one.

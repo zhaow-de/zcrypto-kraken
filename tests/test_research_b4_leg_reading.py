@@ -16,9 +16,9 @@ from cli.__main__ import app
 from cli.alpha.b1 import book_turnover
 from cli.alpha.b2 import net_of_cost, per_year_positions_differ
 from cli.alpha.b4 import per_year_counts, per_year_means, per_year_sums
-from cli.research import subjects
+from cli.research import subject_core, subjects
 from cli.validation import ValidationError, max_drawdown, sharpe
-from tests.research_b2_fixtures import _B2_ASSETS, _fake_benchmark, _fake_head_to_head, _fake_kill_bar, _recording
+from tests.research_b2_fixtures import _B2_ASSETS, _fake_benchmark, _fake_head_to_head, _fake_kill_bar, _patching, _recording
 from tests.research_family_fixtures import _B4_LEG_SPEC_KEYS, _B4_LEGS, _b4_built_inputs, _b4_leg_short_reads, _b4_own_leg_books
 from tests.research_fixtures import _anchor, _rolling_set, runner
 
@@ -103,7 +103,7 @@ def _b4_leg_built_inputs(n: int = 1_400) -> subjects._B4LegInputs:
     return subjects._B4LegInputs(trial, {"ETH/BTC": 210, "SOL/BTC": 650}, books, engaged)
 
 
-def _b4_own_leg_net(trial: subjects._B4Inputs, book: dict) -> list[float]:
+def _b4_own_leg_net(trial: subject_core._B4Inputs, book: dict) -> list[float]:
     """Net of each instrument's turnover at 0.006 a side and of the carry on the BTC the book's legs outweigh."""
     net = net_of_cost(book, {i: trial.returns[i] for i in book}, cost_per_side=0.006)
     btc = list(book["BTC"])
@@ -183,7 +183,7 @@ def test_the_b4_leg_reading_reads_each_cell_and_each_cost_layer_from_its_own_cal
     for leg in _B4_LEGS:
         carried = inputs.books[leg]["carried"]
         assert nets[leg]["carried"] != net_of_cost(carried, {i: trial.returns[i] for i in carried}, cost_per_side=0.006)
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
     heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
     metrics = subjects._b4_leg_metrics(inputs)
@@ -242,8 +242,8 @@ def test_the_b4_leg_readings_cost_layers_take_trial_58s_head_to_head_apart_into_
     inputs = _b4_leg_built_inputs()
     trial, n = inputs.trial, len(inputs.trial.close)
     start = min(trial.first_weight.values())
-    monkeypatch.setattr(subjects, "a1_kill_bar", _fake_kill_bar)
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", _fake_benchmark)
+    _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
     trial_58 = subjects._b4_metrics(trial, n_trials=1)
 
     metrics = subjects._b4_leg_metrics(inputs)
@@ -274,7 +274,7 @@ def test_the_b4_leg_reading_refuses_fewer_than_2_returns_from_a_legs_first_weigh
 
     assert str(refused.value) == "1 of its return indices follow SOL/BTC's first weight, and the head-to-head from it needs 2"
     assert heads == []
-    monkeypatch.setattr(subjects, "net_of_cost_verdict", _fake_head_to_head)
+    _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
     admitted = subjects._b4_leg_metrics(built._replace(first_weight={"ETH/BTC": 200, "SOL/BTC": n - 2}))
     assert admitted["primary_returns"]["SOL/BTC"] == 2
 
@@ -286,7 +286,7 @@ def test_the_b4_leg_reading_refuses_as_of_before_any_read(tmp_path, monkeypatch,
     def read(*args, **kwargs):
         raise AssertionError("the reading read a series before refusing --as-of")
 
-    monkeypatch.setattr(subjects, "_capturing_union", read)
+    _patching(monkeypatch, "_capturing_union", read)
     args = ["research", "eval", "--subject", name, "--dataset", "ohlc-rolling", "--as-of", "2026-10-03"]
 
     result = runner.invoke(app, args)

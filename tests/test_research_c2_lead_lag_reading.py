@@ -6,7 +6,7 @@ import pytest
 
 from cli.alpha.c2 import FOLLOWERS, HORIZONS, LAGS, LEADER, SIDES, STEP, THRESHOLDS, cell_name
 from cli.registry.record import validate_metrics
-from cli.research import subjects
+from cli.research import subject_core, subjects
 
 pytestmark = pytest.mark.retired
 
@@ -177,5 +177,5 @@ def test_the_subject_is_registered_as_a_reading():
     assert (
         s.spec == "docs/specs/00150-c2-lead-lag-reading-design.md"
         and s.metric_keys == subjects._C2_READING_KEYS
-        and s.assets == subjects._ASSETS
+        and s.assets == subject_core._ASSETS
     )

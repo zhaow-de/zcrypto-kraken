@@ -81,15 +81,11 @@ from cli.alpha.b2 import (
 from cli.alpha.b3 import b3_book_returns
 from cli.alpha.b3_overlay import btc_short_state, overlay_short, with_btc_short
 from cli.alpha.b4 import (
-    base_exposures,
     borrow_unavailable,
-    limit_factors,
     per_year_counts,
     per_year_means,
     per_year_sums,
-    quote_shortfall,
     ratio_eur_returns,
-    scale_bars,
     shortfall_carry,
 )
 from cli.alpha.c2 import (
@@ -127,7 +123,7 @@ from cli.features.derivatives import coverage_by_year, funding_zscore
 from cli.features.errors import FeatureError
 from cli.panel import ladder as panel_ladder
 from cli.portfolio.builder import build_combined_system
-from cli.portfolio.crossfreq_system import CrossfreqSystemConfig, _ffill_btc
+from cli.portfolio.crossfreq_system import _ffill_btc
 from cli.portfolio.record44_legs import benchmark_4h_net_of_cost, calendar_year_slices
 from cli.portfolio.repricing import METRIC_KEYS as REPRICING_KEYS
 from cli.portfolio.repricing import RepricingError, repricing_metrics, repricing_verdict
@@ -140,22 +136,32 @@ from cli.portfolio.revalidation import (
 )
 from cli.registry.observed import ObservedReader
 from cli.research.subject_core import (
+    _ASSETS,
+    _B2_A2_ARMS,
     _B2_ARM_A_BAR_FLAGS,
     _B2_ARM_A_BAR_KEYS,
     _B2_COST_PER_SIDE,
+    _B2_LOOKBACK,
+    _B4_CARRY_RATE,
+    _B4_LEGS,
+    _DECISIVE_START,
     _N_RESAMPLES,
     _RECORD33_CONFIG,
     _RECORD44_CONFIG,
-    EVALUATION_ERRORS,
+    PPY_4H,
     PPY_DAILY,
     Subject,
     SubjectError,
     _b2_over,
+    _b4_arm_a_bar,
+    _b4_ensemble,
+    _b4_limited,
+    _b4_net,
+    _b4_shortfall,
+    _B4Inputs,
     _capturing_union,
     _crossfreq_book,
     _crossfreq_inputs,
-    _refuse_unfed_grids,
-    _series,
 )
 from cli.research.subjects_c3 import C3_SUBJECTS
 from cli.research.subjects_p1 import P1_SUBJECTS
@@ -163,8 +169,6 @@ from cli.research.subjects_r1 import R1_SUBJECTS
 from cli.research.subjects_s1 import S1_SUBJECTS
 from cli.risk.errors import RiskError
 from cli.validation import ValidationError, max_drawdown, reality_check_pvalue, sharpe
-
-PPY_4H = 2190
 
 
 def required_relpaths(subject: Subject) -> list[str]:
@@ -207,15 +211,10 @@ def _build_combined(
     }
 
 
-_ASSETS = CrossfreqSystemConfig().assets
-
 # The B2 trial's fixed constants (docs/specs/00128 D4-D6, docs/specs/00129 D5): a change to one is a new trial, never an
 # edit here, `_B2_N_TRIALS` aside.
-_DECISIVE_START = 1380
 _FROM_2021 = datetime(2021, 1, 1, tzinfo=UTC)
 _B2_N_TRIALS = 1  # docs/specs/00133 D4: raised in place until a record or reading of the subject lands
-_B2_A2_ARMS = (((20, 50, 100), 0.12), ((60, 120, 240), 0.10), ((60, 120, 240), 0.12))
-_B2_LOOKBACK = 180
 
 
 class _B2Inputs(NamedTuple):
@@ -3365,8 +3364,6 @@ _B2_RERISK_KEYS = frozenset(
 
 # docs/specs/00144 D2-D9: B4's trial 1, the ETH/BTC and SOL/BTC ratio legs added to the adopted A2-4h ensemble as two more
 # instruments, on a frozen set's full history.
-_B4_LEGS = {"ETH/BTC": ("ETH", "BTC"), "SOL/BTC": ("SOL", "BTC")}
-_B4_CARRY_RATE = 0.0002  # docs/specs/00144 D5: margin_rate("BTC", band="high"), the extended currency's rollover per 4h
 _B4_N_TRIALS = 1  # docs/specs/00144 D8: fixed by the spec's hash; a different count is a new subject
 
 
@@ -3403,42 +3400,6 @@ def _b4_reads(subject: str, reader: ObservedReader, dataset: str, window: tuple[
     return _B4Reads(h4_ts, h4_prices, ratios)
 
 
-class _B4Inputs(NamedTuple):
-    h4_ts: list[datetime]
-    h4_prices: dict[str, list[float | None]]
-    close: list[datetime]
-    returns: dict[str, list[float | None]]
-    first_weight: dict[str, int]
-    arm_a: dict[str, list[float]]
-    arm_b: dict[str, list[float]]
-    no_borrow: dict[str, list[float]]
-    engaged_a: dict[str, list[bool]]
-    engaged_b: dict[str, list[bool]]
-
-
-def _b4_ensemble(prices: dict[str, list[float | None]]) -> dict[str, list[float]]:
-    arms = [
-        a2_book_returns(
-            prices,
-            config=A2Config(
-                lookbacks=lookbacks,
-                short="off",
-                target_vol=target_vol,
-                vol_lookback=_B2_LOOKBACK,
-                basket_lookback=_B2_LOOKBACK,
-                periods_per_year=PPY_4H,
-            ),
-        )["asset_positions"]
-        for lookbacks, target_vol in _B2_A2_ARMS
-    ]
-    return {i: [statistics.mean(arm[i][k] for arm in arms) for k in range(len(prices["BTC"]) - 1)] for i in prices}
-
-
-def _b4_limited(positions: dict[str, list[float]]) -> tuple[dict[str, list[float]], dict[str, list[bool]]]:
-    factors, engaged = limit_factors(base_exposures(positions, _B4_LEGS))
-    return scale_bars(positions, factors), engaged
-
-
 def _b4_inputs(reads: _B4Reads) -> _B4Inputs:
     """Both arms' positions, the twin's and the returns they are costed on, and no return of a book: of the build, the
     pre-flight reads this half and arm A's bar alone (`_b4_preflight_metrics`)."""
@@ -3453,37 +3414,6 @@ def _b4_inputs(reads: _B4Reads) -> _B4Inputs:
     first_weight = {leg: next((k for k, w in enumerate(weights) if leg in w), len(weights)) for leg in _B4_LEGS}
     returns = {a: _asset_returns(fed[a]) for a in h4_prices} | {leg: ratio_eur_returns(ratios[leg], fed["BTC"]) for leg in _B4_LEGS}
     return _B4Inputs(h4_ts, h4_prices, close_grid(h4_ts), returns, first_weight, arm_a, arm_b, no_borrow, engaged_a, engaged_b)
-
-
-def _b4_shortfall(positions: dict[str, list[float]]) -> list[float]:
-    return quote_shortfall(base_exposures(positions, _B4_LEGS), "BTC")
-
-
-def _b4_net(positions: dict[str, list[float]], returns: dict[str, list[float | None]], *, stress: float) -> list[float]:
-    """Net of each instrument's own turnover at the family's rate and of the BTC shortfall's carry, both times `stress`."""
-    net = net_of_cost(positions, {i: returns[i] for i in positions}, cost_per_side=stress * _B2_COST_PER_SIDE)
-    carry = shortfall_carry(_b4_shortfall(positions), rate=stress * _B4_CARRY_RATE)
-    return [x - c for x, c in zip(net, carry, strict=True)]
-
-
-def _b4_arm_a_bar(inputs: _B4Inputs, *, n_trials: int) -> tuple[dict, list[float], list[float]]:
-    net_a = _b4_net(inputs.arm_a, inputs.returns, stress=1.0)
-    net_a_x15 = _b4_net(inputs.arm_a, inputs.returns, stress=1.5)
-    bench = benchmark_4h_net_of_cost(inputs.h4_prices, cost_per_side=_B2_COST_PER_SIDE)
-    bar = a1_kill_bar(
-        net_a,
-        bench,
-        n_trials=n_trials,
-        var_trials=0.0,
-        mean_block=30,
-        seed=42,
-        cost_stressed_returns=net_a_x15,
-        regime_slices=calendar_year_slices(net_a, inputs.h4_ts),
-        benchmark_slices=calendar_year_slices(bench, inputs.h4_ts),
-        decisive_start=_DECISIVE_START,
-        n_resamples=_N_RESAMPLES,
-    )
-    return bar, net_a, bench
 
 
 def _b4_engagement(inputs: _B4Inputs) -> dict:

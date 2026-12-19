@@ -16,7 +16,7 @@ from cli.alpha.b4 import per_year_counts
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subjects
+from cli.research import subject_core, subjects
 from tests.skip_gates import nothing_found_under
 from tests.test_trial_registry_provenance import _readings, _trials
 
@@ -73,12 +73,12 @@ def test_the_sol_noborrow_inputs_reproduce_the_measured_basis_record_58s_arm_a_a
     cell = {key: reading[key]["SOL/BTC"]["no_borrow"] for key in keys}
     assert book_turnover(seen_b) == cell["turnover"]
     assert per_year_counts([p != 0 for p in seen_b["SOL/BTC"]], close[:SEEN]) == cell["held_per_year"]
-    shortfall = [s > 0 for s in subjects._b4_shortfall(seen_b)]
+    shortfall = [s > 0 for s in subject_core._b4_shortfall(seen_b)]
     assert per_year_counts(shortfall, close[:SEEN]) == cell["shortfall_stamps_per_year"]
     flat = seen_a | {"SOL/BTC": [0.0] * SEEN}
     assert per_year_positions_differ(flat, seen_b, close[:SEEN]) == cell["positions_differ_per_year"]
     start = ENGAGEMENT["ratio_first_weight"]["SOL/BTC"]
-    assert all(inputs.arm_b[a][:start] == inputs.arm_a[a][:start] for a in subjects._ASSETS)
+    assert all(inputs.arm_b[a][:start] == inputs.arm_a[a][:start] for a in subject_core._ASSETS)
     assert not any(inputs.arm_b["SOL/BTC"][:start]) and inputs.no_borrow is inputs.arm_b
     assert book_turnover(inputs.arm_a) == TURNOVER_A
     engagement = subjects._b4_sol_engagement(inputs)

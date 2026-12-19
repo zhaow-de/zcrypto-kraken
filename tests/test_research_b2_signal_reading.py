@@ -21,6 +21,7 @@ from tests.research_b2_fixtures import (
     _B2_SPOILT,
     _b2_reentry_dataset,
     _not_parquet,
+    _patching,
 )
 from tests.research_fixtures import _anchor, _rolling_set, runner
 
@@ -48,10 +49,10 @@ def test_the_signal_reading_declares_the_4h_grid_its_keys_and_no_rule():
 def test_the_signal_readings_inputs_are_the_overlays_union_and_arm_a_and_each_trials_signal_by_its_own_reader(monkeypatch):
     calls = []
     overlay = subjects._B2OverlayInputs(["ts"], {"BTC": [1.0]}, ["close"], {"BTC": [0.0]}, {"BTC": [-3.0]}, {"BTC": [0.5]}, 2.0)
-    monkeypatch.setattr(subjects, "_b2_overlay_inputs", lambda *arguments: calls.append(arguments) or overlay)
+    _patching(monkeypatch, "_b2_overlay_inputs", lambda *arguments: calls.append(arguments) or overlay)
     readers = ("_b2_funding_signal", "_b2_oi_signal", "_b2_ratio_signal", "_b2_liq_signal")
     for name in readers:
-        monkeypatch.setattr(subjects, name, lambda reader, h4_ts, name=name: calls.append((name, reader, h4_ts)) or name)
+        _patching(monkeypatch, name, lambda reader, h4_ts, name=name: calls.append((name, reader, h4_ts)) or name)
     reader, window = object(), ("2024-01-01", "2024-06-30")
 
     inputs = subjects._b2_reading_inputs("b2-signal-reading", reader, "ohlc-test", window, True)
@@ -150,7 +151,7 @@ def test_the_signal_reading_hands_each_signal_tail_and_state_to_the_chunked_cont
         calls.append((flags, forwards, kwargs))
         return {series: {"pooled": [len(calls), index]} for index, series in enumerate(forwards)}
 
-    monkeypatch.setattr(subjects, "event_contrast_chunked", contrast)
+    _patching(monkeypatch, "event_contrast_chunked", contrast)
 
     metrics = subjects._b2_reading_metrics(inputs)
 
@@ -180,7 +181,7 @@ def test_the_signal_reading_refuses_as_of_before_any_read(tmp_path, monkeypatch)
     def read(*args, **kwargs):
         raise AssertionError("the reading read a series before refusing --as-of")
 
-    monkeypatch.setattr(subjects, "_capturing_union", read)
+    _patching(monkeypatch, "_capturing_union", read)
     args = ["research", "eval", "--subject", "b2-signal-reading", "--dataset", "ohlc-rolling", "--as-of", "2026-10-03"]
 
     result = runner.invoke(app, args)

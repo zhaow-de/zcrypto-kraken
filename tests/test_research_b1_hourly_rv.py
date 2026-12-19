@@ -31,7 +31,7 @@ from cli.portfolio.record44_legs import benchmark_4h_net_of_cost, calendar_year_
 from cli.registry.observed import ObservedReader
 from cli.research import subjects
 from cli.validation import max_drawdown, sharpe
-from tests.research_b2_fixtures import _ARM_A_BAR_FLAGS, _B2_ASSETS, _recording
+from tests.research_b2_fixtures import _ARM_A_BAR_FLAGS, _B2_ASSETS, _patching, _recording
 from tests.research_family_fixtures import (
     _B1_HOURLY_RV_ANCHORS,
     _B1_HOURLY_RV_ARMS,
@@ -321,7 +321,7 @@ def test_the_b1_hourly_rv_preflight_reads_arm_a_and_the_two_weight_paths_and_nev
     def arm_b_book(*args, **kwargs):
         raise AssertionError("the pre-flight built arm B's book")
 
-    monkeypatch.setattr(subjects, "a2_positions_with_weights", arm_b_book)
+    _patching(monkeypatch, "a2_positions_with_weights", arm_b_book)
     metrics = subjects.SUBJECTS["b1-hourly-rv-preflight"].build(ObservedReader(root), "ohlc-test", None)
 
     ints = _ARM_A_BAR_FLAGS | {"stamps_weights_differ"}
@@ -340,7 +340,7 @@ def test_a_b1_hourly_rv_subject_refuses_as_of_before_any_read(tmp_path, monkeypa
     def read(*args, **kwargs):
         raise AssertionError("the subject read a series before refusing --as-of")
 
-    monkeypatch.setattr(subjects, "_capturing_union", read)
+    _patching(monkeypatch, "_capturing_union", read)
 
     result = runner.invoke(
         app,
@@ -379,7 +379,7 @@ def test_b1_hourly_rv_names_an_hourly_file_it_cannot_read(tmp_path, monkeypatch,
 
 
 def _arm_a_weights_frozen(monkeypatch) -> None:
-    monkeypatch.setattr(subjects, "weight_total_variation", lambda *args, **kwargs: 0.0)
+    _patching(monkeypatch, "weight_total_variation", lambda *args, **kwargs: 0.0)
 
 
 @pytest.mark.retired

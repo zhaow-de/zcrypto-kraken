@@ -32,7 +32,7 @@ from cli.features.derivatives import coverage_by_year
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig, _ffill_btc
 from cli.portfolio.record44_legs import benchmark_4h_net_of_cost, calendar_year_slices
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subject_core, subjects
 from cli.validation import max_drawdown, sharpe
 from tests.research_b2_fixtures import (
     _ARM_A_BAR_FLAGS,
@@ -51,6 +51,7 @@ from tests.research_b2_fixtures import (
     _B2_WINDOW_BARS,
     _b2_dataset,
     _b2_eval,
+    _patching,
     _recording,
 )
 from tests.research_fixtures import _anchor, _as_trial, _block_and_metrics, _kept, _register_args, runner
@@ -70,9 +71,9 @@ def test_the_b2_subject_is_registered_over_the_ten_assets_4h_series():
 @pytest.mark.retired
 def test_the_b2_subjects_cost_arms_lookback_and_periods_are_the_literals_its_spec_fixes():
     assert subjects._B2_COST_PER_SIDE == 0.006
-    assert subjects._B2_A2_ARMS == (((20, 50, 100), 0.12), ((60, 120, 240), 0.10), ((60, 120, 240), 0.12))
-    assert subjects._B2_LOOKBACK == 180
-    assert subjects.PPY_4H == 2190
+    assert subject_core._B2_A2_ARMS == (((20, 50, 100), 0.12), ((60, 120, 240), 0.10), ((60, 120, 240), 0.12))
+    assert subject_core._B2_LOOKBACK == 180
+    assert subject_core.PPY_4H == 2190
 
 
 # One engaged year of two, so a rule reading `all` where it reads `any` turns this adopt into a stop.
@@ -459,7 +460,7 @@ def test_the_b2_subject_refuses_a_window_its_benchmark_never_trades_naming_it(tm
     """A window the frozen benchmark's 1,200-bar gate never opens over leaves its returns flat; the fixture's gate opens,
     so the flat series is handed in."""
     _anchor(monkeypatch, _b2_dataset(tmp_path))
-    monkeypatch.setattr(subjects, "benchmark_4h_net_of_cost", lambda prices, *, cost_per_side: [0.0] * (len(prices["BTC"]) - 1))
+    _patching(monkeypatch, "benchmark_4h_net_of_cost", lambda prices, *, cost_per_side: [0.0] * (len(prices["BTC"]) - 1))
     args = _b2_eval(_B2_START, _B2_WINDOW_BARS)
 
     result = runner.invoke(app, [*args, *_as_trial("b2-funding-derisk", tmp_path)])
