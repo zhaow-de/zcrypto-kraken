@@ -193,7 +193,6 @@ def _poison(monkeypatch) -> None:
 
 
 def _marked(records: list[int | str]) -> list:
-    """A retired subject's entry carries `retired`: CI deselects it, and the nightly, which passes no `-m`, runs it."""
     return [pytest.param(record, marks=pytest.mark.retired) if record in RETIRED_SUBJECTS else record for record in records]
 
 
