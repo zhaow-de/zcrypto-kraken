@@ -29,6 +29,7 @@ from cli.validation import max_drawdown, sharpe
 from tests.research_b2_fixtures import SUBJECT_MODULES
 from tests.research_family_fixtures import _declared_series, _twelve_symbol_series
 from tests.research_fixtures import _write_series
+from tests.retired_subjects import RETIRED_SUBJECTS
 from tests.test_portfolio_repricing import _bench_recorder, _spa_recorder
 from tests.test_research_subjects_contract import _CONTRACT_DATASETS
 from tests.test_research_tier6 import _record43_recorder
@@ -191,7 +192,12 @@ def _poison(monkeypatch) -> None:
     monkeypatch.setattr(CrossfreqSystemConfig.__init__, "__defaults__", _PoisonedCrossfreqDefaults.__init__.__defaults__)
 
 
-@pytest.mark.parametrize("record", sorted(ENTRY_POINTS, key=str))
+def _marked(records: list[int | str]) -> list:
+    """A retired subject's entry carries `retired`: CI deselects it, and the nightly, which passes no `-m`, runs it."""
+    return [pytest.param(record, marks=pytest.mark.retired) if record in RETIRED_SUBJECTS else record for record in records]
+
+
+@pytest.mark.parametrize("record", _marked(sorted(ENTRY_POINTS, key=str)))
 def test_a_builds_cost_keyword_reaches_every_site_it_charges(tmp_path, monkeypatch, record):
     build, write, keywords = ENTRY_POINTS[record]
     root, _ = write(tmp_path)
@@ -210,7 +216,7 @@ def test_a_builds_cost_keyword_reaches_every_site_it_charges(tmp_path, monkeypat
 # Record 43's build at its defaults asserts the registered anchors, which a synthetic set fails; record 47's identity holds at
 # every cost, and on its fixture neither path breaches a cap or engages the governor at either, so none of its figures moves.
 # A tier6 subject's maker column against its taker column, which record 69's one column has none of.
-@pytest.mark.parametrize("record", sorted(set(ENTRY_POINTS) - {43, 47, "tier6-69"}, key=str))
+@pytest.mark.parametrize("record", _marked(sorted(set(ENTRY_POINTS) - {43, 47, "tier6-69"}, key=str)))
 def test_a_builds_cost_keyword_moves_its_metrics(tmp_path, record):
     build, write, keywords = ENTRY_POINTS[record]
     root, _ = write(tmp_path)
