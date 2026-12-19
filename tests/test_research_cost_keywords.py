@@ -350,8 +350,6 @@ def test_record34s_and_43s_builds_refuse_a_close_before_they_divide_by_it(tmp_pa
 
 
 def _book_figure_spoilt(position: int, spoil: Callable) -> Callable[[Callable], Callable]:
-    """A wrapper on `_crossfreq_book` returning its figure at `position` spoilt, the book built on the read's figures."""
-
     def wrap(real: Callable) -> Callable:
         def book(*args, **kwargs):
             figures = list(real(*args, **kwargs))
@@ -438,7 +436,7 @@ def test_record47s_word_rejects_when_one_gate_reads_0(tmp_path, monkeypatch, spo
 
     identity = _twelve_leg_identity(ObservedReader(root), "ohlc-test", **keywords())
 
-    # A net differs only under its own spoil, so every other spoilt gate reads 0 by its own compare.
+    # A net differs only under its own spoil, so the spoilt gate reads 0 by its own compare.
     nets = {net: identity[f"{net}_max_abs_diff_vs_record44"] > 0 for net in ("governed_net", "ungoverned_net")}
     assert nets == {net: spoil == f"g2-{net}" for net in nets}
     assert {key: identity[key] for key in _GATES} == {key: int(key != gate) for key in _GATES}

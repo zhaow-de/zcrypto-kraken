@@ -555,7 +555,7 @@ def test_each_leg_flips_alone_and_the_word_follows_the_rule_function(record_id):
                 decided.add(leg)
             else:
                 # A table record's base may hold a leg its rule does not decide there, as record 44's bar on its
-                # drawdown-aware branch; every move of a function-ruled record decides.
+                # drawdown-aware branch.
                 assert record_id in _TABLE, (leg, moved, word)
             # A float moved to its line: one ULP back toward the base, the leg holds and the word is the base's, so the
             # line is pinned from both sides. A dict or a 0/1 flag has no ULP, and an integer moves by whole units:
