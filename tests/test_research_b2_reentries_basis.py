@@ -10,11 +10,12 @@ from pathlib import Path
 
 import pytest
 
+from cli.alpha.b1 import book_turnover
 from cli.features.derivatives import coverage_by_year
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subject_core, subjects, subjects_b2
+from cli.research import subject_core, subjects_b2
 from tests.skip_gates import nothing_found_under
 
 pytestmark = pytest.mark.data
@@ -140,4 +141,4 @@ def _check(name: str) -> None:
         "primary_returns": returns,
         "threshold": THRESHOLD[name],
     }
-    assert round(subjects.book_turnover(inputs.arm_b), 2) == TURNOVER_B[name]
+    assert round(book_turnover(inputs.arm_b), 2) == TURNOVER_B[name]

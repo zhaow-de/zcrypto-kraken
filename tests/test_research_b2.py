@@ -70,7 +70,7 @@ def test_the_b2_subject_is_registered_over_the_ten_assets_4h_series():
 
 @pytest.mark.retired
 def test_the_b2_subjects_cost_arms_lookback_and_periods_are_the_literals_its_spec_fixes():
-    assert subjects._B2_COST_PER_SIDE == 0.006
+    assert subject_core._B2_COST_PER_SIDE == 0.006
     assert subject_core._B2_A2_ARMS == (((20, 50, 100), 0.12), ((60, 120, 240), 0.10), ((60, 120, 240), 0.12))
     assert subject_core._B2_LOOKBACK == 180
     assert subject_core.PPY_4H == 2190

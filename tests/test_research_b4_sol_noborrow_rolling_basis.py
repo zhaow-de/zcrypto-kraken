@@ -16,7 +16,7 @@ from cli.alpha.b4 import per_year_counts
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subject_core, subjects
+from cli.research import subject_core, subjects_b4
 from tests.skip_gates import nothing_found_under
 from tests.test_trial_registry_provenance import _readings, _trials
 
@@ -51,8 +51,8 @@ ENGAGEMENT = {
 def trial_inputs():
     """The trial's inputs half over the rolling set as of `AS_OF`, with the reader that read it."""
     reader = ObservedReader(_DATA_ROOT)
-    reads = subjects._b4_sol_reads("b4-sol-noborrow-rolling", reader, "ohlc-rolling", None, AS_OF, False)
-    return reader, subjects._b4_sol_inputs(reads)
+    reads = subjects_b4._b4_sol_reads("b4-sol-noborrow-rolling", reader, "ohlc-rolling", None, AS_OF, False)
+    return reader, subjects_b4._b4_sol_inputs(reads)
 
 
 @pytest.mark.skipif(
@@ -64,7 +64,7 @@ def test_the_sol_noborrow_inputs_reproduce_the_measured_basis_record_58s_arm_a_a
     reader, inputs = trial_inputs()
     assert compute_hash(reader.block()) == BLOCK and reader.vouched_status() == VOUCHED and reader.holes() == {}
     close = inputs.close
-    assert len(close) == RETURN_INDICES and subjects._b4_sol_unseen(close) == SEEN
+    assert len(close) == RETURN_INDICES and subjects_b4._b4_sol_unseen(close) == SEEN
     record, reading = _trials()[58]["metrics"], _readings()[6]["metrics"]
     seen_a, seen_b = ({i: v[:SEEN] for i, v in book.items()} for book in (inputs.arm_a, inputs.arm_b))
     assert book_turnover(seen_a) == record["turnover_a"]
@@ -81,6 +81,6 @@ def test_the_sol_noborrow_inputs_reproduce_the_measured_basis_record_58s_arm_a_a
     assert all(inputs.arm_b[a][:start] == inputs.arm_a[a][:start] for a in subject_core._ASSETS)
     assert not any(inputs.arm_b["SOL/BTC"][:start]) and inputs.no_borrow is inputs.arm_b
     assert book_turnover(inputs.arm_a) == TURNOVER_A
-    engagement = subjects._b4_sol_engagement(inputs)
+    engagement = subjects_b4._b4_sol_engagement(inputs)
     assert {key: engagement[key] for key in ENGAGEMENT} == ENGAGEMENT
     assert {year: round(v, 6) for year, v in engagement["carry_per_year"].items() if round(v, 6)} == {}

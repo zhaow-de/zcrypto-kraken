@@ -22,7 +22,7 @@ from cli.alpha.b2 import net_of_cost, per_year_max_drawdown, per_year_positions_
 from cli.alpha.b4 import per_year_counts, per_year_means, per_year_sums
 from cli.portfolio.record44_legs import calendar_year_slices
 from cli.registry.observed import ObservedReader
-from cli.research import subject_core, subjects
+from cli.research import subject_core, subjects, subjects_b4
 from cli.validation import ValidationError, max_drawdown, sharpe
 from tests.research_b2_fixtures import (
     _ARM_A_BAR_FLAGS,
@@ -74,9 +74,9 @@ def test_the_b4_sol_pair_declares_the_4h_grid_the_specs_keys_and_seeds_and_the_t
         _B4_SOL_SPEC,
         (42, 7, 1234),
     )
-    assert trial.build is subjects._build_b4_sol_noborrow_rolling and trial.metric_keys == _B4_SOL_METRIC_KEYS
-    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects._b4_ratio_legs_verdict, _B4_SOL_NO_VERDICT, None)
-    assert (trial.family, trial.n_trials) == ("B4", 2) == ("B4", subjects._B4_SOL_N_TRIALS)
+    assert trial.build is subjects_b4._build_b4_sol_noborrow_rolling and trial.metric_keys == _B4_SOL_METRIC_KEYS
+    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects_b4._b4_ratio_legs_verdict, _B4_SOL_NO_VERDICT, None)
+    assert (trial.family, trial.n_trials) == ("B4", 2) == ("B4", subjects_b4._B4_SOL_N_TRIALS)
     assert (preflight.name, preflight.intervals, preflight.assets, preflight.spec, preflight.seeds) == (
         f"{name}-preflight",
         (240,),
@@ -84,10 +84,10 @@ def test_the_b4_sol_pair_declares_the_4h_grid_the_specs_keys_and_seeds_and_the_t
         _B4_SOL_SPEC,
         (42,),
     )
-    assert preflight.build is subjects._build_b4_sol_noborrow_rolling_preflight
+    assert preflight.build is subjects_b4._build_b4_sol_noborrow_rolling_preflight
     assert preflight.metric_keys == _B4_SOL_PREFLIGHT_KEYS
     assert (preflight.verdict, preflight.no_verdict, preflight.incumbent, preflight.family, preflight.n_trials) == (None,) * 5
-    assert subjects._B4_SOL_SEEN_TO == _B4_SOL_SEEN_TO
+    assert subjects_b4._B4_SOL_SEEN_TO == _B4_SOL_SEEN_TO
 
 
 # Adopting on every key the rule reads, the full window's and the unseen months' head-to-heads against it, so a rule reading
@@ -144,7 +144,7 @@ def test_the_b4_sol_reads_map_sol_btcs_closes_onto_a_frozen_union_and_read_no_ot
     closes = dict(zip(sol["ts"].to_list(), sol["close"].to_list()))
     reader = ObservedReader(root)
 
-    h4_ts, h4_prices, ratios = subjects._b4_sol_reads(name, reader, "ohlc-test", None, None, False)
+    h4_ts, h4_prices, ratios = subjects_b4._b4_sol_reads(name, reader, "ohlc-test", None, None, False)
 
     assert h4_ts == union and set(h4_prices) == set(_B2_ASSETS)
     assert ratios == {"SOL/BTC": [closes.get(t) for t in union]}
@@ -205,7 +205,7 @@ def test_the_b4_sol_reads_read_the_rolling_set_as_of_the_day_across_its_holes_an
     union = sorted(set().union(*(by_ts[p] for p in _EUR_PAIRS)))
     reader = ObservedReader(root)
 
-    h4_ts, h4_prices, ratios = subjects._b4_sol_reads(name, reader, "ohlc-rolling", None, "2026-10-03", True)
+    h4_ts, h4_prices, ratios = subjects_b4._b4_sol_reads(name, reader, "ohlc-rolling", None, "2026-10-03", True)
 
     assert h4_ts == union and h4_prices == {a: [by_ts[f"{a}/EUR"].get(t) for t in union] for a in _B2_ASSETS}
     assert ratios == {"SOL/BTC": [by_ts["SOL/BTC"].get(t) for t in union]}
@@ -221,7 +221,7 @@ def test_the_b4_sol_arms_agree_bit_for_bit_until_sol_btc_takes_weight(monkeypatc
     n = len(h4_ts) - 1
     ensembles = _recording(monkeypatch, "_b4_ensemble", lambda arguments, result: result)
 
-    inputs = subjects._b4_sol_inputs(subjects._B4Reads(h4_ts, h4_prices, {"SOL/BTC": ratios["SOL/BTC"]}))
+    inputs = subjects_b4._b4_sol_inputs(subjects_b4._B4Reads(h4_ts, h4_prices, {"SOL/BTC": ratios["SOL/BTC"]}))
 
     (_, raw_a), (_, raw_b) = ensembles
     start = inputs.first_weight["SOL/BTC"]
@@ -239,7 +239,7 @@ def test_the_b4_sol_inputs_hold_sol_btc_to_the_books_own_btc_and_cost_it_on_its_
     # SOL/BTC outweighs the book's BTC at some stamps of this union, so its book held to the BTC differs from it carried.
     assert own["no_borrow"][0] != own["carried"][0]
 
-    inputs = subjects._b4_sol_inputs(subjects._B4Reads(h4_ts, h4_prices, {"SOL/BTC": ratios["SOL/BTC"]}))
+    inputs = subjects_b4._b4_sol_inputs(subjects_b4._B4Reads(h4_ts, h4_prices, {"SOL/BTC": ratios["SOL/BTC"]}))
 
     assert (inputs.h4_ts, inputs.h4_prices, inputs.close) == (h4_ts, h4_prices, [t + timedelta(hours=4) for t in h4_ts[:-1]])
     assert inputs.first_weight == {"SOL/BTC": own["first"]}
@@ -317,7 +317,7 @@ def test_the_b4_sol_trial_reads_each_metric_from_its_own_call(monkeypatch, name)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
     heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
-    metrics = subjects._b4_sol_metrics(inputs, n_trials=2)
+    metrics = subjects_b4._b4_sol_metrics(inputs, n_trials=2)
 
     bench = _fake_benchmark(inputs.h4_prices, cost_per_side=0.006)
     common = {"n_trials": 2, "var_trials": 0.0, "benchmark_net_returns": bench, "decisive_start": 1380, "n_resamples": 2000}
@@ -397,7 +397,7 @@ def test_the_b4_sol_preflight_reads_arm_a_over_both_spans_and_the_engagement_and
     costed = _recording(monkeypatch, "_b4_net", lambda arguments, result: result)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
 
-    metrics = subjects._b4_sol_preflight_metrics(inputs, n_trials=2)
+    metrics = subjects_b4._b4_sol_preflight_metrics(inputs, n_trials=2)
 
     bench = _fake_benchmark(inputs.h4_prices, cost_per_side=0.006)
     ((arguments, bar),) = bars
@@ -430,9 +430,9 @@ def test_the_b4_sol_trial_refuses_fewer_than_2_returns_from_the_first_weight_or_
     heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
     with pytest.raises(ValidationError) as from_first_weight:
-        subjects._b4_sol_metrics(built._replace(first_weight={"SOL/BTC": n - 1}), n_trials=2)
+        subjects_b4._b4_sol_metrics(built._replace(first_weight={"SOL/BTC": n - 1}), n_trials=2)
     with pytest.raises(ValidationError) as unseen:
-        subjects._b4_sol_metrics(_b4_sol_built_inputs(1_458), n_trials=2)
+        subjects_b4._b4_sol_metrics(_b4_sol_built_inputs(1_458), n_trials=2)
 
     assert (
         str(from_first_weight.value)
@@ -446,8 +446,8 @@ def test_the_b4_sol_trial_refuses_fewer_than_2_returns_from_the_first_weight_or_
     _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
     _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
     admitted = [
-        subjects._b4_sol_metrics(built._replace(first_weight={"SOL/BTC": n - 2}), n_trials=2)["primary_returns"],
-        subjects._b4_sol_metrics(_b4_sol_built_inputs(1_459), n_trials=2)["unseen_returns"],
+        subjects_b4._b4_sol_metrics(built._replace(first_weight={"SOL/BTC": n - 2}), n_trials=2)["primary_returns"],
+        subjects_b4._b4_sol_metrics(_b4_sol_built_inputs(1_459), n_trials=2)["unseen_returns"],
     ]
     assert admitted == [2, 2]
 

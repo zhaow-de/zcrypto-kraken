@@ -16,7 +16,7 @@ from cli.__main__ import app
 from cli.alpha.b1 import book_turnover
 from cli.alpha.b2 import net_of_cost, per_year_positions_differ
 from cli.alpha.b4 import per_year_counts, per_year_means, per_year_sums
-from cli.research import subject_core, subjects
+from cli.research import subject_core, subjects, subjects_b4
 from cli.validation import ValidationError, max_drawdown, sharpe
 from tests.research_b2_fixtures import _B2_ASSETS, _fake_benchmark, _fake_head_to_head, _fake_kill_bar, _patching, _recording
 from tests.research_family_fixtures import _B4_LEG_SPEC_KEYS, _B4_LEGS, _b4_built_inputs, _b4_leg_short_reads, _b4_own_leg_books
@@ -40,7 +40,7 @@ def test_the_b4_leg_reading_declares_the_4h_grid_its_keys_and_no_rule(name):
         _B4_LEG_SPEC,
         (42,),
     )
-    assert reading.build is subjects._build_b4_leg_reading and reading.metric_keys == _B4_LEG_SPEC_KEYS
+    assert reading.build is subjects_b4._build_b4_leg_reading and reading.metric_keys == _B4_LEG_SPEC_KEYS
     assert (reading.verdict, reading.no_verdict, reading.incumbent, reading.family, reading.n_trials) == (None,) * 5
 
 
@@ -52,10 +52,10 @@ def test_the_b4_leg_inputs_hold_trial_58s_books_and_each_legs_two_beside_them(mo
     # borrow-free book differs from it.
     assert all(any(p != 0 for p in own[leg]["carried"][0][leg]) for leg in _B4_LEGS)
     assert all(own[leg]["no_borrow"][0] != own[leg]["carried"][0] for leg in _B4_LEGS)
-    trial = subjects._b4_inputs(subjects._B4Reads(*reads))
+    trial = subjects_b4._b4_inputs(subjects_b4._B4Reads(*reads))
     limited = _recording(monkeypatch, "_b4_limited", lambda arguments, result: result)
 
-    inputs = subjects._b4_leg_inputs(subjects._B4Reads(*reads))
+    inputs = subjects_b4._b4_leg_inputs(subjects_b4._B4Reads(*reads))
 
     assert inputs.trial == trial
     assert inputs.first_weight == {leg: own[leg]["first"] for leg in _B4_LEGS}
@@ -70,7 +70,7 @@ def test_the_b4_leg_inputs_hold_trial_58s_books_and_each_legs_two_beside_them(mo
 
 @pytest.mark.parametrize("name", ["b4-leg-reading"])
 def test_the_b4_leg_books_are_arm_as_before_their_legs_first_weight_and_eth_btcs_are_trial_58s_before_sol_btcs(name):
-    inputs = subjects._b4_leg_inputs(subjects._B4Reads(*_b4_leg_short_reads()))
+    inputs = subjects_b4._b4_leg_inputs(subjects_b4._B4Reads(*_b4_leg_short_reads()))
     trial, n = inputs.trial, len(inputs.trial.close)
     sol = inputs.first_weight["SOL/BTC"]
 
@@ -86,7 +86,7 @@ def test_the_b4_leg_books_are_arm_as_before_their_legs_first_weight_and_eth_btcs
         assert not any(trial_book["SOL/BTC"][:sol])
 
 
-def _b4_leg_built_inputs(n: int = 1_400) -> subjects._B4LegInputs:
+def _b4_leg_built_inputs(n: int = 1_400) -> subjects_b4._B4LegInputs:
     """`_b4_built_inputs`' trial and each leg's two books made by hand, for the metrics alone."""
     trial = _b4_built_inputs(n)
     books, engaged = {}, {}
@@ -100,7 +100,7 @@ def _b4_leg_built_inputs(n: int = 1_400) -> subjects._B4LegInputs:
             for f, funding in enumerate(_B4_FUNDINGS)
         }
     # Each leg's first weight past trial 58's, so a read from the one where the other belongs moves its slice.
-    return subjects._B4LegInputs(trial, {"ETH/BTC": 210, "SOL/BTC": 650}, books, engaged)
+    return subjects_b4._B4LegInputs(trial, {"ETH/BTC": 210, "SOL/BTC": 650}, books, engaged)
 
 
 def _b4_own_leg_net(trial: subject_core._B4Inputs, book: dict) -> list[float]:
@@ -114,7 +114,7 @@ def _b4_own_leg_net(trial: subject_core._B4Inputs, book: dict) -> list[float]:
     return [x - c for x, c in zip(net, carry)]
 
 
-def _b4_own_leg_engagement(inputs: subjects._B4LegInputs) -> dict:
+def _b4_own_leg_engagement(inputs: subjects_b4._B4LegInputs) -> dict:
     trial, close, n = inputs.trial, inputs.trial.close, len(inputs.trial.close)
     keys = ("held_per_year", "positions_differ_per_year", "turnover", "shortfall_stamps_per_year", "shortfall_mean_per_year")
     out = {key: {leg: {} for leg in _B4_LEGS} for key in (*keys, "carry_per_year", "limit_engaged")}
@@ -160,7 +160,7 @@ def test_the_b4_leg_engagement_counts_each_books_holding_shortfall_carry_and_lim
     assert all(own["held_per_year"][leg][f] != own["positions_differ_per_year"][leg][f] for leg in _B4_LEGS for f in _B4_FUNDINGS)
     assert all(v > 0 for v in own["context_carry_by_leg"].values())
 
-    assert subjects._b4_leg_engagement(inputs) == own
+    assert subjects_b4._b4_leg_engagement(inputs) == own
 
 
 @pytest.mark.parametrize("name", ["b4-leg-reading"])
@@ -186,7 +186,7 @@ def test_the_b4_leg_reading_reads_each_cell_and_each_cost_layer_from_its_own_cal
     _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
     heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
-    metrics = subjects._b4_leg_metrics(inputs)
+    metrics = subjects_b4._b4_leg_metrics(inputs)
 
     reads = {"mean_block": 30, "seed": 42, "n_resamples": 2000}
     calls = []
@@ -244,9 +244,9 @@ def test_the_b4_leg_readings_cost_layers_take_trial_58s_head_to_head_apart_into_
     start = min(trial.first_weight.values())
     _patching(monkeypatch, "a1_kill_bar", _fake_kill_bar)
     _patching(monkeypatch, "benchmark_4h_net_of_cost", _fake_benchmark)
-    trial_58 = subjects._b4_metrics(trial, n_trials=1)
+    trial_58 = subjects_b4._b4_metrics(trial, n_trials=1)
 
-    metrics = subjects._b4_leg_metrics(inputs)
+    metrics = subjects_b4._b4_leg_metrics(inputs)
 
     def traded(book: dict) -> list[float]:
         return [0.006 * sum(abs(v[k] - (v[k - 1] if k else 0.0)) for v in book.values()) for k in range(n)]
@@ -270,12 +270,12 @@ def test_the_b4_leg_reading_refuses_fewer_than_2_returns_from_a_legs_first_weigh
     heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
     with pytest.raises(ValidationError) as refused:
-        subjects._b4_leg_metrics(inputs)
+        subjects_b4._b4_leg_metrics(inputs)
 
     assert str(refused.value) == "1 of its return indices follow SOL/BTC's first weight, and the head-to-head from it needs 2"
     assert heads == []
     _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
-    admitted = subjects._b4_leg_metrics(built._replace(first_weight={"ETH/BTC": 200, "SOL/BTC": n - 2}))
+    admitted = subjects_b4._b4_leg_metrics(built._replace(first_weight={"ETH/BTC": 200, "SOL/BTC": n - 2}))
     assert admitted["primary_returns"]["SOL/BTC"] == 2
 
 

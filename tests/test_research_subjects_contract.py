@@ -7,9 +7,9 @@ Its tests reach `cli/alpha/__init__.py`, `cli/alpha/b1.py`, `cli/alpha/b1_exit.p
 `cli/benchmark/errors.py`, `cli/data/__init__.py`, `cli/derivatives/funding.py`, `cli/features/__init__.py`,
 `cli/features/errors.py`, `cli/ohlc/dataset.py`, `cli/portfolio/errors.py`, `cli/registry/attempts.py`,
 `cli/research/command.py`, `cli/research/subject_core.py`, `cli/research/subjects_b1.py`, `cli/research/subjects_b2.py`,
-`cli/research/subjects_b3.py`, `cli/research/subjects_c3.py`, `cli/research/subjects_p1.py`,
-`cli/research/subjects_r1.py`, `cli/research/subjects_s1.py`, `cli/risk/errors.py`, `cli/validation/dsr.py` and
-`tests/rolling_fixtures.py` through the research fixtures modules; each is named here so
+`cli/research/subjects_b3.py`, `cli/research/subjects_b4.py`, `cli/research/subjects_c3.py`,
+`cli/research/subjects_p1.py`, `cli/research/subjects_r1.py`, `cli/research/subjects_s1.py`, `cli/risk/errors.py`,
+`cli/validation/dsr.py` and `tests/rolling_fixtures.py` through the research fixtures modules; each is named here so
 `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
