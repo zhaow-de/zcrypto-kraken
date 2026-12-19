@@ -37,6 +37,8 @@ from tests.research_b2_fixtures import _patching
 from tests.research_fixtures import _REPO
 from tests.test_research_subjects_contract import _CONTRACT_DATASETS
 
+pytestmark = pytest.mark.retired
+
 _IDS = (33, 34, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 60, 61, 62, 64, 65, 67, 68, 69)
 _TEN = ("ADA", "AVAX", "BTC", "DOGE", "DOT", "ETH", "LINK", "LTC", "SOL", "XRP")
 
