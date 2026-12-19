@@ -14,7 +14,7 @@ import pytest
 from cli.__main__ import app
 from cli.alpha.b2 import B2Config
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subjects, subjects_b2
 from tests.research_b2_fixtures import (
     _B2_ASSETS,
     _B2_LIQ_Z3,
@@ -48,8 +48,8 @@ def test_the_b2_liq_z3_pair_declares_the_4h_grid_the_specs_keys_and_seeds_and_th
         _B2_LIQ_Z3_SPEC,
         (42, 7, 1234),
     )
-    assert trial.build is getattr(subjects, builder) and trial.metric_keys == _overlay_metric_keys(signal_key)
-    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects._b2_overlay_verdict, _B2_OVERLAY_NO_VERDICT, None)
+    assert trial.build is getattr(subjects_b2, builder) and trial.metric_keys == _overlay_metric_keys(signal_key)
+    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects_b2._b2_overlay_verdict, _B2_OVERLAY_NO_VERDICT, None)
     assert (trial.family, trial.n_trials) == ("B2", count)
     assert (preflight.name, preflight.intervals, preflight.assets, preflight.spec, preflight.seeds) == (
         f"{name}-preflight",
@@ -58,7 +58,7 @@ def test_the_b2_liq_z3_pair_declares_the_4h_grid_the_specs_keys_and_seeds_and_th
         _B2_LIQ_Z3_SPEC,
         (42,),
     )
-    assert preflight.build is getattr(subjects, f"{builder}_preflight")
+    assert preflight.build is getattr(subjects_b2, f"{builder}_preflight")
     assert preflight.metric_keys == _overlay_preflight_keys(signal_key)
     assert (preflight.verdict, preflight.no_verdict, preflight.incumbent, preflight.family, preflight.n_trials) == (None,) * 5
 
@@ -67,14 +67,14 @@ def test_the_b2_liq_z3_pair_declares_the_4h_grid_the_specs_keys_and_seeds_and_th
 def test_each_b2_liq_z3_subject_builds_on_the_specs_signal_threshold_and_count(monkeypatch, name):
     trial = name.removesuffix("-preflight")
     signal_key, threshold, count = _B2_LIQ_Z3[trial]
-    compute = subjects._b2_overlay_metrics if name == trial else subjects._b2_overlay_preflight_metrics
+    compute = subjects_b2._b2_overlay_metrics if name == trial else subjects_b2._b2_overlay_preflight_metrics
     builds = []
     _patching(monkeypatch, "_b2_overlay_build", lambda *arguments: builds.append(arguments) or {})
     reader, window = object(), ("2024-01-01", "2024-06-30")
 
     subjects.SUBJECTS[name].build(reader, "ohlc-test", window, as_of="2026-10-03", accept_holes=True)
 
-    instrument = (name, signal_key, subjects._b2_liq_signal, threshold, compute, count)
+    instrument = (name, signal_key, subjects_b2._b2_liq_signal, threshold, compute, count)
     assert builds == [(*instrument, reader, "ohlc-test", window, "2026-10-03", True)]
     assert type(builds[0][3]) is float
 

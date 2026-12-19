@@ -12,7 +12,7 @@ import pytest
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subject_core, subjects
+from cli.research import subject_core, subjects_b2
 from tests.skip_gates import nothing_found_under
 
 pytestmark = pytest.mark.data
@@ -125,7 +125,7 @@ def per_asset(cells: dict) -> dict:
 
 def reading_inputs():
     reader = ObservedReader(_DATA_ROOT)
-    return reader, subjects._b2_reading_inputs("b2-signal-reading", reader, "ohlc-full", None, False)
+    return reader, subjects_b2._b2_reading_inputs("b2-signal-reading", reader, "ohlc-full", None, False)
 
 
 @pytest.mark.skipif(
@@ -148,4 +148,4 @@ def test_the_signal_readings_inputs_reproduce_the_measured_basis():
         assert inputs.close[index] == first, key
     assert tuple(sum(p > 0 for p in inputs.arm_a[a]) for a in subject_core._ASSETS) == ARM_A_LONG
     assert tuple(sum(p == 0 for p in inputs.arm_a[a]) for a in subject_core._ASSETS) == ARM_A_FLAT
-    assert subjects._b2_reading_counts(inputs) == {"events_per_asset": per_asset(EVENTS), "others_per_asset": per_asset(OTHERS)}
+    assert subjects_b2._b2_reading_counts(inputs) == {"events_per_asset": per_asset(EVENTS), "others_per_asset": per_asset(OTHERS)}

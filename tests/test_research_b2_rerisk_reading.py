@@ -15,7 +15,7 @@ from cli.__main__ import app
 from cli.alpha import A2Config, a2_book_returns
 from cli.alpha.a1 import _inverse_vol_weights
 from cli.portfolio.crossfreq_system import _ffill_btc
-from cli.research import subjects
+from cli.research import subjects, subjects_b2
 from tests.research_b2_fixtures import (
     _B2_ASSETS,
     _B2_READING_2_SIGNAL_KEYS,
@@ -35,7 +35,7 @@ pytestmark = pytest.mark.retired
 @pytest.mark.retired
 def test_the_rerisk_readings_inputs_are_the_overlays_union_and_arm_a_its_full_long_size_and_each_signal_by_its_reader(monkeypatch):
     calls = []
-    overlay = subjects._B2OverlayInputs(["ts"], {"BTC": [1.0]}, ["close"], {"BTC": [0.0]}, {"BTC": [-3.0]}, {"BTC": [0.5]}, 2.0)
+    overlay = subjects_b2._B2OverlayInputs(["ts"], {"BTC": [1.0]}, ["close"], {"BTC": [0.0]}, {"BTC": [-3.0]}, {"BTC": [0.5]}, 2.0)
     _patching(monkeypatch, "_b2_overlay_inputs", lambda *arguments: calls.append(arguments) or overlay)
     _patching(monkeypatch, "_b2_full_long", lambda h4_prices: calls.append(("_b2_full_long", h4_prices)) or "full long")
     ratios = {key: f"ratio {key}" for key in _B2_READING_2_SIGNAL_KEYS[2:6]}
@@ -46,15 +46,17 @@ def test_the_rerisk_readings_inputs_are_the_overlays_union_and_arm_a_its_full_lo
         _patching(monkeypatch, name, lambda reader, h4_ts, name=name, out=out: calls.append((name, reader, h4_ts)) or out)
     reader, window = object(), ("2024-01-01", "2024-06-30")
 
-    inputs = subjects._b2_rerisk_inputs("b2-rerisk-reading", reader, "ohlc-test", window, True)
+    inputs = subjects_b2._b2_rerisk_inputs("b2-rerisk-reading", reader, "ohlc-test", window, True)
 
     assert calls == [
-        ("b2-rerisk-reading", subjects._b2_funding_signal, 2.0, reader, "ohlc-test", window, True),
+        ("b2-rerisk-reading", subjects_b2._b2_funding_signal, 2.0, reader, "ohlc-test", window, True),
         ("_b2_full_long", overlay.h4_prices),
         *((name, reader, ["ts"]) for name in readers),
     ]
     signals = dict(zip(_B2_RERISK_SIGNAL_KEYS[:6], (overlay.signal, *singles))) | ratios | sides
-    assert inputs == subjects._B2ReriskInputs(overlay.h4_ts, overlay.h4_prices, overlay.close, overlay.arm_a, "full long", signals)
+    assert inputs == subjects_b2._B2ReriskInputs(
+        overlay.h4_ts, overlay.h4_prices, overlay.close, overlay.arm_a, "full long", signals
+    )
     assert list(inputs.signals) == list(_B2_RERISK_SIGNAL_KEYS)
 
 
@@ -69,7 +71,7 @@ def test_the_rerisk_readings_full_long_size_is_the_reentries_own_over_rebuilt_bo
     prices["SOL"][:60] = [None] * 60
     sizes = _recording(monkeypatch, "full_long_sizes", lambda arguments, result: result)
 
-    full_long = subjects._b2_full_long(prices)
+    full_long = subjects_b2._b2_full_long(prices)
 
     fed = _ffill_btc(prices)
     levels = [
@@ -106,7 +108,7 @@ _RERISK_SIGNAL = [2.5, -2.5, 2.0, 3.0, -3.0, 2.5, None, -2.0, None, 2.5]
     ],
 )
 def test_a_rerisk_flag_is_an_event_past_its_tail_below_full_long_another_read_close_below_it_and_none_elsewhere(tail, expected):
-    flags = subjects._b2_rerisk_flags({"BTC": _RERISK_SIGNAL}, {"BTC": _RERISK_ARM_A}, {"BTC": _RERISK_FULL_LONG}, tail)
+    flags = subjects_b2._b2_rerisk_flags({"BTC": _RERISK_SIGNAL}, {"BTC": _RERISK_ARM_A}, {"BTC": _RERISK_FULL_LONG}, tail)
 
     assert flags == {"BTC": expected}
 
@@ -116,9 +118,9 @@ def test_the_rerisk_reading_counts_each_assets_events_and_others_below_full_long
     # ETH's full-long size 0.26 leaves it below that size at 1, 2 and 7 alone.
     arm_a, full_long = {"BTC": _RERISK_ARM_A, "ETH": _RERISK_ARM_A}, {"BTC": _RERISK_FULL_LONG, "ETH": [0.26] * 10}
     signal = {"BTC": _RERISK_SIGNAL, "ETH": [2.5, 2.5, 3.0, 0.0, 0.0, 0.0, 0.0, -2.5, 0.0, 0.0]}
-    inputs = subjects._B2ReriskInputs([], {}, [], arm_a, full_long, {"binperp_oi_z30d": signal})
+    inputs = subjects_b2._B2ReriskInputs([], {}, [], arm_a, full_long, {"binperp_oi_z30d": signal})
 
-    counts = subjects._b2_rerisk_counts(inputs)
+    counts = subjects_b2._b2_rerisk_counts(inputs)
 
     assert counts == {
         "events_per_asset": {
@@ -143,7 +145,7 @@ def test_the_rerisk_reading_declares_the_4h_grid_its_keys_and_no_rule():
         _B2_RERISK_SPEC,
         (42,),
     )
-    assert reading.build is subjects._build_b2_rerisk_reading and reading.metric_keys == _B2_RERISK_SPEC_KEYS
+    assert reading.build is subjects_b2._build_b2_rerisk_reading and reading.metric_keys == _B2_RERISK_SPEC_KEYS
     assert (reading.verdict, reading.no_verdict, reading.incumbent, reading.family, reading.n_trials) == (None,) * 5
 
 
@@ -156,7 +158,7 @@ def test_the_rerisk_reading_hands_every_cell_one_shared_draw_and_keys_its_rows(m
         key: {a: [None if k < j else 3.0 * math.sin(k + i + j) for k in range(29)] for i, a in enumerate(_B2_ASSETS)}
         for j, key in enumerate(_B2_RERISK_SIGNAL_KEYS)
     }
-    inputs = subjects._B2ReriskInputs([], prices, ["close"] * 29, arm_a, full_long, signals)
+    inputs = subjects_b2._B2ReriskInputs([], prices, ["close"] * 29, arm_a, full_long, signals)
     draws, calls = [], []
     _patching(monkeypatch, "stationary_bootstrap_blocks", lambda n_obs, **kwargs: draws.append((n_obs, kwargs)) or "draw")
 
@@ -166,14 +168,14 @@ def test_the_rerisk_reading_hands_every_cell_one_shared_draw_and_keys_its_rows(m
 
     _patching(monkeypatch, "event_contrast_blocks", contrast)
 
-    metrics = subjects._b2_rerisk_metrics(inputs)
+    metrics = subjects_b2._b2_rerisk_metrics(inputs)
 
     assert draws == [(29, {"mean_block": 102, "n_resamples": 40_000, "seed": 42})]
-    forwards = subjects._b2_reading_forwards(inputs.h4_prices)
+    forwards = subjects_b2._b2_reading_forwards(inputs.h4_prices)
     cells = [(key, tail) for key in _B2_RERISK_SIGNAL_KEYS for tail in ("above", "below")]
     far = (2.5 / 72, 100 - 2.5 / 72)
     assert calls == [
-        (subjects._b2_rerisk_flags(inputs.signals[key], arm_a, full_long, tail), forwards, "draw", {"far": far})
+        (subjects_b2._b2_rerisk_flags(inputs.signals[key], arm_a, full_long, tail), forwards, "draw", {"far": far})
         for key, tail in cells
     ]
     for call, (key, tail) in enumerate(cells, start=1):
@@ -187,7 +189,7 @@ def test_the_rerisk_reading_hands_every_cell_one_shared_draw_and_keys_its_rows(m
         40_000,
     )
     assert metrics["far_percentiles"] == list(far)
-    counts = subjects._b2_rerisk_counts(inputs)
+    counts = subjects_b2._b2_rerisk_counts(inputs)
     assert (metrics["events_per_asset"], metrics["others_per_asset"]) == (counts["events_per_asset"], counts["others_per_asset"])
 
 

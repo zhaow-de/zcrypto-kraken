@@ -16,7 +16,7 @@ import polars as pl
 from cli.derivatives.funding import PERP_SYMBOLS
 from cli.ohlc.dataset import to_frame, write_parquet
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
-from cli.research import subject_core, subjects, subjects_b1, subjects_c3, subjects_p1, subjects_r1, subjects_s1
+from cli.research import subject_core, subjects, subjects_b1, subjects_b2, subjects_c3, subjects_p1, subjects_r1, subjects_s1
 from tests.research_fixtures import _rows
 
 # Spec 00128 D7's metric keys, pinned as literals for the reason `_COMBINED_METRIC_KEYS` is.
@@ -127,7 +127,7 @@ def _b1_dataset(tmp_path: Path, *, start: datetime = _B1_START, bars: int = _B1_
 
 # Every module a subject is built in: `_patching` and `_recording` reach a name on each of them that binds it, and the
 # contract holds the tuple to `cli/research/subject*.py`.
-SUBJECT_MODULES = (subject_core, subjects, subjects_b1, subjects_c3, subjects_p1, subjects_r1, subjects_s1)
+SUBJECT_MODULES = (subject_core, subjects, subjects_b1, subjects_b2, subjects_c3, subjects_p1, subjects_r1, subjects_s1)
 
 
 def _binding(name: str) -> tuple:

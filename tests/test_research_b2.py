@@ -32,7 +32,7 @@ from cli.features.derivatives import coverage_by_year
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig, _ffill_btc
 from cli.portfolio.record44_legs import benchmark_4h_net_of_cost, calendar_year_slices
 from cli.registry.observed import ObservedReader
-from cli.research import subject_core, subjects
+from cli.research import subject_core, subjects, subjects_b2
 from cli.validation import max_drawdown, sharpe
 from tests.research_b2_fixtures import (
     _ARM_A_BAR_FLAGS,
@@ -65,7 +65,7 @@ def test_the_b2_subject_is_registered_over_the_ten_assets_4h_series():
     assert subject.name == "b2-funding-derisk"
     assert subject.intervals == (240,)
     assert subject.assets == CrossfreqSystemConfig().assets
-    assert subject.build is subjects._build_b2_funding_derisk
+    assert subject.build is subjects_b2._build_b2_funding_derisk
 
 
 @pytest.mark.retired
@@ -110,7 +110,7 @@ _B2_NEVER_ENGAGED = {"engaged_per_year": {"2021": 0, "2022": 0}}
     ],
 )
 def test_the_b2_rule_maps_its_metrics_to_a_verdict_or_a_stop(change, verdict):
-    assert subjects._b2_verdict({**_B2_ADOPTING, **change}) == verdict
+    assert subjects_b2._b2_verdict({**_B2_ADOPTING, **change}) == verdict
 
 
 def _kill_bar_sentinels(cell, *, inverted: bool, arm_a_passes) -> dict:
@@ -148,7 +148,7 @@ def test_the_b2_subject_registers_each_metric_from_its_own_call(tmp_path, monkey
     assert k21 == 551
     window = (str(ts[0]), str(ts[-1]))
 
-    inputs = subjects._b2_inputs(ObservedReader(root), "ohlc-test", window, None, False, subject="b2-funding-derisk")
+    inputs = subjects_b2._b2_inputs(ObservedReader(root), "ohlc-test", window, None, False, subject="b2-funding-derisk")
     assert inputs.h4_ts == ts
     cost = CrossfreqSystemConfig().cost_per_side
     arm_a, scales = inputs.arm_a, inputs.scales
@@ -427,7 +427,7 @@ def test_the_b2_subject_refuses_an_asset_too_thin_in_the_window_naming_the_windo
 @pytest.mark.retired
 def test_the_b2_inputs_scale_each_spiking_asset_from_the_first_close_at_or_after_its_first_spike(tmp_path):
     ts = [_B2_START + timedelta(hours=4 * k) for k in range(_B2_WINDOW_BARS)]
-    inputs = subjects._b2_inputs(
+    inputs = subjects_b2._b2_inputs(
         ObservedReader(_b2_dataset(tmp_path)), "ohlc-test", (str(ts[0]), str(ts[-1])), None, False, subject="b2-funding-derisk"
     )
 

@@ -22,26 +22,6 @@ FROZEN_SUBJECTS = frozenset(
     {
         "record44-crossfreq",
         "record33-combined",
-        "b2-funding-derisk",
-        "b2-arm-a-bar",
-        "b2-funding-derisk-full",
-        "b2-funding-derisk-full-preflight",
-        "b2-oi-derisk",
-        "b2-oi-derisk-preflight",
-        "b2-ratio-derisk",
-        "b2-ratio-derisk-preflight",
-        "b2-liq-derisk",
-        "b2-liq-derisk-preflight",
-        "b2-liq-tape-reading",
-        "b2-liq-reentry",
-        "b2-liq-reentry-preflight",
-        "b2-funding-reentry",
-        "b2-funding-reentry-preflight",
-        "b2-signal-reading",
-        "b2-second-signal-reading",
-        "b2-rerisk-reading",
-        "b2-liq-z3-derisk",
-        "b2-liq-z3-derisk-preflight",
         "b4-ratio-legs",
         "b4-ratio-legs-preflight",
         "b4-leg-reading",
@@ -61,7 +41,7 @@ FROZEN_SUBJECTS = frozenset(
     }
 )
 # Its top-level statements, imports and the module docstring out, at the freeze: a move out lowers it, nothing raises it.
-CEILING = 232
+CEILING = 108
 
 
 def _tree(path: Path) -> ast.Module:

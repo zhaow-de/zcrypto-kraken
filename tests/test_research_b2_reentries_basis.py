@@ -14,7 +14,7 @@ from cli.features.derivatives import coverage_by_year
 from cli.registry.observed import ObservedReader
 from cli.registry.record import compute_hash
 from cli.research import command as research_command
-from cli.research import subject_core, subjects
+from cli.research import subject_core, subjects, subjects_b2
 from tests.skip_gates import nothing_found_under
 
 pytestmark = pytest.mark.data
@@ -75,8 +75,8 @@ ENGAGED_PER_YEAR = {
 TURNOVER_B = {"b2-liq-reentry": 172.92, "b2-funding-reentry": 264.50}
 SIGNAL_KEY = {"b2-liq-reentry": "binperp_liq_long_z30d", "b2-funding-reentry": "binperp_funding_z30d"}
 _TRIGGERS = {
-    "b2-liq-reentry": (subjects._b2_liq_signal, operator.gt, 1),
-    "b2-funding-reentry": (subjects._b2_funding_signal, operator.lt, 6),
+    "b2-liq-reentry": (subjects_b2._b2_liq_signal, operator.gt, 1),
+    "b2-funding-reentry": (subjects_b2._b2_funding_signal, operator.lt, 6),
 }
 
 
@@ -84,7 +84,7 @@ def reentry_inputs(name: str):
     """A re-entry's inputs half over the real sets, with the reader that read them."""
     read_signal, fire, hold = _TRIGGERS[name]
     reader = ObservedReader(_DATA_ROOT)
-    return reader, subjects._b2_reentry_inputs(name, read_signal, fire, hold, THRESHOLD[name], reader, "ohlc-full", None, False)
+    return reader, subjects_b2._b2_reentry_inputs(name, read_signal, fire, hold, THRESHOLD[name], reader, "ohlc-full", None, False)
 
 
 def coverage(inputs) -> dict[str, dict[str, list[int]]]:
@@ -133,7 +133,7 @@ def _check(name: str) -> None:
         )
         == 30_632
     )
-    assert subjects._b2_reentry_engagement(inputs, SIGNAL_KEY[name]) == {
+    assert subjects_b2._b2_reentry_engagement(inputs, SIGNAL_KEY[name]) == {
         "engaged_per_asset": ENGAGED_PER_ASSET[name],
         "engaged_per_year": ENGAGED_PER_YEAR[name],
         f"{SIGNAL_KEY[name]}_coverage": coverage(inputs),

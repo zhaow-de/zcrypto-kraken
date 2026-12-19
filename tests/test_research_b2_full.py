@@ -20,7 +20,7 @@ from cli.features.derivatives import coverage_by_year
 from cli.portfolio.crossfreq_system import _ffill_btc
 from cli.portfolio.record44_legs import calendar_year_slices
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subjects, subjects_b2
 from cli.validation import max_drawdown, sharpe
 from tests.research_b2_fixtures import (
     _ARM_A_BAR_FLAGS,
@@ -63,9 +63,9 @@ def test_the_b2_full_subjects_declare_the_4h_grid_the_specs_keys_and_seeds_and_t
         _B2_FULL_SPEC,
         (42, 7, 1234),
     )
-    assert trial.build is subjects._build_b2_funding_derisk_full and trial.metric_keys == _B2_METRIC_KEYS
-    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects._b2_verdict, _B2_FULL_NO_VERDICT, None)
-    assert (trial.family, trial.n_trials) == ("B2", 1) == ("B2", subjects._B2_FULL_N_TRIALS)
+    assert trial.build is subjects_b2._build_b2_funding_derisk_full and trial.metric_keys == _B2_METRIC_KEYS
+    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects_b2._b2_verdict, _B2_FULL_NO_VERDICT, None)
+    assert (trial.family, trial.n_trials) == ("B2", 1) == ("B2", subjects_b2._B2_FULL_N_TRIALS)
     assert (preflight.name, preflight.intervals, preflight.assets, preflight.spec, preflight.seeds) == (
         "b2-funding-derisk-full-preflight",
         (240,),
@@ -73,7 +73,7 @@ def test_the_b2_full_subjects_declare_the_4h_grid_the_specs_keys_and_seeds_and_t
         _B2_FULL_SPEC,
         (42,),
     )
-    assert preflight.build is subjects._build_b2_funding_derisk_full_preflight
+    assert preflight.build is subjects_b2._build_b2_funding_derisk_full_preflight
     assert preflight.metric_keys == _B2_FULL_PREFLIGHT_KEYS
     assert (preflight.verdict, preflight.no_verdict, preflight.incumbent, preflight.family, preflight.n_trials) == (None,) * 5
 
@@ -125,7 +125,7 @@ def test_the_b2_full_rule_maps_spec_00128s_matrix_to_a_verdict_or_a_stop(change,
 
 @pytest.mark.retired
 def test_the_b2_full_metrics_are_b2_metrics_on_calendar_year_slices_at_one_trial_2020_kept(tmp_path, monkeypatch):
-    inputs = subjects._b2_inputs(
+    inputs = subjects_b2._b2_inputs(
         ObservedReader(_b2_dataset(tmp_path)), "ohlc-test", None, None, False, subject="b2-funding-derisk-full"
     )
     n = len(inputs.close)
@@ -137,7 +137,7 @@ def test_the_b2_full_metrics_are_b2_metrics_on_calendar_year_slices_at_one_trial
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
     head_to_heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
-    full = subjects._b2_full_metrics(inputs)
+    full = subjects_b2._b2_full_metrics(inputs)
 
     assert set(full) == _B2_METRIC_KEYS
     assert sorted((arguments["mean_block"], arguments["seed"]) for arguments, _ in bars) == sorted([*_B2_GRID, (30, 42)])
@@ -153,13 +153,13 @@ def test_the_b2_full_metrics_are_b2_metrics_on_calendar_year_slices_at_one_trial
     # Spec 00128's metrics, `_b2_slices` read as the stub years alone and at the full subject's count: `_b2_full_metrics`
     # must not call `_b2_slices`.
     _patching(monkeypatch, "_b2_slices", calendar_year_slices)
-    _patching(monkeypatch, "_B2_N_TRIALS", subjects._B2_FULL_N_TRIALS)
-    assert subjects._b2_metrics(inputs) == full
+    _patching(monkeypatch, "_B2_N_TRIALS", subjects_b2._B2_FULL_N_TRIALS)
+    assert subjects_b2._b2_metrics(inputs) == full
 
 
 @pytest.mark.retired
 def test_where_no_z_score_is_defined_the_b2_full_subjects_arm_b_is_arm_a_bit_for_bit(tmp_path, monkeypatch):
-    inputs = subjects._b2_inputs(
+    inputs = subjects_b2._b2_inputs(
         ObservedReader(_b2_dataset(tmp_path)), "ohlc-test", None, None, False, subject="b2-funding-derisk-full"
     )
     dark = {a: [None] * len(inputs.close) for a in _B2_ASSETS}
@@ -169,7 +169,7 @@ def test_where_no_z_score_is_defined_the_b2_full_subjects_arm_b_is_arm_a_bit_for
     _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
     head_to_heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
-    full = subjects._b2_full_metrics(inputs)
+    full = subjects_b2._b2_full_metrics(inputs)
 
     assert [arguments["book_net_of_cost"] == arguments["benchmark_net_of_cost"] for arguments, _ in head_to_heads] == [True] * 2
     assert (full["stamps_positions_differ"], full["turnover_b"], full["max_drawdown"], full["max_drawdown_reduction_pct"]) == (

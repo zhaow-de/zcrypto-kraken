@@ -30,7 +30,7 @@ from cli.features.derivatives import coverage_by_year
 from cli.portfolio.crossfreq_system import _ffill_btc
 from cli.portfolio.record44_legs import calendar_year_slices
 from cli.registry.observed import ObservedReader
-from cli.research import subjects
+from cli.research import subjects, subjects_b2
 from cli.validation import ValidationError, max_drawdown, sharpe
 from tests.research_b2_fixtures import (
     _ARM_A_BAR_FLAGS,
@@ -60,12 +60,12 @@ _B2_REENTRY_SPEC = "docs/specs/00139-b2-reentries-design.md"
 
 
 def _reentry_signal(name: str):
-    return {"b2-liq-reentry": subjects._b2_liq_signal, "b2-funding-reentry": subjects._b2_funding_signal}[name]
+    return {"b2-liq-reentry": subjects_b2._b2_liq_signal, "b2-funding-reentry": subjects_b2._b2_funding_signal}[name]
 
 
 def _reentry_inputs(name: str, root: Path):
     _, threshold, fire, hold, _ = _B2_REENTRIES[name]
-    return subjects._b2_reentry_inputs(
+    return subjects_b2._b2_reentry_inputs(
         name, _reentry_signal(name), fire, hold, threshold, ObservedReader(root), "ohlc-test", None, False
     )
 
@@ -82,11 +82,11 @@ def test_each_b2_reentry_pair_declares_the_4h_grid_the_specs_keys_and_seeds_and_
         _B2_REENTRY_SPEC,
         (42, 7, 1234),
     )
-    assert trial.build is getattr(subjects, builder) and trial.metric_keys == _overlay_metric_keys(signal_key)
-    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects._b2_reentry_verdict, _B2_OVERLAY_NO_VERDICT, None)
+    assert trial.build is getattr(subjects_b2, builder) and trial.metric_keys == _overlay_metric_keys(signal_key)
+    assert (trial.verdict, trial.no_verdict, trial.incumbent) == (subjects_b2._b2_reentry_verdict, _B2_OVERLAY_NO_VERDICT, None)
     assert (trial.family, trial.n_trials) == ("B2", count)
     assert (preflight.intervals, preflight.assets, preflight.spec, preflight.seeds) == ((240,), _B2_ASSETS, _B2_REENTRY_SPEC, (42,))
-    assert preflight.build is getattr(subjects, f"{builder}_preflight")
+    assert preflight.build is getattr(subjects_b2, f"{builder}_preflight")
     assert preflight.metric_keys == _overlay_preflight_keys(signal_key)
     assert (preflight.verdict, preflight.no_verdict, preflight.incumbent, preflight.family, preflight.n_trials) == (None,) * 5
 
@@ -95,7 +95,7 @@ def test_each_b2_reentry_pair_declares_the_4h_grid_the_specs_keys_and_seeds_and_
 def test_each_b2_reentry_subject_builds_on_the_specs_signal_comparison_hold_threshold_and_count(monkeypatch, name):
     trial = name.removesuffix("-preflight")
     signal_key, threshold, fire, hold, count = _B2_REENTRIES[trial]
-    compute = subjects._b2_reentry_metrics if name == trial else subjects._b2_reentry_preflight_metrics
+    compute = subjects_b2._b2_reentry_metrics if name == trial else subjects_b2._b2_reentry_preflight_metrics
     builds = []
     _patching(monkeypatch, "_b2_reentry_build", lambda *arguments: builds.append(arguments) or {})
     reader, window = object(), ("2024-01-01", "2024-06-30")
@@ -153,7 +153,7 @@ _B2_REENTRY_ADOPTING = {
     ],
 )
 def test_the_b2_reentry_rule_maps_the_matrix_to_a_verdict_or_a_stop(change, verdict):
-    assert subjects._b2_reentry_verdict({**_B2_REENTRY_ADOPTING, **change}) == verdict
+    assert subjects_b2._b2_reentry_verdict({**_B2_REENTRY_ADOPTING, **change}) == verdict
 
 
 @pytest.mark.parametrize("name", sorted(_B2_REENTRIES))
@@ -165,7 +165,7 @@ def test_a_b2_reentrys_inputs_add_the_full_long_size_where_arm_a_is_flat_and_its
 
     inputs = _reentry_inputs(name, root)
 
-    overlay = subjects._b2_overlay_inputs(name, _reentry_signal(name), 2.5, ObservedReader(root), "ohlc-test", None, False)
+    overlay = subjects_b2._b2_overlay_inputs(name, _reentry_signal(name), 2.5, ObservedReader(root), "ohlc-test", None, False)
     assert (inputs.h4_ts, inputs.close, inputs.arm_a, inputs.signal) == (
         overlay.h4_ts,
         overlay.close,
@@ -201,7 +201,7 @@ def test_a_b2_reentrys_inputs_add_the_full_long_size_where_arm_a_is_flat_and_its
 def test_a_b2_reentrys_metrics_are_the_overlays_with_its_positions_its_start_and_its_engagement(tmp_path, monkeypatch, name):
     signal_key, threshold, _, _, count = _B2_REENTRIES[name]
     inputs = _reentry_inputs(name, _b2_reentry_dataset(tmp_path))
-    start = subjects._b2_reentry_start(inputs)
+    start = subjects_b2._b2_reentry_start(inputs)
     k21 = next(k for k, t in enumerate(inputs.close) if t >= datetime(2021, 1, 1, tzinfo=UTC))
     defined = next(k for k in range(len(inputs.close)) if all(inputs.signal[a][k] is not None for a in _B2_ASSETS))
     assert start == max(defined, k21) and 0 < start < len(inputs.close) - 2
@@ -210,16 +210,16 @@ def test_a_b2_reentrys_metrics_are_the_overlays_with_its_positions_its_start_and
     _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
     bars = _recording(monkeypatch, "a1_kill_bar", lambda arguments, result: result)
 
-    metrics = subjects._b2_reentry_metrics(inputs, signal_key=signal_key, n_trials=count)
+    metrics = subjects_b2._b2_reentry_metrics(inputs, signal_key=signal_key, n_trials=count)
 
     assert set(metrics) == _overlay_metric_keys(signal_key) and {arguments["n_trials"] for arguments, _ in bars} == {count}
     # The overlays' metrics over the same arm A and signal, their arm B, start and engagement the re-entry's:
     # `_b2_overlay_metrics`' own test proves that body.
-    overlay = subjects._B2OverlayInputs(inputs.h4_ts, inputs.h4_prices, inputs.close, inputs.arm_a, inputs.signal, {}, threshold)
+    overlay = subjects_b2._B2OverlayInputs(inputs.h4_ts, inputs.h4_prices, inputs.close, inputs.arm_a, inputs.signal, {}, threshold)
     _patching(monkeypatch, "scale_positions", lambda positions, scales: inputs.arm_b)
     _patching(monkeypatch, "_b2_overlay_start", lambda _: start)
-    _patching(monkeypatch, "_b2_overlay_engagement", lambda _, key: subjects._b2_reentry_engagement(inputs, key))
-    assert subjects._b2_overlay_metrics(overlay, signal_key=signal_key, n_trials=count) == metrics
+    _patching(monkeypatch, "_b2_overlay_engagement", lambda _, key: subjects_b2._b2_reentry_engagement(inputs, key))
+    assert subjects_b2._b2_overlay_metrics(overlay, signal_key=signal_key, n_trials=count) == metrics
     assert metrics["primary_returns"] == len(inputs.close) - start and metrics["threshold"] == threshold
 
 
@@ -235,7 +235,7 @@ def test_where_no_signal_fires_a_b2_reentrys_arm_b_is_arm_a_bit_for_bit(tmp_path
     _patching(monkeypatch, "net_of_cost_verdict", _fake_head_to_head)
     head_to_heads = _recording(monkeypatch, "net_of_cost_verdict", lambda arguments, result: result)
 
-    metrics = subjects._b2_reentry_metrics(inputs, signal_key="binperp_liq_long_z30d", n_trials=5)
+    metrics = subjects_b2._b2_reentry_metrics(inputs, signal_key="binperp_liq_long_z30d", n_trials=5)
 
     assert [arguments["book_net_of_cost"] == arguments["benchmark_net_of_cost"] for arguments, _ in head_to_heads] == [True] * 2
     assert (
@@ -263,7 +263,7 @@ def test_a_b2_reentry_refuses_fewer_than_2_returns_from_its_start(tmp_path, monk
     )
 
     try:
-        subjects._b2_reentry_metrics(inputs, signal_key="binperp_liq_long_z30d", n_trials=5)
+        subjects_b2._b2_reentry_metrics(inputs, signal_key="binperp_liq_long_z30d", n_trials=5)
         raised = ""
     except ValidationError as exc:
         raised = str(exc)
@@ -295,7 +295,7 @@ def test_a_b2_reentrys_preflight_reads_arm_a_and_the_engagement_and_never_a_retu
     net_a, net_a_x15 = (net_of_cost(inputs.arm_a, returns, cost_per_side=cost) for cost in (0.006, 1.5 * 0.006))
     bench = _fake_benchmark(inputs.h4_prices, cost_per_side=0.006)
     turnover_a, n = book_turnover(inputs.arm_a), len(inputs.close)
-    start = subjects._b2_reentry_start(inputs)
+    start = subjects_b2._b2_reentry_start(inputs)
     ((arguments, bar),) = bars
     assert arguments == {
         "book_net_returns": net_a,
