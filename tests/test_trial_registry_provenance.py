@@ -737,8 +737,7 @@ def test_a_reading_carries_the_outcome_its_subjects_rule_gives_and_no_other(subj
 _L = "f" * 32
 _FOLLOW = "b2-follow"
 _B1_FOLLOW = "b1-follow"
-# Frozen, so a raise a correct PR makes in the module that builds its subject never moves a row; the live test reads
-# SUBJECTS.
+# Frozen, so a correct PR raising a subject's count never moves a row; the live test reads SUBJECTS.
 _TABLE_SUBJECTS = {
     _B2: replace(SUBJECTS[_B2], family="B2", n_trials=1),
     _ARM_A_BAR: replace(SUBJECTS[_ARM_A_BAR], verdict=None, family=None, n_trials=None),
