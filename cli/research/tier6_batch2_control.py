@@ -517,9 +517,7 @@ def _notes_hold(values: tuple[object, ...], entry: NotesFigure) -> bool:
 
 def missed(figures: dict, record_id: int) -> dict[str, tuple[object, object]]:
     """Each tested figure the combination's `figures` do not reproduce, with its computed and stored values; empty on a
-    match. A stored float of 12 or more decimals matches within `QA_BUILDER_TOLERANCE`, records 17–32's p-values
-    exactly, any other float at its stored precision, anything else exactly; a notes figure at its written decimals in
-    its written unit, a range when each value it covers rounds into it."""
+    match."""
     out: dict[str, tuple[object, object]] = {}
     for key, stored in tested(record_id).items():
         if isinstance(stored, NotesFigure):
@@ -775,8 +773,6 @@ def _literal(args: argparse.Namespace) -> int:
     return 0
 
 
-# Group B's family is records 25–32 against gated-B1, group D's records 36–39 against the 4h benchmark from the decisive
-# start; each p-value with its written value and decimals.
 _FAMILY_RECORDS = {"B": tuple(range(25, 33)), "D": tuple(range(36, 40))}
 
 

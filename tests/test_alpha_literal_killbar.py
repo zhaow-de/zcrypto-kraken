@@ -35,7 +35,6 @@ def test_literal_kill_bar_planted_edge_passes():
         regime_slices=_slices(book),
     )
     # dsr is a probability; a real edge must clear 0.5 (deflated point estimate positive), not just > 0
-    # (which the pre-fix gate accepted for a ~5e-43 underflow — see test_literal_kill_bar_null_rarely_passes).
     assert result["dsr"] > 0.5
     assert result["dsr_pass"] is True
     assert result["spa_pass"] is True
@@ -48,12 +47,6 @@ def test_literal_kill_bar_planted_edge_passes():
 def test_literal_kill_bar_null_rarely_passes():
     # Mirrors tests/test_acceptance.py's null-false-positive-rate style: over 20 seeds, a beta=0 (no
     # real edge) book should almost never clear all four kill-bar conditions simultaneously.
-    #
-    # This test also proves the DSR leg is a real gate, not the inert no-op it was before the fix. With
-    # the pre-fix `dsr > 0` gate on these beta=0 nulls the DSR leg passed 20/20 (deflated_sharpe_ratio is
-    # a probability that only underflows to ~5e-43, never <= 0), so only SPA/cost/slice discriminated.
-    # With the fixed `dsr > 0.5` gate and per-period var_trials, the observed per-leg null pass tally is
-    # dsr=4/20, spa=3/20, cost=8/20, slice=6/20, overall passes=3/20 — DSR now fails the majority of nulls.
     passed = 0
     dsr_leg_passed = 0
     for seed in range(20):
@@ -73,8 +66,6 @@ def test_literal_kill_bar_null_rarely_passes():
         if result["dsr_pass"]:
             dsr_leg_passed += 1
     assert passed <= 4
-    # DSR now contributes discrimination: a beta=0 null clears dsr > 0.5 on only a minority of seeds
-    # (vs 20/20 under the broken gate), so the leg is no longer inert.
     assert dsr_leg_passed <= 8
 
 

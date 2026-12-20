@@ -41,7 +41,7 @@ TURN = 300  # the mixed set's bull run ends here and its bear run begins
 VAR_TRIALS = 1e-5
 N_TRIALS_A, N_TRIALS_B, N_TRIALS_D, N_TRIALS_E = 24, 32, 35, 38
 B_LOOKBACKS = (10, 20, 40)
-# Group D's 4h set crosses one year boundary, neither year a stub; the short set is for a case that builds no figure.
+# Group D's 4h set crosses one year boundary, neither year a stub; the short set builds no figure.
 START_4H = datetime(2019, 6, 1, tzinfo=UTC)
 N_4H, N_4H_SHORT = 1700, 600
 D_LOOKBACKS, D_TARGET_VOL = (20, 50, 100), 0.10

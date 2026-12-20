@@ -59,8 +59,8 @@ _DISPERSION_RECORDS = {"A": range(17, 25), "B": range(25, 33)}
 
 def bar_start_year_slices(returns: list[float], ts: list[datetime], *, drop_stubs: bool) -> dict[str, list[float]]:
     """Returns grouped by the calendar year of each bar's start stamp, `ts[k]`, the rule the registered year counts
-    follow (109 returns in 2013 on the daily set); `drop_stubs` leaves out `STUB_YEARS`, the partial first and last
-    years. `record44_legs.calendar_year_slices` is the bar-close rule."""
+    follow; `drop_stubs` leaves out `STUB_YEARS`, the partial first and last years. `record44_legs.calendar_year_slices`
+    is the bar-close rule."""
     out: dict[str, list[float]] = {}
     for k, r in enumerate(returns):
         year = ts[k].year

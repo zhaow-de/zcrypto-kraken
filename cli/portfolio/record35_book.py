@@ -127,8 +127,7 @@ def _book(
     governed_positions: bool,
 ) -> _Book:
     """The book at one rung: its sleeves' nets at that rung weighted, combined, capped, charged `cost` on `grid` and
-    governed; the final book the multipliers × the capped book's net, or with `governed_positions` the multipliers × the
-    capped positions charged their own turnover."""
+    governed, its final book by `governed_positions` as `record35_figures`' `c_governed` names it."""
     n = len(inputs.bench[rung])
     weights = sleeve_weights([a_net[rung], inputs.bench[rung]], window=30)[0]
     combined = {
