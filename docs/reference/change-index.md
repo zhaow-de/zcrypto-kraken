@@ -503,3 +503,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #1006 | 2026-12-18 | docs(research): iter-231 — Kraken spot margin reopens no event short | iter-231 | — | — |
 | #1013 | 2026-12-19 | feat(tax): 00182 — a spot-derivatives wallet move maps to Blockpit | — | 00182 | — |
 | #1014 | 2026-12-19 | feat(research): iter-232 — 26 registered trials read again at Tier 6 | iter-232 | 00181 | — |
+| #1015 | 2026-12-20 | feat(research): iter-233 — 23 records of the second batch read at Tier 6 | iter-233 | 00183 | T0235 |
