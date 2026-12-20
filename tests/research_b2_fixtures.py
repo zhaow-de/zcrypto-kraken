@@ -28,6 +28,7 @@ from cli.research import (
     subjects_r1,
     subjects_s1,
     subjects_tier6,
+    subjects_tier6_batch2,
 )
 from tests.research_fixtures import _rows
 
@@ -151,6 +152,7 @@ SUBJECT_MODULES = (
     subjects_r1,
     subjects_s1,
     subjects_tier6,
+    subjects_tier6_batch2,
 )
 
 
