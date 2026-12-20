@@ -1,7 +1,5 @@
-"""The `tier6-<id>` subjects of `cli/research/subjects_tier6_batch2.py`, each built as `_subject(r, (grid(r)[0],))` on a
-synthetic set, from the control's grid and never from `MATCHED`, so record 35, which has no entry there, is built too:
-their columns' costs, the keys they return, the price files, window and as-of they refuse, the one combination a tied
-entry builds, their metrics' leaves, their two columns, and their builds under the cost poison."""
+"""The `tier6-<id>` subjects of `cli/research/subjects_tier6_batch2.py`, built on a synthetic set from the control's
+grid, record 35 among them though `MATCHED` has no entry for it."""
 
 from __future__ import annotations
 
