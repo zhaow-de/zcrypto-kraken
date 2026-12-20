@@ -1,11 +1,11 @@
 # The second batch of registered trials read at Tier 6 — 24 records rebuilt from declared candidates, each read only on a unique match
 **Ruling.** Iteration `iter-233`, branch `feat/iter-233-tier6-second-batch`, cut from `develop` at `23df40db7`, for topic `T0235` (`docs/open-topics/T0235-read-the-second-batch-of-registered-trials-at-tier-6.md`). The owner said, verbatim, on 2026-12-18: "concerning the trials re-run at Tier 6, if possible, combine the 19 replayable and 1-47 together. Otherwise, the 19 first."; by 2026-12-18 19:58:00Z: "Narrow the rule to EUR and basket coins, and register a topic for the Tier 6's second batch"; on 2026-12-19, after #1014 merged: "start the second batch"; and by 2026-12-19 22:20:32Z, asked how a rebuild is chosen, the owner picked "Declared candidates, unique match (Recommended)", whose text reads: "The spec lists each gap's few candidates from the tree before any run. A record gets a Tier 6 reading only if exactly ONE combination reproduces all its stored figures at the old cost; two or none leaves it unread. Uniqueness matters because a cost formula can agree at the old fee and split at Tier 6. Up to all 24." By 2026-12-19 23:08:10Z, asked the two cases that ruling leaves open, the owner picked "Read if they agree at Tier 6 (Recommended)" and "Report, don't gate (Recommended)", and approved this spec: "Approve" (the section *The owner's rulings on the two open cases*). Tier 6 is the owner's assumption, as in spec 00181. Spec 00181's D3, D4, D5, D6 and D9 bind this spec; it cites them and does not restate them.
 ## The measured basis
-Measured 2026-12-19 on `feat/iter-233-tier6-second-batch` at `23df40db7`, by the program below, saved as `.tmp/author/basis.py` and run from the worktree root with `uv run python .tmp/author/basis.py > .tmp/author/basis.out 2>&1`, its output pasted below whole. It reads the registry, the reading ledger, the code by import and by AST, git history, the tree by `git grep`, and from the main checkout's `data/ohlc-full` each file's timestamps and the lengths, first and last stamps and closes that the records' weak `dataset_hash` digests. It computes no return, Sharpe, p-value or DSR over any data set: its DSR and p-value lines take registry figures alone, and item 6 runs the two books on a synthetic random walk. Below, `06:`, `07:`, `09:`, `10:` and `13:` cite lines of `docs/research/06.phase4-a1-results.md`, `docs/research/07.phase4-a1-cost-reality.md`, `docs/research/09.phase4-a2-results.md`, `docs/research/10.phase4-decisions.md` and `docs/research/13.phase5-decisions.md`, and `00033:` and `00037:` lines of those specs, 00037 as it stood at `93d5e8a4d`; item 8 prints each cited line.
+Measured 2026-12-20 on `feat/iter-233-tier6-second-batch` at `6e674d80d`, whose code is `23df40db7`'s, by the program below, saved as `.tmp/fixer/basis.py` and run from the worktree root with `uv run python .tmp/fixer/basis.py > .tmp/fixer/basis.out 2>&1`, its output pasted below whole. It reads the registry, the reading ledger, the code by import and by AST, git history, the tree by `git grep`, and from the main checkout's `data/ohlc-full` each file's timestamps and the lengths, first and last stamps and closes that the records' weak `dataset_hash` digests. It computes no return, Sharpe, p-value or DSR over any data set: its DSR and p-value lines take registry figures alone, item 6 runs the two books on a synthetic random walk, and item 15 runs record 35's B sleeve and its weights on synthetic ones. Below, `06:`, `07:`, `09:`, `10:` and `13:` cite lines of `docs/research/06.phase4-a1-results.md`, `docs/research/07.phase4-a1-cost-reality.md`, `docs/research/09.phase4-a2-results.md`, `docs/research/10.phase4-decisions.md` and `docs/research/13.phase5-decisions.md`, and `00033:` and `00037:` lines of those specs, 00037 as it stood at `93d5e8a4d`; item 8 prints each cited line.
 ```python
 """Spec 00183's measured basis: the registry, the tree, git history and the main checkout's ohlc-full timestamps and weak
 digests read; no return, Sharpe, p-value or DSR computed over real data. The DSR and p-value lines take registry figures
-alone as input; item 6 runs the books on a synthetic random walk."""
+alone as input; items 6 and 15 run on synthetic random walks."""
 
 import ast
 import hashlib
@@ -238,8 +238,6 @@ GAPS = {
     "B.maxdd": ("B", range(25, 33), ("zero-fee", "net-of-cost")),
     "B.bench2014": ("B", range(25, 33), ("zero-fee", "net-of-cost")),
     "C.weights_A": ("C", (35,), ("net_of_cost(pos_A)", "a1_offset_mean_book")),
-    "C.weights_B": ("C", (35,), ("net_of_cost(pos_B)", "benchmark_net_of_cost")),
-    "C.dispersion": ("C", (35,), ("stdev", "pstdev")),
     "C.grid": ("C", (35,), ("BTC forward-filled", "raw, None as 0.0")),
     "C.governed": ("C", (35,), ("multiplier x capped net", "final positions recharged")),
     "C.stress": ("C", (35,), ("extra cost on the x1 book, re-governed", "rebuilt at the stressed cost")),
@@ -261,11 +259,48 @@ print("   combinations over the 24 records:", sum(sizes.values()))
 print("14. the configs the builds take")
 print("  ", A1Config(base="equal_risk_basket", regime="ensemble", short="confirmed_bear", target_vol=0.10))
 print("  ", A2Config(lookbacks=(20, 50, 100), short="off", target_vol=0.12))
+print("15. synthetic: record 35's B-sleeve net and its weights' window vol, each one formula")
+from cli.portfolio.builder import CombinedSystemConfig, build_combined_system
+from cli.portfolio.record43_book import asset_return_grid, btc_forward_filled, build_b_sleeve, net_of_cost
+rng = random.Random(11)
+walk = {a: [100.0] for a in ASSETS}
+for a in ASSETS:
+    for _ in range(699):
+        walk[a].append(walk[a][-1] * (1 + rng.gauss(0.0005, 0.03)))
+listed = {a: 0 if a in ("BTC", "LTC") else 40 * (i + 1) for i, a in enumerate(ASSETS)}
+raw = {a: [None if k < listed[a] else walk[a][k] for k in range(700)] for a in ASSETS}
+raw["BTC"][400] = None
+raw["ETH"][450] = None
+print("   the set: 700 stamps;", sum(1 for v in listed.values() if v), "late listings; None at BTC 400 and ETH 450")
+positions, _ = build_b_sleeve(raw, cost_per_side=0.006)
+bench = build_combined_system(raw, config=CombinedSystemConfig(spot_fee_per_side=0.006)).benchmark_net_of_cost
+grids = {
+    "forward-filled": asset_return_grid(btc_forward_filled(raw)),
+    "raw, None as 0.0": {a: [raw[a][k + 1] / raw[a][k] - 1 if raw[a][k] is not None and raw[a][k + 1] is not None else 0.0 for k in range(699)] for a in ASSETS},
+}
+for name, grid in grids.items():
+    net = net_of_cost(positions, grid, 699, cost_per_side=0.006)[0]
+    print(f"   B sleeve, {name} grid: max |net_of_cost(positions) - benchmark_net_of_cost| {max(abs(x - y) for x, y in zip(net, bench))!r} over {len(bench)} bars")
+nets = [[rng.gauss(0.0004, s) for _ in range(1000)] for s in (0.01, 0.02)]
+windows = [net[k - 30 : k] for net in nets for k in range(30, 1000)]
+print("   max |stdev / pstdev - sqrt(30/29)| over every 30-bar window of two sleeves:", max(abs(statistics.stdev(w) / statistics.pstdev(w) - math.sqrt(30 / 29)) for w in windows))
+
+
+def inverse_vol_weights(dispersion) -> list[float]:
+    out = []
+    for k in range(30, 1000):
+        inverse = [1 / dispersion(net[k - 30 : k]) for net in nets]
+        total = sum(inverse)
+        out += [x / total for x in inverse]
+    return out
+
+
+print("   max |weight by stdev - weight by pstdev|, sleeve_weights' normalization:", max(abs(x - y) for x, y in zip(inverse_vol_weights(statistics.stdev), inverse_vol_weights(statistics.pstdev))))
 print("end", datetime.now(UTC).isoformat(timespec="seconds"))
 ```
 ```text
-start 2026-12-19T23:03:08+00:00
-1. HEAD 23df40db7a40a0a3201f38cebee19e95c1392963 | registry records 69 | ledger readings 38
+start 2026-12-20T01:01:15+00:00
+1. HEAD 6e674d80d96bcbb90841a0739484456758d9f2b7 | registry records 69 | ledger readings 38
 2. the spec each record's spec_hash names
    A 17: A1 n 17 park iter-047 seeds [42] | run_ref docs/research/07.phase4-a1-cost-reality.md
    A 18: A1 n 18 park iter-047 seeds [42] | run_ref docs/research/07.phase4-a1-cost-reality.md
@@ -580,14 +615,20 @@ start 2026-12-19T23:03:08+00:00
 13. the grids: each gap's candidates, a record's grid the product over the gaps one of its figures reads
    A: gaps ['A.gross'] | grid per record [(17, 2), (18, 2), (19, 2), (20, 2), (21, 2), (22, 2), (23, 2), (24, 2)]
    B: gaps ['B.maxdd', 'B.bench2014'] | grid per record [(25, 4), (26, 4), (27, 4), (28, 4), (29, 4), (30, 4), (31, 4), (32, 4)]
-   C: gaps ['C.weights_A', 'C.weights_B', 'C.dispersion', 'C.grid', 'C.governed', 'C.stress', 'C.year'] | grid per record [(35, 128)]
+   C: gaps ['C.weights_A', 'C.grid', 'C.governed', 'C.stress', 'C.year'] | grid per record [(35, 32)]
    D: gaps ['D.maxdd', 'D.year', 'D.seed_block'] | grid per record [(36, 4), (37, 8), (38, 8), (39, 8)]
    E: gaps ['E.series', 'E.sharpe', 'E.year'] | grid per record [(40, 8), (41, 8), (42, 8)]
-   combinations over the 24 records: 228
+   combinations over the 24 records: 132
 14. the configs the builds take
    A1Config(base='equal_risk_basket', regime='ensemble', short='confirmed_bear', target_vol=0.1, gate_window=200, vol_lookback=30, basket_lookback=30, trend_lookbacks=(20, 60, 120), short_exposure=0.5, short_band=0.0, max_leverage=1.0, periods_per_year=365)
    A2Config(lookbacks=(20, 50, 100), short='off', target_vol=0.12, band=1.0, short_exposure=0.5, vol_lookback=30, basket_lookback=30, max_leverage=1.0, periods_per_year=365)
-end 2026-12-19T23:03:10+00:00
+15. synthetic: record 35's B-sleeve net and its weights' window vol, each one formula
+   the set: 700 stamps; 8 late listings; None at BTC 400 and ETH 450
+   B sleeve, forward-filled grid: max |net_of_cost(positions) - benchmark_net_of_cost| 3.469446951953614e-18 over 699 bars
+   B sleeve, raw, None as 0.0 grid: max |net_of_cost(positions) - benchmark_net_of_cost| 3.469446951953614e-18 over 699 bars
+   max |stdev / pstdev - sqrt(30/29)| over every 30-bar window of two sleeves: 2.220446049250313e-16
+   max |weight by stdev - weight by pstdev|, sleeve_weights' normalization: 2.220446049250313e-16
+end 2026-12-20T01:01:18+00:00
 ```
 What the output settles, each line read from it:
 - **Every record resolves to a spec and a set.** 17–24 name spec 00031, 25–32 and 36–42 spec 00033, and 35 spec 00037 as it stood at `93d5e8a4d`, before its one-line amendment (item 2). Every `dataset_hash` is the weak digest of the main checkout's `ohlc-full`: `ba47e37e2601` (daily) for 17–32, 35 and 40–42, `81dc9b44f889` (4h) for 36–39; none matches neither (item 3).
@@ -601,7 +642,8 @@ What the output settles, each line read from it:
 - **The p-values sit on their resample lattices.** Every `spa_p_value` of 17–32 is k/1001 and every `net_of_cost_spa_p` of 25–32 k/2001; every p-value of 35–42 rounds from exactly one k/2001 (item 7).
 - **The Tier 6 costs** (item 11): a spot column is 0.0031999999999999997 at the maker fee and 0.0045000000000000005 at the taker fee, the registered fee 0.004 moved and the spread 0.002 kept; ×1.5 is 0.0048 \| 0.006750000000000001, ×2 0.0063999999999999994 \| 0.009000000000000001, half the base 0.0015999999999999999 \| 0.0022500000000000003; a spot drag scales by 0.5333333333333333 \| 0.7500000000000001. The carry is `margin_rate(asset, band="high")` × 7 for a 24 h hold.
 - **The frozen module takes a new family without a raised guard.** It holds 22 statements at its `CEILING` 22, merges nine families by `**` entries, and no `tier6-<id>` subject exists for an id in scope (item 12).
-- **The grids** (item 13): 2 per record in group A, 4 in B, 128 for 35, 4 for 36 and 8 for 37–39, 8 in E; 228 combinations over the 24 records.
+- **The grids** (item 13): 2 per record in group A, 4 in B, 32 for 35, 4 for 36 and 8 for 37–39, 8 in E; 132 combinations over the 24 records.
+- **Two of record 35's conventions are one formula each** (item 15). On a synthetic ten-asset set with 8 late listings and a None in BTC and in ETH, `net_of_cost` of the B sleeve's positions differs from the builder's `benchmark_net_of_cost` by at most 3.469446951953614e-18 on either grid. Over every 30-bar window the sample stdev is the population stdev × √(30/29) to 2.220446049250313e-16, and the inverse-vol weights the two give differ by at most 2.220446049250313e-16.
 ## Operating model
 One machine, `zcrypto-ops`, and one session at a time. The plan's dispatched tasks run in the branch's worktree on synthetic series alone. The controller's runs read real data in the branch's worktree at a clean commit, through a plain symlink `data/ohlc-full` to the main checkout's set, which the code only reads, unlinked before the worktree goes and the main checkout's `data/` listing read after; no other set is linked, and `data/ohlc-holdout-*` never. Before the hash they are the proof of D10's moves alone, which reads only figures already registered and pinned. After the hash, in this order: the control script (D9), which first checks each interval's weak digest against the records' `dataset_hash` and refuses a mismatch, then builds every combination of every grid at the registered cost and prints, for each record and combination, each tested figure, its stored value and whether it matches at D2's precision, then each record's outcome; one commit that writes the matched combinations into the subjects module as a literal pasted from that output; the data-gated pin test of D9 at that commit; and the readings. Shared state, one writer: `docs/reference/reading-ledger.jsonl`, appended by `zcrypto research eval --reading` alone, once per read record, in record order, each line's `prev_hash` the line before's `record_hash`, so the readings are one chain from the ledger's next id (it holds 38 lines, item 1). A reading's unit is that one line, identified by its `reading_id` and `record_hash`; its subject `tier6-<id>` names the record it reads, its invocation the set and interval, its `commit` the tree, and its metrics, beside its figures, each gap's candidate number. Nothing is written to the registry. A process the controller starts is stopped before its step ends, by its PID.
 ## D1 — the scope: 24 records in five groups, one rebuild a group
@@ -615,7 +657,7 @@ Decides: records 17–32 and 35–42, a closed list, in five groups. A group's r
 | E | 40–42 | iter-075, `86d9c6aae` | 00033 | daily | A2 long/flat held at cadence 7 or 14, averaged over the offsets |
 - **Records 15 and 16 get no reading**, for 00181 D2's reason for 1–16: their returns, SPA and DSR carry no fee and their cost check passes at the higher cost. They are 17's and 18's configurations at short band 0.0 without the carry (item 7), so 17's and 18's readings read those books at Tier 6.
 - **Rejected:** one rebuild a record. A convention a group shares would be argued eight times and could fall differently a record, so one record's match would not be its group's.
-- **Rejected:** leaving record 35 out for its grid of 128. The owner said "Up to all 24", and the grid is the tree's, not a choice.
+- **Rejected:** leaving record 35 out for its grid of 32. The owner said "Up to all 24", and the grid is the tree's, not a choice.
 ## D2 — the rule, the figures it tests, and their precision
 Decides:
 - **The rule, as the owner gave it.** Every combination in a record's grid is built at the registered cost and its tested figures compared with the stored ones at the precision below. Exactly one combination reproduces every tested figure: the record is read at Tier 6 through that combination. Two or more do: each of them is also built at Tier 6; if they give the same value for every figure the reading stores at Tier 6, the record is read and its reading names every matching combination, and if any figure parts, the record is unread, recorded as ambiguous, the matching combinations named (the owner's ruling on ties). None does: the record is unread, recorded as an instrument finding, with each combination's missed figures and their values.
@@ -624,7 +666,7 @@ Decides:
 - **The tested figures** are every metric key of the record and every figure its notes state about its own book or its benchmark at the registered cost; D3 to D7 list them, and item 9 prints every key and every note. A notes figure computed over several records of a group, group B's K=8 family SPA and group D's K=4 reality check, is not tested: it is recomputed at both columns by a method the plan names with its citation, and D12's second entry reports it with whether it matches its stored value at 0.006; a miss leaves no record unread (the owner's ruling on family figures).
 - **Precision.** A float stored with 12 or more decimals, as 17–32 store their computed figures, matches within an absolute 1e-12, `QA_BUILDER_TOLERANCE` (`cli/portfolio/record43_book.py:154`), the tree's tolerance for a rebuilt series; a p-value among them matches exactly, being one plus a count over its resamples plus one. A float stored with fewer decimals, as 35–42 store every float, matches by `at_stored_precision` (`tests/test_record44_legs.py:34`): rounded to the larger of 4 and its stored decimals, equal. An int, a 0/1 flag, a count and a dict of counts match exactly. A notes figure matches at its own written decimals in its own unit ("maxDD 19.4%" is 0.194 at three decimals of a fraction, "6.24%/yr" is 6.24 at two decimals of a percent), and a written range "a-b" holds when each value it covers rounds into it.
 - **Fixed by the hash.** The gaps, candidates and grids of D3 to D7 are fixed by this spec's sha256. A candidate found after the hash is a new spec and new readings, never an edit.
-- **Pruned before the run** only by the tree or by registry figures, each in the basis: the A group's drawdown series and year stamp (D3), the B group's year stamp (D4), record 35's DSR variance 0.0 (D5), and every group's DSR count and variance (items 7 and 10).
+- **Pruned before the run** only by the tree or by registry figures, each in the basis: the A group's drawdown series and year stamp (D3), the B group's year stamp (D4), record 35's DSR variance 0.0 (D5), record 35's B-sleeve net and window vol (D5, item 15), and every group's DSR count and variance (items 7 and 10).
 - **Rejected:** a float of 17–32 at its stored precision, bit equality. Its 16 or 17 digits record one floating-point evaluation order of a driver no commit holds; every candidate, a formula, would miss for a reason that is no formula's, and all 16 records would be instrument findings by construction.
 - **Rejected:** a loose tolerance such as `QA_SHARPE_TOLERANCE` 0.005: wide enough to pass two candidates the stored digits tell apart, which is the ambiguity the owner's rule exists to catch.
 ## D3 — group A, records 17–24 (iter-047): one gap, grid 2
@@ -659,12 +701,13 @@ The gaps:
 - `B.bench2014`, the series of the notes' "gated-B1 2014 pp-Sharpe -0.1084" (also 09:36 and 10:114): (1) gated-B1 at zero fee, the literal bar's benchmark; (2) gated-B1 net of 0.006.
 Grid 4 a record.
 Tested: the 22 keys of item 9; the notes' -0.1084 at four decimals; and for 27, 28, 31 and 32 their "short margin carry" (6.24, 7.42, 7.33, 8.50 %/yr) and "net-of-cost Sharpe to" (0.702, 0.698, 0.614, 0.623).
-## D5 — group C, record 35 (iter-072): seven gaps, grid 128
+## D5 — group C, record 35 (iter-072): five gaps, grid 32
 The construction is 00037's five steps at `93d5e8a4d` (lines 38 to 42, item 8) and 13:78–79.
 Decides, one candidate each:
 - **The B sleeve's positions** are record 33's benchmark positions `w·l3` from the raw prices, `build_combined_system`'s (00037:38; record 43's B sleeve and record 34's benchmark take the raw prices, `cli/portfolio/record43_book.py:721`, `:348`).
 - **The A sleeve's positions** are the mean of record 34's seven held offsets, `a1_offset_books` then `a1_offset_mean_positions` (00037:38; `cli/portfolio/record43_book.py:286`, `:302`), on BTC forward-filled.
-- **The weights** read the trailing 30 bars through k−1 and normalize the inverse vols; they are equal for k < 30 and whenever either window has no variance (00037:39; 13:78; 13:83).
+- **The weights** read the trailing 30 bars through k−1 and normalize the inverse vols; they are equal for k < 30 and whenever either window has no variance (00037:39; 13:78; 13:83). A window's vol is `statistics.pstdev`, as record 43's sleeve weights take it (`cli/portfolio/record43_book.py:452`). The books' own `statistics.stdev` (`cli/alpha/a1.py:181`, `cli/benchmark/strategies.py:38`) is it × √(30/29) in every window alike, a factor the normalization cancels, so the two are one formula (item 15).
+- **The B sleeve's net** is the builder's `benchmark_net_of_cost` at the cost (`cli/portfolio/builder.py:98`). Its gross `l3[k] × basket[k]` is the B positions' `Σ_a pos_a·ret_a` in another order, so `net_of_cost` of those positions, on either grid of `C.grid`, is the same formula (item 15).
 - **The combined positions** are capped at 20 % long and 10 % short (00037:40, `CombinedSystemConfig`'s caps); no position is short, so there is no carry (00037:41).
 - **The governor** is `drawdown_governor` at its defaults on the capped book's own net (00037:42).
 - **`cap_breach_bars`** counts the bars where a combined position exceeds its cap, one set whether counted as `cli/portfolio/builder.py:118` counts or as `cli/portfolio/record43_book.py:792` does; **`governor_occupancy`** counts the bars at each multiplier; **`mean_w_A`** is the mean over every bar (`cli/portfolio/record43_book.py:804`).
@@ -674,13 +717,11 @@ Decides, one candidate each:
 - **The criteria** (00037:44): `criterion_b_maxdd_le_15pct` is `max_drawdown` ≤ 0.15, `criterion_c_sharpe_ge_record33` is `sharpe_full` ≥ 1.3263 (`RECORD33_SHARPE`, `cli/portfolio/record43_book.py:178`), and `passes` both; `record33_sharpe_full` and `record33_max_drawdown` are record 33's constants.
 The gaps:
 - `C.weights_A`, the A sleeve's net the weights read: (1) `net_of_cost` of the sleeve's positions (00037:38–39; record 43's weights, `cli/portfolio/record43_book.py:774`); (2) record 34's registered book, the mean of the seven offsets' nets (`cli/portfolio/record43_book.py:307`), the figure 13:80's QA has each sleeve reproduce "through this driver".
-- `C.weights_B`, the B sleeve's net: (1) `net_of_cost` of its positions (`cli/portfolio/record43_book.py:774`); (2) the builder's `benchmark_net_of_cost`, charged on the basket's gross (`cli/portfolio/builder.py:98`).
-- `C.dispersion`, a window's vol: (1) `statistics.stdev`, every vol window of the books (`cli/alpha/a1.py:181`, `cli/benchmark/strategies.py:38`); (2) `statistics.pstdev`, record 43's sleeve weights (`cli/portfolio/record43_book.py:452`).
 - `C.grid`, the per-asset returns every `net_of_cost` of the build reads: (1) BTC forward-filled, an absent bar 0.0 (`cli/portfolio/record43_book.py:718`); (2) the raw prices, None as 0.0 (`cli/portfolio/builder.py:109`).
 - `C.governed`, the final book's net: (1) the multiplier × the capped book's net (`cli/portfolio/builder.py:113`, `cli/portfolio/record43_book.py:797`), which 13:7 and 13:27 call the linear-cost approximation; (2) the final positions, the multiplier × the capped positions (00037:42), charged their own turnover, the cost that approximation stands for.
 - `C.stress`, the ×1.5 and ×2 rungs: (1) the ×1 book charged the extra cost on its own turnover, then governed again (`cli/portfolio/record43_book.py:476`, `:483`); (2) the whole book rebuilt at the stressed cost, its weights and governor with it (`cli/portfolio/repricing.py:156`; 13:63, "fees x1.5 (0.009/side) and x2 (0.012/side) applied to BOTH").
 - `C.year`, a bar's year: (1) its start (10:56 and 09:44 for the daily trials before it; `cli/research/subjects_b1.py:170`); (2) its close (`cli/portfolio/record44_legs.py:116`, which record 34's pin slices through, `cli/portfolio/record43_book.py:357`).
-Grid 128.
+Grid 32.
 Tested: the 24 keys of item 9, `governor_occupancy`'s three counts among them; its notes repeat keys (1.3135, 1.3263, 12.47 %, 14.49 %), tested at their own decimals. `C.year` is read by `n_slices_compared` and `worst_slice_relative_pass` alone (D2's ruling on ties).
 ## D6 — group D, records 36–39 (iter-074): three gaps, grid 8, record 36's 4
 The book is a 4h arm, `A2Config(lookbacks, short="off", target_vol, vol_lookback=180, basket_lookback=180, periods_per_year=2190)`, `build_a2_sleeve`'s configuration (`cli/portfolio/record43_book.py:393`), whose `A2_ARMS` (`:141`) are 37–39; record 36's arm is its variant's, (20,50,100) at 0.10 (item 10).
@@ -740,11 +781,11 @@ Decides, by 00181 D4, D5 and D6:
 - **Rejected:** registering each record again as a trial, for 00181 D4's reason.
 ## D10 — the code
 Decides:
-- **The literal bar comes into the tree.** `cli/alpha/killbar.py` gains `literal_kill_bar`, the body of `3dba9360b:cli/alpha/killbar.py`'s `a1_kill_bar`, lines 14 to 104, verbatim, with its threshold as `LITERAL_DSR_PASS_THRESHOLD = 0.5`; groups A and B call it. HEAD's `a1_kill_bar` is not touched. Its proof is groups A and B's controls and the synthetic cases of `3dba9360b:tests/test_alpha_killbar.py`, brought with it.
+- **The literal bar comes into the tree.** `cli/alpha/killbar.py` gains `literal_kill_bar`, the body of `3dba9360b:cli/alpha/killbar.py`'s `a1_kill_bar`, lines 14 to 104, verbatim, with its threshold as `LITERAL_DSR_PASS_THRESHOLD = 0.5` and the old plan task its docstring names, "Task 6", given that plan's serial 00031, which the tree's citation guard (`tests/test_code_prose_citations.py`) requires on the line; groups A and B call it. HEAD's `a1_kill_bar` is not touched. Its proof is groups A and B's controls and the synthetic cases of `3dba9360b:tests/test_alpha_killbar.py`, brought with it.
 - **The A-family books** live in a new `cli/portfolio/a_family_books.py`: gated-B1 (D11); groups A and B's daily net of cost with carry; group D's 4h arms; group E's held offsets. Group C's book lives in a new `cli/portfolio/record35_book.py`. Each gap of D3 to D7 is a keyword-only parameter with no default, whose values are this spec's candidate names; each cost is a keyword-only parameter whose default is the registered 0.006.
 - **Call 4, one A2 build for 36–39 and record 43.** The loop body of `build_a2_sleeve` (`cli/portfolio/record43_book.py:393`) that builds one arm and its net moves, byte for byte, into a function of one arm, its lookbacks, target vol and cost. `build_a2_sleeve` calls it for each `A2_ARMS` entry and keeps its QA assertion (`cli/portfolio/record43_book.py:425`). Group D calls it for each of 36–39; 36's arm is no `A2_ARMS` entry. `tests/test_research_cost_keywords.py:292`'s monkeypatch of `build_a2_sleeve` stays valid.
 - **Call 5, held offsets for any positions and cadence.** `a1_offset_books` (`cli/portfolio/record43_book.py:286`) is hard-wired to one A1 configuration and to `A1_CADENCE` (`:293`, `:297`). Its block-start body moves into a function of a position book and a cadence; `a1_offset_books` calls it with its configuration and 7. Group E calls it with each daily A2 arm's positions at 7 or 14.
-- **`sleeve_weights`** (`cli/portfolio/record43_book.py:435`) takes a window and a dispersion as keyword parameters, defaulting to `WEIGHT_WINDOW` and `statistics.pstdev`, and splits equally over however many sleeves it gets. Record 35 calls it with 30 and either candidate of `C.dispersion`.
+- **`sleeve_weights`** (`cli/portfolio/record43_book.py:435`) takes a window as a keyword parameter, defaulting to `WEIGHT_WINDOW`, and splits equally over however many sleeves it gets. Record 35 calls it with 30.
 - **Reused as they stand:** `btc_forward_filled`, `asset_return_grid`, `net_of_cost`, `a1_offset_mean_positions`, `a1_offset_mean_book`, `record44_legs.calendar_year_slices` (the close candidate), `benchmark_4h_net_of_cost`, `build_combined_system`, `apply_position_caps`, `drawdown_governor`, the ratified `a1_kill_bar`, `net_of_cost_verdict`, `reality_check_pvalue`, `deflated_sharpe_ratio`, `margin_carry`, `margin_rate`, `run_backtest`, `sma_gate`, `vol_target`. The bar-start slicing is a new function, with the stub years kept for 17–32 and dropped for 35–42.
 - **The subjects** live in `cli/research/subjects_tier6_batch2.py`, whose `TIER6_BATCH2_SUBJECTS` the frozen registry literal merges by an import and a `**` entry: the frozen test counts neither imports nor `**` entries, so its `CEILING` 22 holds, and no in-scope `tier6-<id>` key exists to have two owners (item 12). Each subject refuses a price bar stamped 2026-04-01 or later, as spec 00181's do (`cli/research/subjects_tier6.py:54`).
 - **The move proof**, before the hash: each moved body byte-identical; record 34's pin (`tests/test_portfolio_builder.py:140`), records 43's and 44's pins, and the replays of readings `tier6-34`, `tier6-43`, `tier6-44` and `tier6-47` pass unchanged.
