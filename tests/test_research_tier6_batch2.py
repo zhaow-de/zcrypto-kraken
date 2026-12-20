@@ -255,14 +255,26 @@ def test_the_maker_and_taker_columns_differ_and_the_dsr_of_17_to_32_does_not(set
         assert maker["dsr"] == taker["dsr"]
 
 
+def _every_candidate(record_id: int) -> list[tuple[int, ...]]:
+    """The grid's first combination, then for each gap whose candidate 2 no pick holds yet the grid's last combination
+    that holds it: an input only one candidate reads, as group E's offsets' nets are read under `offset_mean` alone, is
+    built by one of them."""
+    combinations = control.grid(record_id)
+    picks = [combinations[0]]
+    for i in range(len(control.record_gaps(record_id))):
+        if not any(pick[i] == 2 for pick in picks):
+            picks.append(next(c for c in reversed(combinations) if c[i] == 2))
+    return picks
+
+
 @pytest.mark.parametrize("record_id", control.RECORDS, ids=_ids)
 def test_each_subject_holds_under_the_cost_poison(sets, monkeypatch, record_id):
-    subject = _subject(record_id, (control.grid(record_id)[0],))
-    first = subject.build(ObservedReader(sets), "ohlc-test", None)
+    subjects = [_subject(record_id, (combination,)) for combination in _every_candidate(record_id)]
+    first = [subject.build(ObservedReader(sets), "ohlc-test", None) for subject in subjects]
     # Its columns, fixed to what they were, as the cost-keyword file's poison case fixes a registered subject's.
     fixed = subjects_tier6_batch2.columns(record_id)
     monkeypatch.setattr(subjects_tier6_batch2, "columns", lambda record_id: fixed)
 
     _poison(monkeypatch)
 
-    assert subject.build(ObservedReader(sets), "ohlc-test", None) == first
+    assert [subject.build(ObservedReader(sets), "ohlc-test", None) for subject in subjects] == first
