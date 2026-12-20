@@ -40,6 +40,7 @@ Decides, by 00183 D9:
 Decides: one `[iter-234]` entry in `docs/research/10.phase4-decisions.md` after the control: record 35's outcome, and if read its combinations, `reading_id`, `record_hash` and each column's legs, with the owner's ruling verbatim. T0238 is resolved and archived in this branch's PR.
 ## The owner's ruling
 Shown item 4's figures and asked how T0238 closes, the owner picked, by 2026-12-20 23:03:45Z, "New spec, 0.465 at three places", whose text reads: "Spec 00184 compares this one figure at its stored three places, so the two nearest combinations tie and are read at Tier 6 if they agree. This loosens the rule for one figure after seeing the miss." D2 carries it.
+- **The approval.** Asked to approve this spec as the basis for the plan, the owner picked "Approve", by 2026-12-20 23:08:25Z.
 ## What the reading can and cannot change
 - It changes no registry record, verdict or family count, no adopted system, engine target or engine config, no fee constant, nothing of rung 3, and none of specs 00181's and 00183's readings.
 - It is no holdout or out-of-sample evidence, and it adopts, promotes and re-verdicts nothing.
