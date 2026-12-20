@@ -1,9 +1,10 @@
-"""Each read record of `cli/research/subjects_tier6_batch2.py`'s `MATCHED` pinned on the real set, the replayable control
-the nightly runs: the record's union read as its subject reads it, through `cli/research/subject_core.py`'s union read;
-every tested figure of each matched combination reproduced at the registered cost by
-`cli/research/tier6_batch2_control.py`'s `missed`; and, for a tied entry, its combinations agreeing in every stored figure
-at both Tier 6 columns, the tie's agreement read again at the commit each reading's code equals. Each path is named here
-so `infra/scripts/consumers.sh --direct` maps it to this file."""
+"""Each read record of `cli/research/subjects_tier6_batch2.py`'s `MATCHED` pinned on the real set, which the nightly runs:
+the record's union read as its subject reads it, through `cli/research/subject_core.py`'s union read; every tested figure
+of each combination its entry lists reproduced at the registered cost by `cli/research/tier6_batch2_control.py`'s
+`missed`; and, for a tied entry, its combinations agreeing in every stored figure at both Tier 6 columns, the tie's
+agreement read again at the commit each reading's code equals. It builds no combination an entry leaves out, so it does
+not show that `MATCHED` is the control's whole outcome, which only the control's `literal` mode set against `MATCHED`
+shows. Each path is named here so `infra/scripts/consumers.sh --direct` maps it to this file."""
 
 from __future__ import annotations
 
