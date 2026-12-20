@@ -53,7 +53,7 @@ RUNG_KEYS = {1.5: "cost_stress_1_5x_sharpe_ann", 2.0: "cost_stress_2x_sharpe_ann
 
 def _walk() -> dict[str, list[float | None]]:
     """A bull run with a three-day crash, BTC calmer than the rest so the combined BTC position passes its cap, and BTC
-    absent at one bar both sleeves hold it."""
+    absent at one bar where the A sleeve holds it."""
     rng = random.Random(35)
     prices: dict[str, list[float | None]] = {}
     for i, asset in enumerate(ASSETS):
