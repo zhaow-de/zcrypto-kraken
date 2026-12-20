@@ -1,8 +1,8 @@
 """Synthetic cases of cli/research/tier6_batch2_control.py: the scope, gaps and grids, each record's configuration,
 stored and tested keys and notes figures, the precision `missed` applies, the outcome, the parts, the control's two
-refusals and its instrument checks, the ties at the two Tier 6 columns, the literal and its merge of the parts, the family
-figures, and one record of each group run end to end on a set written under `tmp_path`. No case reads `data/`: the
-registry and its notes are tracked files.
+refusals and its instrument checks, the ties at the two Tier 6 columns, the literal and its merge of the parts, the refusal
+of a part from another tree or spec, the family figures, and one record of each group run end to end on a set written under
+`tmp_path`. No case reads `data/`: the registry and its notes are tracked files.
 """
 
 import hashlib
@@ -51,6 +51,8 @@ from tests.test_record44_legs import at_stored_precision as pins_at_stored_preci
 REPO = Path(__file__).resolve().parents[1]
 SPEC = REPO / "docs" / "specs" / "00183-tier6-second-batch-design.md"
 REGISTERED = {r.trial_id: r for r in TrialRegistry(REGISTRY_PATH).records}
+# The checkout's HEAD and spec sha256, which `literal` and `ties` require of every --from document.
+HEAD, SPEC_SHA256 = control._provenance()
 GRID_SIZES = {
     **dict.fromkeys(range(17, 25), 2),
     **dict.fromkeys(range(25, 33), 4),
@@ -171,6 +173,8 @@ def _builds_fail(monkeypatch) -> None:
 def _control_doc(records: dict[int, dict[tuple, dict]], checks: dict | None = None) -> dict:
     doc = {
         "mode": "control",
+        "head": HEAD,
+        "spec": SPEC_SHA256,
         "records": {
             str(r): [{"combination": list(c), "misses": misses} for c, misses in runs.items()] for r, runs in records.items()
         },
@@ -183,6 +187,8 @@ def _control_doc(records: dict[int, dict[tuple, dict]], checks: dict | None = No
 def _ties_doc(record_id: int, combinations: tuple, maker: dict, taker: dict) -> dict:
     return {
         "mode": "ties",
+        "head": HEAD,
+        "spec": SPEC_SHA256,
         "record": record_id,
         "combinations": [list(c) for c in combinations],
         "columns": {"maker": {"parted": maker}, "taker": {"parted": taker}},
@@ -667,6 +673,14 @@ def test_the_literal_merges_the_parts_and_refuses_a_grid_missing_or_doubled(tmp_
     doubled = err[err.index("doubled") :]
     assert all(str(c) in doubled for c in combinations[:4])
 
+    stray = (1, 2, 3)
+    assert stray not in combinations
+    beside = _write_json(tmp_path / "part-stray.json", _control_doc({37: {stray: {}}}))
+    rc, out, err = _literal(capsys, first, second, beside, ties)
+    assert rc == 2 and out == ""
+    assert "record 37" in err and "missing" not in err and "doubled" not in err
+    assert str(stray) in err[err.index("not in its grid") :]
+
     ties_out = tmp_path / "ties-out" / "37.json"
     monkeypatch.setattr(control, "_set_refusals", lambda record_ids: [])
     monkeypatch.setattr(control, "record_inputs", lambda *args, **kwargs: pytest.fail("ties built a refused record"))
@@ -675,6 +689,65 @@ def test_the_literal_merges_the_parts_and_refuses_a_grid_missing_or_doubled(tmp_
     assert rc == 2 and captured.out == ""
     assert "record 37" in captured.err and "missing" in captured.err and all(str(c) in captured.err for c in combinations[4:])
     assert not ties_out.parent.exists()
+
+
+def test_the_literal_and_ties_refuse_a_part_from_another_tree_or_spec(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(control, "RECORDS", (37,))
+    combinations = grid(37)
+    tied = (combinations[1], combinations[5])
+    runs = _runs(37, tied)
+    docs = (
+        _control_doc({37: {c: runs[c] for c in combinations[:4]}}),
+        _control_doc({37: {c: runs[c] for c in combinations[4:]}}),
+        _ties_doc(37, tied, {}, {}),
+    )
+    other_head, other_spec = "0" * 40, hashlib.sha256(b"another spec").hexdigest()
+    assert other_head != HEAD and other_spec != SPEC_SHA256
+    neither = {key: value for key, value in docs[0].items() if key not in ("head", "spec")}
+    # Each stale document, the place it takes among the three, and each field it is refused on: its value and the checkout's.
+    stale = {
+        "head": (0, docs[0] | {"head": other_head}, (("head", other_head, HEAD),)),
+        "spec": (1, docs[1] | {"spec": other_spec}, (("spec", other_spec, SPEC_SHA256),)),
+        "neither": (0, neither, (("head", "missing", HEAD), ("spec", "missing", SPEC_SHA256))),
+        "ties-head": (2, docs[2] | {"head": other_head}, (("head", other_head, HEAD),)),
+    }
+    for name, (at, doc, fields) in stale.items():
+        sources = [_write_json(tmp_path / f"{name}-{i}.json", d) for i, d in enumerate(docs)]
+        sources[at] = _write_json(tmp_path / f"{name}-stale.json", doc)
+
+        rc, out, err = _literal(capsys, *sources)
+
+        assert rc == 2 and out == "", name
+        assert err.splitlines() == [
+            f"{sources[at]}: its {field} is {value}, not the checkout's {checkout}" for field, value, checkout in fields
+        ], name
+
+        sources[at] = _write_json(tmp_path / f"{name}-current.json", doc | {"head": HEAD, "spec": SPEC_SHA256})
+        rc, out, err = _literal(capsys, *sources)
+        assert rc == 0 and err == "", name
+        assert _matched(out) == {37: tied}, name
+
+    ties_out = tmp_path / "ties-out" / "37.json"
+    monkeypatch.setattr(control, "_set_refusals", lambda record_ids: [])
+    monkeypatch.setattr(control, "load_union", lambda interval, *, root: ([], {}))
+    monkeypatch.setattr(control, "record_inputs", lambda *args, **kwargs: pytest.fail("ties built a part from another tree"))
+    first = _write_json(tmp_path / "ties-from-1.json", docs[0] | {"head": other_head})
+    second = _write_json(tmp_path / "ties-from-2.json", docs[1])
+    argv = ["ties", "--from", first, second, "--record", "37", "--out", str(ties_out)]
+
+    rc = main(argv)
+
+    captured = capsys.readouterr()
+    assert rc == 2 and captured.out == ""
+    assert captured.err.splitlines() == [f"{first}: its head is {other_head}, not the checkout's {HEAD}"]
+    assert not ties_out.parent.exists()
+
+    _write_json(tmp_path / "ties-from-1.json", docs[0])
+    monkeypatch.setattr(control, "record_inputs", lambda r, ts, prices, *, cost_per_side: r)
+    monkeypatch.setattr(control, "record_figures", lambda r, inputs, c: dict.fromkeys(stored_keys(37), 1.0))
+    assert main(argv) == 0
+    written = json.loads(ties_out.read_text())
+    assert (written["head"], written["spec"], written["combinations"]) == (HEAD, SPEC_SHA256, [list(c) for c in tied])
 
 
 def test_the_family_figures_read_the_method_named(monkeypatch, capsys):

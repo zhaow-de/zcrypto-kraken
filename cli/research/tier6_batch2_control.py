@@ -570,10 +570,16 @@ def instrument_checks(
     return {name: (value, stored, at_stored_precision(value, stored)) for name, (value, stored) in values.items()}
 
 
-def _header() -> tuple[str, str]:
-    """HEAD's sha and the spec's sha256, printed as a mode's first two lines."""
+def _provenance() -> tuple[str, str]:
+    """HEAD's sha and the spec's sha256, as the checkout holds them now."""
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=_REPO_ROOT, capture_output=True, text=True, check=True).stdout.strip()
     spec = hashlib.sha256((_REPO_ROOT / SPEC).read_bytes()).hexdigest()
+    return head, spec
+
+
+def _header() -> tuple[str, str]:
+    """`_provenance`, printed as a mode's first two lines."""
+    head, spec = _provenance()
     print(f"# HEAD {head}")
     print(f"# spec {spec}")
     return head, spec
@@ -670,6 +676,20 @@ def _read(sources: list[str]) -> list[dict]:
     return [json.loads(Path(source).read_text()) for source in sources]
 
 
+def _provenance_refusals(sources: list[str], documents: list[dict]) -> list[str]:
+    """Each --from document whose `head` or `spec` is not the checkout's, or that carries none: every part, the ties and
+    the literal run at one commit, so such a document is stale and its outcomes never go under this checkout's header."""
+    head, spec = _provenance()
+    refusals = []
+    for source, document in zip(sources, documents, strict=True):
+        for field, expected in (("head", head), ("spec", spec)):
+            if field not in document:
+                refusals.append(f"{source}: its {field} is missing, not the checkout's {expected}")
+            elif document[field] != expected:
+                refusals.append(f"{source}: its {field} is {document[field]}, not the checkout's {expected}")
+    return refusals
+
+
 def _merged(documents: list[dict], record_ids: tuple[int, ...]) -> tuple[dict[int, dict[tuple[int, ...], dict]], list[str]]:
     """Each record's combinations, the union over the control files, and a refusal for each record whose union is not its
     grid exactly once."""
@@ -705,7 +725,11 @@ def _ties(args: argparse.Namespace) -> int:
     refusals = _set_refusals([record_id])
     if refusals:
         return _refuse(refusals)
-    merged, refusals = _merged(_read(args.sources), (record_id,))
+    documents = _read(args.sources)
+    refusals = _provenance_refusals(args.sources, documents)
+    if refusals:
+        return _refuse(refusals)
+    merged, refusals = _merged(documents, (record_id,))
     if refusals:
         return _refuse(refusals)
     result = outcome(merged[record_id])
@@ -734,6 +758,9 @@ def _ties(args: argparse.Namespace) -> int:
 
 def _literal(args: argparse.Namespace) -> int:
     documents = _read(args.sources)
+    refusals = _provenance_refusals(args.sources, documents)
+    if refusals:
+        return _refuse(refusals)
     merged, refusals = _merged(documents, RECORDS)
     if refusals:
         return _refuse(refusals)
