@@ -1,6 +1,6 @@
 # The cases tests/conftest.py marks `slow`: one pytest node id per line, every case whose own time is 10 s or more in a
 # timed full run's junit (`uv run pytest --junitxml=<file>`, data linked) -- its id the classname resolved to its tests/
-# file, then any class, then the name with its parametrize brackets, sorted.
+# file, then any class, then the name with its parametrize brackets.
 tests/test_b1_records_reproduce.py::test_the_b1_subject_reproduces_its_record[record-45]
 tests/test_b1_records_reproduce.py::test_the_b1_subject_reproduces_its_record[record-46]
 tests/test_cache_restart.py::test_a_cancel_kraken_executed_in_silence_settles_the_row_and_the_next_start_closes_the_stale_copy
