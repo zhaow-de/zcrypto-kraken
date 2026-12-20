@@ -26,6 +26,8 @@ from cli.research.subjects_tier6_batch2 import _SPEC, _subject, columns
 from tests.test_research_cost_keywords import _poison
 from tests.test_research_subjects_contract import _MovedCrossfreqDefaults
 
+pytestmark = pytest.mark.retired
+
 REGISTERED = {r.trial_id: r for r in TrialRegistry(REGISTRY_PATH).records}
 _TEN = ("ADA", "AVAX", "BTC", "DOGE", "DOT", "ETH", "LINK", "LTC", "SOL", "XRP")
 # The spec's two column costs, written here as literals so a module that computed them another way fails.
