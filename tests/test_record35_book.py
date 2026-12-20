@@ -49,6 +49,16 @@ CANDIDATE_1 = {
     "c_year": "start",
 }
 RUNG_KEYS = {1.5: "cost_stress_1_5x_sharpe_ann", 2.0: "cost_stress_2x_sharpe_ann"}
+# Each key `record35_figures` copies from the ratified bar, and the bar output it reads.
+BAR_SOURCES = {
+    "dsr": "dsr",
+    "spa_p_value_decisive": "spa_p_value",
+    "spa_p_value_full": "spa_p_value_full",
+    "cost_stress_pass": "cost_stress_pass",
+    "dsr_pass": "dsr_pass",
+    "spa_pass": "spa_pass",
+    "worst_slice_relative_pass": "worst_slice_pass",
+}
 
 
 def _walk() -> dict[str, list[float | None]]:
@@ -476,6 +486,35 @@ def test_the_bar_and_the_book_figures_read_the_final_book_and_the_x1_5_rung(inpu
     }
     assert figures["n_slices_compared"] == bar["worst_slice_relative"]["n_compared"]
     assert figures["benchmark_net_sharpe_decisive"] == _annual(bench[230:])
+    # Each key copied from the bar is the bar's output under its source name.
+    for key, source in BAR_SOURCES.items():
+        assert figures[key] == bar[source], (key, source)
+    # Two flags that read alike on a set hide a swap, so the bar is stood in once more with its seven outputs distinct.
+    markers = {
+        "dsr": 0.101,
+        "spa_p_value": 0.202,
+        "spa_p_value_full": 0.303,
+        "cost_stress_pass": 2,
+        "dsr_pass": 3,
+        "spa_pass": 4,
+        "worst_slice_pass": 5,
+    }
+    assert set(markers) == set(BAR_SOURCES.values()) and len(set(markers.values())) == len(markers)
+    marked_calls = []
+    recorded_bar = record35_book.a1_kill_bar
+
+    def marked_bar(*args, **kwargs):
+        out = {**recorded_bar(*args, **kwargs), **markers}
+        marked_calls.append(out)
+        return out
+
+    monkeypatch.setattr(record35_book, "a1_kill_bar", marked_bar)
+
+    marked = _figures(inputs)
+
+    assert marked_calls, "the marked a1_kill_bar was not called"
+    for key, source in BAR_SOURCES.items():
+        assert marked[key] == marked_calls[-1][source] == markers[source], (key, source)
 
 
 def test_the_criteria_read_record_33s_figures_at_the_cost_given(inputs, prices):
