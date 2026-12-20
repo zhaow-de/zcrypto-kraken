@@ -1,0 +1,16 @@
+---
+status: resolved
+---
+# Read the second batch of registered trials at Tier 6
+## Context — what
+Spec 00181 (`iter-232`) reads 26 registered records again at the Tier 6 fee as readings on `docs/reference/reading-ledger.jsonl`. Its D2 leaves out the second batch, records 17–32 and 35–42, 24 records: their drivers were never committed, so nothing in the tree reruns them. Their `run_ref` names a results document for 17–32 (`docs/research/07.phase4-a1-cost-reality.md` for 8, `docs/research/09.phase4-a2-results.md` for 8), and for 35–42 scripts that no commit on any ref holds (`trial35_two_sleeve.py`, `a2_4h_run.py`, `a2_4h_verify.py`, `a2_4h_seeds.py`, `a2_cadence_run.py`, `a2_cadence_write.py`; spec 00181, lines 280–281). This topic is the later spec D2 names, which rebuilds each driver and reads its record at Tier 6.
+## Why this matters
+The owner asked for records 1–47 together with the replayable ones, verbatim: "concerning the trials re-run at Tier 6, if possible, combine the 19 replayable and 1-47 together. Otherwise, the 19 first." (spec 00181, line 2). Spec 00181 delivers the second clause only. Without this topic the 24 records keep only their registered-cost verdicts, and Tier 6 is never read for them.
+## Findings so far
+- Records 1–16 and 59, 63 and 66 are not this topic's; spec 00181's D2 gives the reasons.
+- Spec 00181's D3 (only the fee part of each registered per-side cost moves, by the record's own split), D4 (readings, never trials), D5 (each record first reproduces its registered metrics at its registered cost; a record whose control fails gets no reading) and D6 (the hash rule) are the terms a rebuild is read under.
+- Spec 00183's measured basis reads each record's `run_ref` document and the tree: the 24 fall into five groups, each sharing one construction, and every gap a rebuild leaves gets its candidates from the tree before the hash (D1 to D7). No return from 2026-04-01 on is read (its Out of scope).
+## Resolution
+Resolved by spec `docs/specs/00183-tier6-second-batch-design.md` and plan `docs/plans/00183-tier6-second-batch.md`, the commits of `feat/iter-233-tier6-second-batch` (`iter-233`; its row in `docs/reference/change-index.md` names the pull request). The 24 records were rebuilt in five groups from candidates declared before the spec's hash, each read only on a unique match at the registered 0.006 or a tie that agrees at both Tier 6 columns (the owner's rulings, spec 00183). 23 records are read as readings 39 to 61 on `docs/reference/reading-ledger.jsonl`, each at the maker and taker column, every registered verdict standing: 17–32 on a unique match, 36–39 on agreeing ties, 40–42 on a unique match with the seed-stability leg not read. Record 35 is unread, an instrument finding: none of its 20 combinations reproduces every stored figure, and each misses `mean_w_A`. The second `[iter-233]` entry of `docs/research/10.phase4-decisions.md` records each outcome, its legs and the family figures.
+- Records 36 and 40, both rejected on SPA at the registered cost, pass every leg they store at both columns, and were put to the owner as fresh-trial candidates. The owner's answer, verbatim: "36 only (Recommended)". Record 36's fresh trial is T0237; 40 is not taken.
+- Record 35's near-match, asked whether it takes a new spec: the owner picked "Register a topic". It is T0238.
