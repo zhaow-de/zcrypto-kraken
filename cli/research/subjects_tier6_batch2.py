@@ -33,7 +33,31 @@ _SPEC = "docs/specs/00183-tier6-second-batch-design.md"
 
 # The control's literal, pasted whole from its `literal` mode's output: each read record's matching combinations in grid
 # order, more than one where a tie agreed at both columns. A record with no entry has no subject.
-MATCHED: dict[int, tuple[tuple[int, ...], ...]] = {}
+MATCHED: dict[int, tuple[tuple[int, ...], ...]] = {
+    17: ((1,),),
+    18: ((1,),),
+    19: ((1,),),
+    20: ((1,),),
+    21: ((1,),),
+    22: ((1,),),
+    23: ((1,),),
+    24: ((1,),),
+    25: ((1, 1),),
+    26: ((1, 1),),
+    27: ((1, 1),),
+    28: ((1, 1),),
+    29: ((1, 1),),
+    30: ((1, 1),),
+    31: ((1, 1),),
+    32: ((1, 1),),
+    36: ((1, 1), (1, 2)),
+    37: ((1, 1, 1), (1, 2, 1)),
+    38: ((1, 1, 1), (1, 2, 1)),
+    39: ((1, 1, 1), (1, 2, 1)),
+    40: ((1, 2),),
+    41: ((1, 2),),
+    42: ((1, 2),),
+}
 
 # The seeds each group's records were registered with.
 _SEEDS = {"A": (42,), "B": (42,), "C": (42,), "D": (42, 7, 1234), "E": (42,)}
