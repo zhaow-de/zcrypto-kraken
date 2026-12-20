@@ -704,6 +704,9 @@ def _merged(documents: list[dict], record_ids: tuple[int, ...]) -> tuple[dict[in
 
 def _ties(args: argparse.Namespace) -> int:
     record_id = args.record
+    refusals = _set_refusals([record_id])
+    if refusals:
+        return _refuse(refusals)
     merged, refusals = _merged(_read(args.sources), (record_id,))
     if refusals:
         return _refuse(refusals)
@@ -778,6 +781,9 @@ _FAMILY_RECORDS = {"B": tuple(range(25, 33)), "D": tuple(range(36, 40))}
 
 
 def _family(args: argparse.Namespace) -> int:
+    refusals = _set_refusals(list(_FAMILY_RECORDS[args.group]))
+    if refusals:
+        return _refuse(refusals)
     cost = COST_PER_SIDE if args.cost == "registered" else COLUMN_COSTS[args.cost]
     ts, prices = load_union(INTERVAL_OF[args.group], root=DATA_ROOT)
     inputs = [record_inputs(record_id, ts, prices, cost_per_side=cost) for record_id in _FAMILY_RECORDS[args.group]]

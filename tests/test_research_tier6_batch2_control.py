@@ -479,6 +479,76 @@ def test_a_bar_from_the_first_of_april_is_refused_before_any_build(tmp_path, mon
     assert not out.parent.exists()
 
 
+# Each mode besides control that builds from the set: its arguments, the records it reads and their interval.
+SET_READERS = {
+    "ties": (("ties", "--record", "25"), (25,), 1440),
+    "family-B": (("family", "--group", "B", "--cost", "maker"), tuple(range(25, 33)), 1440),
+    "family-D": (("family", "--group", "D", "--cost", "maker"), tuple(range(36, 40)), 240),
+}
+
+
+def _reader_argv(mode: str, tmp_path: Path) -> tuple[list[str], Path | None]:
+    """The mode's arguments and the file it writes; `ties` reads a control file of record 25 tied at (1, 1) and (2, 1)."""
+    argv, _, _ = SET_READERS[mode]
+    if argv[0] != "ties":
+        return list(argv), None
+    source = _write_json(tmp_path / "control.json", _control_doc({25: _runs(25, ((1, 1), (2, 1)))}))
+    out = tmp_path / "ties" / "25.json"
+    return [*argv, "--from", source, "--out", str(out)], out
+
+
+@pytest.mark.parametrize("mode", SET_READERS)
+def test_a_set_reading_mode_refuses_a_digest_mismatch_before_any_build(mode, tmp_path, monkeypatch, capsys):
+    _, records, interval = SET_READERS[mode]
+    step = timedelta(minutes=interval)
+    root = tmp_path / "ohlc-full"
+    _write_set(root, interval, [START_4H + step * k for k in range(40)], _walk(40, seed=1, drift=0.001, sigma=0.02))
+    monkeypatch.setattr(control, "DATA_ROOT", root)
+    _builds_fail(monkeypatch)
+    argv, out = _reader_argv(mode, tmp_path)
+
+    rc = main(argv)
+
+    captured = capsys.readouterr()
+    digest = weak_digest(root, interval)
+    assert rc == 2
+    assert len(captured.err.splitlines()) == len(records)
+    for r in records:
+        assert digest != REGISTERED[r].dataset_hash
+        assert f"record {r}:" in captured.err and digest in captured.err and REGISTERED[r].dataset_hash in captured.err, r
+    assert captured.out == ""
+    assert out is None or not out.parent.exists()
+
+
+@pytest.mark.parametrize("mode", SET_READERS)
+def test_a_set_reading_mode_refuses_a_bar_from_the_first_of_april_before_any_build(mode, tmp_path, monkeypatch, capsys):
+    _, records, interval = SET_READERS[mode]
+    step = timedelta(minutes=interval)
+    stamps = [datetime(2026, 4, 1, tzinfo=UTC) - step * (30 - k) for k in range(31)]
+    prices = _walk(31, seed=2, drift=0.001, sigma=0.02)
+    # Only BTC holds the last stamp, 2026-04-01 00:00.
+    assert stamps[-1] == datetime(2026, 4, 1, tzinfo=UTC)
+    for asset in ASSETS:
+        if asset != "BTC":
+            prices[asset][-1] = None
+    root = tmp_path / "ohlc-full"
+    _write_set(root, interval, stamps, prices)
+    (registered,) = {REGISTERED[r].dataset_hash for r in records}
+    monkeypatch.setattr(control, "DATA_ROOT", root)
+    monkeypatch.setattr(control, "weak_digest", lambda root, interval: registered)
+    _builds_fail(monkeypatch)
+    argv, out = _reader_argv(mode, tmp_path)
+
+    rc = main(argv)
+
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert str(root / "BTC" / "EUR" / f"{interval}.parquet") in captured.err and "2026-04-01" in captured.err
+    assert not any(str(root / asset) in captured.err for asset in ASSETS if asset != "BTC")
+    assert captured.out == ""
+    assert out is None or not out.parent.exists()
+
+
 def test_the_instrument_checks_fill_btc_and_read_the_post_warmup_window():
     stamps = [START + timedelta(days=k) for k in range(400)]
     prices = _walk(400, seed=3, drift=0.002, sigma=0.02)
@@ -503,6 +573,7 @@ def test_ties_builds_each_tied_combination_at_both_columns_and_parts_on_any_uneq
     out = tmp_path / "ties" / "36.json"
     costs: list[float] = []
     built: list[tuple] = []
+    monkeypatch.setattr(control, "_set_refusals", lambda record_ids: [])
     monkeypatch.setattr(control, "load_union", lambda interval, *, root: ([], {}))
     monkeypatch.setattr(control, "record_inputs", lambda r, ts, prices, *, cost_per_side: costs.append(cost_per_side) or r)
     base = {key: 1.0 for key in stored_keys(36)} | {"passes": 1, "ann_sharpe_noc": 1.3135, "unstored": 2.0}
@@ -597,6 +668,7 @@ def test_the_literal_merges_the_parts_and_refuses_a_grid_missing_or_doubled(tmp_
     assert all(str(c) in doubled for c in combinations[:4])
 
     ties_out = tmp_path / "ties-out" / "37.json"
+    monkeypatch.setattr(control, "_set_refusals", lambda record_ids: [])
     monkeypatch.setattr(control, "record_inputs", lambda *args, **kwargs: pytest.fail("ties built a refused record"))
     rc = main(["ties", "--from", first, "--record", "37", "--out", str(ties_out)])
     captured = capsys.readouterr()
@@ -608,6 +680,7 @@ def test_the_literal_merges_the_parts_and_refuses_a_grid_missing_or_doubled(tmp_
 def test_the_family_figures_read_the_method_named(monkeypatch, capsys):
     calls: list[tuple[list, dict]] = []
     costs: list[tuple[int, float]] = []
+    monkeypatch.setattr(control, "_set_refusals", lambda record_ids: [])
     monkeypatch.setattr(control, "load_union", lambda interval, *, root: ([], {}))
 
     def spa(matrix, **kwargs):
