@@ -10,4 +10,4 @@ A reading is a fresh trial's reason, never its evidence: record 36's verdict sta
 - Reading 55 (`docs/reference/reading-ledger.jsonl`): the decisive Sharpe is 1.621 against the benchmark's 1.402 as maker, and 1.436 against 1.329 as taker.
 - Family A1 holds 40 records, and its last record's `n_trials_in_family` is 40. The A budget of 40 is spent (`docs/research/00.master-plan.md` §12).
 ## Resolution
-Consciously dropped: a same-history trial would register a known outcome, a forward one is unlikely to pass short of about five years, at 0.37 by three years as maker if the edge holds, and record 37 already carries the signal. No trial is registered, and family A's budget stays at 40. The decision, its power figures and the owner's answers are the `[T0237]` entry of `docs/research/10.phase4-decisions.md`.
+Consciously dropped: a same-history trial would register a known outcome, a forward one is unlikely to pass short of about five years, and record 37 already carries the signal. No trial is registered, and family A's budget stays at 40. The decision, its power figures and the owner's answers are the `[T0237]` entry of `docs/research/10.phase4-decisions.md`.
