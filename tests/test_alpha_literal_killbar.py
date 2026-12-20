@@ -207,6 +207,22 @@ def test_literal_kill_bar_passes_a_dsr_between_one_half_and_the_ratified_thresho
     assert result["dsr_pass"] is True
 
 
+def test_literal_kill_bar_fails_a_dsr_between_three_tenths_and_one_half():
+    book, benchmark = _book_and_benchmark(beta=0.0, seed=13)
+    result = literal_kill_bar(
+        book,
+        benchmark,
+        n_trials=16,
+        var_trials=VAR_TRIALS_PER_PERIOD,
+        mean_block=5,
+        seed=7,
+        cost_stressed_returns=book,
+        regime_slices=_slices(book),
+    )
+    assert 0.3 < result["dsr"] < 0.5
+    assert result["dsr_pass"] is False
+
+
 def test_literal_kill_bar_guards_implausible_var_trials():
     with pytest.raises(AlphaError, match="is implausible for per-period"):
         literal_kill_bar(
