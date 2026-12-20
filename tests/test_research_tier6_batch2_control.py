@@ -704,7 +704,16 @@ def test_one_record_of_each_group_runs_end_to_end_on_a_synthetic_set(tmp_path, m
         assert set(doc.get("instrument_checks", {})) == (
             {"gated_b1_zero_fee_sharpe", "gated_b1_net_sharpe", "gated_b1_net_sharpe_postwarmup"} if GROUP_OF[r] in "AB" else set()
         )
+        # A part of a grid of more than one prints no outcome; the walk misses gated-B1's written Sharpes, so an A or B record
+        # is an instrument finding whatever its part.
+        assert not any(" outcome " in line for line in lines), r
+        assert (f"{r} instrument finding (gated-B1 check)" in lines) == (GROUP_OF[r] in "AB"), r
         files.append(str(out))
+
+    rc = main(["control", "--records", "17", "--out", str(tmp_path / "control" / "whole" / "17.json")])
+
+    assert rc == 0
+    assert capsys.readouterr().out.splitlines()[-2:] == ["17 outcome none ()", "17 instrument finding (gated-B1 check)"]
 
     monkeypatch.setattr(control, "RECORDS", records)
     rc, out, err = _literal(capsys, *files)

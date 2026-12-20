@@ -661,8 +661,8 @@ def _control(args: argparse.Namespace) -> int:
         if combinations == grid(record_id):
             result = outcome(runs)
             print(f"{record_id} outcome {result.kind} {result.combinations}")
-            if GROUP_OF[record_id] in ("A", "B") and not checks_hold:
-                print(f"{record_id} instrument finding (gated-B1 check)")
+        if GROUP_OF[record_id] in ("A", "B") and not checks_hold:
+            print(f"{record_id} instrument finding (gated-B1 check)")
         document["records"][str(record_id)] = [{"combination": list(c), "misses": misses} for c, misses in runs.items()]
     _write(args.out, document)
     return 0
