@@ -2,12 +2,12 @@
 its short carry), B (records 25–32, A2 Donchian), D (records 36–39, the 4h A2 arms) and E (records 40–42, the daily A2
 arms held at a cadence), as docs/specs/00183-tier6-second-batch-design.md D3, D4, D6, D7 and D11 decide them.
 
-Each group is an inputs function, every series that no gap enters built once at one cost, and a figures function of
-one combination, each gap a keyword-only parameter with no default whose values are the spec's candidate names. Every
-series is a return series on its group's union calendar, daily, or 4h for group D, return k the move from stamp k to
-stamp k + 1. BTC is forward-filled before any book is built, since A1 and A2 refuse a None in BTC; every other asset's
-absent bar contributes nothing; groups D's and E's benchmarks read the raw prices. The carry is a margin rate, not a
-fee: no cost a caller passes moves it.
+Each group is an inputs function, which builds once at one cost the books and benchmarks that no gap enters, and a
+figures function of one combination, each gap a keyword-only parameter with no default whose values are the spec's
+candidate names. Every series is a return series on its group's union calendar, daily, or 4h for group D, return k the
+move from stamp k to stamp k + 1. BTC is forward-filled before any book is built, since A1 and A2 refuse a None in BTC;
+every other asset's absent bar contributes nothing; groups D's and E's benchmarks read the raw prices. The carry is a
+margin rate, not a fee: no cost a caller passes moves it.
 """
 
 from __future__ import annotations

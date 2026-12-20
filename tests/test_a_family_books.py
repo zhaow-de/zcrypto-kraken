@@ -529,7 +529,7 @@ def test_a_name_no_candidate_or_group_holds_is_refused_by_name(call, message, re
         call(request.getfixturevalue)
 
 
-def test_group_d_net_is_its_arms_and_its_stress_is_one_and_a_half_times_the_cost(monkeypatch):
+def test_group_d_net_is_its_arms_and_its_stress_is_one_and_a_half_times_the_cost(d_inputs, monkeypatch):
     ts, prices = _walk_4h(N_4H_SHORT)
     monkeypatch.setattr(a_family_books, "benchmark_4h_net_of_cost", _bench_4h_stand_in([]))
     arm_costs = _cost_recorder(monkeypatch, "a2_arm_book", lambda arguments: arguments["cost_per_side"])
@@ -545,6 +545,15 @@ def test_group_d_net_is_its_arms_and_its_stress_is_one_and_a_half_times_the_cost
     assert max(abs(a - b) for a, b in zip(at_cost.net, at_stress.net)) > 1e3 * QA_BUILDER_TOLERANCE
     assert _same_series(inputs.net, at_cost.net)
     assert _same_series(inputs.cost_stressed, at_stress.net)
+    # The short set ends before the decisive start, so the bar's series are read on the full set's inputs.
+    bar_calls = _recorder(monkeypatch, "a1_kill_bar")
+
+    group_d_figures(d_inputs, d_maxdd="net", d_year="start", d_seed_block=None, n_trials=N_TRIALS_D, var_trials=VAR_TRIALS)
+
+    assert bar_calls, "a1_kill_bar was not called"
+    args, kwargs, _ = bar_calls[-1]
+    assert args[:2] == (d_inputs.net, d_inputs.bench)
+    assert kwargs["cost_stressed_returns"] is d_inputs.cost_stressed
 
 
 def test_group_d_leaves_the_seed_keys_out_without_a_seed_block(d_inputs):
