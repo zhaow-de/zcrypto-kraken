@@ -1,9 +1,4 @@
-"""Synthetic cases of cli/research/tier6_batch2_control.py: the scope, gaps and grids, each record's configuration,
-stored and tested keys and notes figures, the precision `missed` applies, the outcome, the parts, the control's two
-refusals and its instrument checks, the ties at the two Tier 6 columns, the literal and its merge of the parts, the refusal
-of a part from another tree or spec, the family figures, and one record of each group run end to end on a set written under
-`tmp_path`. No case reads `data/`: the registry and its notes are tracked files.
-"""
+"""Synthetic cases of cli/research/tier6_batch2_control.py. No case reads `data/`: the registry and its notes are tracked files."""
 
 import hashlib
 import json
@@ -51,7 +46,6 @@ from tests.test_record44_legs import at_stored_precision as pins_at_stored_preci
 REPO = Path(__file__).resolve().parents[1]
 SPEC = REPO / "docs" / "specs" / "00183-tier6-second-batch-design.md"
 REGISTERED = {r.trial_id: r for r in TrialRegistry(REGISTRY_PATH).records}
-# The checkout's HEAD and spec sha256, which `literal` and `ties` require of every --from document.
 HEAD, SPEC_SHA256 = control._provenance()
 GRID_SIZES = {
     **dict.fromkeys(range(17, 25), 2),
@@ -704,7 +698,6 @@ def test_the_literal_and_ties_refuse_a_part_from_another_tree_or_spec(tmp_path, 
     other_head, other_spec = "0" * 40, hashlib.sha256(b"another spec").hexdigest()
     assert other_head != HEAD and other_spec != SPEC_SHA256
     neither = {key: value for key, value in docs[0].items() if key not in ("head", "spec")}
-    # Each stale document, the place it takes among the three, and each field it is refused on: its value and the checkout's.
     stale = {
         "head": (0, docs[0] | {"head": other_head}, (("head", other_head, HEAD),)),
         "spec": (1, docs[1] | {"spec": other_spec}, (("spec", other_spec, SPEC_SHA256),)),

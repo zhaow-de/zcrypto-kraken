@@ -677,8 +677,8 @@ def _read(sources: list[str]) -> list[dict]:
 
 
 def _provenance_refusals(sources: list[str], documents: list[dict]) -> list[str]:
-    """Each --from document whose `head` or `spec` is not the checkout's, or that carries none: every part, the ties and
-    the literal run at one commit, so such a document is stale and its outcomes never go under this checkout's header."""
+    """Each --from document whose `head` or `spec` is missing or not the checkout's: every part, the ties and the literal run at
+    one commit, so such a document is stale and its outcomes never go under this checkout's header."""
     head, spec = _provenance()
     refusals = []
     for source, document in zip(sources, documents, strict=True):
