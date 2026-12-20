@@ -16,13 +16,13 @@ from pathlib import Path
 import pytest
 
 from cli.alpha import coin_ranking
-from cli.portfolio import PortfolioError, record43_book, record44_legs
+from cli.portfolio import PortfolioError, a_family_books, record35_book, record43_book, record44_legs
 from cli.portfolio.builder import CombinedSystemConfig
 from cli.portfolio.crossfreq_system import CrossfreqSystemConfig
 from cli.portfolio.record43_book import record34_kill_bar, record34_var_trials, rederive_record43_book
 from cli.portfolio.record44_legs import a1_family_var_trials_4h, rederive_record44_legs
 from cli.registry.observed import ObservedReader
-from cli.research import subject_core, subjects, subjects_p1, subjects_tier6
+from cli.research import subject_core, subjects, subjects_p1, subjects_tier6, subjects_tier6_batch2, tier6_batch2_control
 from cli.research.subject_core import _capturing_union, _crossfreq_inputs
 from cli.research.subjects_p1 import _combined_result, _twelve_leg_identity
 from cli.validation import max_drawdown, sharpe
@@ -132,6 +132,7 @@ ENTRY_POINTS: dict[int | str, tuple[Callable, Callable[[Path], tuple[Path, datet
     68: _entry("s1-hold-futures", _s1),
     69: _entry("r1-coin-ranking", lambda: {"fee": _R1_FEE}),
     **{name: _entry(name, dict) for name in sorted(subjects_tier6.TIER6_SUBJECTS)},
+    **{name: _entry(name, dict) for name in sorted(subjects_tier6_batch2.TIER6_BATCH2_SUBJECTS)},
 }
 
 # The closed list of cost names, the parameter names a cost default takes, and the modules whose bindings the poison sets.
@@ -146,7 +147,15 @@ _COST_NAMES = (
     "FEE",
 )
 _COST_KEYWORDS = frozenset({"cost_per_side", "config", "combined_config", "basis", "futures_cost", "fee", "stress_extra"})
-_POISONED_MODULES = (*SUBJECT_MODULES, record43_book, record44_legs, coin_ranking)
+_POISONED_MODULES = (
+    *SUBJECT_MODULES,
+    record43_book,
+    record44_legs,
+    coin_ranking,
+    a_family_books,
+    record35_book,
+    tier6_batch2_control,
+)
 
 
 @dataclass(frozen=True)
@@ -203,9 +212,11 @@ def test_a_builds_cost_keyword_reaches_every_site_it_charges(tmp_path, monkeypat
     at = keywords()
     first = build(ObservedReader(root), "ohlc-test", None, **at)
     if isinstance(record, str):
-        # Its columns, computed from the registered configs the poison sets.
-        fixed = subjects_tier6.columns(int(record.removeprefix("tier6-")))
-        monkeypatch.setattr(subjects_tier6, "columns", lambda record_id: fixed)
+        # Its columns, fixed on the module that owns the subject: the first batch's are computed from the registered configs
+        # the poison sets.
+        owner = subjects_tier6_batch2 if record in subjects_tier6_batch2.TIER6_BATCH2_SUBJECTS else subjects_tier6
+        fixed = owner.columns(int(record.removeprefix("tier6-")))
+        monkeypatch.setattr(owner, "columns", lambda record_id: fixed)
 
     _poison(monkeypatch)
 

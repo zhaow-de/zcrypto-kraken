@@ -27,6 +27,7 @@ import pytest
 
 from cli.__main__ import app
 from cli.data.manifest import build_manifest, series_entry
+from cli.ohlc.dataset import to_frame, write_parquet
 from cli.onchain.freeze import SNAPSHOT_RELPATH
 from cli.onchain.series import COLUMNS, SCHEMA
 from cli.portfolio.builder import CombinedSystemConfig, build_combined_system
@@ -104,6 +105,7 @@ from tests.research_fixtures import (
     _block_and_metrics,
     _daily_dataset,
     _rolling_set,
+    _rows,
     _stub_dataset,
     _write_series,
     runner,
@@ -400,6 +402,25 @@ _CONTRACT_DATASETS |= {
     "tier6-47": _twelve_symbol_series,
 }
 
+# The real daily set's first stamp: a second-batch group-B record reads gated-B1's 2014 slice, which holds bars after its
+# 200-bar gate opens at bar 199 only on a set from there.
+_FIRST_DAILY_STAMP = datetime(2013, 9, 10, tzinfo=UTC)
+
+
+def _declared_series_from_2013(tmp_path: Path, subject: subjects.Subject) -> tuple[Path, datetime]:
+    """`_declared_series`' 600 days of each declared asset, from the real daily set's first stamp."""
+    root = tmp_path / "data"
+    start = int(_FIRST_DAILY_STAMP.timestamp())
+    for i, asset in enumerate(subject.assets):
+        for interval in subject.intervals:
+            rows = _rows(600 * 1440 // interval, phase=i * 0.7, start=start, step=60 * interval)
+            write_parquet(to_frame(rows), root / "ohlc-test" / f"{asset}/EUR/{interval}.parquet")
+    return root, _FIRST_DAILY_STAMP
+
+
+# Records 25-32's subjects, each read only once `MATCHED` names it.
+_CONTRACT_DATASETS |= {f"tier6-{record_id}": _declared_series_from_2013 for record_id in range(25, 33)}
+
 
 def _a_close_zeroed(path: Path) -> None:
     frame = pl.read_parquet(path)
@@ -600,3 +621,65 @@ def test_a_plain_python_exception_in_a_build_escapes_as_itself(tmp_path, monkeyp
 
     assert type(result.exception) is ValueError, "a plain Python exception is a fault in the code, never a refusal"
     assert str(result.exception) == "the stub's cause"
+
+
+# A fresh interpreter's start-up, as a container's: every path the six read functions are handed is recorded from before the
+# command's import, then each second-batch subject is declared as its module declares the records `MATCHED` names; last,
+# each function reads one file of the repository, so a recorder that misses its calls fails the case.
+_START_UP = """
+import builtins, io, json, os, pathlib, sys
+
+opened = []
+
+
+def _recording(owner, name):
+    real = getattr(owner, name)
+
+    def record(first, *args, **kwargs):
+        if isinstance(first, (str, bytes, os.PathLike)):
+            opened.append(os.fsdecode(first))
+        return real(first, *args, **kwargs)
+
+    setattr(owner, name, record)
+
+
+READS = (
+    (builtins, "open", lambda path: open(path).close()),
+    (io, "open", lambda path: io.open(path).close()),
+    (os, "open", lambda path: os.close(os.open(path, os.O_RDONLY))),
+    (pathlib.Path, "open", lambda path: pathlib.Path(path).open().close()),
+    (pathlib.Path, "read_text", lambda path: pathlib.Path(path).read_text()),
+    (pathlib.Path, "read_bytes", lambda path: pathlib.Path(path).read_bytes()),
+)
+for owner, name, _ in READS:
+    _recording(owner, name)
+
+import cli.__main__
+from cli.research import subjects_tier6_batch2, tier6_batch2_control
+
+for record_id in tier6_batch2_control.RECORDS:
+    subjects_tier6_batch2._subject(record_id, (tier6_batch2_control.grid(record_id)[0],))
+
+at_start_up = list(opened)
+recorded = {}
+for owner, name, read in READS:
+    before = len(opened)
+    read("pyproject.toml")
+    recorded[f"{owner.__name__}.{name}"] = "pyproject.toml" in opened[before:]
+tests = sorted(module for module in sys.modules if module == "tests" or module.startswith("tests."))
+print(json.dumps({"cwd": os.getcwd(), "prefix": sys.prefix, "opened": at_start_up, "recorded": recorded, "tests": tests}))
+"""
+
+
+def test_the_start_up_closure_reads_no_file_and_imports_no_test_module():
+    run = subprocess.run([sys.executable, "-c", _START_UP], cwd=_REPO, capture_output=True, text=True)
+
+    assert run.returncode == 0, run.stderr
+    seen = json.loads(run.stdout.splitlines()[-1])
+    assert seen["recorded"] == dict.fromkeys(
+        ("builtins.open", "io.open", "os.open", "Path.open", "Path.read_text", "Path.read_bytes"), True
+    )
+    prefix = Path(seen["prefix"]).resolve()
+    read = [(Path(seen["cwd"]) / path).resolve() for path in seen["opened"]]
+    assert [path for path in read if path.is_relative_to(_REPO) and not path.is_relative_to(prefix)] == []
+    assert seen["tests"] == []

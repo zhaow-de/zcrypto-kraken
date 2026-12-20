@@ -56,6 +56,7 @@ from cli.research.subjects_p1 import P1_SUBJECTS
 from cli.research.subjects_r1 import R1_SUBJECTS
 from cli.research.subjects_s1 import S1_SUBJECTS
 from cli.research.subjects_tier6 import TIER6_SUBJECTS
+from cli.research.subjects_tier6_batch2 import TIER6_BATCH2_SUBJECTS
 from cli.validation import ValidationError
 
 
@@ -448,6 +449,7 @@ SUBJECTS: dict[str, Subject] = {
     **R1_SUBJECTS,
     **C3_SUBJECTS,
     **TIER6_SUBJECTS,
+    **TIER6_BATCH2_SUBJECTS,
 }
 
 # docs/specs/00129 D3: the records at or below 47 a --comparator-trial may name, each mapped to the subject that reproduces

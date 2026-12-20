@@ -90,6 +90,7 @@ import math
 import statistics
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import NamedTuple
 
 from cli.alpha import A1Config, A2Config, a1_book_returns, a1_kill_bar, a2_book_returns
 
@@ -283,6 +284,19 @@ def build_b_sleeve(
     return positions, net
 
 
+def held_offset_books(positions: dict[str, list[float]], n: int, *, cadence: int) -> list[dict[str, list[float]]]:
+    """`positions` held at `cadence`, one book per rebalance offset 0 … cadence-1.
+
+    Offset o takes the position of bars o, o+cadence, o+2*cadence, … and holds it through the block;
+    bars before o hold bar 0's position.
+    """
+
+    def block_start(k: int, offset: int) -> int:
+        return 0 if k < offset else offset + cadence * ((k - offset) // cadence)
+
+    return [{a: [positions[a][block_start(k, o)] for k in range(n)] for a in ASSETS} for o in range(cadence)]
+
+
 def a1_offset_books(daily_prices_ff: dict[str, list[float | None]]) -> list[dict[str, list[float]]]:
     """A1-lf weekly v0.12 held positions, one book per rebalance offset (7 of them).
 
@@ -292,11 +306,7 @@ def a1_offset_books(daily_prices_ff: dict[str, list[float | None]]) -> list[dict
     n = len(daily_prices_ff["BTC"]) - 1
     config = A1Config(base="equal_risk_basket", regime="ensemble", short="off", target_vol=0.12)
     positions = a1_book_returns(daily_prices_ff, daily_prices_ff["BTC"], config=config)["asset_positions"]
-
-    def block_start(k: int, offset: int) -> int:
-        return 0 if k < offset else offset + A1_CADENCE * ((k - offset) // A1_CADENCE)
-
-    return [{a: [positions[a][block_start(k, o)] for k in range(n)] for a in ASSETS} for o in range(A1_CADENCE)]
+    return held_offset_books(positions, n, cadence=A1_CADENCE)
 
 
 def a1_offset_mean_positions(offset_books: list[dict[str, list[float]]], n: int) -> dict[str, list[float]]:
@@ -390,6 +400,45 @@ def record34_var_trials(*, registry_path: Path = REGISTRY_PATH) -> float:
     return statistics.variance(sharpes[:32])
 
 
+class A2ArmBook(NamedTuple):
+    positions: dict[str, list[float]]
+    net: list[float]
+    gross: list[float]
+
+
+def a2_arm_book(
+    h4_prices_ff: dict[str, list[float | None]],
+    *,
+    lookbacks: tuple[int, int, int],
+    target_vol: float,
+    cost_per_side: float = COST_PER_SIDE,
+) -> A2ArmBook:
+    """One A2 arm on the 4h calendar: its per-asset positions; its net, the gross charged `cost_per_side`
+    on per-asset turnover from flat; and the gross, `a2_book_returns`' own `net_returns`, taken at no fee.
+    """
+    n = len(h4_prices_ff["BTC"]) - 1
+    config = A2Config(
+        lookbacks=lookbacks,
+        short="off",
+        target_vol=target_vol,
+        vol_lookback=A2_LOOKBACK,
+        basket_lookback=A2_LOOKBACK,
+        periods_per_year=PPY_4H,
+    )
+    out = a2_book_returns(h4_prices_ff, config=config)
+    positions = out["asset_positions"]
+    net: list[float] = []
+    prev = dict.fromkeys(ASSETS, 0.0)
+    for k in range(n):
+        turnover = 0.0
+        for a in ASSETS:
+            p = positions[a][k]
+            turnover += abs(p - prev[a])
+            prev[a] = p
+        net.append(out["net_returns"][k] - turnover * cost_per_side)
+    return A2ArmBook(positions, net, out["net_returns"])
+
+
 def build_a2_sleeve(
     h4_prices_ff: dict[str, list[float | None]], *, cost_per_side: float = COST_PER_SIDE
 ) -> tuple[dict[str, list[float]], dict[tuple, float]]:
@@ -402,25 +451,7 @@ def build_a2_sleeve(
     arm_positions: dict[tuple, dict[str, list[float]]] = {}
     arm_sharpes: dict[tuple, float] = {}
     for (lookbacks, target_vol), recorded in A2_ARMS.items():
-        config = A2Config(
-            lookbacks=lookbacks,
-            short="off",
-            target_vol=target_vol,
-            vol_lookback=A2_LOOKBACK,
-            basket_lookback=A2_LOOKBACK,
-            periods_per_year=PPY_4H,
-        )
-        out = a2_book_returns(h4_prices_ff, config=config)
-        positions = out["asset_positions"]
-        net: list[float] = []
-        prev = dict.fromkeys(ASSETS, 0.0)
-        for k in range(n):
-            turnover = 0.0
-            for a in ASSETS:
-                p = positions[a][k]
-                turnover += abs(p - prev[a])
-                prev[a] = p
-            net.append(out["net_returns"][k] - turnover * cost_per_side)
+        positions, net, _ = a2_arm_book(h4_prices_ff, lookbacks=lookbacks, target_vol=target_vol, cost_per_side=cost_per_side)
         arm_sharpe = sharpe(net, periods_per_year=PPY_4H)
         if cost_per_side == COST_PER_SIDE:
             assert abs(arm_sharpe - recorded) < QA_SHARPE_TOLERANCE, (
@@ -432,24 +463,24 @@ def build_a2_sleeve(
     return sleeve, arm_sharpes
 
 
-def sleeve_weights(sleeve_nets: list[list[float]]) -> tuple[list[tuple[float, ...]], int, int]:
+def sleeve_weights(sleeve_nets: list[list[float]], *, window: int = WEIGHT_WINDOW) -> tuple[list[tuple[float, ...]], int, int]:
     """Rolling inverse-vol sleeve weights: (weights, warm-up bars, zero-vol fallback bars).
 
-    Bar k reads the trailing WEIGHT_WINDOW bars through k-1 — never its own — and normalizes the
-    reciprocal population stdevs. Before bar WEIGHT_WINDOW there is no window; from there on, ANY
-    degenerate sleeve (zero vol) takes the WHOLE bar to equal thirds, not just that sleeve's weight.
+    Bar k reads the trailing `window` bars through k-1 — never its own — and normalizes the
+    reciprocal population stdevs. Before bar `window` there is no window; from there on, ANY
+    degenerate sleeve (zero vol) takes the WHOLE bar to equal shares, not just that sleeve's weight.
     """
     n = len(sleeve_nets[0])
     weights: list[tuple[float, ...]] = []
     warmup_bars = 0
     zero_vol_bars = 0
-    equal = (1 / 3, 1 / 3, 1 / 3)
+    equal = (1 / len(sleeve_nets),) * len(sleeve_nets)
     for k in range(n):
-        if k < WEIGHT_WINDOW:
+        if k < window:
             weights.append(equal)
             warmup_bars += 1
             continue
-        vols = [statistics.pstdev(net[k - WEIGHT_WINDOW : k]) for net in sleeve_nets]
+        vols = [statistics.pstdev(net[k - window : k]) for net in sleeve_nets]
         if any(v <= 0.0 for v in vols):
             weights.append(equal)
             zero_vol_bars += 1
