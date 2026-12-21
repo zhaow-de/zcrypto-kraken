@@ -4,8 +4,7 @@ spec, so its reading's `spec_hash` is that spec's. Its columns are the batch mod
 module has none.
 
 The module's import and `_subject` read no file and import no test module, since each container's start-up imports this
-module through the subjects registry in an image with neither `docs/` nor `tests/`. They leave out the record's control
-too, a controller's tool that the start-up case of `tests/test_research_subjects_contract.py` keeps out of that closure.
+module through the subjects registry in an image with neither `docs/` nor `tests/`.
 """
 
 from __future__ import annotations
