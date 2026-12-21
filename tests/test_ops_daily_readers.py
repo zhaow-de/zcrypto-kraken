@@ -876,7 +876,7 @@ def test_each_bounded_verdict_check_agrees_with_the_rule_it_mirrors():
 
 
 def test_a_windowed_verdict_check_keeps_the_instant_reads_presence():
-    windowed = [(n, e) for n, e, _ in ops_daily.VERDICT_CHECKS if re.search(r"\[\d+[smhd]\]", e)]
+    windowed = [(n, e) for n, e, _ in ops_daily.VERDICT_CHECKS if re.search(r"\[\d+[smhdwy][\dsmhdwy:]*\]", e)]
     assert [n for n, _ in windowed] == ["reconcile source lag", "logship drops"], windowed
     for name, expr in windowed:
         (metric,) = set(_METRIC.findall(expr))
