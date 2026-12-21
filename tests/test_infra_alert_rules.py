@@ -637,9 +637,6 @@ def test_the_new_breakage_window_matches_its_relative_time_range():
 
 
 _RECONCILE_TIMER = REPO / "infra/ansible/roles/ops/templates/archive-pull.timer.j2"
-# The next reading lands when the next cycle ends, so a reading is held for the gap plus the
-# difference between the two cycles' own run times.
-_CYCLE_SLACK_S = 600
 
 
 def _reconcile_gap_seconds() -> int:
@@ -650,15 +647,14 @@ def _reconcile_gap_seconds() -> int:
 
 
 def test_the_source_lag_wait_outlasts_one_reconcile_interval():
-    """A run that reads a mirror just before its hourly pull lands publishes one pull's extra lag, and
-    the gauge holds that reading until the next run reads the mirror fresh: one interval over the bar
-    is a healthy fleet, and two readings in a row take a missed pull."""
     rule = _rule("zcrypto-reconcile-source-lag")
     gap = _reconcile_gap_seconds()
+    # The next reading lands when the next cycle ends, and a cycle is healthy up to this rule's bar.
+    slowest = _threshold(_rule("zcrypto-reconcile-cycle-duration"))
 
-    assert _duration_seconds(rule["for"]) >= gap + _CYCLE_SLACK_S, (
-        f"for: {rule['for']} does not outlast one {gap // 60}-minute reconcile interval plus "
-        f"{_CYCLE_SLACK_S // 60} minutes of cycle run time -- a healthy pull landing after a run would page"
+    assert _duration_seconds(rule["for"]) > gap + slowest, (
+        f"for: {rule['for']} does not outlast one {gap // 60}-minute reconcile interval plus a "
+        f"{slowest} s cycle -- a healthy pull landing after a run would page"
     )
 
 

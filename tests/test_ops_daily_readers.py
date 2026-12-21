@@ -876,8 +876,6 @@ def test_each_bounded_verdict_check_agrees_with_the_rule_it_mirrors():
 
 
 def test_the_source_lag_check_waits_as_long_as_its_rule():
-    """The pass reads the rule's `for:` as its window: an instant reading FAILs the one reconcile
-    interval a healthy mirror can spend over the bar, which the rule's wait is sized to sit out."""
     (rule,) = [r for r in yaml.safe_load(_ALERTS.read_text())["rules"] if r["uid"] == "zcrypto-reconcile-source-lag"]
     (expr,) = [e for n, e, _ in ops_daily.VERDICT_CHECKS if n == "reconcile source lag"]
     assert expr == f"max(min_over_time(zcrypto_reconcile_source_lag_seconds[{rule['for']}]))", expr
