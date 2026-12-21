@@ -73,6 +73,8 @@ _TOKEN_LINE = re.compile(rf"{TOKEN_KEY}=(?P<token>[^\s'\"]*)")
 RESULT_DIR = Path(".local") / "data-gated-runs"
 SCHEMA = 6
 NEAR_TIMEOUT_SHARE = 0.8
+# A killed night's `error` opens with it, and the daily ops read keys its one exception to the NEAR row on it.
+TIMED_OUT = "timed out after"
 # A producer's mark at a set's root while it writes the set (cli/panel/fills.py).
 PRODUCING_MARKER = ".producing"
 # A mark untouched this long before the run's start is a dead run's, not a live producer's: it admits nothing.
@@ -359,7 +361,7 @@ def run_suite(
         with contextlib.suppress(ProcessLookupError):
             os.killpg(proc.pid, signal.SIGKILL)
         output, _ = proc.communicate()
-        return command, None, output, f"timed out after {timeout:g} s; pytest was killed"
+        return command, None, output, f"{TIMED_OUT} {timeout:g} s; pytest was killed"
     except KeyboardInterrupt:  # the group may already be gone; nothing to forward then
         # Its own session, so the terminal's SIGINT reached this runner alone: forwarded, and pytest's
         # own interrupt summary is what gets recorded.

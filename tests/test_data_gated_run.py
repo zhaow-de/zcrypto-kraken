@@ -950,6 +950,7 @@ def test_a_timeout_writes_a_result_saying_so_with_no_exit_code_and_the_worktree_
     latest = _latest(repo)
     assert latest["exit_code"] is None
     assert latest["error"] == "timed out after 2 s; pytest was killed"
+    assert latest["error"].startswith(runner.TIMED_OUT), "the opening the daily ops read keys the kill on"
     assert latest["counts"] is None and latest["ok"] is False
     assert latest["timeout_s"] == 2 and latest["near_timeout"] is True, "a killed run used its whole bound"
     assert latest["duration_s"] < 10, "the kill reached pytest itself, not only the uv in front of it"
@@ -1146,8 +1147,7 @@ def test_the_daily_ops_skill_reads_the_near_timeout_keys_the_result_writes():
         assert key in result, key
         assert re.search(rf"`{key}\b", text), f"the daily ops skill no longer reads `{key}`"
     assert re.search(r"`NEAR_TIMEOUT_SHARE`", text) and isinstance(runner.NEAR_TIMEOUT_SHARE, float)
-    # The kill the row excepts is named by the prefix the timeout case pins on `error`.
-    assert "`timed out after`" in text, "the daily ops skill no longer excepts a night killed at its bound"
+    assert f"`{runner.TIMED_OUT}`" in text, "the daily ops skill no longer excepts a night killed at its bound"
 
 
 # The tail of a `--durations=25 --durations-min=1.0` run: the block pytest draws above the short summary, a phase
