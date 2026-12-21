@@ -875,6 +875,14 @@ def test_each_bounded_verdict_check_agrees_with_the_rule_it_mirrors():
     assert not disagreements, disagreements
 
 
+def test_a_windowed_verdict_check_keeps_the_instant_reads_presence():
+    windowed = [(n, e) for n, e, _ in ops_daily.VERDICT_CHECKS if re.search(r"\[\d+[smhd]\]", e)]
+    assert [n for n, _ in windowed] == ["reconcile source lag", "logship drops"], windowed
+    for name, expr in windowed:
+        (metric,) = set(_METRIC.findall(expr))
+        assert expr.endswith(f" and max({metric})"), f"{name}: {expr}"
+
+
 def test_the_source_lag_check_waits_as_long_as_its_rule():
     (rule,) = [r for r in yaml.safe_load(_ALERTS.read_text())["rules"] if r["uid"] == "zcrypto-reconcile-source-lag"]
     (expr,) = [e for n, e, _ in ops_daily.VERDICT_CHECKS if n == "reconcile source lag"]
