@@ -327,22 +327,23 @@ def _violations(src: str, name: str = "<src>") -> list[str]:
     haystacks, readers = _infra_text_vars(tree)
     line_vars = _line_vars(tree, haystacks)
     # A comparison inside a loop over infra paths reads with that loop's names as paths too.
-    within: dict[int, tuple[set[str], set[str], set[str]]] = {}
+    # A scope's own readers are among its haystacks by name, so a call of one is read there.
+    within: dict[int, tuple[set[str], set[str]]] = {}
     for scope, paths in _loop_paths(tree, consts, owners):
-        scoped_haystacks, scoped_readers = _infra_text_vars(tree, scope, paths)
+        scoped_haystacks, _ = _infra_text_vars(tree, scope, paths)
         line_vars |= _line_vars(tree, scoped_haystacks, scope)
         for c in ast.walk(scope):
             if isinstance(c, ast.Compare):
-                cs, hs, rs = within.get(id(c), (consts, haystacks, readers))
-                within[id(c)] = (cs | paths, hs | scoped_haystacks, rs | scoped_readers)
+                cs, hs = within.get(id(c), (consts, haystacks))
+                within[id(c)] = (cs | paths, hs | scoped_haystacks)
     src_lines = src.splitlines()
     anchored = _prefix_anchored(tree, src, line_vars)
 
     def selects(n: ast.Compare) -> bool:
-        cs, hs, rs = within.get(id(n), (consts, haystacks, readers))
+        cs, hs = within.get(id(n), (consts, haystacks))
         return (
             _root_name(n.comparators[0]) in hs
-            or bool(_chain_calls(n.comparators[0], owners) & rs)
+            or bool(_chain_calls(n.comparators[0], owners) & readers)
             or _reads_infra(n.comparators[0], cs, owners, generic)
         )
 
