@@ -80,10 +80,8 @@ def _path_consts(tree: ast.Module) -> set[str]:
 
 
 def _loop_paths(tree: ast.Module, consts: set[str], owners: frozenset[str]) -> list[tuple[ast.AST, frozenset[str]]]:
-    """Loops over an iterable that names a path under infra/, each with the names its targets bind,
-    an enclosing loop's included: inside the loop, and only there, each is such a path
-    (`for p in ROLE.rglob("*.yml")`). Out of it the name is another binding's, so `p` stays a path
-    in the loop that bound it and nowhere else in the file."""
+    """Each loop whose iterable names a path under infra/, with the names that are such a path inside
+    it, an enclosing loop's included."""
     out: list[tuple[ast.AST, frozenset[str]]] = []
 
     def visit(node: ast.AST, env: frozenset[str]) -> None:
