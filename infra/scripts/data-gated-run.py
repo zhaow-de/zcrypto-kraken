@@ -42,7 +42,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from cli.sealed import open_sealed_directories  # noqa: E402
 
-# Eight xdist workers: serial, the suite outgrew the three-hour bound. `worksteal`, never the default `load`, which
+# Twelve xdist workers, half of the ops host's 24 cores: serial, then eight, the suite outgrew the three-hour bound.
+# `worksteal`, never the default `load`, which
 # sends a block of consecutive ids to one worker and never takes it back, so the replay cases run back to back there
 # while the other workers idle. `--durations` feeds `parse_slowest`.
 PYTEST_ARGS = (
@@ -51,7 +52,7 @@ PYTEST_ARGS = (
     "no:cacheprovider",
     "-rfEs",
     "-n",
-    "8",
+    "12",
     "--dist",
     "worksteal",
     "--durations=25",
@@ -71,7 +72,9 @@ TOKEN_FILE = Path.home() / ".config" / "zcrypto" / "coveralls.env"
 TOKEN_KEY = "COVERALLS_REPO_TOKEN"
 _TOKEN_LINE = re.compile(rf"{TOKEN_KEY}=(?P<token>[^\s'\"]*)")
 RESULT_DIR = Path(".local") / "data-gated-runs"
-SCHEMA = 5
+SCHEMA = 6
+# A night longer than this share of its bound sets `near_timeout`: a warning the daily ops read names, never a failure.
+NEAR_TIMEOUT_SHARE = 0.8
 # A producer's mark at a set's root while it writes the set (cli/panel/fills.py).
 PRODUCING_MARKER = ".producing"
 # A mark untouched this long before the run's start is a dead run's, not a live producer's: it admits nothing.
@@ -386,6 +389,7 @@ def build_result(
     swept: list[str],
     sweep_left: list[str],
     sweep_error: str | None,
+    timeout_s: float,
 ) -> dict:
     """`state` is `git_state` at the start plus `sha_at_end` and `tree_moved`; `data_listing` the two `data_listing()` reads."""
     parsed = parse_summary(output)
@@ -412,11 +416,12 @@ def build_result(
     if changed:
         faults.append(f"the checkout's data/ listing changed during the run: {changed}")
     error = "; ".join(f for f in faults if f) or None
+    duration_s = round((finished - started).total_seconds(), 1)
     return {
         "schema": SCHEMA,
         "started": _iso(started),
         "finished": _iso(finished),
-        "duration_s": round((finished - started).total_seconds(), 1),
+        "duration_s": duration_s,
         "repo": str(repo),
         "data_present": data_present,
         "sha": state["sha"],
@@ -447,6 +452,8 @@ def build_result(
         "data_listing_producing": producing,
         "error": error,
         "ok": error is None and exit_code == 0 and counts["failed"] == 0 and counts["errors"] == 0,
+        "timeout_s": timeout_s,
+        "near_timeout": duration_s > NEAR_TIMEOUT_SHARE * timeout_s,
     }
 
 
@@ -655,6 +662,7 @@ def main(argv: list[str] | None = None) -> int:
         swept=swept,
         sweep_left=sweep_left,
         sweep_error=sweep_error,
+        timeout_s=args.timeout,
     )
     result["coverage_upload"] = upload
     stamped, latest = write_result(repo / RESULT_DIR, result)

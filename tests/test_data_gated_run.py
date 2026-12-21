@@ -215,7 +215,7 @@ def test_the_command_runs_through_the_target_checkouts_environment_not_this_one(
         "no:cacheprovider",
         "-rfEs",
         "-n",
-        "8",
+        "12",
         "--dist",
         "worksteal",
         "--durations=25",
@@ -405,9 +405,12 @@ def test_the_runner_writes_the_stamped_file_and_latest_with_the_full_shape(tmp_p
         "data_listing_producing",
         "error",
         "ok",
+        "timeout_s",
+        "near_timeout",
         "coverage_upload",
     }
-    assert latest["schema"] == 5
+    assert latest["schema"] == 6
+    assert latest["timeout_s"] == 3 * 3600 and latest["near_timeout"] is False
     assert latest["coverage_upload"] == {"outcome": "skipped", "reason": "--no-coverage: the run measured none"}
     started, finished = (
         datetime.strptime(latest[k], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) for k in ("started", "finished")
@@ -464,7 +467,7 @@ def test_a_data_gated_skip_fails_the_run_and_names_its_sites(tmp_path):
     assert proc.returncode == 1, proc.stdout + proc.stderr
     latest = _latest(repo)
     assert latest["exit_code"] == 0 and latest["counts"]["skipped"] == 2 and latest["counts"]["passed"] == 1
-    # Sorted: eight workers report their skips in the order they finish.
+    # Sorted: the workers report their skips in the order they finish.
     assert sorted(latest["data_gated_skipped"], key=lambda s: s["site"]) == [
         {"site": "tests/test_synthetic.py:3", "reason": "canonical dataset not present", "count": 1},
         {"site": "tests/test_synthetic.py:5", "reason": "canonical dataset not present", "count": 1},
@@ -947,6 +950,7 @@ def test_a_timeout_writes_a_result_saying_so_with_no_exit_code_and_the_worktree_
     assert latest["exit_code"] is None
     assert latest["error"] == "timed out after 2 s; pytest was killed"
     assert latest["counts"] is None and latest["ok"] is False
+    assert latest["timeout_s"] == 2 and latest["near_timeout"] is True, "a killed run used its whole bound"
     assert latest["duration_s"] < 10, "the kill reached pytest itself, not only the uv in front of it"
     assert latest["teardown"]["unlinked"] == ["ohlc-full"] and latest["teardown"]["removed"] is True
     assert sorted(p.name for p in (repo / "data").iterdir()) == [".gitignore", "ohlc-full"]
@@ -1120,9 +1124,18 @@ def _result(**overrides) -> dict:
             "swept": [],
             "sweep_left": [],
             "sweep_error": None,
+            "timeout_s": 3 * 3600,
             **overrides,
         }
     )
+
+
+def test_a_passing_night_past_four_fifths_of_its_bound_is_near_its_timeout_and_still_ok():
+    started = datetime(2026, 12, 21, 2, 30, tzinfo=timezone.utc)
+    at_the_share = _result(started=started, finished=started + timedelta(seconds=8640))
+    past_it = _result(started=started, finished=started + timedelta(seconds=8640.1))
+    assert at_the_share["near_timeout"] is False and at_the_share["ok"] is True
+    assert past_it["near_timeout"] is True and past_it["ok"] is True, "a long night is a warning, never a failure"
 
 
 # The tail of a `--durations=25 --durations-min=1.0` run: the block pytest draws above the short summary, a phase
