@@ -192,6 +192,7 @@ def test_the_drill_knob_is_absent_from_every_infra_config():
         for p in root.rglob("*")
         if p.is_file()
         and p.suffix in {".j2", ".yaml", ".yml", ".env", ".sh"}
+        # config-selector-ok: a search -- the knob named anywhere in fleet config is a reference to it
         and "ZCRYPTO_DRILL_DESYNC_SECONDS" in p.read_text(errors="ignore")
     ]
     assert not hits, f"the drill knob is referenced in fleet config: {hits}"

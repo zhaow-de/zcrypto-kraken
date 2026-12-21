@@ -181,7 +181,7 @@ def _groups_applying(*roles: str) -> set[str]:
 
 def _blacklist_of(host: str, group: str) -> list[str]:
     for path in (HOST_VARS / host / "vars.yml", HOST_VARS.parent / "group_vars" / group / "vars.yml"):
-        if path.exists() and BLACKLIST in _yaml(path):
+        if path.exists() and BLACKLIST in _yaml(path):  # config-selector-ok: a key of the YAML `_yaml` parses
             return _yaml(path)[BLACKLIST]
     return _yaml(BASE_DEFAULTS)[BLACKLIST]
 
@@ -213,7 +213,7 @@ def test_no_other_host_declares_a_blacklist():
         str(path.relative_to(REPO))
         for root in (HOST_VARS, HOST_VARS.parent / "group_vars")
         for path in root.rglob("vars.yml")
-        if BLACKLIST in _yaml(path)
+        if BLACKLIST in _yaml(path)  # config-selector-ok: a key of the YAML `_yaml` parses
     )
     assert declaring == ["infra/ansible/host_vars/zcrypto-mon/vars.yml"], declaring
 

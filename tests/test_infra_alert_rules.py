@@ -1522,7 +1522,7 @@ def test_every_memory_limited_job_has_a_headroom_leg_or_a_recorded_absence():
     capped_units = sorted(
         str(p.relative_to(REPO))
         for p in unit_sources
-        if any(k in p.read_text() for k in ("MemoryMax=", "MemoryHigh=", "MemoryLimit="))
+        if any(line.strip().startswith(("MemoryMax=", "MemoryHigh=", "MemoryLimit=")) for line in p.read_text().splitlines())
     )
     assert capped_units == sorted(_LIMITED_UNITS), f"the memory-capped unit templates changed: {capped_units} -- update the map"
     exprs = " ".join(
@@ -1629,6 +1629,7 @@ def test_ops_alloy_memory_limit_has_no_override_the_pin_above_would_miss():
         path
         for base in (ANSIBLE / "host_vars", ANSIBLE / "group_vars")
         for path in base.rglob("*.yml")
+        # config-selector-ok: a search -- the name anywhere in a vars file, a vault file included, is an override
         if "ops_alloy_memory_limit" in path.read_text()
     ]
     assert not hits, f"ops_alloy_memory_limit overridden outside roles/ops/defaults/main.yml: {hits}"
