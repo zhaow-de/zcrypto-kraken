@@ -636,6 +636,32 @@ def test_the_new_breakage_window_matches_its_relative_time_range():
     assert "[25h]" in expr, "the delta() window must match the query range"
 
 
+_RECONCILE_TIMER = REPO / "infra/ansible/roles/ops/templates/archive-pull.timer.j2"
+# The next reading lands when the next cycle ends, so a reading is held for the gap plus the
+# difference between the two cycles' own run times.
+_CYCLE_SLACK_S = 600
+
+
+def _reconcile_gap_seconds() -> int:
+    """The longest gap between two reconcile runs, from the ops timer's `OnCalendar=*-*-* *:MM,MM:00`."""
+    (minutes,) = re.findall(r"^OnCalendar=\*-\*-\* \*:([\d,]+):00$", _RECONCILE_TIMER.read_text(), re.M)
+    runs = sorted(int(m) for m in minutes.split(","))
+    return max((b - a) % 60 or 60 for a, b in zip(runs, runs[1:] + runs[:1], strict=True)) * 60
+
+
+def test_the_source_lag_wait_outlasts_one_reconcile_interval():
+    """A run that reads a mirror just before its hourly pull lands publishes one pull's extra lag, and
+    the gauge holds that reading until the next run reads the mirror fresh: one interval over the bar
+    is a healthy fleet, and two readings in a row take a missed pull."""
+    rule = _rule("zcrypto-reconcile-source-lag")
+    gap = _reconcile_gap_seconds()
+
+    assert _duration_seconds(rule["for"]) >= gap + _CYCLE_SLACK_S, (
+        f"for: {rule['for']} does not outlast one {gap // 60}-minute reconcile interval plus "
+        f"{_CYCLE_SLACK_S // 60} minutes of cycle run time -- a healthy pull landing after a run would page"
+    )
+
+
 # --- the re-verification backlog rule: its two-night shape IS the rule ---------------------------
 # The incremental sweep announces `pending` -- hours whose bytes changed that the nightly drain
 # budget did not reach. A backlog is normal and self-clearing; one that stops shrinking means the

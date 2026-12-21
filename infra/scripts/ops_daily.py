@@ -681,7 +681,8 @@ VERDICT_CHECKS: tuple[tuple[str, str, Callable[[float], bool] | None], ...] = (
     ("gate status present", "zcrypto_gate_status", None),
     ("gate streak present", "zcrypto_gate_streak_days", None),
     ("exec gate level present", "zcrypto_exec_gate_level", None),
-    ("reconcile source lag", "max(zcrypto_reconcile_source_lag_seconds)", lambda v: v <= 10800),
+    # The rule's 40 m wait as a window: one reading over the bar is a pull that landed after its run.
+    ("reconcile source lag", "max(min_over_time(zcrypto_reconcile_source_lag_seconds[40m]))", lambda v: v <= 10800),
     # The rule's 6 h window, not the raw counter: that latches for the daemon's life, so `== 0`
     # against the cumulative total would FAIL forever after one historical drop.
     ("logship drops", "max(increase(zcrypto_logship_dropped_lines_total[6h]))", lambda v: v == 0),

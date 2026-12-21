@@ -364,9 +364,9 @@ ______________________________________________________________________
 
 ### What you are seeing
 
-A **warning** Grafana alert (`Reconciler · capture mirror lagging`): `max by (source) (zcrypto_reconcile_source_lag_seconds)` above 10800 s (3 h) for 10 minutes. **One instance per mirror** — the `source` label reads `primary` or `secondary` and names which one, and the two fire independently.
+A **warning** Grafana alert (`Reconciler · capture mirror lagging`): `max by (source) (zcrypto_reconcile_source_lag_seconds)` above 10800 s (3 h) for 40 minutes. **One instance per mirror** — the `source` label reads `primary` or `secondary` and names which one, and the two fire independently.
 
-The value is the age of that mirror's **newest committed final of any pair, book or trades**, measured from the hour that final covers. A final only commits after its hour closes and the NAS pulls roughly hourly (`ARCHIVE_PULL_INTERVAL`, default 3600 s, plus the loop's own work), so the healthy steady state is a sawtooth from a little over 1 h, at the writer tick after a pull, to under 20 minutes below the 3 h bar just before the next one.
+The value is the age of that mirror's **newest committed final of any pair, book or trades**, measured from the hour that final covers. A final only commits after its hour closes and the NAS pulls roughly hourly (`ARCHIVE_PULL_INTERVAL`, default 3600 s, plus the loop's own work). The value is set by each `:12`/`:42` reconcile run (`zcrypto-archive-pull.timer` on ops) and held until the next, so the healthy steady state is a two-step sawtooth in one of two bands — about 1 h 12 m then 1 h 42 m, when a pull finds the hour just closed, or 2 h 12 m then 2 h 42 m, when it finds the hour before — and it moves between them. In the upper band a `:12` run that reads a mirror just before that mirror's pull lands reads about 3 h 12 m, over the bar, and holds it until the `:42` run reads the mirror fresh: one reconcile interval, which the 40-minute wait outlasts. Two readings over the bar in a row take a pull that brought nothing new.
 
 ### What it means
 
@@ -394,7 +394,7 @@ Read the `source` label first, because the two directions mean very different th
 3. **Discriminate the capture host from its pull channel.** The host's own signals answer the first half — `zcrypto-capture-all-streams-silent` / `-stream-silent` and [`capture.md`](capture.md). `cat /mnt/zhao-crypto/.pull-status` answers the second: `capture_ok=0` or `secondary_ok=0` is the NAS telling you which pull failed, and its `zcrypto-nas-archive-pull-errors` / `-stalled` rules carry the reason.
 4. **`+Inf`: do not attempt to repopulate the tree from ops.** The mount is read-only by role and writing through a soft mount can corrupt silently; the mirror is the NAS's to restore, and pushes go only through its own rrsync channel.
 5. **Do not converge or restart a capture host on this signal alone** (`.claude/rules/fleet-deploys.md`) — a converge on the primary restarts live, unbackfillable capture, and this alert has not yet said the daemon is at fault.
-6. **All-clear by value**: `uv run python infra/scripts/grafana-query.py 'zcrypto_reconcile_source_lag_seconds'` shows both sources back under the 10800 s bar, and a little over 1 h at the first `:12`/`:42` writer tick after the next NAS pull.
+6. **All-clear by value**: `uv run python infra/scripts/grafana-query.py 'zcrypto_reconcile_source_lag_seconds'` shows both sources back under the 10800 s bar, and in one of the two healthy bands at the first `:12`/`:42` writer tick after the next NAS pull.
 
 ### Retire when
 
