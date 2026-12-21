@@ -8,6 +8,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -1136,6 +1137,15 @@ def test_a_passing_night_past_four_fifths_of_its_bound_is_near_its_timeout_and_s
     past_it = _result(started=started, finished=started + timedelta(seconds=8640.1))
     assert at_the_share["near_timeout"] is False and at_the_share["ok"] is True
     assert past_it["near_timeout"] is True and past_it["ok"] is True, "a long night is a warning, never a failure"
+
+
+def test_the_daily_ops_skill_reads_the_near_timeout_keys_the_result_writes():
+    text = (_SCRIPT.parents[2] / ".claude" / "skills" / "zcrypto-daily-ops" / "SKILL.md").read_text()
+    result = _result()
+    for key in ("near_timeout", "timeout_s"):
+        assert key in result, key
+        assert re.search(rf"`{key}\b", text), f"the daily ops skill no longer reads `{key}`"
+    assert re.search(r"`NEAR_TIMEOUT_SHARE`", text) and isinstance(runner.NEAR_TIMEOUT_SHARE, float)
 
 
 # The tail of a `--durations=25 --durations-min=1.0` run: the block pytest draws above the short summary, a phase
