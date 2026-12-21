@@ -669,7 +669,8 @@ for owner, name, read in READS:
     read("pyproject.toml")
     recorded[f"{owner.__name__}.{name}"] = "pyproject.toml" in opened[before:]
 tests = sorted(module for module in sys.modules if module == "tests" or module.startswith("tests."))
-print(json.dumps({"cwd": os.getcwd(), "prefix": sys.prefix, "opened": at_start_up, "recorded": recorded, "tests": tests}))
+control = "cli.research.tier6_record35_control" in sys.modules
+print(json.dumps({"cwd": os.getcwd(), "prefix": sys.prefix, "opened": at_start_up, "recorded": recorded, "tests": tests, "control": control}))
 """
 
 
@@ -685,3 +686,4 @@ def test_the_start_up_closure_reads_no_file_and_imports_no_test_module():
     read = [(Path(seen["cwd"]) / path).resolve() for path in seen["opened"]]
     assert [path for path in read if path.is_relative_to(_REPO) and not path.is_relative_to(prefix)] == []
     assert seen["tests"] == []
+    assert seen["control"] is False, "record 35's control entered the start-up closure"
