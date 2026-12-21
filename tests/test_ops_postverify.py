@@ -182,7 +182,6 @@ def test_counter_names_match_the_exporter():
         and isinstance(c.args[0], ast.Constant)
     }
     (emit,) = (f for f in ast.walk(exporter) if isinstance(f, ast.FunctionDef) and f.name == "_emit")
-    # The sample line's f-string, `zcrypto_reconcile_{name}{labels} {value}`, not the `# HELP` and `# TYPE` lines.
     (sample,) = (
         s
         for s in ast.walk(emit)

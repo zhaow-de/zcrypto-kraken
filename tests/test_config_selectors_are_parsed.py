@@ -24,12 +24,11 @@ _MARKER = "config-selector-ok:"
 
 
 def _spells_infra(node: ast.AST) -> bool:
-    """Whether a string literal in an expression names infra/: `"infra/x"` does, an identifier `infra_dir` does not."""
     return any(isinstance(x, ast.Constant) and isinstance(x.value, str) and _HAZARD in x.value for x in ast.walk(node))
 
 
 def _calls(node: ast.AST, method: str) -> bool:
-    """Whether an expression calls `.<method>(...)`, whatever its arguments: `read_text(encoding="utf-8")` reads."""
+    """Whether a `.<method>(...)` call appears anywhere in an expression, with any arguments."""
     return any(isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == method for c in ast.walk(node))
 
 
@@ -43,8 +42,7 @@ def _mentions(node: ast.AST, names: set[str], owners: frozenset[str]) -> bool:
 
 
 def _pairs(target: ast.expr, value: ast.expr) -> list[tuple[str, ast.expr]]:
-    """The names a binding target binds, each with the value it takes: `A, B = x, y` binds `A` to `x`, and an
-    unpacked call (`rc, out = run()`) pairs nothing."""
+    """The names a binding target binds, each with its own value; an unpacked call (`rc, out = run()`) pairs nothing."""
     if isinstance(target, ast.Name):
         return [(target.id, value)]
     if (
@@ -57,7 +55,7 @@ def _pairs(target: ast.expr, value: ast.expr) -> list[tuple[str, ast.expr]]:
 
 
 def _bindings(root: ast.AST) -> list[tuple[str, ast.expr]]:
-    """Every name `root` binds by assignment, plain or annotated, with its value."""
+    """`=` and annotated bindings under `root`, as `_pairs` splits them."""
     out: list[tuple[str, ast.expr]] = []
     for n in ast.walk(root):
         if isinstance(n, ast.Assign):
