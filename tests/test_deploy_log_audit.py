@@ -167,7 +167,6 @@ def test_the_venue_facing_derivation_still_holds():
     speaks = {
         name
         for name, d in payloads.items()
-        # config-selector-ok: a search -- a payload naming the venue anywhere, a comment included, counts
         if any("kraken" in f.read_text(errors="ignore").lower() for f in tracked if f.is_relative_to(d) and f.is_file())
     }
     assert speaks == {"capture", "engine", "ops"}, (

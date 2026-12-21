@@ -1629,7 +1629,6 @@ def test_ops_alloy_memory_limit_has_no_override_the_pin_above_would_miss():
         path
         for base in (ANSIBLE / "host_vars", ANSIBLE / "group_vars")
         for path in base.rglob("*.yml")
-        # config-selector-ok: a search -- the name anywhere in a vars file is an override
         if "ops_alloy_memory_limit" in path.read_text()
     ]
     assert not hits, f"ops_alloy_memory_limit overridden outside roles/ops/defaults/main.yml: {hits}"
