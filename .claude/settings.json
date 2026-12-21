@@ -6,6 +6,8 @@
   "enabledPlugins": {
     "superpowers@claude-plugins-official": true
   },
+  "enableWorkflows": true,
+  "ultracode": true,
   "permissions": {
     "deny": [
       "Bash(git commit --no-verify*)",
