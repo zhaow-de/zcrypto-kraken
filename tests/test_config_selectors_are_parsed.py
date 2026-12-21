@@ -79,6 +79,30 @@ def _path_consts(tree: ast.Module) -> set[str]:
             return consts
 
 
+def _loop_paths(tree: ast.Module, consts: set[str], owners: frozenset[str]) -> list[tuple[ast.AST, frozenset[str]]]:
+    """Loops over an iterable that names a path under infra/, each with the names its targets bind,
+    an enclosing loop's included: inside the loop, and only there, each is such a path
+    (`for p in ROLE.rglob("*.yml")`). Out of it the name is another binding's, so `p` stays a path
+    in the loop that bound it and nowhere else in the file."""
+    out: list[tuple[ast.AST, frozenset[str]]] = []
+
+    def visit(node: ast.AST, env: frozenset[str]) -> None:
+        gens = list(getattr(node, "generators", []))
+        if isinstance(node, ast.For):
+            gens.append(node)
+        names = set(env)
+        for gen in gens:
+            if _spells_infra(gen.iter) or _mentions(gen.iter, consts | names, owners):
+                names |= {t.id for t in ast.walk(gen.target) if isinstance(t, ast.Name)}
+        if names != env:
+            out.append((node, frozenset(names)))
+        for child in ast.iter_child_nodes(node):
+            visit(child, frozenset(names))
+
+    visit(tree, frozenset())
+    return out
+
+
 def _reads_infra(node: ast.AST, consts: set[str], owners: frozenset[str], generic: frozenset[str] = frozenset()) -> bool:
     """A read of an infra file, whether the path is spelled out or held in a constant, read inline or
     by a `generic` helper handed an infra path as an argument (`_program(ROLE / "x")`)."""
@@ -149,14 +173,16 @@ def _generic_readers(functions) -> frozenset[str]:
     return frozenset(names)
 
 
-def _infra_text_vars(tree: ast.Module) -> tuple[set[str], set[str]]:
+def _infra_text_vars(
+    tree: ast.Module, scope: ast.AST | None = None, paths: frozenset[str] = frozenset()
+) -> tuple[set[str], set[str]]:
     """Names bound to the TEXT of a file under infra/, directly or through a path const, and the
-    functions returning such text."""
-    consts = _path_consts(tree)
+    functions returning such text; within `scope` alone when given, where `paths` are paths too."""
+    consts = _path_consts(tree) | paths
     owners = _owners(tree)
     functions = _functions(tree)
     generic = _generic_readers(functions)
-    bindings = _bindings(tree)
+    bindings = _bindings(scope or tree)
     out: set[str] = {name for name, value in bindings if _reads_infra(value, consts, owners, generic)}
     # A function returning an infra read, inline or through a haystack, is a haystack by name:
     # `_unit()` and `self._src(n)` called inline, and `unit = _unit()`. A name it was handed is not
@@ -199,7 +225,7 @@ def _infra_text_vars(tree: ast.Module) -> tuple[set[str], set[str]]:
                 )
             ):
                 out.add(name)
-        for n in ast.walk(tree):
+        for n in ast.walk(scope or tree):
             # A loop variable over `<haystack>.splitlines()` IS the haystack, one line at a time. Without
             # this, `any("x" in line for line in text.splitlines())` slips through -- and that is precisely
             # the form someone reaches for to satisfy this guard. Both comprehension generators and plain
@@ -215,11 +241,11 @@ def _infra_text_vars(tree: ast.Module) -> tuple[set[str], set[str]]:
     return out, readers
 
 
-def _line_vars(tree: ast.Module, haystacks: set[str]) -> set[str]:
+def _line_vars(tree: ast.Module, haystacks: set[str], scope: ast.AST | None = None) -> set[str]:
     """Names bound to a single LINE of a haystack -- the only place a prefix anchor is meaningful."""
     owners = _owners(tree)
     out: set[str] = set()
-    for n in ast.walk(tree):
+    for n in ast.walk(scope or tree):
         gens = list(getattr(n, "generators", []))
         if isinstance(n, ast.For):
             gens.append(n)
@@ -301,8 +327,27 @@ def _violations(src: str, name: str = "<src>") -> list[str]:
     generic = _generic_readers(_functions(tree))
     owners = _owners(tree)
     haystacks, readers = _infra_text_vars(tree)
+    line_vars = _line_vars(tree, haystacks)
+    # A comparison inside a loop over infra paths reads with that loop's names as paths too.
+    within: dict[int, tuple[set[str], set[str], set[str]]] = {}
+    for scope, paths in _loop_paths(tree, consts, owners):
+        scoped_haystacks, scoped_readers = _infra_text_vars(tree, scope, paths)
+        line_vars |= _line_vars(tree, scoped_haystacks, scope)
+        for c in ast.walk(scope):
+            if isinstance(c, ast.Compare):
+                cs, hs, rs = within.get(id(c), (consts, haystacks, readers))
+                within[id(c)] = (cs | paths, hs | scoped_haystacks, rs | scoped_readers)
     src_lines = src.splitlines()
-    anchored = _prefix_anchored(tree, src, _line_vars(tree, haystacks))
+    anchored = _prefix_anchored(tree, src, line_vars)
+
+    def selects(n: ast.Compare) -> bool:
+        cs, hs, rs = within.get(id(n), (consts, haystacks, readers))
+        return (
+            _root_name(n.comparators[0]) in hs
+            or bool(_chain_calls(n.comparators[0], owners) & rs)
+            or _reads_infra(n.comparators[0], cs, owners, generic)
+        )
+
     return [
         f"{name}:{n.lineno}  {(ast.get_source_segment(src, n) or '').strip()[:110]}"
         for n in ast.walk(tree)
@@ -311,11 +356,7 @@ def _violations(src: str, name: str = "<src>") -> list[str]:
         and isinstance(n.ops[0], ast.In)
         and id(n) not in anchored
         and not any(_MARKER in l for l in src_lines[max(0, n.lineno - 2) : (n.end_lineno or n.lineno)])
-        and (
-            _root_name(n.comparators[0]) in haystacks
-            or bool(_chain_calls(n.comparators[0], owners) & readers)
-            or _reads_infra(n.comparators[0], consts, owners, generic)
-        )
+        and selects(n)
     ]
 
 
@@ -539,6 +580,30 @@ def t():
     text: str = unit
     assert "ProtectSystem=strict" in text
 """,
+    "a loop over a glob of an infra path": """
+ROLE = REPO / "infra/x"
+def t():
+    assert not [p for p in ROLE.rglob("*.yml") if "a: b" in p.read_text()]
+""",
+    "a loop over a list of infra paths, its text bound in the body": """
+UNITS = sorted(REPO.glob("infra/*.service"))
+def t():
+    for p in UNITS:
+        text = p.read_text()
+        assert "MemoryMax=" in text
+""",
+    "a loop over the paths of a loop over infra paths": """
+def t():
+    assert not [path for base in (REPO / "infra/a", REPO / "infra/b") for path in base.rglob("*.yml") if "k" in path.read_text()]
+""",
+    "the lines of a text bound in a loop over infra paths": """
+ROLE = REPO / "infra/x"
+def t():
+    for p in ROLE.glob("*.service"):
+        text = p.read_text()
+        for line in text.splitlines():
+            assert "ProtectSystem=strict" in line
+""",
 }
 
 
@@ -695,6 +760,26 @@ def _out(run):
     return text
 def t2(run):
     assert "ok" in _out(run)
+""",
+    "a loop's path name bound to another file outside the loop": """
+ROLE = REPO / "infra/x"
+def t1():
+    assert all(p.suffix == ".yml" for p in ROLE.glob("*"))
+def t2(tmp_path):
+    for p in tmp_path.iterdir():
+        assert "ok" in p.read_text()
+""",
+    "an element of a parsed infra document": """
+def t():
+    for task in yaml.safe_load((REPO / "infra/x.yml").read_text()):
+        assert "block" in task
+""",
+    "an anchored line of a text bound in a loop over infra paths": """
+ROLE = REPO / "infra/x"
+def t():
+    for p in ROLE.glob("*.service"):
+        text = p.read_text()
+        assert any(line.startswith("ReadWritePaths=") and "/var/lib/x" in line for line in text.splitlines())
 """,
 }
 
