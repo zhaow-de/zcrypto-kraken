@@ -1,5 +1,6 @@
 """ops-postverify.sh: verify-by-outcome as one command (spec 00083 D3)."""
 
+import ast
 import os
 import re
 import stat
@@ -169,7 +170,17 @@ def test_counter_names_match_the_exporter():
     nowhere and the check reads (no series)."""
     script = SCRIPT.read_text()
     repo = Path(__file__).resolve().parents[1]
-    exporter = (repo / "cli" / "archive" / "command.py").read_text()
+    exporter = ast.parse((repo / "cli" / "archive" / "command.py").read_text())
+    # `_emit(leg, ...)` publishes `zcrypto_reconcile_<leg>`; its help texts name the legs too, so the source is not searched.
+    emitted = {
+        c.args[0].value
+        for c in ast.walk(exporter)
+        if isinstance(c, ast.Call)
+        and isinstance(c.func, ast.Name)
+        and c.func.id == "_emit"
+        and c.args
+        and isinstance(c.args[0], ast.Constant)
+    }
     for name in ("zcrypto_reconcile_residual_gap_seconds_total", "zcrypto_reconcile_healable_gap_seconds_total"):
         assert name in re.findall(r"increase\((\w+)\[", script), f"{name} is not a counter this script queries"
-        assert name.removeprefix("zcrypto_reconcile_") in exporter  # command.py assembles prefix + leg
+        assert name.removeprefix("zcrypto_reconcile_") in emitted, f"{name} is not a series the exporter emits"
