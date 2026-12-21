@@ -108,8 +108,7 @@ def test_the_unit_runs_the_probe_over_the_rendered_conf_into_the_textfile_direct
     textfile_dir = yaml.safe_load((ROLE / "defaults/main.yml").read_text())["cache_link_textfile_dir"]
     assert textfile_dir == "/var/lib/zcrypto-node-textfile"
     lines = [line.strip() for line in UNIT.read_text().splitlines()]
-    # config-selector-ok: each expected text is a whole stripped line of the unit, compared for equality
-    assert (
+    assert (  # config-selector-ok: each expected text is a whole stripped line of the unit, compared for equality
         "ExecStart=/usr/local/sbin/zcache-probe /etc/wireguard/{{ cache_link_interface }}.conf {{ cache_link_textfile_dir }}/zcache.prom"
         in lines
     )

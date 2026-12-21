@@ -221,7 +221,8 @@ def test_the_secrets_file_carries_the_name_the_runner_reads():
         ansible_render(secrets, {"slack_webhook_url": "https://hooks.invalid/x"}),
         re.MULTILINE,
     )
-    assert f'"${name}"' in TEMPLATE.read_text()
+    # config-selector-ok: a use of the variable in the runner's shell
+    assert any(f'"${name}"' in line for line in TEMPLATE.read_text().splitlines() if not line.lstrip().startswith("#"))
 
 
 def test_the_drill_fence_blanks_the_runners_ping_and_reads_the_file_the_role_renders():

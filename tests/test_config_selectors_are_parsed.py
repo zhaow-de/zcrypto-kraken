@@ -23,26 +23,70 @@ _HAZARD = "infra"
 _MARKER = "config-selector-ok:"
 
 
-def _path_consts(tree: ast.Module, src: str) -> set[str]:
-    """Names whose value names a path under infra/."""
-    return {
-        t.id
-        for n in ast.walk(tree)
-        if isinstance(n, ast.Assign)
-        for t in n.targets
-        if isinstance(t, ast.Name) and _HAZARD in (ast.get_source_segment(src, n.value) or "")
-    }
+def _spells_infra(node: ast.AST) -> bool:
+    return any(isinstance(x, ast.Constant) and isinstance(x.value, str) and _HAZARD in x.value for x in ast.walk(node))
 
 
-def _reads_infra(node: ast.AST, src: str, consts: set[str], generic: frozenset[str] = frozenset()) -> bool:
+def _calls(node: ast.AST, method: str) -> bool:
+    """Whether a `.<method>(...)` call appears anywhere in an expression, with any arguments."""
+    return any(isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == method for c in ast.walk(node))
+
+
+def _mentions(node: ast.AST, names: set[str], owners: frozenset[str]) -> bool:
+    """Whether an expression names one of `names` whole, bare or through an `owners` name (`self.ROLE`)."""
+    return any(
+        (isinstance(x, ast.Name) and x.id in names)
+        or (isinstance(x, ast.Attribute) and x.attr in names and isinstance(x.value, ast.Name) and x.value.id in owners)
+        for x in ast.walk(node)
+    )
+
+
+def _pairs(target: ast.expr, value: ast.expr) -> list[tuple[str, ast.expr]]:
+    """The names a binding target binds, each with its own value; an unpacked call (`rc, out = run()`) pairs nothing."""
+    if isinstance(target, ast.Name):
+        return [(target.id, value)]
+    if (
+        isinstance(target, (ast.Tuple, ast.List))
+        and isinstance(value, (ast.Tuple, ast.List))
+        and len(target.elts) == len(value.elts)
+    ):
+        return [p for t, v in zip(target.elts, value.elts, strict=True) for p in _pairs(t, v)]
+    return []
+
+
+def _bindings(root: ast.AST) -> list[tuple[str, ast.expr]]:
+    """`=` and annotated bindings under `root`, as `_pairs` splits them."""
+    out: list[tuple[str, ast.expr]] = []
+    for n in ast.walk(root):
+        if isinstance(n, ast.Assign):
+            out += [p for t in n.targets for p in _pairs(t, n.value)]
+        elif isinstance(n, ast.AnnAssign) and n.value is not None:
+            out += _pairs(n.target, n.value)
+    return out
+
+
+def _path_consts(tree: ast.Module) -> set[str]:
+    """Names whose value is built from a path under infra/, spelled out or through another such name."""
+    owners = _owners(tree)
+    bindings = [(name, value, _spells_infra(value)) for name, value in _bindings(tree)]
+    consts: set[str] = set()
+    while True:
+        before = len(consts)
+        for name, value, spelled in bindings:
+            if name not in consts and (spelled or _mentions(value, consts, owners)):
+                consts.add(name)
+        if len(consts) == before:
+            return consts
+
+
+def _reads_infra(node: ast.AST, consts: set[str], owners: frozenset[str], generic: frozenset[str] = frozenset()) -> bool:
     """A read of an infra file, whether the path is spelled out or held in a constant, read inline or
     by a `generic` helper handed an infra path as an argument (`_program(ROLE / "x")`)."""
 
     def names_infra(node: ast.AST) -> bool:
-        seg = ast.get_source_segment(src, node) or ""
-        return _HAZARD in seg or any(c in seg for c in consts)
+        return _spells_infra(node) or _mentions(node, consts, owners)
 
-    if ".read_text()" in (ast.get_source_segment(src, node) or "") and names_infra(node):
+    if _calls(node, "read_text") and names_infra(node):
         return True
     return any(
         isinstance(c, ast.Call) and _callee(c) in generic and any(names_infra(a) for a in [*c.args, *(k.value for k in c.keywords)])
@@ -88,11 +132,8 @@ def _functions(tree: ast.Module) -> list[tuple[str, set[str], list[ast.expr], di
             a = f.args
             params = {p.arg for p in [*a.posonlyargs, *a.args, *a.kwonlyargs, a.vararg, a.kwarg] if p}
             bound: dict[str, list[ast.expr]] = {}
-            for n in ast.walk(f):
-                if isinstance(n, ast.Assign):
-                    for target in n.targets:
-                        if isinstance(target, ast.Name):
-                            bound.setdefault(target.id, []).append(n.value)
+            for name, value in _bindings(f):
+                bound.setdefault(name, []).append(value)
             out.append((f.name, params, [r.value for r in ast.walk(f) if isinstance(r, ast.Return) and r.value is not None], bound))
     return out
 
@@ -108,28 +149,26 @@ def _generic_readers(functions) -> frozenset[str]:
     return frozenset(names)
 
 
-def _infra_text_vars(tree: ast.Module, src: str) -> tuple[set[str], set[str]]:
+def _infra_text_vars(tree: ast.Module) -> tuple[set[str], set[str]]:
     """Names bound to the TEXT of a file under infra/, directly or through a path const, and the
     functions returning such text."""
-    consts = _path_consts(tree, src)
+    consts = _path_consts(tree)
     owners = _owners(tree)
     functions = _functions(tree)
     generic = _generic_readers(functions)
-    out: set[str] = set()
-    for n in ast.walk(tree):
-        if isinstance(n, ast.Assign) and _reads_infra(n.value, src, consts, generic):
-            out |= {t.id for t in n.targets if isinstance(t, ast.Name)}
+    bindings = _bindings(tree)
+    out: set[str] = {name for name, value in bindings if _reads_infra(value, consts, owners, generic)}
     # A function returning an infra read, inline or through a haystack, is a haystack by name:
     # `_unit()` and `self._src(n)` called inline, and `unit = _unit()`. A name it was handed is not
     # its haystack, so `def _norm(line): return line.strip()` is no reader, and a name it binds itself
     # is one only when it binds it to a haystack.
-    readers = {name for name, _, values, _ in functions if any(_reads_infra(v, src, consts, generic) for v in values)}
+    readers = {name for name, _, values, _ in functions if any(_reads_infra(v, consts, owners, generic) for v in values)}
 
     def returns_a_haystack(v: ast.expr, params: set[str], bound: dict[str, list[ast.expr]]) -> bool:
         root = _root_name(v)
         if root in bound and root not in params:
             if any(
-                _root_name(x) in out or _reads_infra(x, src, consts, generic) or _chain_calls(x, owners) & readers
+                _root_name(x) in out or _reads_infra(x, consts, owners, generic) or _chain_calls(x, owners) & readers
                 for x in bound[root]
             ):
                 return True
@@ -144,26 +183,23 @@ def _infra_text_vars(tree: ast.Module, src: str) -> tuple[set[str], set[str]]:
         before = set(out)
         readers |= {name for name, params, values, bound in functions if any(returns_a_haystack(v, params, bound) for v in values)}
         out |= readers
-        for n in ast.walk(tree):
-            if isinstance(n, ast.Assign):
-                v = n.value
-                derived = (
-                    _root_name(v) in out
-                    or bool(_chain_calls(v, owners) & readers)
-                    or (
-                        # `rw = next(l for l in unit.splitlines() if ...)` -- one line OF a haystack
-                        isinstance(v, ast.Call)
-                        and _root_name(v.func) == "next"
-                        and any(
-                            ".splitlines()" in (ast.get_source_segment(src, g.iter) or "")
-                            and any(h in (ast.get_source_segment(src, g.iter) or "") for h in out)
-                            for a in v.args
-                            for g in getattr(a, "generators", [])
-                        )
+        for name, v in bindings:
+            if name not in out and (
+                _root_name(v) in out
+                or bool(_chain_calls(v, owners) & readers)
+                or (
+                    # `rw = next(l for l in unit.splitlines() if ...)` -- one line OF a haystack
+                    isinstance(v, ast.Call)
+                    and _root_name(v.func) == "next"
+                    and any(
+                        _calls(g.iter, "splitlines") and _mentions(g.iter, out, owners)
+                        for a in v.args
+                        for g in getattr(a, "generators", [])
                     )
                 )
-                if derived:
-                    out |= {t.id for t in n.targets if isinstance(t, ast.Name)}
+            ):
+                out.add(name)
+        for n in ast.walk(tree):
             # A loop variable over `<haystack>.splitlines()` IS the haystack, one line at a time. Without
             # this, `any("x" in line for line in text.splitlines())` slips through -- and that is precisely
             # the form someone reaches for to satisfy this guard. Both comprehension generators and plain
@@ -172,24 +208,23 @@ def _infra_text_vars(tree: ast.Module, src: str) -> tuple[set[str], set[str]]:
             if isinstance(n, ast.For):
                 gens.append(n)
             for gen in gens:
-                it = ast.get_source_segment(src, gen.iter) or ""
-                if ".splitlines()" in it and any(h in it for h in out):
+                if _calls(gen.iter, "splitlines") and _mentions(gen.iter, out, owners):
                     out |= {t.id for t in ast.walk(gen.target) if isinstance(t, ast.Name)}
         if out == before:
             break
     return out, readers
 
 
-def _line_vars(tree: ast.Module, src: str, haystacks: set[str]) -> set[str]:
+def _line_vars(tree: ast.Module, haystacks: set[str]) -> set[str]:
     """Names bound to a single LINE of a haystack -- the only place a prefix anchor is meaningful."""
+    owners = _owners(tree)
     out: set[str] = set()
     for n in ast.walk(tree):
         gens = list(getattr(n, "generators", []))
         if isinstance(n, ast.For):
             gens.append(n)
         for gen in gens:
-            it = ast.get_source_segment(src, gen.iter) or ""
-            if ".splitlines()" in it and any(h in it for h in haystacks):
+            if _calls(gen.iter, "splitlines") and _mentions(gen.iter, haystacks, owners):
                 out |= {t.id for t in ast.walk(gen.target) if isinstance(t, ast.Name)}
     return out
 
@@ -262,12 +297,12 @@ def _prefix_anchored(tree: ast.Module, src: str, line_vars: set[str]) -> set[int
 def _violations(src: str, name: str = "<src>") -> list[str]:
     """Every substring selector over an infra file's text in `src`."""
     tree = ast.parse(src)
-    consts = _path_consts(tree, src)
+    consts = _path_consts(tree)
     generic = _generic_readers(_functions(tree))
     owners = _owners(tree)
-    haystacks, readers = _infra_text_vars(tree, src)
+    haystacks, readers = _infra_text_vars(tree)
     src_lines = src.splitlines()
-    anchored = _prefix_anchored(tree, src, _line_vars(tree, src, haystacks))
+    anchored = _prefix_anchored(tree, src, _line_vars(tree, haystacks))
     return [
         f"{name}:{n.lineno}  {(ast.get_source_segment(src, n) or '').strip()[:110]}"
         for n in ast.walk(tree)
@@ -279,12 +314,11 @@ def _violations(src: str, name: str = "<src>") -> list[str]:
         and (
             _root_name(n.comparators[0]) in haystacks
             or bool(_chain_calls(n.comparators[0], owners) & readers)
-            or _reads_infra(n.comparators[0], src, consts, generic)
+            or _reads_infra(n.comparators[0], consts, owners, generic)
         )
     ]
 
 
-# Each of these evaded an earlier version of this guard.
 _MUST_CATCH = {
     "const path, inline read": """
 ROLE = REPO / "infra/x"
@@ -441,6 +475,70 @@ def t():
     unit = (REPO / "infra/u.service").read_text()
     assert any(line.startswith("") and "ProtectSystem=strict" in line for line in unit.splitlines())
 """,
+    "a path constant derived from another": """
+_SCRIPT = REPO / "infra/scripts/x.py"
+_OPS = _SCRIPT.parents[1] / "ansible/roles/ops"
+def t():
+    assert "a: b" in (_OPS / "tasks/main.yml").read_text()
+""",
+    "a path constant derived from one bound below it": """
+def t():
+    assert "a: b" in (TASKS / "main.yml").read_text()
+TASKS = ROLE / "tasks"
+ROLE = REPO / "infra/x"
+""",
+    "a class's path constant read through self": """
+class TestRole:
+    ROLE = REPO / "infra/x"
+    def test_it(self):
+        assert "a: b" in (self.ROLE / "m.yml").read_text()
+""",
+    "a whole-file shield through a loop variable named like the haystack": """
+def t1():
+    text = (REPO / "infra/defaults.yml").read_text()
+    assert text.startswith("---") and "cap: 100.0" in text
+def t2(context):
+    for text in context.splitlines():
+        assert text
+""",
+    "a read with its encoding named": """
+def t():
+    tasks = (REPO / "infra/m.yml").read_text(encoding="utf-8")
+    assert binary in tasks
+""",
+    "an annotated path constant": """
+ROLE: Path = REPO / "infra/x"
+def t():
+    assert "a: b" in (ROLE / "m.yml").read_text()
+""",
+    "a path constant paired in a tuple binding": """
+DOCS, ROLE = REPO / "docs", REPO / "infra/x"
+def t():
+    assert "a: b" in (ROLE / "m.yml").read_text()
+""",
+    "a loop over lines kept with their ends": """
+def t():
+    unit = (REPO / "infra/u.service").read_text()
+    for line in unit.splitlines(keepends=True):
+        assert "ProtectSystem=strict" in line
+""",
+    "one line pulled out of lines kept with their ends": """
+def t():
+    unit = (REPO / "infra/u.service").read_text()
+    rw = next(l for l in unit.splitlines(keepends=True) if l.startswith("ReadWritePaths="))
+    assert "/var/lib/x" in rw
+""",
+    "an annotated haystack": """
+def t():
+    unit: str = (REPO / "infra/u.service").read_text()
+    assert "ProtectSystem=strict" in unit
+""",
+    "an annotated alias of a haystack": """
+def t():
+    unit = (REPO / "infra/u.service").read_text()
+    text: str = unit
+    assert "ProtectSystem=strict" in text
+""",
 }
 
 
@@ -534,6 +632,66 @@ def t1():
     assert text
 def _out(run):
     text = run().stdout
+    return text
+def t2(run):
+    assert "ok" in _out(run)
+""",
+    "a constant whose name contains a path constant's": """
+_SCRIPT = REPO / "infra/scripts/x.py"
+_SCRIPT_DOC = REPO / "docs/x.md"
+def t():
+    assert "a" in _SCRIPT_DOC.read_text()
+""",
+    "a loop over a text whose name contains a haystack's": """
+def t1():
+    text = (REPO / "infra/u.service").read_text()
+    assert text
+def t2(context):
+    for line in context.splitlines():
+        assert "ok" in line
+""",
+    "one line pulled out of a text whose name contains a haystack's": """
+def t1():
+    text = (REPO / "infra/u.service").read_text()
+    assert text
+def t2(context):
+    rw = next(l for l in context.splitlines() if l)
+    assert "ok" in rw
+""",
+    "a read through a name like infra": """
+def t(tmp_path):
+    infra_like = tmp_path / "y"
+    assert "ok" in (infra_like / "z").read_text()
+""",
+    "a path built from a parameter named like infra": """
+def t(infra_dir):
+    base = infra_dir / "x"
+    assert "ok" in (base / "z").read_text()
+""",
+    "the other name of a paired binding": """
+DOCS, ROLE = REPO / "docs", REPO / "infra/x"
+def t():
+    assert "a" in (DOCS / "x.md").read_text()
+""",
+    "lines kept with their ends, anchored": """
+def t():
+    unit = (REPO / "infra/u.service").read_text()
+    assert any(line.startswith("ReadWritePaths=") and "/var/lib/x" in line for line in unit.splitlines(keepends=True))
+""",
+    "another object's attribute named like a haystack": """
+def t1():
+    text = (REPO / "infra/u.service").read_text()
+    assert text
+def t2(resp):
+    for line in resp.text.splitlines():
+        assert "ok" in line
+""",
+    "a helper's own annotated name bound to something else": """
+def t1():
+    text = (REPO / "infra/u.service").read_text()
+    assert text
+def _out(run):
+    text: str = run().stdout
     return text
 def t2(run):
     assert "ok" in _out(run)
