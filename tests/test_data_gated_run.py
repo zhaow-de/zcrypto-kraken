@@ -1146,6 +1146,8 @@ def test_the_daily_ops_skill_reads_the_near_timeout_keys_the_result_writes():
         assert key in result, key
         assert re.search(rf"`{key}\b", text), f"the daily ops skill no longer reads `{key}`"
     assert re.search(r"`NEAR_TIMEOUT_SHARE`", text) and isinstance(runner.NEAR_TIMEOUT_SHARE, float)
+    # The kill the row excepts is named by the prefix the timeout case pins on `error`.
+    assert "`timed out after`" in text, "the daily ops skill no longer excepts a night killed at its bound"
 
 
 # The tail of a `--durations=25 --durations-min=1.0` run: the block pytest draws above the short summary, a phase
