@@ -878,7 +878,8 @@ def test_each_bounded_verdict_check_agrees_with_the_rule_it_mirrors():
 def test_the_source_lag_check_waits_as_long_as_its_rule():
     (rule,) = [r for r in yaml.safe_load(_ALERTS.read_text())["rules"] if r["uid"] == "zcrypto-reconcile-source-lag"]
     (expr,) = [e for n, e, _ in ops_daily.VERDICT_CHECKS if n == "reconcile source lag"]
-    assert expr == f"max(min_over_time(zcrypto_reconcile_source_lag_seconds[{rule['for']}]))", expr
+    window = f"max(min_over_time(zcrypto_reconcile_source_lag_seconds[{rule['for']}]))"
+    assert expr == f"{window} and max(zcrypto_reconcile_source_lag_seconds)", expr
 
 
 def test_the_healthchecks_fixture_carries_no_key_the_read_only_fetch_never_returns():
