@@ -596,6 +596,12 @@ def t():
 def t():
     assert not [path for base in (REPO / "infra/a", REPO / "infra/b") for path in base.rglob("*.yml") if "k" in path.read_text()]
 """,
+    "a for loop over the paths of a for loop over infra paths": """
+def t():
+    for base in (REPO / "infra/a", REPO / "infra/b"):
+        for path in base.rglob("*.yml"):
+            assert "k" in path.read_text()
+""",
     "the lines of a text bound in a loop over infra paths": """
 ROLE = REPO / "infra/x"
 def t():
@@ -773,6 +779,14 @@ def t2(tmp_path):
 def t():
     for task in yaml.safe_load((REPO / "infra/x.yml").read_text()):
         assert "block" in task
+""",
+    "a text bound in another loop over a name spelled alike": """
+ROLE = REPO / "infra/x"
+def t(tmp_path):
+    for p in tmp_path.iterdir():
+        text = p.read_text()
+    for p in ROLE.glob("*"):
+        assert "ok" in text
 """,
     "an anchored line of a text bound in a loop over infra paths": """
 ROLE = REPO / "infra/x"
