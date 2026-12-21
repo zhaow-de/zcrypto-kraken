@@ -16,7 +16,9 @@ _SPEC = "docs/specs/00184-record35-tier6-design.md"
 
 # The record's control's literal, pasted whole from its `literal` mode's output: record 35's matching combinations in grid
 # order, more than one where a tie agreed at both columns. With no entry there is no subject.
-MATCHED: dict[int, tuple[tuple[int, ...], ...]] = {}
+MATCHED: dict[int, tuple[tuple[int, ...], ...]] = {
+    35: ((1, 1, 1, 1, 1), (1, 1, 1, 1, 2)),
+}
 
 
 def _subject(combinations: tuple[tuple[int, ...], ...]) -> Subject:
