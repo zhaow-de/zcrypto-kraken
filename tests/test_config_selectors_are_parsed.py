@@ -23,15 +23,31 @@ _HAZARD = "infra"
 _MARKER = "config-selector-ok:"
 
 
+def _mentions(node: ast.AST, names: set[str]) -> bool:
+    """Whether an expression names one of `names` whole, bare or as an attribute: `self.ROLE` names `ROLE`,
+    `_SCRIPT_DOC` does not name `_SCRIPT`."""
+    return any(
+        (isinstance(x, ast.Name) and x.id in names) or (isinstance(x, ast.Attribute) and x.attr in names) for x in ast.walk(node)
+    )
+
+
 def _path_consts(tree: ast.Module, src: str) -> set[str]:
-    """Names whose value names a path under infra/."""
-    return {
-        t.id
+    """Names whose value names a path under infra/, spelled out or through another such name: `_OPS =
+    _SCRIPT.parents[1] / "ansible"` is one when `_SCRIPT` is. A fixed point, since a name may be bound above
+    the one it derives from."""
+    assigns = [
+        (_HAZARD in (ast.get_source_segment(src, n.value) or ""), n.value, {t.id for t in n.targets if isinstance(t, ast.Name)})
         for n in ast.walk(tree)
         if isinstance(n, ast.Assign)
-        for t in n.targets
-        if isinstance(t, ast.Name) and _HAZARD in (ast.get_source_segment(src, n.value) or "")
-    }
+    ]
+    consts: set[str] = set()
+    while True:
+        before = len(consts)
+        for spelled, value, targets in assigns:
+            if not targets <= consts and (spelled or _mentions(value, consts)):
+                consts |= targets
+        if len(consts) == before:
+            return consts
 
 
 def _reads_infra(node: ast.AST, src: str, consts: set[str], generic: frozenset[str] = frozenset()) -> bool:
@@ -39,8 +55,7 @@ def _reads_infra(node: ast.AST, src: str, consts: set[str], generic: frozenset[s
     by a `generic` helper handed an infra path as an argument (`_program(ROLE / "x")`)."""
 
     def names_infra(node: ast.AST) -> bool:
-        seg = ast.get_source_segment(src, node) or ""
-        return _HAZARD in seg or any(c in seg for c in consts)
+        return _HAZARD in (ast.get_source_segment(src, node) or "") or _mentions(node, consts)
 
     if ".read_text()" in (ast.get_source_segment(src, node) or "") and names_infra(node):
         return True
@@ -155,8 +170,7 @@ def _infra_text_vars(tree: ast.Module, src: str) -> tuple[set[str], set[str]]:
                         isinstance(v, ast.Call)
                         and _root_name(v.func) == "next"
                         and any(
-                            ".splitlines()" in (ast.get_source_segment(src, g.iter) or "")
-                            and any(h in (ast.get_source_segment(src, g.iter) or "") for h in out)
+                            ".splitlines()" in (ast.get_source_segment(src, g.iter) or "") and _mentions(g.iter, out)
                             for a in v.args
                             for g in getattr(a, "generators", [])
                         )
@@ -173,7 +187,7 @@ def _infra_text_vars(tree: ast.Module, src: str) -> tuple[set[str], set[str]]:
                 gens.append(n)
             for gen in gens:
                 it = ast.get_source_segment(src, gen.iter) or ""
-                if ".splitlines()" in it and any(h in it for h in out):
+                if ".splitlines()" in it and _mentions(gen.iter, out):
                     out |= {t.id for t in ast.walk(gen.target) if isinstance(t, ast.Name)}
         if out == before:
             break
@@ -189,7 +203,7 @@ def _line_vars(tree: ast.Module, src: str, haystacks: set[str]) -> set[str]:
             gens.append(n)
         for gen in gens:
             it = ast.get_source_segment(src, gen.iter) or ""
-            if ".splitlines()" in it and any(h in it for h in haystacks):
+            if ".splitlines()" in it and _mentions(gen.iter, haystacks):
                 out |= {t.id for t in ast.walk(gen.target) if isinstance(t, ast.Name)}
     return out
 
@@ -441,6 +455,32 @@ def t():
     unit = (REPO / "infra/u.service").read_text()
     assert any(line.startswith("") and "ProtectSystem=strict" in line for line in unit.splitlines())
 """,
+    "a path constant derived from another": """
+_SCRIPT = REPO / "infra/scripts/x.py"
+_OPS = _SCRIPT.parents[1] / "ansible/roles/ops"
+def t():
+    assert "a: b" in (_OPS / "tasks/main.yml").read_text()
+""",
+    "a path constant derived from one bound below it": """
+def t():
+    assert "a: b" in (TASKS / "main.yml").read_text()
+TASKS = ROLE / "tasks"
+ROLE = REPO / "infra/x"
+""",
+    "a class's path constant read through self": """
+class TestRole:
+    ROLE = REPO / "infra/x"
+    def test_it(self):
+        assert "a: b" in (self.ROLE / "m.yml").read_text()
+""",
+    "a whole-file shield through a loop variable named like the haystack": """
+def t1():
+    text = (REPO / "infra/defaults.yml").read_text()
+    assert text.startswith("---") and "cap: 100.0" in text
+def t2(context):
+    for text in context.splitlines():
+        assert text
+""",
 }
 
 
@@ -537,6 +577,28 @@ def _out(run):
     return text
 def t2(run):
     assert "ok" in _out(run)
+""",
+    "a constant whose name contains a path constant's": """
+_SCRIPT = REPO / "infra/scripts/x.py"
+_SCRIPT_DOC = REPO / "docs/x.md"
+def t():
+    assert "a" in _SCRIPT_DOC.read_text()
+""",
+    "a loop over a text whose name contains a haystack's": """
+def t1():
+    text = (REPO / "infra/u.service").read_text()
+    assert text
+def t2(context):
+    for line in context.splitlines():
+        assert "ok" in line
+""",
+    "one line pulled out of a text whose name contains a haystack's": """
+def t1():
+    text = (REPO / "infra/u.service").read_text()
+    assert text
+def t2(context):
+    rw = next(l for l in context.splitlines() if l)
+    assert "ok" in rw
 """,
 }
 
