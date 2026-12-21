@@ -1,6 +1,5 @@
 ---
-status: open
-ripe_when: 'the iter-233 pull request, spec 00183''s Tier 6 readings of the second batch, is merged into develop; check: `git fetch origin develop && git log origin/develop --first-parent --merges --grep=''feat/iter-233-tier6-second-batch'' --format=%h | head -1` prints a hash'
+status: resolved
 ---
 # The formula behind record 35's stored mean weight, so it can be read at Tier 6
 ## Context — what
@@ -12,7 +11,5 @@ Without it, record 35 keeps only its registered verdict, the one record of the o
 - The comparison is `tests/test_record44_legs.py:34`'s `at_stored_precision`, so the computed 0.4654 misses the stored 0.4650 by 0.0004, not a rounding artifact.
 - The code follows spec 00183's text. `cli/portfolio/record35_book.py:132` orders the weights `[A, B]`, so `w[0]` is the A sleeve, and `:239` takes the mean over every bar, as spec 00183 line 714 writes.
 - Not verified: which averaging window or weight definition the uncommitted driver `trial35_two_sleeve.py` (the record's `run_ref`, a scratchpad no ref holds) used. Candidates to try include the mean after warm-up, over the decisive window, over rebalance bars only, and of the target rather than the held weight.
-## Suggested next steps
-- Before any hash, compute each candidate formula of `mean_w_A` on record 35's rebuild at the registered 0.006 and compare each with 0.465 by `at_stored_precision`. Keep only the candidates that match, and do not read any other figure at Tier 6 until the spec's hash is taken.
-- Write the spec under the next serial in `docs/specs/`: the candidate formulas declared, unique-match or ties as spec 00183's owner rulings set them, the control, and the reading at the two Tier 6 columns. Then its plan and `zcrypto-plan-review`.
-- If no candidate reproduces 0.465, record record 35 as unreadable, with the candidates tried, and close the topic as consciously dropped.
+## Resolution
+Resolved by spec `docs/specs/00184-record35-tier6-design.md` and plan `docs/plans/00184-record35-tier6.md`, the commits of `feat/iter-234-record35-tier6` (`iter-234`; its row in `docs/reference/change-index.md` names the pull request). No formula reproducing 0.465 at four places was found (spec 00184 D1); under its D2, `mean_w_A` compared at its stored three places, record 35's control tied (1, 1, 1, 1, 1) and (1, 1, 1, 1, 2), the tie agreed at both Tier 6 columns, and record 35 is read as reading 62 on `docs/reference/reading-ledger.jsonl`. Its SPA leg fails at both columns, so it names no fresh-trial candidate and its registered reject stands; the figures and the owner's ruling are the `[iter-234]` entry of `docs/research/10.phase4-decisions.md`.

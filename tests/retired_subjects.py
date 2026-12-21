@@ -112,6 +112,8 @@ RETIRED_SUBJECTS = frozenset(
         "tier6-40",
         "tier6-41",
         "tier6-42",
+        # Record 35's Tier 6 reading, landed.
+        "tier6-35",
     }
 )
 # The file whose cases evaluate a subject named in a parameter; a subject's own test file outside the data-gated family
