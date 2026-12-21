@@ -327,7 +327,6 @@ def _violations(src: str, name: str = "<src>") -> list[str]:
     haystacks, readers = _infra_text_vars(tree)
     line_vars = _line_vars(tree, haystacks)
     # A comparison inside a loop over infra paths reads with that loop's names as paths too.
-    # A scope's own readers are among its haystacks by name, so a call of one is read there.
     within: dict[int, tuple[set[str], set[str]]] = {}
     for scope, paths in _loop_paths(tree, consts, owners):
         scoped_haystacks, _ = _infra_text_vars(tree, scope, paths)
