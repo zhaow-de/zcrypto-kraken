@@ -810,6 +810,16 @@ def t(tmp_path):
     for p in ROLE.glob("*"):
         assert "ok" in _text(tmp_path / "f")
 """,
+    "a helper returning a module name a loop binds alike": """
+text = "fixed"
+def _t():
+    return text
+ROLE = REPO / "infra/x"
+def t():
+    for p in ROLE.glob("*"):
+        text = p.read_text()
+        assert "ok" in _t()
+""",
     "an anchored line of a text bound in a loop over infra paths": """
 ROLE = REPO / "infra/x"
 def t():
