@@ -42,8 +42,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from cli.sealed import open_sealed_directories  # noqa: E402
 
-# Twelve xdist workers, half of the ops host's 24 cores: serial, then eight, the suite outgrew the three-hour bound.
-# `worksteal`, never the default `load`, which
+# Half the ops host's cores, for the margin under the three-hour bound. `worksteal`, never the default `load`, which
 # sends a block of consecutive ids to one worker and never takes it back, so the replay cases run back to back there
 # while the other workers idle. `--durations` feeds `parse_slowest`.
 PYTEST_ARGS = (
@@ -73,7 +72,6 @@ TOKEN_KEY = "COVERALLS_REPO_TOKEN"
 _TOKEN_LINE = re.compile(rf"{TOKEN_KEY}=(?P<token>[^\s'\"]*)")
 RESULT_DIR = Path(".local") / "data-gated-runs"
 SCHEMA = 6
-# A night longer than this share of its bound sets `near_timeout`: a warning the daily ops read names, never a failure.
 NEAR_TIMEOUT_SHARE = 0.8
 # A producer's mark at a set's root while it writes the set (cli/panel/fills.py).
 PRODUCING_MARKER = ".producing"
