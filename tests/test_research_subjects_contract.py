@@ -624,8 +624,9 @@ def test_a_plain_python_exception_in_a_build_escapes_as_itself(tmp_path, monkeyp
 
 
 # A fresh interpreter's start-up, as a container's: every path the six read functions are handed is recorded from before the
-# command's import, then each second-batch subject is declared as its module declares the records `MATCHED` names; last,
-# each function reads one file of the repository, so a recorder that misses its calls fails the case.
+# command's import, then each second-batch subject is declared as its module declares the records `MATCHED` names, and
+# record 35's as its own module declares it; last, each function reads one file of the repository, so a recorder that misses
+# its calls fails the case.
 _START_UP = """
 import builtins, io, json, os, pathlib, sys
 
@@ -655,10 +656,11 @@ for owner, name, _ in READS:
     _recording(owner, name)
 
 import cli.__main__
-from cli.research import subjects_tier6_batch2, tier6_batch2_control
+from cli.research import subjects_tier6_batch2, subjects_tier6_record35, tier6_batch2_control
 
 for record_id in tier6_batch2_control.RECORDS:
     subjects_tier6_batch2._subject(record_id, (tier6_batch2_control.grid(record_id)[0],))
+subjects_tier6_record35._subject((tier6_batch2_control.grid(35)[0],))
 
 at_start_up = list(opened)
 recorded = {}

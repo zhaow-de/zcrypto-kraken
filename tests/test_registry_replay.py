@@ -5,7 +5,8 @@ A replay builds through `cli.research.subjects`' registry, which reaches the mod
 `cli/research/subject_core.py`, `cli/research/subjects_b1.py`, `cli/research/subjects_b2.py`,
 `cli/research/subjects_b3.py`, `cli/research/subjects_b4.py`, `cli/research/subjects_c3.py`,
 `cli/research/subjects_p1.py`, `cli/research/subjects_r1.py`, `cli/research/subjects_s1.py`,
-`cli/research/subjects_tier6.py`, `cli/research/subjects_tier6_batch2.py`, `cli/research/tier6_batch2_control.py`."""
+`cli/research/subjects_tier6.py`, `cli/research/subjects_tier6_batch2.py`, `cli/research/tier6_batch2_control.py`,
+`cli/research/subjects_tier6_record35.py`."""
 
 from __future__ import annotations
 
