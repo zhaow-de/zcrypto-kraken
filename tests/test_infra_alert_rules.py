@@ -1642,7 +1642,7 @@ def test_gomemlimit_is_the_same_fraction_of_the_cap_on_every_alloy_host():
     ops_soft = _parse_size_bytes(yaml.safe_load(ops_defaults.read_text())["ops_alloy_gomemlimit"])
     ops_cap = _ansible_memory_limit_bytes(ops_defaults, "ops_alloy_memory_limit")
     ops_template = ANSIBLE / "roles/ops/templates/alloy-compose.yaml.j2"
-    assert 'GOMEMLIMIT: "{{ ops_alloy_gomemlimit }}"' in ops_template.read_text(), (
+    assert any(line.strip() == 'GOMEMLIMIT: "{{ ops_alloy_gomemlimit }}"' for line in ops_template.read_text().splitlines()), (
         "the ops template does not read GOMEMLIMIT from the var above -- the ratio this test proves "
         "would hold on paper while a literal left in the template ships something else entirely"
     )

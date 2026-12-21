@@ -168,7 +168,7 @@ def test_counter_names_match_the_exporter():
     """The two increase() queries must name series the exporter publishes -- another name exists
     nowhere and the check reads (no series)."""
     script = SCRIPT.read_text()
-    repo = SCRIPT.parent.parent.parent
+    repo = Path(__file__).resolve().parents[1]
     exporter = (repo / "cli" / "archive" / "command.py").read_text()
     for name in ("zcrypto_reconcile_residual_gap_seconds_total", "zcrypto_reconcile_healable_gap_seconds_total"):
         assert name in re.findall(r"increase\((\w+)\[", script), f"{name} is not a counter this script queries"
