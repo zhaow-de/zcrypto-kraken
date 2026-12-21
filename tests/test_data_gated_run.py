@@ -26,6 +26,7 @@ from tests.ansible_tasks import find_task, iter_tasks, load_tasks, truthy
 from tests.role_render import render
 
 _SCRIPT = Path(__file__).resolve().parents[1] / "infra" / "scripts" / "data-gated-run.py"
+_DAILY_OPS = Path(__file__).resolve().parents[1] / ".claude" / "skills" / "zcrypto-daily-ops" / "SKILL.md"
 _spec = importlib.util.spec_from_file_location("data_gated_run", _SCRIPT)
 runner = importlib.util.module_from_spec(_spec)
 sys.modules["data_gated_run"] = runner
@@ -1141,7 +1142,7 @@ def test_a_passing_night_past_four_fifths_of_its_bound_is_near_its_timeout_and_s
 
 
 def test_the_daily_ops_skill_reads_the_near_timeout_keys_the_result_writes():
-    text = (_SCRIPT.parents[2] / ".claude" / "skills" / "zcrypto-daily-ops" / "SKILL.md").read_text()
+    text = _DAILY_OPS.read_text()
     result = _result()
     for key in ("near_timeout", "timeout_s"):
         assert key in result, key
