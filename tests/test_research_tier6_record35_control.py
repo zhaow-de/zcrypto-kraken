@@ -16,14 +16,12 @@ HEAD = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=Tru
 SPEC_SHA256 = hashlib.sha256((REPO / "docs/specs/00184-record35-tier6-design.md").read_bytes()).hexdigest()
 BATCH_SPEC_SHA256 = hashlib.sha256((REPO / "docs/specs/00183-tier6-second-batch-design.md").read_bytes()).hexdigest()
 TESTED = {"mean_w_A": 0.465, "sharpe_post_warmup": 1.348, "sharpe_full": 1.3135}
-# The rebuild's figures at the two nearest combinations: `mean_w_A` misses at four places and holds at three.
 MATCHING = {"mean_w_A": 0.4653796046484584, "sharpe_post_warmup": 1.3479677290296486, "sharpe_full": 1.3135}
 TIED = ((1, 1, 1, 1, 1), (1, 1, 1, 1, 2))
 OCCUPANCY_LEVELS = {"governor_occupancy_0_25": "0.25", "governor_occupancy_0_5": "0.5", "governor_occupancy_1_0": "1.0"}
 
 
 def _tested(monkeypatch) -> None:
-    """`control.tested` as TESTED, for record 35 alone."""
     monkeypatch.setattr(control, "tested", lambda record_id: dict({35: TESTED}[record_id]))
 
 

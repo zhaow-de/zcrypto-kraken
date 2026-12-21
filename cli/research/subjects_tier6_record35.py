@@ -1,8 +1,7 @@
 """Record 35's Tier 6 reading beside the frozen `cli/research/subjects.py`, which merges `TIER6_RECORD35_SUBJECTS` into its
-registry (docs/specs/00184-record35-tier6-design.md): `tier6-35` is the second batch's build and keys for record 35,
-`cli/research/subjects_tier6_batch2.py`'s, at the combinations `MATCHED` names, under this module's spec, so its reading's
-`spec_hash` is that spec's. Its columns are the batch module's, which the shared build reads; this module has none. The
-subject has no rule: its run is kept as a reading.
+registry (docs/specs/00184-record35-tier6-design.md): the second batch's build and keys for record 35 under this module's
+spec, so its reading's `spec_hash` is that spec's. Its columns are the batch module's, which the shared build reads; this
+module has none.
 
 The module's import and `_subject` read no file and import neither the record's control nor a test module, since each
 container's start-up imports this module through the subjects registry in an image with no `docs/`.

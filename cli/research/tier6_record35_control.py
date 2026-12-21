@@ -1,7 +1,6 @@
 """Record 35's Tier 6 control (docs/specs/00184-record35-tier6-design.md): the second batch's control for record 35 alone,
-its stored `mean_w_A` compared at three places and every other tested figure as that control compares it. It builds record
-35's grid at the registered 0.006 a side, builds a tie again at the two Tier 6 columns, and prints the matched combinations
-as the literal the subject module takes, each document in the batch control's shape under this spec's provenance.
+its stored `mean_w_A` compared at three places and every other tested figure as that control compares it, its documents
+in the batch control's shapes so that module's `_merged` reads them, under this spec's provenance.
 
 Run as `uv run python -m cli.research.tier6_record35_control <mode>`. Every name of `cli.research.tier6_batch2_control` is
 read through that module when called, so a patch on it reaches this one.
