@@ -175,7 +175,8 @@ def _infra_text_vars(
     tree: ast.Module, scope: ast.AST | None = None, paths: frozenset[str] = frozenset()
 ) -> tuple[set[str], set[str]]:
     """Names bound to the TEXT of a file under infra/, directly or through a path const, and the
-    functions returning such text; within `scope` alone when given, where `paths` are paths too."""
+    functions returning such text. With `scope`, the names bound in it, `paths` counted as paths, and
+    no functions: a function is the file's, read without the loop's names."""
     consts = _path_consts(tree) | paths
     owners = _owners(tree)
     functions = _functions(tree)
@@ -186,7 +187,11 @@ def _infra_text_vars(
     # `_unit()` and `self._src(n)` called inline, and `unit = _unit()`. A name it was handed is not
     # its haystack, so `def _norm(line): return line.strip()` is no reader, and a name it binds itself
     # is one only when it binds it to a haystack.
-    readers = {name for name, _, values, _ in functions if any(_reads_infra(v, consts, owners, generic) for v in values)}
+    readers = (
+        set()
+        if scope
+        else {name for name, _, values, _ in functions if any(_reads_infra(v, consts, owners, generic) for v in values)}
+    )
 
     def returns_a_haystack(v: ast.expr, params: set[str], bound: dict[str, list[ast.expr]]) -> bool:
         root = _root_name(v)
@@ -205,7 +210,10 @@ def _infra_text_vars(
     # only grow, so it ends.
     while True:
         before = set(out)
-        readers |= {name for name, params, values, bound in functions if any(returns_a_haystack(v, params, bound) for v in values)}
+        if not scope:
+            readers |= {
+                name for name, params, values, bound in functions if any(returns_a_haystack(v, params, bound) for v in values)
+            }
         out |= readers
         for name, v in bindings:
             if name not in out and (
@@ -327,22 +335,22 @@ def _violations(src: str, name: str = "<src>") -> list[str]:
     haystacks, readers = _infra_text_vars(tree)
     line_vars = _line_vars(tree, haystacks)
     # A comparison inside a loop over infra paths reads with that loop's names as paths too.
-    within: dict[int, tuple[set[str], set[str], set[str]]] = {}
+    within: dict[int, tuple[set[str], set[str]]] = {}
     for scope, paths in _loop_paths(tree, consts, owners):
-        scoped_haystacks, scoped_readers = _infra_text_vars(tree, scope, paths)
+        scoped_haystacks, _ = _infra_text_vars(tree, scope, paths)
         line_vars |= _line_vars(tree, scoped_haystacks, scope)
         for c in ast.walk(scope):
             if isinstance(c, ast.Compare):
-                cs, hs, rs = within.get(id(c), (consts, haystacks, readers))
-                within[id(c)] = (cs | paths, hs | scoped_haystacks, rs | scoped_readers)
+                cs, hs = within.get(id(c), (consts, haystacks))
+                within[id(c)] = (cs | paths, hs | scoped_haystacks)
     src_lines = src.splitlines()
     anchored = _prefix_anchored(tree, src, line_vars)
 
     def selects(n: ast.Compare) -> bool:
-        cs, hs, rs = within.get(id(n), (consts, haystacks, readers))
+        cs, hs = within.get(id(n), (consts, haystacks))
         return (
             _root_name(n.comparators[0]) in hs
-            or bool(_chain_calls(n.comparators[0], owners) & rs)
+            or bool(_chain_calls(n.comparators[0], owners) & readers)
             or _reads_infra(n.comparators[0], cs, owners, generic)
         )
 
@@ -600,6 +608,14 @@ def t():
         for path in base.rglob("*.yml"):
             assert "k" in path.read_text()
 """,
+    "a loop path handed to a reader taking a path": """
+ROLE = REPO / "infra/x"
+def _text(path):
+    return path.read_text()
+def t():
+    for p in ROLE.glob("*"):
+        assert "ok" in _text(p)
+""",
     "the lines of a text bound in a loop over infra paths": """
 ROLE = REPO / "infra/x"
 def t():
@@ -785,6 +801,14 @@ def t(tmp_path):
         text = p.read_text()
     for p in ROLE.glob("*"):
         assert "ok" in text
+""",
+    "a helper's parameter spelled like a loop variable": """
+ROLE = REPO / "infra/x"
+def _text(p):
+    return p.read_text()
+def t(tmp_path):
+    for p in ROLE.glob("*"):
+        assert "ok" in _text(tmp_path / "f")
 """,
     "an anchored line of a text bound in a loop over infra paths": """
 ROLE = REPO / "infra/x"

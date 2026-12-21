@@ -1522,7 +1522,7 @@ def test_every_memory_limited_job_has_a_headroom_leg_or_a_recorded_absence():
     capped_units = sorted(
         str(p.relative_to(REPO))
         for p in unit_sources
-        if any(line.strip().startswith(("MemoryMax=", "MemoryHigh=", "MemoryLimit=")) for line in p.read_text().splitlines())
+        if any(line.split("=", 1)[0].strip() in ("MemoryMax", "MemoryHigh", "MemoryLimit") for line in p.read_text().splitlines())
     )
     assert capped_units == sorted(_LIMITED_UNITS), f"the memory-capped unit templates changed: {capped_units} -- update the map"
     exprs = " ".join(
