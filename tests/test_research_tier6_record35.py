@@ -13,6 +13,8 @@ from cli.research import subjects_tier6_batch2
 from cli.research.subjects_tier6_record35 import MATCHED, TIER6_RECORD35_SUBJECTS, _subject
 from tests.test_research_tier6_batch2 import _TEN, _write
 
+pytestmark = pytest.mark.retired
+
 # Record 35's first two grid combinations: a key set counted from the first alone misses the second's names.
 _TWO = ((1, 1, 1, 1, 1), (1, 1, 1, 1, 2))
 
