@@ -875,6 +875,21 @@ def test_each_bounded_verdict_check_agrees_with_the_rule_it_mirrors():
     assert not disagreements, disagreements
 
 
+def test_a_windowed_verdict_check_keeps_the_instant_reads_presence():
+    windowed = [(n, e) for n, e, _ in ops_daily.VERDICT_CHECKS if re.search(r"\[\d+[smhdwy][\dsmhdwy:]*\]", e)]
+    assert [n for n, _ in windowed] == ["reconcile source lag", "logship drops"], windowed
+    for name, expr in windowed:
+        (metric,) = set(_METRIC.findall(expr))
+        assert expr.endswith(f" and max({metric})"), f"{name}: {expr}"
+
+
+def test_the_source_lag_check_waits_as_long_as_its_rule():
+    (rule,) = [r for r in yaml.safe_load(_ALERTS.read_text())["rules"] if r["uid"] == "zcrypto-reconcile-source-lag"]
+    (expr,) = [e for n, e, _ in ops_daily.VERDICT_CHECKS if n == "reconcile source lag"]
+    window = f"max(min_over_time(zcrypto_reconcile_source_lag_seconds[{rule['for']}]))"
+    assert expr == f"{window} and max(zcrypto_reconcile_source_lag_seconds)", expr
+
+
 def test_the_healthchecks_fixture_carries_no_key_the_read_only_fetch_never_returns():
     fixture = Path(__file__).resolve().parent / "fixtures" / "healthchecks_descriptions.json"
     definitions = {"name", "tags", "desc", "grace", "manual_resume", "timeout", "schedule", "tz"}

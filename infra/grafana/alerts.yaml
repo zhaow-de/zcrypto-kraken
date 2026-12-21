@@ -1667,7 +1667,7 @@ rules:
     orgId: 1
     condition: C
     data:
-      # Threshold 3h sits just above the healthy sawtooth's peak; ops.md#zcrypto-reconcile-source-lag sizes the margin.
+      # ops.md#zcrypto-reconcile-source-lag sizes the 3h threshold and the `for:`.
       - refId: A
         queryType: ""
         relativeTimeRange: {from: 600, to: 0}
@@ -1689,7 +1689,7 @@ rules:
             - evaluator: {type: gt, params: [10800]}  # 3h
     noDataState: OK  # owned by the exporter-stale rule above
     execErrState: Alerting
-    for: 10m
+    for: 60m
     annotations:
       summary: "A capture mirror's newest committed final is over 3h old -- that host has stopped producing data, or its pull channel is broken. If it is the SECONDARY, the fleet has no witness and the next primary gap is permanent. Runbook: infra/runbooks/ops.md#zcrypto-reconcile-source-lag"
       __dashboardUid__: "zcrypto-integrity"

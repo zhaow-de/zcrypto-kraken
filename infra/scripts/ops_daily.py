@@ -663,7 +663,9 @@ def read_deadmen(token: str, *, opener=urllib.request.urlopen) -> DeadmenRead:
 
 
 # Presence and freshness, which the alert rules deliberately cannot give -- their absence states are
-# `OK` by design, so a vanished series pages nothing. `(no series)` here is a FAIL, never a zero.
+# `OK` by design, so a vanished series pages nothing. `(no series)` here is a FAIL, never a zero. A
+# windowed check is taken `and` its instant read, because a range selector ignores staleness: alone, a
+# series gone dark reads PASS on its last samples for the window's length.
 # (name, expr, bound). A `None` bound is presence-only and belongs to the checks whose names say
 # `present`; every other check is judged on its VALUE, because a series can be present and carry the
 # very reading the check exists to catch -- `up` reads 0, not absent, when Alloy is running and the
@@ -681,10 +683,19 @@ VERDICT_CHECKS: tuple[tuple[str, str, Callable[[float], bool] | None], ...] = (
     ("gate status present", "zcrypto_gate_status", None),
     ("gate streak present", "zcrypto_gate_streak_days", None),
     ("exec gate level present", "zcrypto_exec_gate_level", None),
-    ("reconcile source lag", "max(zcrypto_reconcile_source_lag_seconds)", lambda v: v <= 10800),
+    # The rule's `for:` as a window: one reading over the bar is a pull that landed after its run.
+    (
+        "reconcile source lag",
+        "max(min_over_time(zcrypto_reconcile_source_lag_seconds[60m])) and max(zcrypto_reconcile_source_lag_seconds)",
+        lambda v: v <= 10800,
+    ),
     # The rule's 6 h window, not the raw counter: that latches for the daemon's life, so `== 0`
     # against the cumulative total would FAIL forever after one historical drop.
-    ("logship drops", "max(increase(zcrypto_logship_dropped_lines_total[6h]))", lambda v: v == 0),
+    (
+        "logship drops",
+        "max(increase(zcrypto_logship_dropped_lines_total[6h])) and max(zcrypto_logship_dropped_lines_total)",
+        lambda v: v == 0,
+    ),
 )
 
 

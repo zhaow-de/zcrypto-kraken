@@ -636,6 +636,28 @@ def test_the_new_breakage_window_matches_its_relative_time_range():
     assert "[25h]" in expr, "the delta() window must match the query range"
 
 
+_RECONCILE_TIMER = REPO / "infra/ansible/roles/ops/templates/archive-pull.timer.j2"
+
+
+def _reconcile_gap_seconds() -> int:
+    """The longest gap between two reconcile runs, from the ops timer's `OnCalendar=*-*-* *:MM,MM:00`."""
+    (minutes,) = re.findall(r"^OnCalendar=\*-\*-\* \*:([\d,]+):00$", _RECONCILE_TIMER.read_text(), re.M)
+    runs = sorted(int(m) for m in minutes.split(","))
+    return max((b - a) % 60 or 60 for a, b in zip(runs, runs[1:] + runs[:1], strict=True)) * 60
+
+
+def test_the_source_lag_wait_outlasts_one_reconcile_interval():
+    rule = _rule("zcrypto-reconcile-source-lag")
+    gap = _reconcile_gap_seconds()
+    # The next reading lands when the next cycle ends, and a cycle is healthy up to this rule's bar.
+    slowest = _threshold(_rule("zcrypto-reconcile-cycle-duration"))
+
+    assert _duration_seconds(rule["for"]) > gap + slowest, (
+        f"for: {rule['for']} does not outlast one {gap // 60}-minute reconcile interval plus a "
+        f"{slowest} s cycle -- a healthy pull landing after a run would page"
+    )
+
+
 # --- the re-verification backlog rule: its two-night shape IS the rule ---------------------------
 # The incremental sweep announces `pending` -- hours whose bytes changed that the nightly drain
 # budget did not reach. A backlog is normal and self-clearing; one that stops shrinking means the
