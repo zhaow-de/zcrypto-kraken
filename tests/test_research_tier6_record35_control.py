@@ -249,11 +249,25 @@ def test_the_literal_prints_each_outcome(tmp_path, monkeypatch, capsys):
     none = _write_json(tmp_path / "none.json", _control_doc(_runs(()).items()))
     agree = _write_json(tmp_path / "agree.json", _ties_doc({}, {}))
     parted = _write_json(tmp_path / "parted.json", _ties_doc({}, {"n_slices_compared": [8, 7]}))
+    other_combinations = _write_json(
+        tmp_path / "other-combinations.json", {**_ties_doc({}, {}), "combinations": [[1, 1, 1, 1, 1], [1, 1, 1, 1, 3]]}
+    )
+    other_record = _write_json(tmp_path / "other-record.json", {**_ties_doc({}, {}), "record": 36})
     cases = {
         "unique": ([unique], ["MATCHED = {", "    35: ((1, 1, 1, 1, 2),),", "}"], {35: ((1, 1, 1, 1, 2),)}),
         "agree": ([tied, agree], ["MATCHED = {", "    35: ((1, 1, 1, 1, 1), (1, 1, 1, 1, 2)),", "}"], {35: TIED}),
         "parted": ([tied, parted], ["MATCHED = {}", "# 35 ambiguous ((1, 1, 1, 1, 1), (1, 1, 1, 1, 2))"], {}),
         "missing": ([tied], ["MATCHED = {}", "# 35 tie ((1, 1, 1, 1, 1), (1, 1, 1, 1, 2)), its ties output missing"], {}),
+        "other combinations": (
+            [tied, other_combinations],
+            ["MATCHED = {}", "# 35 tie ((1, 1, 1, 1, 1), (1, 1, 1, 1, 2)), its ties output missing"],
+            {},
+        ),
+        "other record": (
+            [tied, other_record],
+            ["MATCHED = {}", "# 35 tie ((1, 1, 1, 1, 1), (1, 1, 1, 1, 2)), its ties output missing"],
+            {},
+        ),
         "none": ([none], ["MATCHED = {}", "# 35 instrument finding"], {}),
     }
 
