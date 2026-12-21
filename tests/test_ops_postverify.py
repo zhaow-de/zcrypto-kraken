@@ -181,6 +181,15 @@ def test_counter_names_match_the_exporter():
         and c.args
         and isinstance(c.args[0], ast.Constant)
     }
+    (emit,) = (f for f in ast.walk(exporter) if isinstance(f, ast.FunctionDef) and f.name == "_emit")
+    # The sample line's f-string, `zcrypto_reconcile_{name}{labels} {value}`, not the `# HELP` and `# TYPE` lines.
+    (sample,) = (
+        s
+        for s in ast.walk(emit)
+        if isinstance(s, ast.JoinedStr) and isinstance(s.values[0], ast.Constant) and not s.values[0].value.startswith("#")
+    )
+    prefix = sample.values[0].value
+    assert prefix == "zcrypto_reconcile_" and sample.values[1].value.id == "name", ast.unparse(sample)
     for name in ("zcrypto_reconcile_residual_gap_seconds_total", "zcrypto_reconcile_healable_gap_seconds_total"):
         assert name in re.findall(r"increase\((\w+)\[", script), f"{name} is not a counter this script queries"
-        assert name.removeprefix("zcrypto_reconcile_") in emitted, f"{name} is not a series the exporter emits"
+        assert name.removeprefix(prefix) in emitted, f"{name} is not a series the exporter emits"
