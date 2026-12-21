@@ -24,17 +24,14 @@ _MARKER = "config-selector-ok:"
 
 
 def _mentions(node: ast.AST, names: set[str]) -> bool:
-    """Whether an expression names one of `names` whole, bare or as an attribute: `self.ROLE` names `ROLE`,
-    `_SCRIPT_DOC` does not name `_SCRIPT`."""
+    """Whether an expression names one of `names` whole, bare or as an attribute (`self.ROLE`)."""
     return any(
         (isinstance(x, ast.Name) and x.id in names) or (isinstance(x, ast.Attribute) and x.attr in names) for x in ast.walk(node)
     )
 
 
 def _path_consts(tree: ast.Module, src: str) -> set[str]:
-    """Names whose value names a path under infra/, spelled out or through another such name: `_OPS =
-    _SCRIPT.parents[1] / "ansible"` is one when `_SCRIPT` is. A fixed point, since a name may be bound above
-    the one it derives from."""
+    """Names whose value is built from a path under infra/, spelled out or through another such name."""
     assigns = [
         (_HAZARD in (ast.get_source_segment(src, n.value) or ""), n.value, {t.id for t in n.targets if isinstance(t, ast.Name)})
         for n in ast.walk(tree)
@@ -298,7 +295,6 @@ def _violations(src: str, name: str = "<src>") -> list[str]:
     ]
 
 
-# Each of these evaded an earlier version of this guard.
 _MUST_CATCH = {
     "const path, inline read": """
 ROLE = REPO / "infra/x"

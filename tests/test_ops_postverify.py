@@ -171,7 +171,7 @@ def test_counter_names_match_the_exporter():
     script = SCRIPT.read_text()
     repo = Path(__file__).resolve().parents[1]
     exporter = ast.parse((repo / "cli" / "archive" / "command.py").read_text())
-    # `_emit(leg, ...)` publishes `zcrypto_reconcile_<leg>`; its help texts name the legs too, so the source is not searched.
+    # `_emit(leg, ...)` publishes `zcrypto_reconcile_<leg>`; a help text can name a leg too, so the source is not searched.
     emitted = {
         c.args[0].value
         for c in ast.walk(exporter)

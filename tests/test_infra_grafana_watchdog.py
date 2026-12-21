@@ -221,7 +221,7 @@ def test_the_secrets_file_carries_the_name_the_runner_reads():
         ansible_render(secrets, {"slack_webhook_url": "https://hooks.invalid/x"}),
         re.MULTILINE,
     )
-    # config-selector-ok: a use of the variable in the runner's shell, searched on its uncommented lines
+    # config-selector-ok: a use of the variable in the runner's shell
     assert any(f'"${name}"' in line for line in TEMPLATE.read_text().splitlines() if not line.lstrip().startswith("#"))
 
 
