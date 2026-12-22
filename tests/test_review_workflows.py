@@ -352,7 +352,7 @@ def test_a_pre_review_given_no_slices_is_the_one_grader_it_was(absent):
         "a completed task's plan fences are graded in their own range"
     )
     assert ran["out"]["graded"] == 4 and len(ran["out"]["prose"]) == 4, "the one grader's report is returned as it came"
-    assert (ran["out"]["kept"], ran["out"]["reproduced"]) == (6, 4), "and its two counts with it"
+    assert (ran["out"].get("kept"), ran["out"].get("reproduced")) == (6, 4), "and its two counts with it"
     counts = [line for line in ran["logs"] if line.startswith(("kept: ", "reproduced: "))]
     assert [line.split(" ")[:2] for line in counts] == [["kept:", "6"], ["reproduced:", "4"]], ran["logs"]
     # The lone grader's stub grades `a.py:1` twice with two different asks, which between slices is a contest.
