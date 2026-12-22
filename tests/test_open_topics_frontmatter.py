@@ -139,7 +139,7 @@ def test_a_live_topic_carries_a_trigger(path: Path):
     """A live topic with no trigger waits on nothing anyone can evaluate; this refusal is the rule's gate."""
     assert carries_a_trigger(path.read_text(encoding="utf-8")), (
         f"{path.name}: no line opens `ripe_when:` with a value -- a live topic carries a trigger in one of the six shapes "
-        f"CLAUDE.md names, or it is not a topic (`.claude/skills/topic-ops/SKILL.md`, *Before the file exists*)"
+        f"`topic-ops` names, or it is not a topic (`.claude/skills/topic-ops/SKILL.md`, *Before the file exists*)"
     )
 
 
