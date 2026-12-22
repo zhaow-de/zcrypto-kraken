@@ -16,7 +16,7 @@
 
 ## The probes
 
-- A guard is probed on a `full` tier (`infra/scripts/tier.py`) through its own `-k` case, on `light` one probe per new guard file; never through a `slow` case, the report saying `probe skipped: slow case`. A probe's verdict line is pasted from the script's output into the report, and from there into the PR body's test plan; no commit is made to record one.
+- A guard is probed on a `full` tier (`infra/scripts/tier.py`) through its own `-k` case, on `light` one probe per new guard file; never through a `slow` case, the report saying `probe skipped: slow case`. A probe's command, and its verdict line pasted from the script's output, go into the report; the orchestrator keeps them, each under the commit whose guard it proves, in `probes.md` in the reads' report directory, where the reads re-run them, and pastes the PR body's test plan from that file; no commit is made to record one.
 - A red reading is each new case failing on its own assertion — a collection error is none — taken in a detached worktree at the base revision, before or after the code, never by hand-swapping a file in the working tree.
 - A `bash -c` probe command's trap names absolute paths.
 - `infra/scripts/prove-inert.py` gates the claim that a diff is prose-only, never the change itself: a refusal means the commit does not say prose-only, not that the file is left unfixed.
