@@ -25,7 +25,7 @@
 ## Guards and proofs
 
 - A commit that adds or changes a guard (test, assertion, hook, alert rule, checker) proves it with `infra/scripts/mutate-probe.sh`, never a hand-rolled mutate-and-restore loop — what each tier probes is "The probes" in `.claude/skills/zcrypto-plan-review/references/implementer-contract.md`.
-- A figure, a stamp, a result line or a claim about the tree, a library, a venue or a host — in a commit message, a record, a ruling, a brief, a drop reason or a reply — is read from the file, the record or the command that holds it before it is written, and a printed value is pasted from the command that printed it, never typed from memory or an estimate.
+- A figure, a stamp, a result line or a claim about the tree, a library, a venue or a host — in a commit message, a record, a ruling, a brief, a drop reason or a reply — is read from the file, the record or the command that holds it before it is written, and a printed value is pasted from the command that printed it, never typed from memory or an estimate; a figure or premise nothing yet holds is measured first, or written as unmeasured.
 - A comment or docstring earns its place only if a reader would act differently without it, and one that stays is correct — state and decisions stay; an event (what was measured, read, found or corrected) goes to the PR body; a commit message says what changed.
 - A spec whose sha256 is stored as a registry record's or a reading's `spec_hash` is immutable — a change is a new spec and a new record, never a rewritten hash (`tests/test_trial_registry_provenance.py`).
 - `tests/test_internal_terms_not_operator_visible.py` keeps internal tracker tokens off the operator-read surfaces and prints the remedy; never widen its allowlist.
