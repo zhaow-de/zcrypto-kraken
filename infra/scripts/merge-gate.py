@@ -555,7 +555,7 @@ def changed_paths(base_ref: str, head: str, cwd: pathlib.Path | None = None) -> 
 
 def main(argv: list[str]) -> int:
     if argv[1:] == ["--fable-paths"]:
-        print("\n".join(FABLE_PATHS))  # the one copy of the list; CLAUDE.md names this command instead of repeating it
+        print("\n".join(FABLE_PATHS))  # the one copy of the list; `open-pr` names this command instead of repeating it
         return 0
     number = argv[1:2]
     pr = json.loads(_gh("pr", "view", *number, "--json", FIELDS))

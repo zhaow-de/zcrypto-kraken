@@ -3,7 +3,8 @@
 
 `args` prints the JSON object the workflow takes: each rev resolved by git to its full sha, `ledger` read by
 `review-ledger.py read` against that same tip, `standing` the standing-lines file's text with its length, and some of
-the workflow's refusals made before the launch.
+the workflow's refusals made before the launch, with one of the merge gate's: an Opus `review` or `re-review` of a
+branch that touches a Fable path, unless `--substituted` gives the reason the pull request body will carry.
 `reads` prints the reads a range owes before its push, by the files it changes: `none`, `pre-review` or `pre-review review`.
 `brief` appends the standing-lines file to a brief, below the implementer contract under `--contract`, each unless the
 brief already carries it, and prints the brief's path.
@@ -34,6 +35,8 @@ CONTRACT = _REFERENCES / "implementer-contract.md"
 DRIVE_CAP = 400
 LABEL = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 SEVERITIES = ("Critical", "Important")
+TRUNK = "develop"
+SUBSTITUTION = "Fable floor substituted by Opus: "
 MODELS = {"pre-review": ("opus",), "review": ("opus", "fable"), "re-review": ("opus", "fable")}
 TAKES = {
     "pre-review": {"rulings", "ranges", "worktree"},
@@ -128,6 +131,48 @@ def standing() -> dict:
     return {"text": text, "units": js_length(text)}
 
 
+def git(repo: pathlib.Path, could_not: str, *argv: str) -> str:
+    done = subprocess.run(["git", "-C", str(repo), *argv], capture_output=True, text=True)
+    if done.returncode:
+        raise Refused(f"git could not {could_not}: {done.stderr.strip() or f'exit {done.returncode}, nothing said'}")
+    return done.stdout
+
+
+def fable_floor(repo: pathlib.Path, tip: str, kind: str, reason: str | None) -> None:
+    """Refuses an Opus read of a branch the merge gate holds to the Fable floor, unless `reason` is one the gate takes.
+
+    The branch is read whole, from its fork: a re-review's fix range can miss the path that made the branch a Fable
+    one. The fork is the later of its merge bases with `develop` and `origin/develop`, either of which can be behind
+    the commit the branch was cut from."""
+    remote = f"refs/remotes/origin/{TRUNK}"
+    known = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", f"{remote}^{{commit}}"], capture_output=True
+    )
+    trunks = (TRUNK, remote) if known.returncode == 0 else (TRUNK,)
+    fork = git(repo, f"compute the merge base of {TRUNK} and {tip}", "merge-base", tip, *trunks).strip()
+    files = git(repo, f"list the files {fork}..{tip} changes", "diff", "--name-only", "--no-renames", fork, tip)
+    touched = merge_gate._fable_paths_touched(files.split("\n")[:-1])
+    line = f"the pull request body's '{SUBSTITUTION}<reason>' line"
+    if not touched:
+        if reason is not None:
+            raise Refused(
+                f"--substituted is given and the branch touches no Fable path between {TRUNK} and {tip}: an Opus "
+                f"{kind} owes no reason there"
+            )
+        return
+    if reason is None:
+        more = f" and {len(touched) - 1} more" if len(touched) > 1 else ""
+        raise Refused(
+            f"{kind} on opus, and the branch touches {touched[0]}{more}: the floor there is Claude Fable — pass "
+            f'--model fable, or --substituted "<reason>", the reason {line} then carries'
+        )
+    if merge_gate._substitution_reason(SUBSTITUTION + reason) is None:
+        raise Refused(
+            f"--substituted {reason!r} is the placeholder, a filler token, or too little to be a reason: the merge "
+            f"gate refuses it in {line}"
+        )
+
+
 def build(a: argparse.Namespace) -> dict:
     given = ("prior", "reported", "drive", "rulings", "ranges", "left", "worktree", "lenses")
     stray = [n for n in given if getattr(a, n) is not None and n not in TAKES[a.kind]]
@@ -135,6 +180,11 @@ def build(a: argparse.Namespace) -> dict:
         raise Refused(f"{a.kind} takes no {', '.join('--' + n for n in stray)}: the workflow would drop it unread")
     if a.model not in MODELS[a.kind]:
         raise Refused(f"{a.kind} runs on {' or '.join(MODELS[a.kind])}, never {a.model}")
+    if a.substituted is not None and (a.kind == "pre-review" or a.model != "opus"):
+        raise Refused(
+            "--substituted is the reason an Opus review or re-review stands in for the Fable one its branch owes: "
+            f"{a.kind} on {a.model} owes none"
+        )
     if a.kind == "re-review" and a.prior is None:
         raise Refused("re-review takes --prior: the JSON array of the open Critical and Important findings it walks")
     if a.drive is not None and js_length(a.drive) > DRIVE_CAP:
@@ -144,6 +194,8 @@ def build(a: argparse.Namespace) -> dict:
         )
     repo = a.repo.resolve()
     base, tip = resolve(repo, a.base), resolve(repo, a.tip)
+    if a.kind != "pre-review" and a.model == "opus":
+        fable_floor(repo, tip, a.kind, a.substituted)
     out: dict = {"repo": str(repo), "range": f"{base}..{tip}", "tip": tip}
     if a.prior is not None:
         out["prior"] = priors(a.prior)
@@ -169,14 +221,8 @@ def build(a: argparse.Namespace) -> dict:
 
 
 def reads_owed(repo: pathlib.Path, base: str, tip: str, branch: str) -> str:
-    done = subprocess.run(
-        ["git", "-C", str(repo), "diff", "--name-only", "--no-renames", f"{resolve(repo, base)}...{resolve(repo, tip)}"],
-        capture_output=True,
-        text=True,
-    )
-    if done.returncode:
-        raise Refused(f"git could not list the files {base}...{tip} changes: {done.stderr.strip()}")
-    files = done.stdout.split("\n")[:-1]
+    span = f"{resolve(repo, base)}...{resolve(repo, tip)}"
+    files = git(repo, f"list the files {base}...{tip} changes", "diff", "--name-only", "--no-renames", span).split("\n")[:-1]
     if not files:
         raise Refused(f"{base}...{tip} changes no file: nothing to read")
     # A body with no read line passes the gate's read-line arm only where the gate exempts the PR from it.
@@ -218,6 +264,11 @@ def run(argv: list[str]) -> int:
     read.add_argument("--ranges", nargs="+", action="extend", metavar="LABEL=BASE..TIP")
     read.add_argument("--worktree", type=pathlib.Path, help="a detached worktree at the tip, already synced, the graders run in")
     read.add_argument("--model", choices=("opus", "fable"), default="opus")
+    read.add_argument(
+        "--substituted",
+        metavar="REASON",
+        help="why Opus reads a branch that touches a Fable path: the reason of the pull request body's substitution line",
+    )
     owed = sub.add_parser("reads")
     owed.add_argument("--repo", type=pathlib.Path, required=True)
     owed.add_argument("--base", required=True)

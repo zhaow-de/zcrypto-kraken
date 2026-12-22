@@ -53,7 +53,6 @@ ROWS = [
         "ship": "The second paragraph has a true claim in it.",
     },
     {"site": "notes.md:7", "survives": "cut", "correct": True, "duplicateOf": "", "ship": ""},
-    {"site": "notes.md:3", "survives": "keep", "correct": True, "duplicateOf": "", "ship": "a reader needs it to find the fourth"},
 ]
 FOLDED_A = A_PY.replace(
     "    # The old comment says what the code below\n    # already says, at some length, and then\n    # it says it again.\n",
@@ -385,6 +384,14 @@ def test_a_range_that_changes_nothing_is_refused(repo):
 def test_usage_and_git_refusals_exit_2_and_write_nothing(repo, rows, range_):
     done, _ = _fold(repo, {"a.py": FOLDED_A, "notes.md": FOLDED_NOTES}, rows, range_)
     assert done.returncode == 2 and done.stderr, done
+    assert [row["kind"] for row in _rows(repo)] == ["pre-review"]
+
+
+def test_a_keep_row_is_refused_as_no_prose_row(repo):
+    keep = dict(ROWS[2], site="notes.md:3", survives="keep")
+    done, _ = _fold(repo, {"a.py": FOLDED_A, "notes.md": FOLDED_NOTES}, [*ROWS, keep])
+    assert done.returncode == 2, done
+    assert "rows.json[3] is not a prose row" in done.stderr and "`survives` one of trim, cut, fix," in done.stderr, done.stderr
     assert [row["kind"] for row in _rows(repo)] == ["pre-review"]
 
 

@@ -1,6 +1,6 @@
 ---
 name: open-pr
-description: Use when creating a GitHub pull request or editing a PR title or body — load BEFORE running gh pr create or any PR-body edit.
+description: Load BEFORE running gh pr create or any edit of a PR title or body.
 ---
 
 # open-pr
@@ -48,7 +48,7 @@ Open PRs using the template at `.github/pull_request_template.md`. Because `gh p
 4. `## Guidance changes` — what `git log develop..HEAD --format='%h %s' | grep '^[0-9a-f]* claude('` prints, verbatim, one commit per line, and below it what `git log develop..HEAD --format='%h %s' -- .claude/hooks | grep -v '^[0-9a-f]* claude('` prints, a hook's commit being typed as code; omitted when both print nothing.
 5. the flexible middle (below).
 
-**Flexible middle:** after the lines above, add whatever sections fit the change — a *menu, not a mandate*: `## Changes`, `## Test plan`, `## Migration / compatibility`, `## Risks`, `## Screenshots`, `## Out of scope`, `## Follow-ups`. Scale to complexity and mirror the spec — a trivial PR may add none, a large one several. Every `## Changes` bullet is derived from the file-scoped diff at write time — `git diff <base> <tip> -- <path>` — never from a working summary of the branch; and a body claim about the branch names the class it covers, never a count, because the count is false the moment the next commit lands under it. **`## Follow-ups` and `## Out of scope` may only reference registered `T<NNNN>` open topics (or state an explicit drop), or carry an ask for a topic put to the owner in this PR, which resolves — registered or dropped — before the merge** — a PR description is never re-read after merge, so it must never be a deferred action's only home.
+**Flexible middle:** after the lines above, add whatever sections fit the change — a *menu, not a mandate*: `## Changes`, `## Test plan`, `## Migration / compatibility`, `## Risks`, `## Screenshots`, `## Out of scope`, `## Follow-ups`. Scale to complexity and mirror the spec — a trivial PR may add none, a large one several. Each mutation probe's command and verdict line are kept in `.tmp/reads/<slug>/probes.md`, under the commit whose guard it proves, where the branch's reads re-run them, and `## Test plan` is pasted from that file; no commit is made to record one. Every `## Changes` bullet is derived from the file-scoped diff at write time — `git diff <base> <tip> -- <path>` — never from a working summary of the branch; and a body claim about the branch names the class it covers, never a count, because the count is false the moment the next commit lands under it. **`## Follow-ups` and `## Out of scope` may only reference registered `T<NNNN>` open topics (or state an explicit drop), or carry an ask for a topic put to the owner in this PR, which resolves — registered or dropped — before the merge** — a PR description is never re-read after merge, so it must never be a deferred action's only home.
 
 ## The deferral sweep — before every create or body edit
 
