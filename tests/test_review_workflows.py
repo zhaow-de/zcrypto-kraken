@@ -319,7 +319,7 @@ def test_a_fanned_pre_review_runs_one_grader_per_slice_and_returns_one_row_at_th
     assert out["row"] == {"kind": "pre-review", "range": "develop..tip9abcde", "tip": "tip9abcde"} and "recorded" not in out
     assert out["append"].endswith(" --kind pre-review --range develop..tip9abcde --tip tip9abcde"), out["append"]
     assert out["graded"] == 7 and out["ready"] is False
-    assert (out["kept"], out["reproduced"]) == (8, 5), "each count is the sum over the slices, as the census is"
+    assert (out.get("kept"), out.get("reproduced")) == (8, 5), "each count is the sum over the slices, as the census is"
     counts = [line for line in ran["logs"] if line.startswith(("kept: ", "reproduced: "))]
     assert [line.split(" ")[:2] for line in counts] == [["kept:", "8"], ["reproduced:", "5"]], ran["logs"]
     assert all("summed over slices" in line for line in counts), "a summed count has to say it is one"
