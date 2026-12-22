@@ -258,18 +258,39 @@ def test_the_graders_run_on_opus_unless_a_caller_names_another_which_is_refused(
         assert "floor and cap" in ran.get("error", ""), (below_or_above, ran)
 
 
-_CLAIM_KINDS = (
+_HANDED = (
     *_GRADERS[:-2],
     "const agent = async (prompt, opts) => {",
-    "  CALLS.push({ label: opts.label, prompt, kinds: opts.schema.properties.claims.items.properties.disposition.enum })",
+    "  CALLS.push({ label: opts.label, prompt, schema: opts.schema })",
     "  return part(opts.label) }",
 )
 
 
-def test_the_grader_lists_a_claim_only_as_reproducing_or_not():
-    [call] = _drive("pre-review", _BRANCH, _CLAIM_KINDS)["calls"]
-    assert call["kinds"] in (["reproduces", "does-not-reproduce"], ["does-not-reproduce"])
+def test_the_grader_counts_what_stands_and_lists_a_prose_row_only_for_a_change():
+    [call] = _drive("pre-review", _BRANCH, _HANDED)["calls"]
+    report = call["schema"]
+    assert report["properties"]["prose"]["items"]["properties"]["survives"]["enum"] == ["trim", "cut", "fix"]
+    for count in ("kept", "reproduced"):
+        assert report["properties"][count]["type"] == "integer" and count in report["required"], count
+    arm = call["prompt"].split("\n1. PROSE. ")[1].split("\n\n2. CLAIMS. ")[0]
+    assert "The first question is asked of every PARAGRAPH of every site the range touches, whatever its length" in arm
+    assert "a paragraph that stands is counted and never listed, and only one that was read and asked is counted" in arm
+    assert "that stands as written is a keep and no row: it is counted in `kept`" in arm
+    assert "the count is of what was read, never an estimate of what was not" in arm
+    written = call["prompt"].split("\nWrite a Markdown report to ")[1]
+    assert "under a line saying how many were graded and a line `kept: <n>`" in written
+    assert "under a line `reproduced: <n>`" in written
+
+
+def test_the_grader_lists_a_claim_only_where_it_does_not_reproduce():
+    [call] = _drive("pre-review", _BRANCH, _HANDED)["calls"]
+    assert call["schema"]["properties"]["claims"]["items"]["properties"]["disposition"]["enum"] == ["does-not-reproduce"]
     arm = call["prompt"].split("\n2. CLAIMS. ")[1].split("\n\n3. PROBES. ")[0]
+    assert "one that reproduces is no row and is counted in `reproduced`" in arm
+    assert "one that does not, or that could not be run, is a row, disposition does-not-reproduce" in arm
+    assert (
+        "Every such claim in the range is re-run: `reproduced` counts the re-runs that matched, never a claim taken on trust" in arm
+    )
     assert "A pytest result line is not listed: the `message-result-line` commit-msg hook checks it" in arm
     assert "a claim beyond them is not listed and not re-derived" in arm
     assert "re-derived with the grep or read the message quotes (or the obvious one when it quotes none)" in arm
@@ -298,6 +319,10 @@ def test_a_fanned_pre_review_runs_one_grader_per_slice_and_returns_one_row_at_th
     assert out["row"] == {"kind": "pre-review", "range": "develop..tip9abcde", "tip": "tip9abcde"} and "recorded" not in out
     assert out["append"].endswith(" --kind pre-review --range develop..tip9abcde --tip tip9abcde"), out["append"]
     assert out["graded"] == 7 and out["ready"] is False
+    assert (out["kept"], out["reproduced"]) == (8, 5), "each count is the sum over the slices, as the census is"
+    counts = [line for line in ran["logs"] if line.startswith(("kept: ", "reproduced: "))]
+    assert [line.split(" ")[:2] for line in counts] == [["kept:", "8"], ["reproduced:", "5"]], ran["logs"]
+    assert all("summed over slices" in line for line in counts), "a summed count has to say it is one"
     assert out["verdict"] == "[head] v-head [tail] v-tail"
     rows = sorted((row["site"], row["survives"], row["ship"]) for row in out["prose"])
     assert [r for r in rows if r[0] == "a.py:1"] == [("a.py:1", "trim", "ship-tail")], (
@@ -327,6 +352,9 @@ def test_a_pre_review_given_no_slices_is_the_one_grader_it_was(absent):
         "a completed task's plan fences are graded in their own range"
     )
     assert ran["out"]["graded"] == 4 and len(ran["out"]["prose"]) == 4, "the one grader's report is returned as it came"
+    assert (ran["out"]["kept"], ran["out"]["reproduced"]) == (6, 4), "and its two counts with it"
+    counts = [line for line in ran["logs"] if line.startswith(("kept: ", "reproduced: "))]
+    assert [line.split(" ")[:2] for line in counts] == [["kept:", "6"], ["reproduced:", "4"]], ran["logs"]
     # The lone grader's stub grades `a.py:1` twice with two different asks, which between slices is a contest.
     assert [row["survives"] for row in ran["out"]["prose"] if row["site"] == "a.py:1"] == ["trim", "cut"]
     assert not any("summed over slices" in line or line.startswith("CONTESTED") for line in ran["logs"]), ran["logs"]
