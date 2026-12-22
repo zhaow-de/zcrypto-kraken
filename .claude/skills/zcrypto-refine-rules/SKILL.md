@@ -1,6 +1,6 @@
 ---
 name: zcrypto-refine-rules
-description: Use before editing CLAUDE.md, a rule under .claude/rules/ or a skill file, and for `/zcrypto-refine-rules round`, the guidance round.
+description: Use before editing CLAUDE.md, a rule under .claude/rules/ or a skill file, and for `/zcrypto-refine-rules round`.
 model: fable
 ---
 

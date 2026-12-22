@@ -4,8 +4,8 @@
 
 `zcrypto-kraken` is a crypto quant trading project targeting Kraken (spot + spot-margin); the phased master plan is `docs/research/00.master-plan.md`; the `zcrypto` command is the Typer app in `cli/__main__.py`.
 
-- Run all Python through **uv** — `uv sync`, `uv run zcrypto [args]`, `uv run pytest [path::test]`, `uv add [--dev] <pkg>`.
-- Layout: `cli/<name>/command.py` per subcommand; `zcrypto.toml` is the app config; `docs/` = `research/`, `reference/`, `universe/`, `open-topics/`, `specs/`, `plans/` — no Markdown file directly under `docs/`; `data/` is the data root; `.local/` is gitignored and KEPT, `.tmp/` is disposable; fleet hosts and access: `docs/reference/fleet.md`.
+- Run all Python through **uv** — `uv run zcrypto [args]`, `uv run pytest [path::test]`.
+- Layout: `cli/<name>/command.py` per subcommand; `zcrypto.toml` is the app config; no Markdown file directly under `docs/`; `data/` is the data root; `.local/` is gitignored and KEPT, `.tmp/` is disposable; fleet hosts and access: `docs/reference/fleet.md`.
 - Every branch is cut from `develop` and merges by PR into `develop`; `main` is release-only, and `.github/settings.yml`'s protection refuses a direct push to either. Commits follow Conventional Commits, type `claude` for `CLAUDE.md`/`.claude/` changes, `.claude/hooks/` excepted (`.cz.toml`); the `staged-kind` hook and `merge-pr`'s gate refuse a commit that mixes those with other files — an amend lands the mix past the hook, the gate catches it.
 - Unversioned data — `data/` or another gitignored path — is copied aside before a tool rewrites it, and the copy is deleted after the last verification that could read it: there is no undo. A scratch worktree that symlinks a canonical dataset unlinks it before `git worktree remove`, and the main checkout's `data/` listing is read afterwards.
 - Four named sessions share this repo (`docs/reference/multi-agent-protocol.md`); `ListAgents` prints which one you are.
@@ -35,7 +35,7 @@
 ## Ledger, topics, specs, PRs
 
 - `.local/memo.md` is the work ledger and queue — `zcrypto-marco`'s alone; its protocol is `.claude/skills/zcrypto-grooming/references/memo-protocol.md`.
-- A follow-up parked for later is a topic, `docs/open-topics/T<NNNN>-<slug>.md`, opened and closed through the `topic-ops` skill, which holds the shapes its `ripe_when:` takes and when a topic is `resolved`.
+- A follow-up parked for later is a topic, `docs/open-topics/T<NNNN>-<slug>.md`, opened and closed through the `topic-ops` skill.
 - A change whose design choices are still open takes a committed spec `docs/specs/<serial>-<topic>-design.md` and plan `docs/plans/<serial>-<feature>.md` (5-digit serial, the next above the highest in `docs/specs/`), reviewed by `zcrypto-plan-review` before Task 1; a design settled by a ruling or topic that predates the branch is implemented directly.
-- `docs/reference/change-index.md` maps each keyed PR to its `iter-NNN`, spec and topic, its row written by `open-pr`'s Step 4. An iteration's serial is the index's highest plus one, minted when the branch is cut — `open-pr`'s Step 2 refuses a mismatch.
+- `docs/reference/change-index.md` maps each keyed PR to its `iter-NNN`, spec and topic. An iteration's serial is the index's highest plus one, minted when the branch is cut — `open-pr`'s Step 2 refuses a mismatch.
 - A different agent from the author reads a branch before push — the reads its kind owes are `open-pr`'s Body item 3 — and the PR body names who read it and the tip they read, which `merge-pr`'s gate checks; merge through `merge-pr`.

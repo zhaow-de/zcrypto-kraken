@@ -1,6 +1,6 @@
 ---
 name: open-pr
-description: Use when creating a GitHub pull request or editing a PR title or body — load BEFORE running gh pr create or any PR-body edit.
+description: Load BEFORE running gh pr create or any edit of a PR title or body.
 ---
 
 # open-pr
