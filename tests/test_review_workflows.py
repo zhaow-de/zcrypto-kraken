@@ -438,6 +438,21 @@ def test_no_read_dispatches_an_agent_that_appends_its_row(flow):
 
 
 @pytest.mark.parametrize("flow", ["pre-review", *sorted(_READS)])
+def test_a_reader_sent_to_a_messages_probe_verdicts_is_sent_to_its_report_directorys_probes_file_too(flow):
+    given = "/elsewhere/reads/y"
+    ran = _driven(flow, {**_BRANCH, "reportDir": given})
+    assert "error" not in ran, ran
+    readers = [c for c in ran["calls"] if not c["label"].startswith("refute:")]
+    assert readers, ran["calls"]
+    beside = rf"(?: in the (?:fix )?range records, and every one| or) {re.escape(given)}/probes\.md records "
+    for call in readers:
+        _, *sent = call["prompt"].split("verdict a message")
+        assert sent, f"{call['label']} is sent to no message's probe verdicts"
+        assert all(re.match(beside, after) for after in sent), f"{call['label']}: {[after[:120] for after in sent]}"
+        assert "(an absent file is no verdict, and no finding)" in call["prompt"], call["label"]
+
+
+@pytest.mark.parametrize("flow", ["pre-review", *sorted(_READS)])
 def test_the_append_command_a_read_returns_is_taken_by_review_ledger_as_pasted(flow, tmp_path):
     """Run as returned, `uv run python` standing for this interpreter, after the one write the controller makes."""
     tip = "abcdef0123"
