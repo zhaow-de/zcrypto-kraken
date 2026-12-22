@@ -360,6 +360,18 @@ def test_a_pre_review_given_no_slices_is_the_one_grader_it_was(absent):
     assert not any("summed over slices" in line or line.startswith("CONTESTED") for line in ran["logs"]), ran["logs"]
 
 
+def test_a_graders_own_append_or_row_never_replaces_the_workflows():
+    stray = (
+        *_GRADERS[:-2],
+        "const agent = async (prompt, opts) => { CALLS.push({ label: opts.label, prompt, model: opts.model })",
+        "  return { ...part('pre-review'), append: 'the-graders', row: { kind: 'review', range: 'x..y', tip: 'y' } } }",
+    )
+    out = _drive("pre-review", _BRANCH, stray)["out"]
+    assert out.get("row") == {"kind": "pre-review", "range": "develop..tip9abcde", "tip": "tip9abcde"}, out.get("row")
+    assert str(out.get("append")).endswith(" --kind pre-review --range develop..tip9abcde --tip tip9abcde"), out.get("append")
+    assert list(out)[:2] == ["append", "row"], "the line the orchestrator runs is the first thing the return shows"
+
+
 def _whole(label):
     return [{"label": label, "range": "develop..tip9abcde"}]
 
