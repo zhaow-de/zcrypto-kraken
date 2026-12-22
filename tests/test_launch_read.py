@@ -50,6 +50,7 @@ def repo(tmp_path: Path) -> Path:
         (root / "a.txt").write_text(f"{n}\n")
         _git(root, "add", "a.txt")
         _git(root, "commit", "-q", "-m", f"c{n}")
+    _git(root, "branch", "develop")
     return root
 
 
@@ -394,3 +395,111 @@ def test_a_file_renamed_into_docs_is_judged_by_both_names(repo):
 def test_a_range_that_changes_no_file_is_refused(repo):
     done = _run("reads", "--repo", str(repo), "--base", "HEAD", "--tip", "HEAD")
     assert done.returncode == 2 and "changes no file" in done.stderr
+
+
+FABLE = ".claude/rules/x.md"
+REASON = "the Fable quota is spent until Monday"
+FLOOR = "the floor there is Claude Fable"
+
+
+def _read(kind: str, repo: Path, *extra: str, base: str = "develop") -> subprocess.CompletedProcess:
+    prior = ("--prior", _prior(repo, "Important")) if kind == "re-review" else ()
+    return _args(kind, repo, *prior, *extra, base=base)
+
+
+def _commit(repo: Path, path: str) -> None:
+    (repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (repo / path).write_text("y\n")
+    _git(repo, "add", path)
+    _git(repo, "commit", "-q", "-m", path)
+
+
+@pytest.mark.parametrize("kind", ["review", "re-review"])
+def test_an_opus_read_of_a_branch_touching_a_fable_path_is_refused_with_both_remedies(repo: Path, kind: str):
+    _branch_changing(repo, "docs/notes.md", "CLAUDE.md", FABLE)
+    assert _ok(_args("pre-review", repo, base="develop"))["model"] == "opus"
+    _refused(
+        _read(kind, repo),
+        f"{kind} on opus, and the branch touches {FABLE} and 1 more: {FLOOR}",
+        "--model fable, or",
+        "--substituted \"<reason>\", the reason the pull request body's 'Fable floor substituted by Opus: <reason>' line",
+    )
+
+
+@pytest.mark.parametrize("kind", ["review", "re-review"])
+def test_either_remedy_launches_the_read_of_a_fable_path_branch(repo: Path, kind: str):
+    _branch_changing(repo, FABLE)
+    assert _ok(_read(kind, repo, "--model", "fable"))["model"] == "fable"
+    out = _ok(_read(kind, repo, "--substituted", REASON))
+    assert out["model"] == "opus" and "substituted" not in out
+
+
+def test_the_fable_path_is_read_from_the_whole_branch_since_its_fork_from_develop(repo: Path):
+    _branch_changing(repo, FABLE)
+    _commit(repo, "b.txt")
+    _git(repo, "checkout", "-q", "develop")
+    _commit(repo, "CLAUDE.md")
+    _git(repo, "checkout", "-q", "work")
+    _refused(_read("re-review", repo, base="HEAD~1"), f"the branch touches {FABLE}: {FLOOR}")
+
+
+def test_a_file_moved_out_of_a_fable_path_still_touches_it(repo: Path):
+    _git(repo, "checkout", "-q", "develop")
+    _commit(repo, FABLE)
+    _git(repo, "checkout", "-q", "-b", "work")
+    (repo / "docs").mkdir()
+    _git(repo, "mv", FABLE, "docs/x.md")
+    _git(repo, "commit", "-q", "-m", "moved")
+    _refused(_read("review", repo), f"the branch touches {FABLE}: {FLOOR}")
+
+
+@pytest.mark.parametrize("reason", ["<reason>", "tbd", "no", "aaaaaaaaaaaa", "", "\nits reason on the line below"], ids=repr)
+def test_a_reason_the_merge_gate_would_refuse_in_the_body_line_is_refused(repo: Path, reason: str):
+    _branch_changing(repo, FABLE)
+    _refused(
+        _read("review", repo, "--substituted", reason),
+        f"--substituted {reason!r} is the placeholder, a filler token, or too little to be a reason",
+        "the merge gate refuses it",
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "model", "paths", "says"),
+    [
+        ("review", "fable", (FABLE,), "review on fable owes none"),
+        ("re-review", "fable", (FABLE,), "re-review on fable owes none"),
+        ("pre-review", "opus", (FABLE,), "pre-review on opus owes none"),
+        ("review", "opus", ("cli/x.py",), "the branch touches no Fable path between develop and"),
+        ("re-review", "opus", ("cli/x.py",), "the branch touches no Fable path between develop and"),
+    ],
+    ids=["review-on-fable", "re-review-on-fable", "pre-review", "review-no-fable-path", "re-review-no-fable-path"],
+)
+def test_a_reason_nothing_needs_is_refused(repo: Path, kind: str, model: str, paths: tuple[str, ...], says: str):
+    _branch_changing(repo, *paths)
+    assert _ok(_read(kind, repo, "--model", model))["model"] == model
+    _refused(_read(kind, repo, "--model", model, "--substituted", REASON), "--substituted", says)
+
+
+@pytest.mark.parametrize("broken", ["no-develop", "no-shared-history", "unreadable-tree"])
+def test_a_branch_git_cannot_read_is_refused_in_gits_own_words(repo: Path, broken: str):
+    def said(*args: str) -> str:
+        done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+        assert done.returncode
+        return done.stderr.strip()
+
+    tip = _branch_changing(repo, FABLE)
+    if broken == "no-develop":
+        _git(repo, "branch", "-D", "develop")
+        names = ("compute the merge base of develop", said("merge-base", "develop", tip))
+    elif broken == "no-shared-history":
+        _git(repo, "checkout", "-q", "--orphan", "alone")
+        _git(repo, "commit", "-q", "-m", "alone")
+        tip = _git(repo, "rev-parse", "HEAD")
+        assert said("merge-base", "develop", tip) == ""
+        names = ("compute the merge base of develop", "exit 1, nothing said")
+    else:
+        tree = _git(repo, "rev-parse", f"{tip}^{{tree}}")
+        (repo / ".git" / "objects" / tree[:2] / tree[2:]).unlink()
+        names = ("list the files", said("diff", "--name-only", "--no-renames", "develop", tip))
+    assert all(names)
+    _refused(_args("review", repo, base="main", tip=tip), "git could not", *names)
