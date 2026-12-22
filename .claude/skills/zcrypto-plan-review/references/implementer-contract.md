@@ -16,14 +16,13 @@
 
 ## The probes
 
-- A guard is probed on a `full` tier (`infra/scripts/tier.py`) through its own `-k` case, on `light` one probe per new guard file; never through a `slow` case, the commit recording `probe skipped: slow case`.
-- A red reading is taken in a detached worktree at the base revision, never by hand-swapping a file in the working tree.
+- A guard is probed on a `full` tier (`infra/scripts/tier.py`) through its own `-k` case, on `light` one probe per new guard file; never through a `slow` case, the report saying `probe skipped: slow case`. A probe's verdict line is pasted from the script's output into the report, and from there into the PR body's test plan; no commit is made to record one.
+- A red reading is each new case failing on its own assertion — a collection error is none — taken in a detached worktree at the base revision, before or after the code, never by hand-swapping a file in the working tree.
 - A `bash -c` probe command's trap names absolute paths.
-- A pattern a plan quotes is described in a commit message without the verdict words `KILLED`, `SURVIVED` or `control proven`.
 - `infra/scripts/prove-inert.py` gates the claim that a diff is prose-only, never the change itself: a refusal means the commit does not say prose-only, not that the file is left unfixed.
 
 ## The record
 
 - Never an amend: a fix is a new commit.
-- One state-changing git command per Bash call in the branch's worktree, nothing beside it — an `add`, a `commit`, a `worktree` or `branch` operation each its own call, its result read before the next; a command run inside a scratch tree of the dispatch's own is outside this line, the `worktree add` and `remove` that make and unmake it are not; bash-guard admits a batch inside one call, so this line is its only stop.
+- An `add` and a `commit` in the branch's worktree are each their own Bash call, nothing beside it, its result read before the next; a command run inside a scratch tree of the dispatch's own is outside this line; bash-guard admits a batch inside one call, so this line is its only stop.
 - The return is status, commits, one test line and concerns.

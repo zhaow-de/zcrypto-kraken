@@ -106,7 +106,7 @@ The memo's text stays out of the journal entry and the Slack post, which are rea
 
 The section's last row is its control: `none due` over `0 dated field(s) read` is a memo carrying no dated field, not a quiet day.
 
-A watch item of the memo — a signal `zcrypto-marco` asked each pass to report — is read from `.local/memo.md`, which the report does not print, with the runbook section the item names over the window since the last entry; a hit is named in the entry and handed to `zcrypto-marco`.
+A watch item of the memo — a signal `zcrypto-marco` asked each pass to report — is read from `.local/memo.md`, which the report does not print, with the runbook section the item names over the window since the last entry; a hit is named in the entry and handed to `zcrypto-marco`. Its read is classified first, as step 3 says, on the host its runbook section names.
 
 ## 6. Rewrite any dead-man description the report faults
 
@@ -120,7 +120,7 @@ The report's `## Dead-men` section prints one `- description:` line per **defect
 
 ## 7. Write the journal entry
 
-Append to `docs/reference/ops-journal/<YYYY-MM>.md` on the standing `ops-journal` branch, in the shape its README fixes: `## <YYYY-MM-DD> — <all-clear | attention | incident>`, then the paragraph `ops-daily.py report --journal-entry` prints, with the actions taken and their tier written in. An action left prepared, or a finding the pass could not clear, is recorded in the entry AND routed where work lives — a decision to a `T<NNNN>` through `topic-ops`, a doing handed to `zcrypto-marco` for the memo queue — and the entry names where it went; the journal is not a backlog. Commit.
+Append to `docs/reference/ops-journal/<YYYY-MM>.md` on the standing `ops-journal` branch, in the shape its README fixes: `## <YYYY-MM-DD> — <all-clear | attention | incident>`, then the paragraph `ops-daily.py report --journal-entry` prints, with the actions taken and their tier written in. An action left prepared, or a finding the pass could not clear, is recorded in the entry AND routed where work lives — a decision to a `T<NNNN>` through `topic-ops`, a doing handed to `zcrypto-marco` for the memo queue — and the entry names where it went; the journal is not a backlog. Commit, push, and read `origin/ops-journal` back at that commit.
 
 At a month change: open the finished month's PR, merge it on CI green, delete the branch, and re-cut `ops-journal` from `develop`. No review and no word while the PR carries journal entries alone — a month of all-clear entries has nothing a second reader could check, and a gate there is a place the routine stalls; `merge-pr`'s gate holds the exemption to the records family, so a PR that also carries a script or a role fix takes the read like any other.
 
