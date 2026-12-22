@@ -144,4 +144,5 @@ log(`reproduced: ${report.reproduced} message claim(s) re-run, counted and not l
 
 const append = `uv run python infra/scripts/review-ledger.py append ${reportDir} --kind pre-review --range ${range} --tip ${tip}`
 log('ROW: not appended by this read — run the returned `append`')
-return { append, row: { kind: 'pre-review', range, tip }, ...report }
+const own = { append, row: { kind: 'pre-review', range, tip } }
+return { ...own, ...report, ...own }  // first for the orchestrator's eye, last so no key of a grader's replaces either
