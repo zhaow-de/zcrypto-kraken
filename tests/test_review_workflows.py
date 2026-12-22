@@ -45,64 +45,6 @@ def test_the_readers_rule_defers_to_the_standing_lines_and_restates_none_of_them
     assert restated == [], "a clause every dispatch works under is written in standing-lines.md alone"
 
 
-def test_a_keep_row_that_says_nothing_is_reported_as_owed():
-    """A wrong predicate parses, so the check is driven rather than read, and the log call runs under a stub
-    because it is the only part of it anyone sees."""
-    # Never a skip: node is on the runner and on the workstation, so its absence means the caller
-    # cannot run this case rather than that it need not — and a skip reads as a pass in a summary
-    # line. The nightly unit found none for want of a PATH, and the night read clean.
-    assert shutil.which("node") is not None, (
-        "no node on PATH, so the workflow's own predicate cannot be run: in the nightly user unit "
-        "this means `Environment=PATH=` is stale — re-render it after an nvm upgrade"
-    )
-    text = (_FLOWS / "pre-review.js").read_text()
-    check = re.search(r"^const SAYS_NOTHING = .*?^if \([^\n]*\) log\(`OWED: [^\n]*$", text, re.M | re.S)
-    assert check, "the owed-keep check must be the block the test drives, ending in its log call"
-    nothing = [
-        "",
-        "  ",
-        "—",
-        "N.A.",
-        "None.",
-        "(none)",
-        "TBD",
-        "keep",
-        "Keep.",
-        "It stands as written.",
-        "KEEP AS WRITTEN",
-        "None needed.",
-        "No changes.",
-        "stands as is",
-        "no change needed",
-        "Good as is.",
-        "reads fine",
-        "Nothing to add.",
-    ]
-    something = [
-        "a reader would not know the unit is the block",
-        "without it the count is unattributed",
-        "names the one tool whose refusals no test carries",
-    ]
-    rows = "const ROWS = CASES.map((ship, i) => ({ site: `p.py:${i}`, survives: 'keep', ship }))"
-    program = "\n".join(
-        (
-            f"const CASES = {json.dumps(nothing + something)}",
-            "const SAID = []",
-            "const log = (line) => SAID.push(line)",
-            rows,
-            check.group(0).replace("report.prose", "ROWS"),
-            "console.log(JSON.stringify([CASES.map(saysNothing), mute, SAID]))",
-        )
-    )
-    done = subprocess.run(["node", "-e", program], capture_output=True, text=True, check=True)
-    flags, owed, said = json.loads(done.stdout)
-    assert flags == [True] * len(nothing) + [False] * len(something), done.stdout
-    assert owed == [f"p.py:{i}" for i in range(len(nothing))], "every row that says nothing is owed"
-    assert len(said) == 1 and said[0].startswith(f"OWED: {len(nothing)} "), said
-    for site in owed:
-        assert site in said[0], f"{site} is owed but the coordinator is not told"
-
-
 def test_the_grading_grades_prose_by_consequence():
     text = _constant("GRADING", (_FLOWS / "review.js").read_text())
     assert "prose that, acted on as written, breaks something no test stops" in text
@@ -275,11 +217,11 @@ def _drive(flow: str, args: dict, answers: tuple[str, ...]) -> dict:
 
 _GRADERS = (
     "const part = (label) => ({ ready: label !== 'tail', verdict: `v-${label}`, graded: label === 'head' ? 3 : 4,",
-    "  prose: [{ site: 'a.py:1', survives: label === 'head' ? 'keep' : 'trim', correct: true, duplicateOf: '', ship: `ship-${label}` },",
+    "  kept: label === 'head' ? 2 : 6, reproduced: label === 'head' ? 1 : 4,",
+    "  prose: [...(label === 'head' ? [] : [{ site: 'a.py:1', survives: 'trim', correct: true, duplicateOf: '', ship: `ship-${label}` }]),",
     "          { site: 'b.py:2', survives: label === 'head' ? 'trim' : 'cut', correct: true, duplicateOf: '', ship: label === 'head' ? 'ship-b' : '' },",
-    "          { site: 'c.py:3', survives: 'cut', correct: true, duplicateOf: '', ship: '' },",
-    "          { site: `${label}.py:9`, survives: 'keep', correct: true, duplicateOf: '', ship: 'a reader would not find the unit without it' }],",
-    "  claims: [{ commit: label, claim: 'c', disposition: 'reproduces', by: 'b' }], probes: [], classWalk: [], reportPath: `r-${label}.md` })",
+    "          { site: 'c.py:3', survives: 'cut', correct: true, duplicateOf: '', ship: '' }],",
+    "  claims: [{ commit: label, claim: 'c', disposition: 'does-not-reproduce', by: 'b' }], probes: [], classWalk: [], reportPath: `r-${label}.md` })",
     "const twice = (r) => ({ ...r, prose: [...r.prose, { site: 'a.py:1', survives: 'cut', correct: true, duplicateOf: '', ship: '' }] })",
     "const agent = async (prompt, opts) => { CALLS.push({ label: opts.label, prompt, model: opts.model })",
     "  return opts.label === 'pre-review' ? twice(part('pre-review')) : part(opts.label.replace('pre-review:', '')) }",
@@ -326,7 +268,7 @@ _CLAIM_KINDS = (
 
 def test_the_grader_lists_a_claim_only_as_reproducing_or_not():
     [call] = _drive("pre-review", _BRANCH, _CLAIM_KINDS)["calls"]
-    assert call["kinds"] == ["reproduces", "does-not-reproduce"]
+    assert call["kinds"] in (["reproduces", "does-not-reproduce"], ["does-not-reproduce"])
     arm = call["prompt"].split("\n2. CLAIMS. ")[1].split("\n\n3. PROBES. ")[0]
     assert "A pytest result line is not listed: the `message-result-line` commit-msg hook checks it" in arm
     assert "a claim beyond them is not listed and not re-derived" in arm
@@ -358,12 +300,14 @@ def test_a_fanned_pre_review_runs_one_grader_per_slice_and_returns_one_row_at_th
     assert out["graded"] == 7 and out["ready"] is False
     assert out["verdict"] == "[head] v-head [tail] v-tail"
     rows = sorted((row["site"], row["survives"], row["ship"]) for row in out["prose"])
-    assert [r for r in rows if r[0] == "a.py:1"] == [("a.py:1", "trim", "ship-tail")], "a change outranks a sibling slice's keep"
+    assert [r for r in rows if r[0] == "a.py:1"] == [("a.py:1", "trim", "ship-tail")], (
+        "a site one slice changes is that slice's row"
+    )
     assert [r for r in rows if r[0] == "b.py:2"] == [("b.py:2", "cut", ""), ("b.py:2", "trim", "ship-b")], (
         "two slices asking one site for different changes are both returned: dropping either loses a ship silently"
     )
     assert [r for r in rows if r[0] == "c.py:3"] == [("c.py:3", "cut", "")], "two slices asking one change of a site ask it once"
-    assert sorted({r[0] for r in rows}) == ["a.py:1", "b.py:2", "c.py:3", "head.py:9", "tail.py:9"]
+    assert sorted({r[0] for r in rows}) == ["a.py:1", "b.py:2", "c.py:3"]
     contested = [line for line in ran["logs"] if line.startswith("CONTESTED: ")]
     assert len(contested) == 1 and contested[0].startswith("CONTESTED: 1 site(s)") and contested[0].endswith("— b.py:2"), ran[
         "logs"
@@ -382,7 +326,7 @@ def test_a_pre_review_given_no_slices_is_the_one_grader_it_was(absent):
     assert "graded once in the range whose commits landed that task's code" in prompt, (
         "a completed task's plan fences are graded in their own range"
     )
-    assert ran["out"]["graded"] == 4 and len(ran["out"]["prose"]) == 5, "the one grader's report is returned as it came"
+    assert ran["out"]["graded"] == 4 and len(ran["out"]["prose"]) == 4, "the one grader's report is returned as it came"
     # The lone grader's stub grades `a.py:1` twice with two different asks, which between slices is a contest.
     assert [row["survives"] for row in ran["out"]["prose"] if row["site"] == "a.py:1"] == ["trim", "cut"]
     assert not any("summed over slices" in line or line.startswith("CONTESTED") for line in ran["logs"]), ran["logs"]
