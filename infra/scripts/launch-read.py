@@ -142,8 +142,8 @@ def fable_floor(repo: pathlib.Path, tip: str, kind: str, reason: str | None) -> 
     """Refuses an Opus read of a branch the merge gate holds to the Fable floor, unless `reason` is one the gate takes.
 
     The branch is read whole, from its fork: a re-review's fix range can miss the path that made the branch a Fable
-    one. The fork is the later of its merge bases with `develop` and `origin/develop`, which git's merge base of the
-    tip against the two is: a `develop` behind the commit the branch was cut from adds none of its own files to it."""
+    one. The fork is the later of its merge bases with `develop` and `origin/develop`, either of which can be behind
+    the commit the branch was cut from."""
     remote = f"refs/remotes/origin/{TRUNK}"
     known = subprocess.run(
         ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", f"{remote}^{{commit}}"], capture_output=True
