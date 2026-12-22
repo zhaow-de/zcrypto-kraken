@@ -23,7 +23,7 @@ import sys
 import tokenize
 from dataclasses import dataclass, field, replace
 
-SURVIVES = ("trim", "cut", "fix", "keep")
+SURVIVES = ("trim", "cut", "fix")
 SHIPS = ("trim", "fix")
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 LANGUAGES = {
@@ -411,9 +411,6 @@ def read_rows(path: pathlib.Path) -> list[Row]:
                 f"{path}[{i}] is not a prose row: a string `site`, `survives` one of {', '.join(SURVIVES)}, a string `ship`"
             )
         where, _, line = item["site"].rpartition(":")
-        if item["survives"] == "keep":
-            rows.append(Row(item["site"], "keep", item["ship"], "", 0))
-            continue
         if not (where and line.isascii() and line.isdigit() and int(line) > 0):
             raise Usage(f"{path}[{i}]: site {item['site']!r} is not `path:line`")
         rows.append(Row(item["site"], item["survives"], item["ship"], where.removeprefix("./"), int(line)))
@@ -426,15 +423,14 @@ def check(rows: list[Row], base: str, tip: str) -> list[str]:
     if not changed:
         return [f"the range changes no file: there is no fold at {at_tip}"]
     fails: list[str] = []
-    answered = [r for r in rows if r.survives != "keep"]
-    named = {r.path for r in answered}
+    named = {r.path for r in rows}
     tip_lines = {p: _lines(tip, p) for p in named | set(changed)}
     base_lines = {p: _lines(base, p) for p in named}
     hunks: dict[str, list[Hunk]] = {p: [] for p in named}
     for p in changed:
         hunks[p], beyond = _hunks(base, tip, p)
         fails += [f"{p}: {what}, which no ship text carries" for what in beyond]
-    answered = [replace(r, line=_snap(r.line, base_lines[r.path] or [])) for r in answered]
+    answered = [replace(r, line=_snap(r.line, base_lines[r.path] or [])) for r in rows]
     spans = {r: _occurrences(tip_lines[r.path] or [], _ship_words(r.ship)) for r in answered if r.survives in SHIPS}
     at_site: dict[Row, list[tuple[int, int]]] = {}
 
