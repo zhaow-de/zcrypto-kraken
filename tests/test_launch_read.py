@@ -443,6 +443,20 @@ def test_the_fable_path_is_read_from_the_whole_branch_since_its_fork_from_develo
     _refused(_read("re-review", repo, base="HEAD~1"), f"the branch touches {FABLE}: {FLOOR}")
 
 
+def test_a_develop_behind_the_branchs_fork_adds_none_of_its_own_files_to_the_branch(repo: Path):
+    cut_from = [_git(repo, "rev-parse", "develop")]
+    _git(repo, "checkout", "-q", "develop")
+    _commit(repo, "CLAUDE.md")
+    cut_from.append(_git(repo, "rev-parse", "develop"))
+    _branch_changing(repo, "cli/x.py")
+    for local, remote in (cut_from[::-1], cut_from):
+        _git(repo, "update-ref", "refs/heads/develop", local)
+        _git(repo, "update-ref", "refs/remotes/origin/develop", remote)
+        assert _ok(_read("review", repo))["model"] == "opus", "the fork is the later merge base, whichever ref lags"
+    _commit(repo, FABLE)
+    _refused(_read("review", repo), f"the branch touches {FABLE}: {FLOOR}")
+
+
 def test_a_file_moved_out_of_a_fable_path_still_touches_it(repo: Path):
     _git(repo, "checkout", "-q", "develop")
     _commit(repo, FABLE)

@@ -141,9 +141,15 @@ def git(repo: pathlib.Path, could_not: str, *argv: str) -> str:
 def fable_floor(repo: pathlib.Path, tip: str, kind: str, reason: str | None) -> None:
     """Refuses an Opus read of a branch the merge gate holds to the Fable floor, unless `reason` is one the gate takes.
 
-    The branch is read whole, from its merge base with `develop`: a re-review's fix range can miss the path that
-    made the branch a Fable one."""
-    fork = git(repo, f"compute the merge base of {TRUNK} and {tip}", "merge-base", TRUNK, tip).strip()
+    The branch is read whole, from its fork: a re-review's fix range can miss the path that made the branch a Fable
+    one. The fork is the later of its merge bases with `develop` and `origin/develop`, which git's merge base of the
+    tip against the two is: a `develop` behind the commit the branch was cut from adds none of its own files to it."""
+    remote = f"refs/remotes/origin/{TRUNK}"
+    known = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", f"{remote}^{{commit}}"], capture_output=True
+    )
+    trunks = (TRUNK, remote) if known.returncode == 0 else (TRUNK,)
+    fork = git(repo, f"compute the merge base of {TRUNK} and {tip}", "merge-base", tip, *trunks).strip()
     files = git(repo, f"list the files {fork}..{tip} changes", "diff", "--name-only", "--no-renames", fork, tip)
     touched = merge_gate._fable_paths_touched(files.split("\n")[:-1])
     line = f"the pull request body's '{SUBSTITUTION}<reason>' line"
