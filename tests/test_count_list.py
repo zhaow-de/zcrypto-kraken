@@ -603,6 +603,24 @@ def test_a_named_entry_runs_alone_and_an_unknown_name_is_refused():
     assert none.returncode == 2 and "no entry named no-such-entry" in none.stderr, none.stdout + none.stderr
 
 
+@pytest.mark.skipif(not develop_resolves(), reason="main() refuses a checkout with no develop ref before any entry runs")
+@pytest.mark.parametrize("printed, line", [("41", "41"), ("41 files", "ERROR"), ("-1", "ERROR"), ("", "ERROR")])
+def test_a_count_that_is_not_digits_alone_is_an_error(tmp_path, printed, line):
+    """A stand-in `uv` prints the count and exits 0, so the value's shape alone decides the line."""
+    uv = tmp_path / "uv"
+    uv.write_text(f"#!/bin/sh\necho '{printed}'\n")
+    uv.chmod(0o755)
+    done = subprocess.run(
+        ["bash", str(SCRIPT), "prose-chars"],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+        timeout=120,
+    )
+    assert (done.returncode, done.stdout) == (0 if line == "41" else 2, f"prose-chars\t{line}\n"), done.stderr
+
+
 @pytest.mark.skipif(not develop_resolves(), reason="five counts read the develop ref by name, and this checkout has none")
 def test_the_script_prints_one_shaped_line_per_entry(tmp_path):
     """Run against recorded inputs, so the whole list reaches no venue and no API from a test.
