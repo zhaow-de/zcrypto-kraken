@@ -1,5 +1,5 @@
 # Instrument checks — before a verdict counts
-Measurement bugs produce plausible numbers — *artifacts asserting untruths*. So, for every claim a research run produces, unattended or by hand:
+Measurement bugs produce plausible numbers — *artifacts asserting untruths*. So, for every claim a run produces, unattended or by hand:
 - **Prove the treatment engaged** before reading a result; bit-identical arms = a dead knob until proven otherwise.
 - **Plausibility-gate every metric before it counts**: NaN/inf/degenerate values, zero trades or zero turnover under a live signal, identical numbers where seeds/windows/arms should differ, a Sharpe far above the family's literature bound — instrument suspects first, findings second.
 - **New measurement code proves itself on known answers before its verdicts count**: a planted signal recovered, a null ≈ 0, an injected look-ahead caught, registry invariants intact. TDD applies to the harness *especially*.

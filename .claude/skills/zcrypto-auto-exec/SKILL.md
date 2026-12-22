@@ -45,7 +45,7 @@ When the item is research-type (alpha families, validation, portfolio/risk): the
 
 ## Distrust the instrument — before any verdict, research or not
 
-Measurement bugs produce plausible numbers — *artifacts asserting untruths*. **Load `references/instrument-checks.md` before the run's first claim** — its checks bind every claim the loop produces.
+**Load `references/instrument-checks.md` before the run's first claim** — its checks bind every claim the loop produces.
 
 ## Constraints
 
