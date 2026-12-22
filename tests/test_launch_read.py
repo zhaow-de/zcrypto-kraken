@@ -397,7 +397,7 @@ def test_a_range_that_changes_no_file_is_refused(repo):
     assert done.returncode == 2 and "changes no file" in done.stderr
 
 
-FABLE = ".claude/rules/x.md"
+FABLE = ".claude/rules/fleet-deploys.md"
 REASON = "the Fable quota is spent until Monday"
 FLOOR = "the floor there is Claude Fable"
 
