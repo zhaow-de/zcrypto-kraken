@@ -1136,7 +1136,7 @@ def test_the_base_and_mergeable_arms_fire_and_what_github_decides_is_not_read():
 
 
 def test_the_fable_paths_subcommand_prints_the_gate_s_own_list():
-    """CLAUDE.md names this command instead of repeating the list, so what it prints is what the gate enforces."""
+    """`open-pr` names this command instead of repeating the list, so what it prints is what the gate enforces."""
     done = subprocess.run([sys.executable, str(_SCRIPT), "--fable-paths"], capture_output=True, text=True)
     assert done.returncode == 0 and done.stdout.split("\n")[:-1] == list(gate.FABLE_PATHS)
     assert "cli/engine/" in gate.FABLE_PATHS and ".claude/" in gate.FABLE_PATHS
