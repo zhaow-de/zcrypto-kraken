@@ -51,7 +51,7 @@ def test_the_live_books_default_config():
 
 def _grids():
     """Integer-seeded walks. The quiet and loud 60-day blocks run the vol targets both at and below full leverage, and the
-    drift turns every 40 days so that each of the A1 trend windows decides some days: at 90 the 120-day one decided none."""
+    drift turns every 40 days so that each of the A1 trend windows decides some days."""
     start, n = datetime(2024, 1, 1), 6 * N_DAYS
     h4, state = {}, 20240101
     for asset in ASSETS:
