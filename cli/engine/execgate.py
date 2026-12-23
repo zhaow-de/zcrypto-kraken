@@ -15,9 +15,9 @@ RESTART_HOLD_FILE = "restart-hold"
 
 _EXEC_SUBDIR = "exec"
 
-# A failed venue read is asked once more, and only where the reading before it permitted: every ask is up to one connection
-# attempt per resolved address on the per-IP budget the capture daemon reconnects on, so an outage's later reads stay one ask
-# each. An ask that ran `_RETRY_WITHIN_SECONDS` or longer is not repeated, since both hold the node's main thread.
+# A failed venue read is asked once more unless the reading before it refused: every ask is up to one connection attempt per
+# resolved address on the per-IP budget the capture daemon reconnects on, so an outage's later reads stay one ask each. An ask
+# that ran `_RETRY_WITHIN_SECONDS` or longer is not repeated, since both hold the node's main thread.
 _RETRY_PAUSE_SECONDS = 1.0
 _RETRY_WITHIN_SECONDS = 5.0
 

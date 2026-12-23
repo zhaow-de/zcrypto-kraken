@@ -1380,7 +1380,7 @@ async def run_flatten(
     state_dir,
     execute: bool,
     now: Callable[[], Any] = _utc_now,
-    # Longer than the gate's: this read holds no event loop, and a slow Kraken must not refuse the button.
+    # Longer than the gate's: no node waits on this read, and a slow Kraken must not refuse the button.
     venue_reader: Callable[..., Any] = partial(read_system_status, timeout=10),
     tty_available: Callable[[], bool] = terminal_available,
     prompt: Callable[[str], str] = read_confirm,

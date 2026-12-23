@@ -33,7 +33,6 @@ class VenueStatus:
 
     @property
     def read_failed(self) -> bool:
-        """No word of Kraken's was read. False for a maintenance, which is an answer."""
         return self.status in ("unreachable", "unreadable")
 
 
@@ -48,8 +47,8 @@ def _cause(exc: Exception) -> str:
 def read_system_status(*, now: datetime, opener=urllib.request.urlopen, timeout: float = _TIMEOUT_SECONDS) -> VenueStatus:
     """Read Kraken's public SystemStatus; never raises -- every failure becomes `ok=False`, since a caller may hold the
     live trade key and an unknown venue state must reach its gate as a refusal, never as an exception at a submission site.
-    Each failure logs one line, a WARNING because the engine's ERROR lines page, and never the answer's body, since an edge's
-    error page can quote this host's own address.
+    Each failure logs one line, a WARNING because the engine's ERROR lines page, and of the answer only its `error`, as
+    an edge's page can quote this host's own address.
     """
     started = time.monotonic()
 
