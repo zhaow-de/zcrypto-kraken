@@ -78,7 +78,7 @@ class Entry(NamedTuple):
     build: Callable
     write: Callable[[Path], tuple[Path, datetime]]
     keywords: Callable[[], dict]
-    subject: str | None  # None for an earlier record's function, which no registered subject wraps
+    subject: str | None  # None for an earlier record's function, called directly
 
 
 def _entry(name: str, keywords: Callable[[], dict], build: Callable | None = None) -> Entry:
@@ -219,7 +219,6 @@ def _poison(monkeypatch) -> None:
 
 
 def _marked(records: list[int | str]) -> list:
-    """By the subject each entry builds: a record number names none."""
     retired = {record for record in records if ENTRY_POINTS[record].subject in RETIRED_SUBJECTS}
     return [pytest.param(record, marks=pytest.mark.retired) if record in retired else record for record in records]
 

@@ -1,6 +1,6 @@
-"""The live book's numbers, held without a dataset. The engine trades registry record 44 as cli/portfolio/crossfreq_system.py
-builds it, and the frozen figures that hold it otherwise need data/ohlc-full, which CI does not have. A number moved here
-is another book: it takes its own trial, never an edit of the expected value."""
+"""The live book's numbers, held without a dataset: the frozen figures that hold registry record 44, the book the engine
+trades, need data/ohlc-full, which CI does not have. A number moved here is another book: it takes its own trial before the
+expected value moves."""
 
 import dataclasses
 import math
@@ -50,8 +50,7 @@ def test_the_live_books_default_config():
 
 
 def _grids():
-    """Integer-seeded walks. The quiet and loud 60-day blocks run the vol targets both at and below full leverage, and the
-    drift turns every 40 days so that each of the A1 trend windows decides some days."""
+    """Integer-seeded walks: each sleeve's vol target runs at and below full leverage, and each A1 trend window counts."""
     start, n = datetime(2024, 1, 1), 6 * N_DAYS
     h4, state = {}, 20240101
     for asset in ASSETS:
@@ -69,8 +68,7 @@ def _grids():
 
 @pytest.mark.parametrize("builder", [build_crossfreq_system_fast, build_crossfreq_system])
 def test_the_live_books_positions_on_a_fixed_price_path(builder):
-    """What the two cases above cannot name: the A1 sleeve's windows and vol target, the thirds and the leverage limits,
-    written inside each builder's own code."""
+    """What the two cases above cannot name: the A1 windows and vol target, both A sleeves' leverage limit and the thirds."""
     result = builder(*_grids(), config=CrossfreqSystemConfig(assets=ASSETS))
     books = {**result.sleeve_positions, "final": result.final_targets}
     totals = {name: math.fsum(math.fsum(series) for series in book.values()) for name, book in books.items()}

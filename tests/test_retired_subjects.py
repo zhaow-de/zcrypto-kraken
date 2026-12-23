@@ -1,4 +1,4 @@
-"""The marks are read off a real collection in a subprocess, so what is measured is the hook `tests/conftest.py` ships."""
+"""The marks are read off a real collection in a subprocess, as CI's `-m` selects them."""
 
 from __future__ import annotations
 
