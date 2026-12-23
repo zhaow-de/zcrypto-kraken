@@ -50,7 +50,8 @@ def test_the_live_books_default_config():
 
 
 def _grids():
-    """Integer-seeded walks with quiet and loud 60-day blocks, so the vol targets run both at and below full leverage."""
+    """Integer-seeded walks. The quiet and loud 60-day blocks run the vol targets both at and below full leverage, and the
+    drift turns every 40 days so that each of the A1 trend windows decides some days: at 90 the 120-day one decided none."""
     start, n = datetime(2024, 1, 1), 6 * N_DAYS
     h4, state = {}, 20240101
     for asset in ASSETS:
@@ -59,7 +60,7 @@ def _grids():
             state = (1103515245 * state + 12345) % 2**31
             step = (state >> 16) % 2001 - 1000
             scale = 2 if (k // 360) % 2 else 24
-            drift = 1200 if (k // 540) % 3 else -1600
+            drift = 1200 if (k // 240) % 3 else -1600
             price *= 1 + (step * scale + drift) / 1_000_000
             h4[asset].append(price)
     daily = {asset: closes[5::6] for asset, closes in h4.items()}
@@ -74,5 +75,5 @@ def test_the_live_books_positions_on_a_fixed_price_path(builder):
     books = {**result.sleeve_positions, "final": result.final_targets}
     totals = {name: math.fsum(math.fsum(series) for series in book.values()) for name, book in books.items()}
     assert totals == pytest.approx(
-        {"B": 366.94891042120577, "A1": 422.7502896383123, "A2": 690.7593985301389, "final": 356.53909383797134}, rel=1e-9
+        {"B": 589.2407773696178, "A1": 654.5532176147779, "A2": 1107.1486563830179, "final": 544.9159329256761}, rel=1e-9
     )
