@@ -451,7 +451,7 @@ _SPOILS = {
 
 def test_record47s_identity_compares_its_two_paths_at_the_column(tmp_path):
     root, _ = _twelve_symbol_series(tmp_path, subjects.SUBJECTS["record44-crossfreq"])
-    _, _, keywords = ENTRY_POINTS[47]
+    keywords = ENTRY_POINTS[47].keywords
 
     identity = _twelve_leg_identity(ObservedReader(root), "ohlc-test", **keywords())
 
@@ -466,7 +466,7 @@ def test_record47s_identity_compares_its_two_paths_at_the_column(tmp_path):
 @pytest.mark.parametrize("spoil", sorted(_SPOILS))
 def test_record47s_word_rejects_when_one_gate_reads_0(tmp_path, monkeypatch, spoil):
     root, _ = _twelve_symbol_series(tmp_path, subjects.SUBJECTS["record44-crossfreq"])
-    _, _, keywords = ENTRY_POINTS[47]
+    keywords = ENTRY_POINTS[47].keywords
     gate, name, wrap = _SPOILS[spoil]
     monkeypatch.setattr(subjects_p1, name, wrap(getattr(subjects_p1, name)))
 
