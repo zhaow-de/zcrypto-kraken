@@ -14,9 +14,6 @@ The two directions are NOT symmetric, and only one of them is self-policing:
     the fabricated attribute, forever, and production is the only place the read comes back wrong.
     That direction has to be checked explicitly.
 
-So each library stand-in owes both directions, and the classification below is what makes "each"
-checkable.
-
 The module list is derived from the directory rather than written down: a hand-written list
 silently exempts every module nobody remembered to add. The cost is the point -- a NEW
 `test_engine_*.py` carrying a double is a red run until its doubles are classified here.
