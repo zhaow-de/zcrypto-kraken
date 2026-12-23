@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from cli.engine import execgate, venue
 from cli.engine.execgate import ARM_FILE, KILL_FILE, RESTART_HOLD_FILE, ExecutionGate, GateLevel, exec_dir
 from cli.engine.venue import VenueStatus
 
@@ -22,6 +23,28 @@ _VERIFIED_VERSION = "1.230.0"  # in cli/engine/order-semantics-verified.json
 @pytest.fixture(autouse=True)
 def _nautilus_verified(monkeypatch):
     monkeypatch.setattr("cli.engine.execgate._installed_nautilus_version", lambda: _VERIFIED_VERSION)
+
+
+class _Seconds:
+    """`execgate`'s `time`: a sleep is recorded and moves the clock, and takes no wall time."""
+
+    def __init__(self):
+        self.at = 0.0
+        self.pauses: list[float] = []
+
+    def monotonic(self) -> float:
+        return self.at
+
+    def sleep(self, seconds: float) -> None:
+        self.pauses.append(seconds)
+        self.at += seconds
+
+
+@pytest.fixture(autouse=True)
+def seconds(monkeypatch):
+    fake = _Seconds()
+    monkeypatch.setattr(execgate, "time", fake, raising=False)
+    return fake
 
 
 def _venue(status="online", ok=True):
@@ -143,7 +166,7 @@ def test_a_stale_snapshot_is_re_read_and_a_failed_re_read_refuses(tmp_path):
     assert gate.evaluate(NOW + timedelta(seconds=29)).level == GateLevel.FULL
     assert calls["n"] == 1
     assert gate.evaluate(NOW + timedelta(seconds=31)).level == GateLevel.NONE
-    assert calls["n"] == 2
+    assert calls["n"] == 3  # the re-read and its one further ask
 
 
 def test_a_restart_hold_caps_at_reduce_only(tmp_path):
@@ -523,3 +546,83 @@ def test_the_committed_record_is_the_one_the_ansible_backstop_reads(tmp_path):
         "homes of 'that version is unverified', enumerated in infra/runbooks/"
         "order-semantics-verification.md's write-up step, including this file"
     )
+
+
+# --- a failed read is asked once more -----------------------------------------------------------
+
+
+def _gate_reading(tmp_path, words, *, seconds=None, takes=0.0):
+    """An armed gate whose reader answers `words` in turn, the last one again once they run out; each ask takes `takes`."""
+    exec_dir(tmp_path).mkdir(parents=True)
+    (exec_dir(tmp_path) / ARM_FILE).touch()
+    asked: list[str] = []
+
+    def reader(*, now, opener=None):
+        word = words[min(len(asked), len(words) - 1)]
+        asked.append(word)
+        if seconds is not None:
+            seconds.at += takes
+        return VenueStatus(status=word, ok=word == "online", observed_at=now)
+
+    return ExecutionGate(armed_in_config=True, state_dir=tmp_path, venue_reader=reader), asked
+
+
+@pytest.mark.parametrize("failed", ["unreachable", "unreadable"])
+def test_a_failed_read_is_asked_once_more_and_the_second_word_stands(tmp_path, seconds, failed):
+    gate, asked = _gate_reading(tmp_path, [failed, "online"])
+    v = gate.evaluate(NOW)
+    assert (v.level, v.reasons, v.inputs["venue_status"]) == (GateLevel.FULL, (), "online")
+    assert asked == [failed, "online"]
+    assert seconds.pauses == [execgate._RETRY_PAUSE_SECONDS]
+
+
+def test_a_second_failure_refuses_and_is_held_for_the_snapshots_age(tmp_path):
+    gate, asked = _gate_reading(tmp_path, ["unreachable", "unreadable", "online"])
+    v = gate.evaluate(NOW)
+    assert (v.level, v.reasons, v.inputs["venue_status"]) == (GateLevel.NONE, ("venue_not_online",), "unreadable")
+    assert gate.evaluate(NOW + timedelta(seconds=30)).level == GateLevel.NONE
+    assert len(asked) == 2
+
+
+def test_an_outage_is_asked_twice_at_its_first_read_and_once_at_each_later_one(tmp_path):
+    gate, asked = _gate_reading(tmp_path, ["online", *["unreachable"] * 4, "online", "unreachable"])
+    counts = []
+    for minute in range(6):
+        gate.evaluate(NOW + timedelta(minutes=minute))
+        counts.append(len(asked))
+    # online, the outage's three reads, the answer that ends it, and the next outage's first read, asked twice again.
+    assert counts == [1, 3, 4, 5, 6, 8]
+
+
+@pytest.mark.parametrize("word", ["maintenance", "cancel_only", "post_only", "wibble"])
+def test_a_word_kraken_answered_is_never_asked_again(tmp_path, seconds, word):
+    gate, asked = _gate_reading(tmp_path, [word, "online"])
+    assert gate.evaluate(NOW).level == GateLevel.NONE
+    assert asked == [word]
+    assert seconds.pauses == []
+
+
+def test_a_read_that_hung_for_the_readers_whole_timeout_is_asked_again_inside_ten_seconds(tmp_path, seconds):
+    gate, asked = _gate_reading(tmp_path, ["unreachable"], seconds=seconds, takes=venue._TIMEOUT_SECONDS + 0.2)
+    assert gate.evaluate(NOW).level == GateLevel.NONE
+    assert len(asked) == 2
+    assert seconds.at <= 10.0
+
+
+def test_a_read_that_ran_past_the_bound_is_not_asked_again(tmp_path, seconds):
+    # Two of Kraken's addresses each left to time out, or a resolver that never answers.
+    gate, asked = _gate_reading(tmp_path, ["unreachable", "online"], seconds=seconds, takes=execgate._RETRY_WITHIN_SECONDS)
+    assert gate.evaluate(NOW).level == GateLevel.NONE
+    assert len(asked) == 1
+
+
+def test_a_kill_file_placed_while_the_venue_is_being_read_refuses(tmp_path):
+    exec_dir(tmp_path).mkdir(parents=True)
+    (exec_dir(tmp_path) / ARM_FILE).touch()
+
+    def reader(*, now, opener=None):
+        (exec_dir(tmp_path) / KILL_FILE).touch()
+        return VenueStatus(status="online", ok=True, observed_at=now)
+
+    v = ExecutionGate(armed_in_config=True, state_dir=tmp_path, venue_reader=reader).evaluate(NOW)
+    assert (v.level, v.reasons) == (GateLevel.NONE, ("kill_switch",))

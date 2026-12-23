@@ -6,11 +6,14 @@ so the assertions here are about what reached the venue, never only about a retu
 from __future__ import annotations
 
 import asyncio
+import inspect
+import io
 import json
 import logging
 import os
 import pty
 import re
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -1259,6 +1262,22 @@ def test_a_venue_that_is_not_online_aborts():
     with pytest.raises(flatten.FlattenUnreachable) as exc:
         flatten.check_venue(lambda **_: bad, now)
     assert "maintenance" in str(exc.value)
+
+
+def test_the_buttons_status_read_waits_longer_than_the_gates():
+    from cli.engine.venue import read_system_status
+
+    now = datetime(2026, 8, 30, 12, tzinfo=timezone.utc)
+    waited = []
+
+    @contextmanager
+    def opener(url, timeout=None):
+        waited.append(timeout)
+        yield io.BytesIO(b'{"error":[],"result":{"status":"online"}}')
+
+    button = inspect.signature(flatten.run_flatten).parameters["venue_reader"].default
+    assert all(reader(now=now, opener=opener).ok for reader in (read_system_status, button))
+    assert waited == [4, 10]
 
 
 @pytest.mark.parametrize(

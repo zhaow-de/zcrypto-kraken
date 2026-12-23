@@ -34,6 +34,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
+from functools import partial
 from typing import TYPE_CHECKING, Any, Callable
 
 from nautilus_trader.model import AccountId, AccountType, ClientOrderId, OrderSide, OrderType, Quantity, TimeInForce
@@ -1379,7 +1380,8 @@ async def run_flatten(
     state_dir,
     execute: bool,
     now: Callable[[], Any] = _utc_now,
-    venue_reader: Callable[..., Any] = read_system_status,
+    # Longer than the gate's: this read holds no event loop, and a slow Kraken must not refuse the button.
+    venue_reader: Callable[..., Any] = partial(read_system_status, timeout=10),
     tty_available: Callable[[], bool] = terminal_available,
     prompt: Callable[[str], str] = read_confirm,
     echo: Callable[[str], None] = print,
