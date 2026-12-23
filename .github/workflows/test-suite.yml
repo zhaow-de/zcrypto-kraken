@@ -54,16 +54,15 @@ jobs:
       # tests/test_cache_restart.py starts a real valkey-server per scenario and fails without the binary.
       - run: sudo apt-get update && sudo apt-get install -y valkey-server
       - run: uv sync
-      # The cache restart harness runs as its own step beside the rest of the suite: its tests wait on their
-      # valkey-server and engine children, a block --dist load deals to one worker and never takes back. The two
-      # steps share the loopback port space, and a failure in either fails the job, but -x does not stop the
-      # harness step, so a red run still waits for it. Each step runs four workers for the public runner's four
-      # vCPUs, which the harness mostly leaves idle. --maxschedchunk 4 caps each send at four tests, and a worker's
-      # queue refills toward a sixteenth of the tests left, which after -x the other workers drain; worksteal
-      # deals every test up front, so they would drain whole shares. --durations=30: the only per-test timing a CI
-      # run leaves.
+      # The cache restart harness runs as its own step beside the rest of the suite: its tests mostly wait on their
+      # valkey-server and engine children, so its four workers leave the runner's four vCPUs to the other step's four.
+      # The two steps share the loopback port space, and a failure in either fails the job, but -x does not stop the
+      # harness step, so a red run still waits for it. --maxschedchunk 1 holds a worker's queue at two tests: above 1,
+      # a worker on quick tests is sent more than it finishes, up to a sixteenth of the tests left, and can finish a
+      # run of slow neighbours alone. worksteal deals every test up front, so after -x the other workers would drain
+      # whole shares. --durations=30: the only per-test timing a CI run leaves.
       - parallel:
           - name: Run the cache restart harness
             run: uv run pytest tests/test_cache_restart.py -n 4 -m "not retired" --durations=30
           - name: Run the rest of the suite
-            run: uv run pytest -n 4 --dist load --maxschedchunk 4 -x -m "not retired" --durations=30 --ignore=tests/test_cache_restart.py
+            run: uv run pytest -n 4 --dist load --maxschedchunk 1 -x -m "not retired" --durations=30 --ignore=tests/test_cache_restart.py

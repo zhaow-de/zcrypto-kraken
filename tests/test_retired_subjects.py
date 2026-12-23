@@ -1,4 +1,4 @@
-"""The marks are read off a real collection in a subprocess, so what is measured is the hook `tests/conftest.py` ships."""
+"""The marks are read off a real collection in a subprocess, as CI's `-m` selects them."""
 
 from __future__ import annotations
 
@@ -12,10 +12,12 @@ import pytest
 
 from cli.research.subjects import SUBJECTS
 from tests.retired_subjects import RETIRED_SUBJECTS
+from tests.test_research_cost_keywords import ENTRY_POINTS
 
 REPO = Path(__file__).resolve().parents[1]
 KEPT = ("record33-combined", "record44-crossfreq")
 SUBJECT_TESTS = "tests/test_research_subjects_contract.py"
+COST_KEYWORDS = "tests/test_research_cost_keywords.py"
 # A provenance case whose parameter is a retired subject's name, as the record the checker reads.
 PROVENANCE_CASE = (
     "tests/test_trial_registry_provenance.py::"
@@ -26,7 +28,7 @@ PROVENANCE_CASE = (
 def _collected(selection: str) -> set[str]:
     run = subprocess.run(
         [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-m", selection]
-        + [SUBJECT_TESTS, PROVENANCE_CASE.split("::")[0]],
+        + [SUBJECT_TESTS, COST_KEYWORDS, PROVENANCE_CASE.split("::")[0]],
         cwd=REPO,
         capture_output=True,
         text=True,
@@ -92,3 +94,16 @@ def test_the_kept_subjects_cases_stay_under_not_retired(collections):
 def test_a_retired_name_in_another_files_parameter_leaves_its_case_unmarked(collections):
     retired, kept = collections
     assert PROVENANCE_CASE in kept and PROVENANCE_CASE not in retired
+
+
+def test_a_cost_keyword_case_is_retired_by_the_subject_it_builds_whatever_names_the_case(collections):
+    """A case there is named by its record number or by its subject, and only the subject is in RETIRED_SUBJECTS."""
+    retired, kept = collections
+    cases = {i for i in retired | kept if i.startswith(f"{COST_KEYWORDS}::test_a_builds_cost_keyword_") and "[" in i}
+    of = {i: ENTRY_POINTS[int(name) if name.isdigit() else name].subject for i in cases for name in [i.split("[", 1)[1][:-1]]}
+    assert {of[f"{COST_KEYWORDS}::test_a_builds_cost_keyword_moves_its_metrics[{r}]"] for r in (53, 33, 44)} == {
+        "b2-ratio-derisk",
+        "record33-combined",
+        None,
+    }
+    assert cases & retired == {i for i, subject in of.items() if subject in RETIRED_SUBJECTS}

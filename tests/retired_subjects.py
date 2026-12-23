@@ -117,8 +117,8 @@ RETIRED_SUBJECTS = frozenset(
     }
 )
 # The file whose cases evaluate a subject named in a parameter; a subject's own test file outside the data-gated family
-# is marked `retired` whole once its subject retires, tests/test_research_cost_keywords.py marks its retired tier6 entries
-# itself, and elsewhere a subject's name is a checker's data, as in the registry provenance cases, which CI keeps.
+# is marked `retired` whole once its subject retires, tests/test_research_cost_keywords.py marks each entry by the subject
+# it builds, and elsewhere a subject's name is a checker's data, as in the registry provenance cases, which CI keeps.
 SUBJECT_TESTS = "test_research_subjects_contract.py"
 
 
