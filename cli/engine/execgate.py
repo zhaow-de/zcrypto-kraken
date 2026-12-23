@@ -89,10 +89,10 @@ class GateVerdict:
 class ExecutionGate:
     """The single predicate every submission must pass.
 
-    Cheap and side-effect-free by construction so that callers evaluate it immediately before EVERY
-    submission rather than once per cycle: a resting post-only order that later crosses is a second
-    submission decision, taken minutes after cycle entry, by which time the arm file, the kill file and the
-    venue may all have changed."""
+    It writes no file and waits only on a stale venue snapshot, for the one or two asks `_venue` makes, so that
+    callers evaluate it immediately before EVERY submission rather than once per cycle: a resting post-only order
+    that later crosses is a second submission decision, taken minutes after cycle entry, by which time the arm
+    file, the kill file and the venue may all have changed."""
 
     def __init__(
         self,
