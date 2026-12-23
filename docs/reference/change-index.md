@@ -506,3 +506,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #1015 | 2026-12-20 | feat(research): iter-233 — 23 records of the second batch read at Tier 6 | iter-233 | 00183 | T0235 |
 | #1016 | 2026-12-20 | docs(open-topics): T0237 dropped — record 36 takes no fresh trial | — | — | T0237 |
 | #1017 | 2026-12-21 | feat(research): iter-234 — record 35 read at Tier 6 as reading 62 | iter-234 | 00184 | T0238 |
+| #1035 | 2026-12-23 | fix(engine): iter-235 — a failed Kraken status read is asked once more | iter-235 | — | — |
