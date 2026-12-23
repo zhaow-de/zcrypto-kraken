@@ -57,6 +57,7 @@ _WALK_FLOOR = {
     "test_engine_concordance.py": 1,
     "test_engine_command.py": 3,
     "test_engine_cycle.py": 4,
+    "test_engine_execgate.py": 1,
     "test_engine_executor.py": 9,
     "test_engine_flatten.py": 7,
     "test_engine_gate_export.py": 1,
@@ -106,6 +107,13 @@ TABLE: dict[str, dict[str, Standin]] = {
         ),
         "_fake_builder": Standin(OURS, _BUILDER, ()),
         "_sleeve_result": Standin(OURS, _BUILDER_RESULT, ()),
+    },
+    "test_engine_execgate.py": {
+        "_Seconds": Standin(
+            LIBRARY,
+            "the stdlib time module, as cli.engine.execgate calls it",
+            ("test_the_fake_clock_offers_what_the_gate_calls_on_the_real_time_module_and_nothing_else",),
+        ),
     },
     "test_engine_gate_export.py": {
         "_fake_builder": Standin(OURS, _BUILDER, ()),

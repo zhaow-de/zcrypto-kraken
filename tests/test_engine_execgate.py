@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import ast
+import inspect
 import os
+import time
 from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 
@@ -549,6 +552,17 @@ def test_the_committed_record_is_the_one_the_ansible_backstop_reads(tmp_path):
 
 
 # --- a failed read is asked once more -----------------------------------------------------------
+
+
+def test_the_fake_clock_offers_what_the_gate_calls_on_the_real_time_module_and_nothing_else():
+    tree = ast.parse(inspect.getsource(execgate))
+    called = {
+        n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "time"
+    }
+    offered = {name for name in vars(_Seconds) if not name.startswith("_")}
+    assert offered == called
+    assert isinstance(time.monotonic(), float)
+    assert time.sleep(0.0) is None
 
 
 def _gate_reading(tmp_path, words, *, seconds=None, takes=0.0):
