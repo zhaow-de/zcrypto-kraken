@@ -17,8 +17,8 @@ Reading rules:
 | --- | --- | --- | --- | --- |
 | capture | zcrypto | `6574bb928f70` — revision `52c1792d` | 2026-12-12 09:45:49 | `d34de5d5804b` |
 | capture | zcrypto-red | `6574bb928f70` — revision `52c1792d` | 2026-12-11 22:41:49 | `d34de5d5804b` |
-| engine | zcrypto | `9ee7d0cc7638` — revision `ad04f885` | 2026-12-13 21:39:13 | `6574bb928f70` |
-| cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2026-12-13 21:39:13 | first pin |
+| engine | zcrypto | `4d25508600c5` — revision `b216cf48` | 2026-12-23 16:11:32 | `9ee7d0cc7638` |
+| cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2026-12-23 16:11:32 | first pin |
 | alloy | zcrypto | `9acc2529bc1e` — v1.22.0 | 2026-12-10 22:15:30 | `89a5a3201683` — v1.21.2 |
 | alloy | zcrypto-red | `9acc2529bc1e` — v1.22.0 | 2026-12-10 17:07:14 | `89a5a3201683` — v1.21.2 |
 | alloy | zcrypto-ops | `9acc2529bc1e` — v1.22.0 | 2026-12-17 17:32:08 | `89a5a3201683` — v1.21.2 |
@@ -59,8 +59,9 @@ A constraint lives where it is enforced or executed: the NAS `-compat` rule, the
 
 The current pins and their operands; older digests are in this file's git log.
 
-- `9ee7d0cc7638` = `sha256:9ee7d0cc7638dbfd4488efccd3c4f9b3c5cfc8a8c659c195d94cf6a403bad7c5` — revision `ad04f885`, AVX; the engine
-- `6574bb928f70` = `sha256:6574bb928f709e8270d0c63611f934e0becf061bda4eaa88365a9aed0b86cceb` — revision `52c1792d`, AVX; capture on both hosts; the engine's operand
+- `4d25508600c5` = `sha256:4d25508600c50714edf96ec77e9bc9e58410c0ecd70576fba641f3e4cddeec2b` — revision `b216cf48`, AVX; the engine
+- `9ee7d0cc7638` = `sha256:9ee7d0cc7638dbfd4488efccd3c4f9b3c5cfc8a8c659c195d94cf6a403bad7c5` — revision `ad04f885`, AVX; the engine's operand
+- `6574bb928f70` = `sha256:6574bb928f709e8270d0c63611f934e0becf061bda4eaa88365a9aed0b86cceb` — revision `52c1792d`, AVX; capture on both hosts
 - `d34de5d5804b` = `sha256:d34de5d5804bfb24a981a05f2ebd24559866d4b54ce08f3f432658cbc7d4775e` — revision `14eaa7ef`, AVX; ops; the capture pair's operand
 - `6c760995ea6c` = `sha256:6c760995ea6cc062f20b405cdab877ea9101a9341595d19b6339fa6d04acb389` — revision `355c01b0`, AVX; the ops' operand
 - `987f63d5e223` = `sha256:987f63d5e2239038dfc40218aa29966f27aee83b045e47863e01756406fad9b4` — Bitcoin Core v32.1, a local image id; the on-chain node
