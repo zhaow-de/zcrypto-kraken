@@ -35,7 +35,7 @@ emit() {
       return 0
     fi
     value="$(value_of "$raw")"
-    if ! printf '%s' "$value" | grep -qE '^[0-9]+$'; then
+    if ! grep -qE '^[0-9]+$' <<<"$value"; then
       errors+=("${name} (unreadable output)")
       printf '%s\tERROR\n' "$name"
       return 0
