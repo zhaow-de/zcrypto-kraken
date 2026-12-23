@@ -12,6 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -73,20 +74,27 @@ def _s1() -> dict:
     return {"config": _spot(), "futures_cost": _S1_FUTURES_COST}
 
 
-def _entry(name: str, keywords: Callable[[], dict], build: Callable | None = None) -> tuple:
+class Entry(NamedTuple):
+    build: Callable
+    write: Callable[[Path], tuple[Path, datetime]]
+    keywords: Callable[[], dict]
+    subject: str | None  # None for an earlier record's function, which no registered subject wraps
+
+
+def _entry(name: str, keywords: Callable[[], dict], build: Callable | None = None) -> Entry:
     def write(tmp_path: Path) -> tuple[Path, datetime]:
         return _CONTRACT_DATASETS.get(name, _declared_series)(tmp_path, subjects.SUBJECTS[name])
 
-    return build or subjects.SUBJECTS[name].build, write, keywords
+    return Entry(build or subjects.SUBJECTS[name].build, write, keywords, name)
 
 
-def _book_entry(build: Callable, keywords: Callable[[], dict], series: Callable = _declared_series) -> tuple:
+def _book_entry(build: Callable, keywords: Callable[[], dict], series: Callable = _declared_series) -> Entry:
     """An earlier record's function over record44-crossfreq's fixture, called as a subject's build is."""
 
     def write(tmp_path: Path) -> tuple[Path, datetime]:
         return series(tmp_path, subjects.SUBJECTS["record44-crossfreq"])
 
-    return build, write, keywords
+    return Entry(build, write, keywords, None)
 
 
 def _record34(reader: ObservedReader, dataset: str, window: None, **keywords) -> dict:
@@ -112,7 +120,7 @@ def _record34_keywords() -> dict:
     return {"cost_per_side": cost, "stress_extra": 0.5 * cost, "combined_config": _combined()}
 
 
-ENTRY_POINTS: dict[int | str, tuple[Callable, Callable[[Path], tuple[Path, datetime]], Callable[[], dict]]] = {
+ENTRY_POINTS: dict[int | str, Entry] = {
     33: _entry("record33-combined", lambda: {"config": _combined()}, _combined_result),
     34: _book_entry(_record34, _record34_keywords),
     43: _book_entry(_record43, lambda: _cost() | {"combined_config": _combined()}),
@@ -211,12 +219,14 @@ def _poison(monkeypatch) -> None:
 
 
 def _marked(records: list[int | str]) -> list:
-    return [pytest.param(record, marks=pytest.mark.retired) if record in RETIRED_SUBJECTS else record for record in records]
+    """By the subject each entry builds: a record number names none."""
+    retired = {record for record in records if ENTRY_POINTS[record].subject in RETIRED_SUBJECTS}
+    return [pytest.param(record, marks=pytest.mark.retired) if record in retired else record for record in records]
 
 
 @pytest.mark.parametrize("record", _marked(sorted(ENTRY_POINTS, key=str)))
 def test_a_builds_cost_keyword_reaches_every_site_it_charges(tmp_path, monkeypatch, record):
-    build, write, keywords = ENTRY_POINTS[record]
+    build, write, keywords, _ = ENTRY_POINTS[record]
     root, _ = write(tmp_path)
     at = keywords()
     first = build(ObservedReader(root), "ohlc-test", None, **at)
@@ -238,7 +248,7 @@ def test_a_builds_cost_keyword_reaches_every_site_it_charges(tmp_path, monkeypat
 # A tier6 subject's maker column against its taker column, which record 69's one column has none of.
 @pytest.mark.parametrize("record", _marked(sorted(set(ENTRY_POINTS) - {43, 47, "tier6-69"}, key=str)))
 def test_a_builds_cost_keyword_moves_its_metrics(tmp_path, record):
-    build, write, keywords = ENTRY_POINTS[record]
+    build, write, keywords, _ = ENTRY_POINTS[record]
     root, _ = write(tmp_path)
     if isinstance(record, str):
         metrics = build(ObservedReader(root), "ohlc-test", None)
