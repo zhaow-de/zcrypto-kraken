@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import re
 import socket
 import urllib.error
@@ -158,6 +159,7 @@ def test_a_long_error_from_the_venue_is_cut_in_the_log(caplog):
 
 @pytest.mark.parametrize("word", ["online", "maintenance", "cancel_only", "post_only"])
 def test_an_answer_is_no_failed_read_and_logs_nothing(caplog, word):
+    caplog.set_level(logging.DEBUG, logger="zcrypto.engine.venue")
     st = read_system_status(now=NOW, opener=_opener_returning({"error": [], "result": {"status": word}}))
     assert st.read_failed is False
     assert caplog.records == []

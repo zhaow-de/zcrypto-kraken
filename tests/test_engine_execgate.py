@@ -561,6 +561,7 @@ def test_the_fake_clock_offers_what_the_gate_calls_on_the_real_time_module_and_n
     }
     offered = {name for name in vars(_Seconds) if not name.startswith("_")}
     assert offered == called
+    assert [name for name in offered if not callable(getattr(time, name, None))] == []
     assert isinstance(time.monotonic(), float)
     assert time.sleep(0.0) is None
 
@@ -588,6 +589,9 @@ def test_a_failed_read_is_asked_once_more_and_the_second_word_stands(tmp_path, s
     assert (v.level, v.reasons, v.inputs["venue_status"]) == (GateLevel.FULL, (), "online")
     assert asked == [failed, "online"]
     assert seconds.pauses == [execgate._RETRY_PAUSE_SECONDS]
+    # The answer is the reading kept: a failed one kept in its place refuses the next evaluation.
+    assert gate.evaluate(NOW + timedelta(seconds=30)).level == GateLevel.FULL
+    assert asked == [failed, "online"]
 
 
 def test_a_second_failure_refuses_and_is_held_for_the_snapshots_age(tmp_path):
