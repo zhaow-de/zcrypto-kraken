@@ -983,8 +983,8 @@ def matches_confirm(reply: str) -> bool:
 
 
 def check_venue(venue_reader, now) -> Any:
-    """The public unsigned status endpoint the execution gate also reads, asked once, under the timeout
-    `run_flatten` gives its reader. It never raises, so a refusal here is a reading and not an exception."""
+    """The public unsigned status endpoint the execution gate also reads. The reader never raises, so a refusal here is a
+    reading and not an exception."""
     status = venue_reader(now=now)
     if not status.ok:
         raise FlattenUnreachable(f"the venue is not online (it reads {status.status!r}) -- nothing was sent")

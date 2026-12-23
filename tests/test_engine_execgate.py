@@ -589,7 +589,7 @@ def test_a_failed_read_is_asked_once_more_and_the_second_word_stands(tmp_path, s
     assert (v.level, v.reasons, v.inputs["venue_status"]) == (GateLevel.FULL, (), "online")
     assert asked == [failed, "online"]
     assert seconds.pauses == [execgate._RETRY_PAUSE_SECONDS]
-    # The answer is the reading kept: a failed one kept in its place refuses the next evaluation.
+    # The answer is the reading kept.
     assert gate.evaluate(NOW + timedelta(seconds=30)).level == GateLevel.FULL
     assert asked == [failed, "online"]
 
