@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -13,6 +14,12 @@ KILL_FILE = "kill"
 RESTART_HOLD_FILE = "restart-hold"
 
 _EXEC_SUBDIR = "exec"
+
+# A failed venue read is asked once more unless the reading before it refused: every ask is up to one connection attempt per
+# resolved address on the per-IP budget the capture daemon reconnects on, so an outage's later reads stay one ask each. An ask
+# that ran `_RETRY_WITHIN_SECONDS` or longer is not repeated, since both hold the node's main thread.
+_RETRY_PAUSE_SECONDS = 1.0
+_RETRY_WITHIN_SECONDS = 5.0
 
 # The committed record of nautilus versions whose attended order-semantics pass actually ran. It
 # lives beside this module rather than under infra/ because the engine image copies only cli/ --
@@ -82,10 +89,10 @@ class GateVerdict:
 class ExecutionGate:
     """The single predicate every submission must pass.
 
-    Cheap and side-effect-free by construction so that callers evaluate it immediately before EVERY
-    submission rather than once per cycle: a resting post-only order that later crosses is a second
-    submission decision, taken minutes after cycle entry, by which time the arm file, the kill file and the
-    venue may all have changed."""
+    It writes no file and waits only on a stale venue snapshot, for the one or two asks `_venue` makes, so that
+    callers evaluate it immediately before EVERY submission rather than once per cycle: a resting post-only order
+    that later crosses is a second submission decision, taken minutes after cycle entry, by which time the arm
+    file, the kill file and the venue may all have changed."""
 
     def __init__(
         self,
@@ -139,6 +146,16 @@ class ExecutionGate:
             delta = (now - snap.observed_at).total_seconds()
             if 0 <= delta <= self._max_age:
                 return snap
+        permitted = snap is None or snap.ok
+        started = time.monotonic()
+        snap = self._ask_venue(now)
+        if snap.read_failed and permitted and time.monotonic() - started < _RETRY_WITHIN_SECONDS:
+            time.sleep(_RETRY_PAUSE_SECONDS)
+            snap = self._ask_venue(now)
+        self._snapshot = snap
+        return snap
+
+    def _ask_venue(self, now: datetime) -> VenueStatus:
         try:
             snap = self._venue_reader(now=now)
         except Exception:  # noqa: BLE001 -- a raising reader must refuse, never propagate
@@ -157,14 +174,14 @@ class ExecutionGate:
         # whenever tzinfo is None, without raising).
         if not isinstance(snap, VenueStatus) or snap.observed_at.utcoffset() is None:
             snap = VenueStatus(status="unreadable", ok=False, observed_at=now)
-        self._snapshot = snap
         return snap
 
     def evaluate(self, now: datetime) -> GateVerdict:
+        # The venue first: its read can take seconds, and a kill file placed meanwhile must reach this verdict.
+        venue = self._venue(now)
         armed_file = self._present(ARM_FILE, fail_open=False)
         kill = self._present(KILL_FILE, fail_open=True)
         hold = self._present(RESTART_HOLD_FILE, fail_open=True)
-        venue = self._venue(now)
         # The second half of the arming backstop. The Ansible role refuses a CONVERGE that would
         # render exec_armed=true on a version whose attended order-semantics pass has not run; this
         # refuses the ARMING itself. Neither subsumes the other -- arming takes two keys, and the

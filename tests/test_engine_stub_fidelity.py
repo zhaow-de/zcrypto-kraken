@@ -14,9 +14,6 @@ The two directions are NOT symmetric, and only one of them is self-policing:
     the fabricated attribute, forever, and production is the only place the read comes back wrong.
     That direction has to be checked explicitly.
 
-So each library stand-in owes both directions, and the classification below is what makes "each"
-checkable.
-
 The module list is derived from the directory rather than written down: a hand-written list
 silently exempts every module nobody remembered to add. The cost is the point -- a NEW
 `test_engine_*.py` carrying a double is a red run until its doubles are classified here.
@@ -57,6 +54,7 @@ _WALK_FLOOR = {
     "test_engine_concordance.py": 1,
     "test_engine_command.py": 3,
     "test_engine_cycle.py": 4,
+    "test_engine_execgate.py": 1,
     "test_engine_executor.py": 9,
     "test_engine_flatten.py": 7,
     "test_engine_gate_export.py": 1,
@@ -106,6 +104,13 @@ TABLE: dict[str, dict[str, Standin]] = {
         ),
         "_fake_builder": Standin(OURS, _BUILDER, ()),
         "_sleeve_result": Standin(OURS, _BUILDER_RESULT, ()),
+    },
+    "test_engine_execgate.py": {
+        "_Seconds": Standin(
+            LIBRARY,
+            "the stdlib time module, as cli.engine.execgate calls it",
+            ("test_the_fake_clock_offers_what_the_gate_calls_on_the_real_time_module_and_nothing_else",),
+        ),
     },
     "test_engine_gate_export.py": {
         "_fake_builder": Standin(OURS, _BUILDER, ()),

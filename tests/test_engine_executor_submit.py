@@ -23,6 +23,7 @@ from test_engine_executor import (
     StubCache,
     StubClient,
     _all_instruments,
+    _Clock,
     _fake_instrument,
     _held,
     _resting_limit_order,
@@ -31,19 +32,23 @@ from test_engine_executor import (
     _VenueOrders,
 )
 
+import cli.engine.execgate as execgate_module
 import cli.engine.executor as executor_module
 from cli.engine.command import _ExecGauges, _make_exec_sink
 from cli.engine.errors import EngineError
-from cli.engine.execgate import KILL_FILE, GateLevel, GateVerdict, exec_dir
+from cli.engine.execgate import KILL_FILE, ExecutionGate, GateLevel, GateVerdict, exec_dir
 from cli.engine.execledger import exec_record_path, open_submitted_rows, read_exec_record, write_exec_record
 from cli.engine.executor import restored_fill_state, set_executor_hooks, size_probe_order
 from cli.engine.instruments import INSTRUMENT_IDS, BelowMinimum, SizedOrder, size_order
 from cli.engine.probeplan import ProbeIntent
+from cli.engine.venue import VenueStatus
 from cli.engine.venuestate import InstrumentConstraints, VenueState
 from tests.engine_executor_builders import (
     _TXID,
+    _accepted,
     _boundary,
     _cache_config,
+    _canceled,
     _drop_plan,
     _event,
     _executor,
@@ -396,6 +401,44 @@ def test_a_kill_file_landing_after_the_intent_started_still_refuses_at_the_submi
     intent = _intent_entry(tmp_path, 0)
     assert intent["outcome"] == "refused"
     assert "kill_switch" in intent["reasons"]
+
+
+@pytest.mark.parametrize(
+    ("failed_asks", "canceled", "outcomes"),
+    [
+        pytest.param(1, [], ["pending", "pending"], id="one-failed-ask"),
+        pytest.param(2, ["O-1"], ["revoked", "refused"], id="both-asks-failed"),
+    ],
+)
+def test_one_failed_status_ask_leaves_the_order_resting_and_two_revoke_it(tmp_path, monkeypatch, failed_asks, canceled, outcomes):
+    """The order is accepted and quoted, so neither `no_venue_acknowledgement` nor `quote_silence` can be what cancels it."""
+    monkeypatch.setattr(execgate_module, "_RETRY_PAUSE_SECONDS", 0.0, raising=False)
+    asked = []
+
+    def reader(*, now, opener=None):
+        asked.append(now)
+        failed = 1 < len(asked) <= 1 + failed_asks
+        return VenueStatus(status="unreachable" if failed else "online", ok=not failed, observed_at=now)
+
+    _gate(tmp_path)  # every control file permissive
+    clock, client = _Clock(), StubClient()
+    gate = ExecutionGate(armed_in_config=True, state_dir=tmp_path, venue_reader=reader)
+    ex = _executor(tmp_path, client=client, gate=gate, clock=clock)
+    _drop_plan(tmp_path, _plan_dict(intents=[_intent(), _intent(symbol="ETH/EUR", notional_eur=20.0)]))
+    ex.on_timer(clock.now)
+    ex.on_quote(_quote())
+    ex.on_order_event(_accepted("O-1"))
+
+    clock.now += timedelta(seconds=35)  # past the snapshot's 30 s
+    ex.on_quote(_quote())
+    ex.on_timer(clock.now)
+
+    assert [str(order_id) for order_id in client.canceled] == canceled
+    assert len(asked) == 3
+    if canceled:
+        ex.on_order_event(_canceled("O-1"))
+        assert _intent_entry(tmp_path, 0)["reasons"] == ["venue_not_online"]
+    assert [_intent_outcome(tmp_path, index) for index in (0, 1)] == outcomes
 
 
 def test_reduce_only_refuses_an_open_intent(tmp_path):

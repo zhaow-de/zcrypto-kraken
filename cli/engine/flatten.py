@@ -34,6 +34,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
+from functools import partial
 from typing import TYPE_CHECKING, Any, Callable
 
 from nautilus_trader.model import AccountId, AccountType, ClientOrderId, OrderSide, OrderType, Quantity, TimeInForce
@@ -982,8 +983,8 @@ def matches_confirm(reply: str) -> bool:
 
 
 def check_venue(venue_reader, now) -> Any:
-    """The public unsigned status endpoint the execution gate already uses, with its own 10 s
-    timeout. It never raises, so a refusal here is a reading and not an exception."""
+    """The public unsigned status endpoint the execution gate also reads. The reader never raises, so a refusal here is a
+    reading and not an exception."""
     status = venue_reader(now=now)
     if not status.ok:
         raise FlattenUnreachable(f"the venue is not online (it reads {status.status!r}) -- nothing was sent")
@@ -1379,7 +1380,8 @@ async def run_flatten(
     state_dir,
     execute: bool,
     now: Callable[[], Any] = _utc_now,
-    venue_reader: Callable[..., Any] = read_system_status,
+    # Longer than the gate's: no node waits on this read, and a slow Kraken must not refuse the button.
+    venue_reader: Callable[..., Any] = partial(read_system_status, timeout=10),
     tty_available: Callable[[], bool] = terminal_available,
     prompt: Callable[[str], str] = read_confirm,
     echo: Callable[[str], None] = print,
