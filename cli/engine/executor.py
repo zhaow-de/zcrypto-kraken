@@ -2912,12 +2912,10 @@ class ProbeExecutor:
         figure or by the trade history (`_answer`).
 
         ONE direction, on the same `_OVERFILL_TOLERANCE` dead-band the sweep above uses and for the
-        same reason -- the ledgered figure is a sum of per-fill floats and the venue's is one
-        `float(Quantity)`, so a clean multi-fill order differs by ulps. A shortfall
-        is the withdrawal's whole signature, and it means this engine holds less than every figure
-        downstream of the row already says it does: `held`, the position the ladder sizes against,
-        the fills and fee counters. That is the same divergence 00098 D7's negative arm latches on
-        for an open row, reaching the rows D7 cannot see.
+        same reason. A shortfall is the withdrawal's whole signature, and it means this engine holds
+        less than every figure downstream of the row already says it does: `held`, the position the
+        ladder sizes against, the fills and fee counters. That is the same divergence 00098 D7's
+        negative arm latches on for an open row, reaching the rows D7 cannot see.
 
         NOTHING is repaired, reversed or restated, and that is the decision rather than an omission.
         The row records what the venue reported when it reported it, and the withdrawal appends
