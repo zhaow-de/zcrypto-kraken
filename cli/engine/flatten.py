@@ -151,8 +151,10 @@ def _required(obj: Any, field: str, what: str) -> Any:
 
 
 def _as_float(value: Any, field: str, what: str) -> float:
+    from cli.engine.instruments import exact_float
+
     try:
-        out = float(value)
+        out = exact_float(value)
     except (TypeError, ValueError) as exc:
         raise FlattenUnreachable(f"{what}: {field} {value!r} is not a number") from exc
     if not math.isfinite(out):

@@ -277,19 +277,15 @@ def test_the_startup_cancel_at_level_none_names_the_gates_own_reasons(tmp_path, 
 @pytest.mark.parametrize(
     "ledgered, venue",
     [
-        (0.0004, 0.0004 + executor_module._OVERFILL_TOLERANCE / 10),  # venue ahead by an ulp
-        # LEDGER ahead: a clean three-fill restart, where the sum of per-fill floats exceeds the
-        # venue's one exactly-rounded figure. Without the negative dead-band this LATCHES THE KILL
-        # SWITCH AT BOOT, on a restart where nothing whatever is wrong.
+        (0.0004, 0.0004 + executor_module._OVERFILL_TOLERANCE / 10),  # venue ahead, inside the dead-band
+        # LEDGER ahead: a clean three-fill restart, the sum of per-fill floats over the venue's one figure.
         (0.0003 + 0.0004 + 0.0005, float(Quantity.from_str("0.00120000"))),
+        (3458.16297358 + 4506.5067138 + 160.73779341, 8125.40748079),  # the same at thousands of units, where the ulp is wider
     ],
 )
 def test_a_sub_tolerance_difference_between_ledger_and_venue_is_reconciled_silently(tmp_path, ledgered, venue):
-    """The dead-band, and the arm that must produce NOTHING: the ledgered figure is a sum of per-fill
-    floats and the venue's is one exactly-rounded `float(Quantity)`, so a clean multi-fill restart
-    differs by ulps and a repair arm without the dead-band journals a phantom repair on every healthy
-    restart. The two figures differ by a tenth of the tolerance rather than by zero, which an
-    exact-equality construction would not catch.
+    """The dead-band's arm, which must produce NOTHING. Each case's two figures differ, since an equal
+    pair would pass without the dead-band.
 
     BOTH SIGNS are pinned because only one is survivable to get wrong: the venue-ahead case costs a
     phantom repair, while the LEDGER-ahead case is the ordinary shape of a healthy multi-fill restart

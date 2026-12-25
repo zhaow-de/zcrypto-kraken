@@ -66,6 +66,17 @@ class BelowMinimum:
     reason: str
 
 
+def exact_float(value) -> float:
+    """The float of the decimal a library `Price`, `Quantity` or `Money` holds; `float(value)` for anything else.
+
+    The library's own `float()` divides a fixed-point integer that stops fitting a double as the value grows, so
+    it can read a hair under the decimal, and `_floor_to_step` takes that a whole step down: read a library value
+    bound for that floor through here.
+    """
+    as_decimal = getattr(value, "as_decimal", None)
+    return float(value if as_decimal is None else as_decimal())
+
+
 def _floor_to_step(value: float, step: float) -> float:
     """Floor `value` down to the nearest multiple of `step`, exact under float equality.
 

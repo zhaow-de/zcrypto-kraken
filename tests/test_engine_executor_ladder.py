@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
@@ -240,6 +241,24 @@ def test_a_fill_racing_the_venue_cancel_lands_detached_while_the_reprice_waits(t
     assert (row["state"], row["filled_qty"]) == ("venue_canceled", 0.5)
     ex.on_quote(_quote(bid=30.0, ask=30.05))
     assert client.submitted[1][0].quantity == 0.5
+
+
+def test_a_replacement_asks_for_every_unit_left_and_its_whole_fill_ends_the_intent(tmp_path):
+    """0.6 - 0.26808038 is a hair under 0.33191962 in floats: floored, the replacement is one unit short, and its
+    whole fill leaves the intent pending until its time-box."""
+    ex, client, clock = _resting_executor(tmp_path, bid=30.0, ask=30.05, intents=[_intent(notional_eur=18.0)])
+    assert client.submitted[0][0].quantity.as_decimal() == Decimal("0.6")
+    ex.on_order_event(_accepted("O-1"))
+    _deliver_fill(ex, client, "O-1", 0.26808038, px=30.0, trade_id="T-1")
+    ex.on_order_event(_canceled("O-1"))
+    ex.on_quote(_quote(bid=30.0, ask=30.05))
+
+    replacement = client.submitted[1][0]
+    ex.on_order_event(_accepted("O-2"))
+    _deliver_fill(ex, client, "O-2", float(replacement.quantity), px=30.0, trade_id="T-2")
+
+    assert _intent_outcome(tmp_path) == "filled"
+    assert replacement.quantity.as_decimal() == Decimal("0.33191962")
 
 
 def test_a_replayed_cancel_ack_while_the_reprice_waits_counts_no_crossing(tmp_path):
@@ -504,6 +523,18 @@ def test_the_time_box_cancels_then_fires_an_ioc_at_the_opposite_touch(tmp_path):
     assert ioc.post_only is False
     assert ioc.order_side == OrderSide.BUY
     assert _record(tmp_path)["submitted"][0]["state"] == "canceled"
+
+
+def test_the_ioc_reaches_an_ask_the_librarys_float_reads_a_hair_low(tmp_path):
+    """A buy IOC one tick under the ask crosses nothing and comes back unfilled."""
+    ex, client, clock = _resting_executor(tmp_path, bid=46576.8, ask=46576.9)
+    ex.on_order_event(_accepted(client.last_order_id))
+    _advance_with_quotes(ex, client, clock, minutes=16, bid=46576.8, ask=46576.9)
+    ex.on_order_event(_canceled(client.last_order_id))
+
+    ioc, _ = client.submitted[1]
+    assert ioc.time_in_force == TimeInForce.IOC
+    assert str(ioc.price) == "46576.9"
 
 
 def test_a_partial_fill_then_the_time_box_sizes_the_ioc_to_the_remainder(tmp_path):

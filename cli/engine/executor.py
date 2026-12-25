@@ -85,7 +85,7 @@ from cli.engine.execledger import (
     write_exec_record,
 )
 from cli.engine.feeders import CycleStages
-from cli.engine.instruments import EUR_CODES, INSTRUMENT_IDS, BelowMinimum, SizedOrder, size_order
+from cli.engine.instruments import EUR_CODES, INSTRUMENT_IDS, BelowMinimum, SizedOrder, _floor_to_step, exact_float, size_order
 from cli.engine.journal import CycleRecord, from_json, require_comparable_cycle_ts, validate_record
 from cli.engine.probeplan import (
     MODES,
@@ -152,10 +152,10 @@ _LOOP_CASH_RESERVE_EUR = 10.0
 # three seconds, and a freeze on that blip would cancel a resting maker order every hour.
 _SOCKET_DOWN_GRACE = timedelta(seconds=30)
 # The overfill trips compare a SUM of per-fill floats against a single sized float, so an exactly
-# complete order routinely lands an ulp over what it asked for. One ulp is not an overfill. Nothing
-# tradeable hides under this either -- the smallest quantity any leg can express is its lot step,
-# orders of magnitude above it.
-_OVERFILL_TOLERANCE = 1e-12
+# complete order routinely lands a rounding over or under what it asked for, the wider the larger the
+# order. Half of 1e-8, the smallest quantity Kraken lets any leg express: the rounding of a million
+# units stays inside it, and a fill one unit over still trips.
+_OVERFILL_TOLERANCE = 5e-9
 # What the in-process backstop journals when it refuses. The kill FILE is the durable latch and the
 # gate's own input; this is what is left when the file could not be written, and it says so.
 _TRIPPED_REFUSAL = "the kill switch tripped in this process"
@@ -460,7 +460,7 @@ def _as_price(raw) -> float | None:
     and a tick that carries one is not a quote, so it neither prices an order nor counts as the
     liveness that holds the quote-silence guard open."""
     try:
-        value = float(raw)
+        value = exact_float(raw)
     except TypeError, ValueError:
         return None
     return value if math.isfinite(value) and value > 0 else None
@@ -838,11 +838,11 @@ def read_venue_book(*, base_url: str | None = None) -> VenueBook:
         if resolved is None:
             continue
         base, earn_coded = resolved
-        total = float(balance.total)
+        total = exact_float(balance.total)
         if base == "EUR":
             if not earn_coded:
                 eur_total += total
-                eur_free += float(balance.free)
+                eur_free += exact_float(balance.free)
             elif code in _MARKED_EUR_EARN_CODES:
                 eur_total += total
         elif earn_coded:
@@ -908,7 +908,7 @@ def _margin_positions(reports) -> dict[str, float]:
         symbol = _SYMBOL_BY_INSTRUMENT_ID.get(str(report.instrument_id))
         if symbol is None:
             continue
-        qty = float(report.quantity)
+        qty = exact_float(report.quantity)
         held[symbol] += {"LONG": qty, "SHORT": -qty, "FLAT": 0.0}[str(report.position_side).rsplit(".", 1)[-1]]
     return held
 
@@ -2713,7 +2713,7 @@ class ProbeExecutor:
         history's cover WARNING names as short.
 
         The comparison takes exactly one of four arms, on a dead-band of `_OVERFILL_TOLERANCE`: the
-        ledgered figure is a SUM of per-fill floats and the venue's is one exactly-rounded
+        ledgered figure is a SUM of per-fill floats and the venue's is one
         `float(Quantity)`, so a clean multi-fill restart differs by ulps and must be silent. Without
         the dead-band every healthy restart would journal a phantom repair and log a warning.
 
@@ -2912,12 +2912,10 @@ class ProbeExecutor:
         figure or by the trade history (`_answer`).
 
         ONE direction, on the same `_OVERFILL_TOLERANCE` dead-band the sweep above uses and for the
-        same reason -- the ledgered figure is a sum of per-fill floats and the venue's is one
-        exactly-rounded `float(Quantity)`, so a clean multi-fill order differs by ulps. A shortfall
-        is the withdrawal's whole signature, and it means this engine holds less than every figure
-        downstream of the row already says it does: `held`, the position the ladder sizes against,
-        the fills and fee counters. That is the same divergence 00098 D7's negative arm latches on
-        for an open row, reaching the rows D7 cannot see.
+        same reason. A shortfall is the withdrawal's whole signature, and it means this engine holds
+        less than every figure downstream of the row already says it does: `held`, the position the
+        ladder sizes against, the fills and fee counters. That is the same divergence 00098 D7's
+        negative arm latches on for an open row, reaching the rows D7 cannot see.
 
         NOTHING is repaired, reversed or restated, and that is the decision rather than an omission.
         The row records what the venue reported when it reported it, and the withdrawal appends
@@ -3605,7 +3603,10 @@ class ProbeExecutor:
             # quantity.
             self._finish_active("filled", (), active.filled)
             return
-        remainder = active.target_qty - active.filled
+        # The target and every fill are whole lots, so the nearest lot is the remainder itself; flooring the float
+        # subtraction would leave a lot unasked wherever it lands a hair under.
+        lot_step = active.constraints.lot_step
+        remainder = _floor_to_step(active.target_qty - active.filled + lot_step / 2, lot_step)
         result, detail = self._place(active, remainder, price, time_in_force=time_in_force, post_only=post_only)
         if result == "below_minimum":
             self._finish_active("partial", (detail,), active.filled)

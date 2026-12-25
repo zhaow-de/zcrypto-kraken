@@ -287,6 +287,21 @@ def test_positions_are_read_by_named_fields_and_a_missing_one_aborts():
     assert "position_side" in str(exc.value)
 
 
+def test_a_large_position_is_read_and_closed_whole():
+    """`float()` of the library's 322.67024629 is 322.67024628999997, which the lot floor takes one unit down:
+    a closer that leaves that unit open."""
+    from nautilus_trader.model import Quantity
+
+    row = _Position("XRP/EUR", "LONG", Quantity.from_str("322.67024629"))
+    listed = [_Instrument("XRP/EUR")]
+    (read,) = _sync(flatten.read_positions(_listed(FakeClient(instruments=listed, positions=[[row]])), flatten.Recorder()))
+    assert read.quantity == 322.67024629
+
+    leg = flatten.Leg("margin", "XRP", "XRP/EUR", "SELL", read.quantity, "MARGIN", "position_status_report.quantity")
+    constraints = flatten.PairConstraints("XRP/EUR", "XRP/EUR.KRAKEN", ordermin=1.65, lot_step=0.00000001, tick_size=0.00001)
+    assert flatten.size_leg(leg, constraints, 0.76).qty == 322.67024629
+
+
 def test_a_position_read_that_answers_nothing_aborts_rather_than_reading_as_flat():
     """`None` is not an account with no positions: read as `[]` it confirms itself all the way to
     exit 0 over open leverage, so the read aborts -- and it aborts on the answer, with the request
