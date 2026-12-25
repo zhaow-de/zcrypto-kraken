@@ -244,8 +244,8 @@ def test_a_fill_racing_the_venue_cancel_lands_detached_while_the_reprice_waits(t
 
 
 def test_a_replacement_asks_for_every_unit_left_and_its_whole_fill_ends_the_intent(tmp_path):
-    """0.6 - 0.26808038 is a hair under 0.33191962 in floats. An order one unit short of the rest leaves an intent
-    that nothing more will fill waiting for its time-box, the plan's later intents behind it."""
+    """0.6 - 0.26808038 is a hair under 0.33191962 in floats: floored, the replacement is one unit short, and its
+    whole fill leaves the intent pending until its time-box."""
     ex, client, clock = _resting_executor(tmp_path, bid=30.0, ask=30.05, intents=[_intent(notional_eur=18.0)])
     assert client.submitted[0][0].quantity.as_decimal() == Decimal("0.6")
     ex.on_order_event(_accepted("O-1"))

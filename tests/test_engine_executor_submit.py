@@ -143,8 +143,7 @@ def test_a_restored_orders_fill_state_is_read_off_its_filled_quantity(fills, exp
     ],
 )
 def test_a_restored_orders_fill_state_reads_its_quantity_on_the_dead_band(filled, expected):
-    # A fixed-point `Quantity` sums its fills exactly, so a real order never reaches the band; the
-    # stand-in's floats sit just inside it and one unit outside it.
+    # A fixed-point `Quantity` sums its fills exactly, so a real order never reaches the band; a stand-in's floats do.
     order = SimpleNamespace(filled_qty=filled, quantity=1.0)
     assert restored_fill_state(order) == expected
 
