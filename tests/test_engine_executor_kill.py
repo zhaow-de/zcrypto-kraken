@@ -11,6 +11,7 @@ import json
 import logging
 import shutil
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
@@ -24,6 +25,7 @@ from test_engine_executor import (
     _open_order,
     _PositionReadFails,
     _venue_order_id,
+    _VenueHoldings,
     _VenueOrders,
 )
 
@@ -50,6 +52,7 @@ from tests.engine_executor_builders import (
     _advance_ticks,
     _boundary,
     _canceled,
+    _config,
     _deliver_fill,
     _drop_plan,
     _executor,
@@ -124,6 +127,47 @@ def test_an_order_filling_past_the_quantity_it_was_submitted_for_trips(tmp_path,
     # The overfilling fill is journaled anyway: it happened at the venue, and the row is where the
     # operator reads what the kill reason is talking about.
     assert _record(tmp_path)["submitted"][0]["filled_qty"] == 0.0012
+
+
+def _doge_close_filled_in(tmp_path, ordered, pieces):
+    """A spot sale of `ordered` DOGE, resting, then filled in `pieces`."""
+    client = StubClient(StubCache(positions=_held(**{"DOGE/EUR": ordered})))
+    ex = _executor(
+        tmp_path,
+        client=client,
+        config=_config(tmp_path, exec_max_plan_notional_eur=1e6),
+        venue_holdings=_VenueHoldings({"DOGE/EUR": ordered}),
+    )
+    close = _intent(symbol="DOGE/EUR", side="sell", action="close", notional_eur=None, qty=ordered)
+    _drop_plan(tmp_path, _plan_dict(intents=[close]))
+    ex.on_timer(NOW)
+    ex.on_quote(_quote("DOGE/EUR.KRAKEN", bid=1.0, ask=1.1))
+    assert [order.quantity.as_decimal() for order, _ in client.submitted] == [Decimal(str(ordered))]
+    ex.on_order_event(_accepted(client.last_order_id))
+    for n, piece in enumerate(pieces):
+        _deliver_fill(ex, client, client.last_order_id, piece, symbol="DOGE/EUR", side="sell", px=1.1, trade_id=f"T-{n}")
+
+
+@pytest.mark.parametrize(
+    "ordered, pieces",
+    [
+        (111997.97936114, [111997.97936114]),  # the library's `float()` reads this fill a hair over
+        (6005.44297701, [4401.58413424, 1603.85884277]),  # both pieces a hair over
+        (8125.40748079, [3458.16297358, 4506.5067138, 160.73779341]),  # the pieces' exact figures add up to a hair over
+    ],
+)
+def test_an_order_of_thousands_of_units_filled_whole_ends_filled(tmp_path, ordered, pieces):
+    _doge_close_filled_in(tmp_path, ordered, pieces)
+
+    assert not _kill_file(tmp_path).exists()
+    assert _record(tmp_path)["submitted"][0]["state"] == "filled"
+    assert _intent_outcome(tmp_path) == "filled"
+
+
+def test_one_unit_over_an_order_of_thousands_of_units_trips(tmp_path, kill_trip_expected):
+    _doge_close_filled_in(tmp_path, 94381.54808858, [94381.54808859])  # the library's `float()` reads this fill a hair under
+
+    assert "it was submitted for" in _kill_file(tmp_path).read_text()
 
 
 def test_an_intents_orders_filling_past_its_target_between_them_trips(tmp_path, kill_trip_expected):

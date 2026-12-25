@@ -152,10 +152,10 @@ _LOOP_CASH_RESERVE_EUR = 10.0
 # three seconds, and a freeze on that blip would cancel a resting maker order every hour.
 _SOCKET_DOWN_GRACE = timedelta(seconds=30)
 # The overfill trips compare a SUM of per-fill floats against a single sized float, so an exactly
-# complete order routinely lands an ulp over what it asked for. One ulp is not an overfill. Nothing
-# tradeable hides under this either -- the smallest quantity any leg can express is its lot step,
-# orders of magnitude above it.
-_OVERFILL_TOLERANCE = 1e-12
+# complete order routinely lands a rounding over or under what it asked for, the wider the larger the
+# order. Half of 1e-8, the smallest quantity Kraken lets any leg express: the rounding of a million
+# units stays inside it, and a fill one unit over still trips.
+_OVERFILL_TOLERANCE = 5e-9
 # What the in-process backstop journals when it refuses. The kill FILE is the durable latch and the
 # gate's own input; this is what is left when the file could not be written, and it says so.
 _TRIPPED_REFUSAL = "the kill switch tripped in this process"
@@ -2713,7 +2713,7 @@ class ProbeExecutor:
         history's cover WARNING names as short.
 
         The comparison takes exactly one of four arms, on a dead-band of `_OVERFILL_TOLERANCE`: the
-        ledgered figure is a SUM of per-fill floats and the venue's is one exactly-rounded
+        ledgered figure is a SUM of per-fill floats and the venue's is one
         `float(Quantity)`, so a clean multi-fill restart differs by ulps and must be silent. Without
         the dead-band every healthy restart would journal a phantom repair and log a warning.
 
@@ -2913,7 +2913,7 @@ class ProbeExecutor:
 
         ONE direction, on the same `_OVERFILL_TOLERANCE` dead-band the sweep above uses and for the
         same reason -- the ledgered figure is a sum of per-fill floats and the venue's is one
-        exactly-rounded `float(Quantity)`, so a clean multi-fill order differs by ulps. A shortfall
+        `float(Quantity)`, so a clean multi-fill order differs by ulps. A shortfall
         is the withdrawal's whole signature, and it means this engine holds less than every figure
         downstream of the row already says it does: `held`, the position the ladder sizes against,
         the fills and fee counters. That is the same divergence 00098 D7's negative arm latches on
