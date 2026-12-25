@@ -838,11 +838,11 @@ def read_venue_book(*, base_url: str | None = None) -> VenueBook:
         if resolved is None:
             continue
         base, earn_coded = resolved
-        total = float(balance.total)
+        total = exact_float(balance.total)
         if base == "EUR":
             if not earn_coded:
                 eur_total += total
-                eur_free += float(balance.free)
+                eur_free += exact_float(balance.free)
             elif code in _MARKED_EUR_EARN_CODES:
                 eur_total += total
         elif earn_coded:
@@ -908,7 +908,7 @@ def _margin_positions(reports) -> dict[str, float]:
         symbol = _SYMBOL_BY_INSTRUMENT_ID.get(str(report.instrument_id))
         if symbol is None:
             continue
-        qty = float(report.quantity)
+        qty = exact_float(report.quantity)
         held[symbol] += {"LONG": qty, "SHORT": -qty, "FLAT": 0.0}[str(report.position_side).rsplit(".", 1)[-1]]
     return held
 

@@ -34,6 +34,7 @@ from cli.engine.errors import EngineError
 from cli.engine.execgate import ARM_FILE, GateLevel, exec_dir
 from cli.engine.executor import read_venue_orders, set_executor_hooks
 from cli.engine.instruments import INSTRUMENT_IDS
+from cli.engine.probeplan import ProbeIntent
 from tests import kraken_loopback
 from tests.engine_executor_builders import (
     _TXID,
@@ -234,6 +235,27 @@ def test_read_venue_holdings_reads_an_empty_positions_list_as_a_flat_margin_book
     assert [book.held for book in reads] == [pytest.approx(dict.fromkeys(INSTRUMENT_IDS, 0.0) | {"BTC/EUR": 0.0003})]
     assert metrics.positions == sorted(reads[0].held.items())
     assert venue.private_calls == ["OpenPositions", "BalanceEx"]
+
+
+def test_read_venue_book_reads_a_balance_whole_so_a_close_of_exactly_that_balance_is_covered(_loopback_credentials):
+    """`float()` of the library's 1987.65542518 DOGE is a hair under it, and a close signed for the whole
+    balance then asks for more than the book holds."""
+    with kraken_loopback.serve() as venue:
+        venue.positions["TPOSAA-BBBBB-CCCCC1"] = kraken_loopback.margin_position("SOLEUR", volume="322.67024629")
+        venue.balances = {
+            "XXDG": kraken_loopback.balance("1987.6554251800"),
+            "ZEUR": kraken_loopback.balance("14757.9300", hold="0.0000"),
+        }
+        book = executor_module.read_venue_book(base_url=venue.base_url)
+
+    assert (book.balances["DOGE"], book.held["SOL/EUR"]) == (1987.65542518, 322.67024629)
+    assert (book.eur_total, book.eur_free) == (14757.93, 14757.93)
+    close = ProbeIntent(
+        symbol="DOGE/EUR", side="sell", action="close", mode="execute", notional_eur=None, qty=1987.65542518, leverage=None
+    )
+    for level in (GateLevel.FULL, GateLevel.REDUCE_ONLY):
+        decision = executor_module._classify_spot_close(close, balances=book.balances, level=level, ordermin=50.0)
+        assert (decision.refusal, decision.qty) == (None, 1987.65542518)
 
 
 def test_read_venue_holdings_refuses_without_credentials_before_building_a_client(monkeypatch):
