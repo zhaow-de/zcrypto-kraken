@@ -71,7 +71,7 @@ def test_the_librarys_own_float_of_a_quoted_price_is_not_the_quoted_price():
     [
         (Price.from_str("46576.9"), 46576.9),
         (Quantity.from_str("322.67024629"), 322.67024629),
-        (Money.from_str("46576.93 EUR"), 46576.93),
+        (Money.from_str("14757.93 EUR"), 14757.93),
         (Decimal("46576.9"), 46576.9),
         (46576.9, 46576.9),
         ("46576.9", 46576.9),
