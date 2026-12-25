@@ -64,6 +64,7 @@ def test_the_librarys_own_float_of_a_quoted_price_is_not_the_quoted_price():
     """The premise `exact_float` stands on: a pinned library that answers the quoted number here retires it."""
     assert float(Price.from_str("46576.9")) != 46576.9
     assert float(Quantity.from_str("322.67024629")) != 322.67024629
+    assert float(Money.from_str("14757.93 EUR")) != 14757.93
 
 
 @pytest.mark.parametrize(

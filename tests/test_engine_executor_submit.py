@@ -136,14 +136,15 @@ def test_a_restored_orders_fill_state_is_read_off_its_filled_quantity(fills, exp
 @pytest.mark.parametrize(
     "filled, expected",
     [
-        (1.0 - 1e-13, "filled"),
-        (1.0 - 1e-11, "partial"),
-        (1e-13, "open"),
+        (1.0 - 4e-9, "filled"),
+        (1.0 - 1e-8, "partial"),
+        (1e-8, "partial"),
+        (4e-9, "open"),
     ],
 )
 def test_a_restored_orders_fill_state_reads_its_quantity_on_the_dead_band(filled, expected):
     # A fixed-point `Quantity` sums its fills exactly, so a real order never reaches the band; the
-    # stand-in's floats sit inside it and just outside it.
+    # stand-in's floats sit just inside it and one unit outside it.
     order = SimpleNamespace(filled_qty=filled, quantity=1.0)
     assert restored_fill_state(order) == expected
 
