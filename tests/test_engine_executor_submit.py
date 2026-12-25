@@ -276,6 +276,21 @@ def test_a_submitted_order_carries_the_floored_price_and_quantity_as_venue_value
     assert (row["price"], row["qty"]) == (30000.1, 0.00100001)
 
 
+@pytest.mark.parametrize("side, bid, ask", [("buy", 46576.9, 46577.0), ("sell", 46576.8, 46576.9)])
+def test_an_order_joins_a_touch_the_librarys_float_reads_a_hair_low(tmp_path, side, bid, ask):
+    """`float()` of the library's 46576.9 is 46576.899999999994, which the tick floor takes to 46576.8: a
+    buy a tick behind the bid, a post-only sell on the bid itself."""
+    client = StubClient()
+    ex = _executor(tmp_path, client=client)
+    _drop_plan(tmp_path, _plan_dict(intents=[_intent(side=side)]))
+
+    ex.on_timer(NOW)
+    ex.on_quote(_quote(bid=bid, ask=ask))
+
+    order, _ = client.submitted[0]
+    assert str(order.price) == "46576.9"
+
+
 def test_the_floor_is_what_keeps_make_qty_away_from_the_quantity_it_refuses(tmp_path):
     """`instrument.make_qty(sized.qty)` in `_place` sits OUTSIDE the try that wraps sizing and raises
     under half an increment, so the containment argument is that such a value cannot arrive:

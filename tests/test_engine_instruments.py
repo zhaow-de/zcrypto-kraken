@@ -1,6 +1,17 @@
-import pytest
+from decimal import Decimal
 
-from cli.engine.instruments import COSTMIN, INSTRUMENT_IDS, BelowMinimum, SizedOrder, fx_eur_notional, size_order
+import pytest
+from nautilus_trader.model import Money, Price, Quantity
+
+from cli.engine.instruments import (
+    COSTMIN,
+    INSTRUMENT_IDS,
+    BelowMinimum,
+    SizedOrder,
+    exact_float,
+    fx_eur_notional,
+    size_order,
+)
 
 
 def test_instrument_ids_cover_exactly_the_ratified_twelve_symbol_basket():
@@ -47,6 +58,33 @@ def test_sizing_floors_qty_to_the_lot_step_and_price_to_the_tick():
     assert r.qty == 0.1234  # floored, never rounded up past the target
     assert r.price == 100.0  # tick-misaligned reference price floors to the tick
     assert r.notional == r.qty * r.price
+
+
+def test_the_librarys_own_float_of_a_quoted_price_is_not_the_quoted_price():
+    """The premise `exact_float` stands on: a pinned library that answers the quoted number here retires it."""
+    assert float(Price.from_str("46576.9")) != 46576.9
+    assert float(Quantity.from_str("322.67024629")) != 322.67024629
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        (Price.from_str("46576.9"), 46576.9),
+        (Quantity.from_str("322.67024629"), 322.67024629),
+        (Money.from_str("46576.93 EUR"), 46576.93),
+        (Decimal("46576.9"), 46576.9),
+        (46576.9, 46576.9),
+        ("46576.9", 46576.9),
+    ],
+)
+def test_exact_float_is_the_float_of_the_decimal_a_value_prints(value, expected):
+    assert exact_float(value) == expected
+
+
+@pytest.mark.parametrize("value, error", [(None, TypeError), ("n/a", ValueError)])
+def test_exact_float_raises_what_float_raises_on_a_value_that_is_no_number(value, error):
+    with pytest.raises(error):
+        exact_float(value)
 
 
 def test_one_lot_below_ordermin_is_below_minimum():

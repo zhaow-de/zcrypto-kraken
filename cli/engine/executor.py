@@ -85,7 +85,7 @@ from cli.engine.execledger import (
     write_exec_record,
 )
 from cli.engine.feeders import CycleStages
-from cli.engine.instruments import EUR_CODES, INSTRUMENT_IDS, BelowMinimum, SizedOrder, size_order
+from cli.engine.instruments import EUR_CODES, INSTRUMENT_IDS, BelowMinimum, SizedOrder, exact_float, size_order
 from cli.engine.journal import CycleRecord, from_json, require_comparable_cycle_ts, validate_record
 from cli.engine.probeplan import (
     MODES,
@@ -460,7 +460,7 @@ def _as_price(raw) -> float | None:
     and a tick that carries one is not a quote, so it neither prices an order nor counts as the
     liveness that holds the quote-silence guard open."""
     try:
-        value = float(raw)
+        value = exact_float(raw)
     except TypeError, ValueError:
         return None
     return value if math.isfinite(value) and value > 0 else None

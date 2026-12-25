@@ -506,6 +506,18 @@ def test_the_time_box_cancels_then_fires_an_ioc_at_the_opposite_touch(tmp_path):
     assert _record(tmp_path)["submitted"][0]["state"] == "canceled"
 
 
+def test_the_ioc_reaches_an_ask_the_librarys_float_reads_a_hair_low(tmp_path):
+    """A buy IOC one tick under the ask crosses nothing and comes back unfilled."""
+    ex, client, clock = _resting_executor(tmp_path, bid=46576.8, ask=46576.9)
+    ex.on_order_event(_accepted(client.last_order_id))
+    _advance_with_quotes(ex, client, clock, minutes=16, bid=46576.8, ask=46576.9)
+    ex.on_order_event(_canceled(client.last_order_id))
+
+    ioc, _ = client.submitted[1]
+    assert ioc.time_in_force == TimeInForce.IOC
+    assert str(ioc.price) == "46576.9"
+
+
 def test_a_partial_fill_then_the_time_box_sizes_the_ioc_to_the_remainder(tmp_path):
     """Quantity conservation across orders: 30 EUR at a 30.00 touch is a 1.0 target, 0.4 fills on
     the maker order, so the fallback may only ask for 0.6. A resubmission at full size would
