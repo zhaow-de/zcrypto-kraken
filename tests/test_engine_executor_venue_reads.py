@@ -238,8 +238,7 @@ def test_read_venue_holdings_reads_an_empty_positions_list_as_a_flat_margin_book
 
 
 def test_read_venue_book_reads_a_balance_whole_so_a_close_of_exactly_that_balance_is_covered(_loopback_credentials):
-    """`float()` of the library's 1987.65542518 DOGE is a hair under it, and a close signed for the whole
-    balance then asks for more than the book holds."""
+    """Each figure is one the library's own `float()` reads a hair under."""
     with kraken_loopback.serve() as venue:
         venue.positions["TPOSAA-BBBBB-CCCCC1"] = kraken_loopback.margin_position("SOLEUR", volume="322.67024629")
         venue.balances = {
