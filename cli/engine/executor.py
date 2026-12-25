@@ -85,7 +85,7 @@ from cli.engine.execledger import (
     write_exec_record,
 )
 from cli.engine.feeders import CycleStages
-from cli.engine.instruments import EUR_CODES, INSTRUMENT_IDS, BelowMinimum, SizedOrder, exact_float, size_order
+from cli.engine.instruments import EUR_CODES, INSTRUMENT_IDS, BelowMinimum, SizedOrder, _floor_to_step, exact_float, size_order
 from cli.engine.journal import CycleRecord, from_json, require_comparable_cycle_ts, validate_record
 from cli.engine.probeplan import (
     MODES,
@@ -3603,7 +3603,10 @@ class ProbeExecutor:
             # quantity.
             self._finish_active("filled", (), active.filled)
             return
-        remainder = active.target_qty - active.filled
+        # The target and every fill are whole lots, so the nearest lot is the remainder itself; flooring the float
+        # subtraction would leave a lot unasked wherever it lands a hair under.
+        lot_step = active.constraints.lot_step
+        remainder = _floor_to_step(active.target_qty - active.filled + lot_step / 2, lot_step)
         result, detail = self._place(active, remainder, price, time_in_force=time_in_force, post_only=post_only)
         if result == "below_minimum":
             self._finish_active("partial", (detail,), active.filled)
