@@ -18,9 +18,8 @@ T_MARK, LAGS, TRIES, FLAT_TAX, TOP_TAX = 2.0, 5, 10, 0.26375, 0.47475
 
 
 class Lines(NamedTuple):
-    """Each but `t`, `slope`, `deflated` and `ahead` a sum over the window, a share of the book. `ahead` is the five lines:
-    `t` at `T_MARK` or more, and `stressed`, `worst_year`, `without_best` and `without_market` above zero; `deflated` and the
-    three after tax decide nothing."""
+    """Each but `t`, `slope`, `deflated` and `ahead` a sum over the window, a share of the book. `deflated` and the three
+    after tax decide nothing."""
 
     t: float
     net: float

@@ -186,7 +186,7 @@ def fetch_candles(
 
 def cost_windows(start: datetime, end: datetime) -> list[tuple[int, int]]:
     """The recorded cost's windows from `start` to `end`, `(since, to)` in epoch seconds: 60 days each, the last cut at
-    `end`. The fetch and the freeze both read them here."""
+    `end`."""
     windows = []
     since = start
     while since < end:

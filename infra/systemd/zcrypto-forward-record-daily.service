@@ -14,10 +14,7 @@
 #   <uv>   = the uv binary (`command -v uv`)
 #   <path> = your login PATH
 #
-# Prerequisites. Lingering, as zcrypto-data-gated-tests.service's header sets it up. And the timers
-# are enabled only after kraken-futures-forward is an authored set of the checkout
-# (`[zcrypto.data].authored_sets` in zcrypto.toml), so that the hourly unit's push sends what this
-# one records.
+# Prerequisite. Lingering, as zcrypto-data-gated-tests.service's header sets it up.
 #
 # Install, from the main checkout's root -- the render fills the placeholders into the copy under
 # ~/.config/systemd/user/, never into this file; the timer has none and is copied as it is. Each

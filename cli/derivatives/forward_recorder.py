@@ -480,12 +480,9 @@ def record(
     of the part's tick before it. `staging` is where the tick is assembled, on the set's device, and holds the part's
     lock; a directory a killed run left there is named in `left` and never removed.
 
-    The hourly part asks the instrument list and the order book of each `PF_` symbol on it, and past `limit_s` seconds
-    by `clock` asks no further book, so that the tick is published with the rows it has. The daily part takes a UTC day
-    once — without `since`, on a day that holds a daily tick, it asks nothing and returns `tick` None — and asks every
-    `PF_` name of `panel_names`, the instrument list and the candle service's two market lists for its candles to the
-    last closed hour, its recorded cost and its funding, each from `_start` or, where the newest daily tick's `behind`
-    holds an earlier one for it, from there.
+    Past `limit_s` seconds by `clock` the hourly part asks no further book, so that the tick is published with the rows
+    it has. The daily part takes a UTC day once: without `since`, on a day that holds a daily tick, it asks nothing and
+    returns `tick` None.
 
     A request that fails is named in the index's `failed` and the tick goes on; a refusal of a request that has a name
     is kept where the answer would be and counted in `refused`, which `counted` reads. The return is the tick's
@@ -538,8 +535,7 @@ def _refused(tick: _Seen) -> list[tuple]:
 
 def health(data_root: Path, now: datetime) -> list[str]:
     """The recording's faults at `now`, one line each and none when it is healthy, read from the `index.json` of the
-    newest 48 hourly ticks and the newest 7 daily ones and from no other file. Whether a part is running is read from
-    its newest tick; every other fault stands in a line for as long as its ticks are in the part's window."""
+    ticks in each part's `_WINDOW` and from no other file."""
     root = data_root / SET
     windows = {part: [_seen(tick) for tick in _ticks(root, part)[-_WINDOW[part] :]] for part in PARTS}
     hourly, daily = windows["hourly"], windows["daily"]

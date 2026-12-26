@@ -19,12 +19,9 @@
 # 2400 s of `limit_s` in cli/derivatives/forward_recorder.py, by 900 s: more than the 205 s of four
 # tries at the getter's 30 s socket timeout with its waits of 5, 20 and 60 s between them, so a
 # slow tick publishes what it has before the unit stops it. An answer that arrives slower than that
-# is bounded by the unit alone. Whether systemd counts the push's time against the same timeout was
-# not measured.
+# is bounded by the unit alone.
 #
-# Prerequisites. Lingering, as zcrypto-data-gated-tests.service's header sets it up. And the timers
-# are enabled only after kraken-futures-forward is an authored set of the checkout
-# (`[zcrypto.data].authored_sets` in zcrypto.toml): the push refuses a set that is not one.
+# Prerequisite. Lingering, as zcrypto-data-gated-tests.service's header sets it up.
 #
 # Install, from the main checkout's root -- the render fills the placeholders into the copy under
 # ~/.config/systemd/user/, never into this file; the timer has none and is copied as it is. Each

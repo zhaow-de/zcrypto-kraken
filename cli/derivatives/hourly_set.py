@@ -51,9 +51,7 @@ def _count(folder: Path, key: str, what: str) -> object:
 
 
 def _series(folder: Path, series: str) -> list[pl.DataFrame]:
-    """The candles of each saved page of one series, held to the chain the fetch pages by: the pages numbered from 1 with
-    none missing, the first asked from `kraken_candles.FIRST` and each later one from an hour after the last candle of
-    the page before, `done.json` counting them and the last saying `more_candles` false."""
+    """The candles of each saved page of one series, held to the chain the fetch pages by."""
     counted = _count(folder, "pages", series)
     saved = sorted(folder.glob("*.json.gz"))
     frames, more = [], None

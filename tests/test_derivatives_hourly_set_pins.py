@@ -1,4 +1,4 @@
-"""The hourly set on this machine is the one frozen on 2026-12-26, and the panel's loader builds the design window of it."""
+"""The hourly set on this machine is the frozen one, and the panel's loader builds the whole panel from it."""
 
 from __future__ import annotations
 

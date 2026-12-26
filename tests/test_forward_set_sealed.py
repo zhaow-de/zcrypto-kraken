@@ -20,8 +20,8 @@ _SET = "kraken-futures-forward"
 _COMMAND = "cli/derivatives/command.py"
 _HEALTH = "tests/test_forward_recording_health.py"
 
-# The files that may name the set: its writer, the recording's health check, which opens each tick's index alone, and
-# this file. A reader's path joins in the change that writes the reader, never before its file exists.
+# The files that may name the set. A reader's path joins in the change that writes the reader, never before its file
+# exists.
 ADMITTED = (
     "cli/derivatives/forward_recorder.py",
     "tests/test_forward_recording_health.py",

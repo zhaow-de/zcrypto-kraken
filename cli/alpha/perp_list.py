@@ -2,7 +2,7 @@
 arrays alone.
 
 Row `r` of an hourly array is the hour that starts `r` hours after `hour0`, itself 00:00 UTC of a day, so a row that is a
-multiple of 24 starts a day. A month's list reads the 720 hours before the month's first row and nothing at or after it."""
+multiple of 24 starts a day."""
 
 from __future__ import annotations
 

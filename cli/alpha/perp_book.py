@@ -110,12 +110,8 @@ def run(
     """The book over the rows given, which starts empty and is closed on the last. `target`, `allowed` and `cap` are per
     decision and contract, `at` the decisions' rows, `gone` per contract the first row it is gone.
 
-    Row by row: a holding earns its price's move since the row before and grows by it, a missing price at either end earning
-    nothing; a contract gone by the row is closed at `NO_TRADE_BP`; a decision trades each contract `allowed` to its weight
-    as `sized`, at `cost`'s bp or `NO_TRADE_BP` where the hour holds none, and leaves the others as they stand; funding is
-    charged on the holding after the row's trades, a missing rate at the contract's last and 0 before its first. A contract a
-    decision may not trade, whose target is on its holding's side, is sized under a cap no less than its holding, so that the
-    other side is not scaled against a cut that cannot happen."""
+    A contract a decision may not trade, whose target is on its holding's side, is sized under a cap no less than its
+    holding, so that the other side is not scaled against a cut that cannot happen."""
     _refuse_unless_runnable(at, hour0, price, target=target, allowed=allowed, cap=cap, cost=cost, funding=funding, gone=gone)
     hours, contracts = price.shape
     known = np.isfinite(price[1:]) & np.isfinite(price[:-1])
