@@ -58,8 +58,8 @@ def _root(given: Path | None) -> Path:
 
 @contextmanager
 def _reading(data_root: Path, *sets: str) -> Iterator[None]:
-    """A read of the frozen `sets` under `data_root`: refused where one has no manifest there, and where a file the
-    read opens is missing, each missing one of `_SET_FILES` named by its path."""
+    """A read of the frozen `sets` under `data_root`, an absent set or file a refusal. A missing file is named from
+    `_SET_FILES`, since polars shortens a long path in its own message."""
     for name in sets:
         if not (data_root / name / "manifest.json").is_file():
             raise DerivativesError(f"the data root {data_root} holds no {name} set: --data-root names the root that holds it")

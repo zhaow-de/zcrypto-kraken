@@ -61,8 +61,8 @@ def _hour(moment: datetime) -> datetime:
 
 
 def _side(levels: object, *, falling: bool) -> list[list[float]] | None:
-    """A book's side sorted by price, best first, without its levels of size 0, which add nothing to a walk. None where a
-    level is not a pair of a finite price above 0 and a finite size from 0 up, and where every level it has is of size 0."""
+    """A book's side sorted by price, best first, without its levels of size 0, which add nothing to a walk; None where
+    it cannot be read."""
     if not isinstance(levels, list):
         return None
     sized = []
@@ -104,9 +104,7 @@ def _walked(side: list[list[float]], usd: int) -> list[list[float]]:
 def book_cost(body: bytes) -> dict | None:
     """An order-book answer as prices: the best bid and ask, the average price of buying and of selling each of `SIZES`
     USD, null where the side cannot fill it, and each side's levels, best first, up to the one that reaches the largest
-    size. Each side is sorted here, whatever order it came in. None for a book that cannot be read: a body of another
-    shape, a side `_side` gives None for, a best bid not below the best ask, an integer on the walk too large for a
-    float."""
+    size. Each side is sorted here, whatever order it came in. None for a book that cannot be read."""
     answer = _json(body)
     book = answer.get("orderBook") if isinstance(answer, dict) else None
     if not isinstance(book, dict):
@@ -498,7 +496,7 @@ def record(
     `data_root/SET/<day>/<part>-<HHMMSS>Z/`, its files read-only and its `index.json` written last, naming the sha256
     of the part's tick before it. `staging` is where the tick is assembled, on the set's device; a directory a killed
     run left there is named in `left` and never removed. The part's lock is `.<part>.lock` in the set's root, so a data
-    root has one writer of a part whatever `staging` a run is given, and the two parts never exclude each other.
+    root has one writer of a part whatever `staging` a run is given.
 
     Past `limit_s` seconds by `clock` the hourly part asks no further book, so that the tick is published with the rows
     it has. The daily part takes a UTC day once: without `since`, on a day that holds a daily tick, it asks nothing and
