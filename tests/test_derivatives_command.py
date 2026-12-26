@@ -24,6 +24,7 @@ runner = CliRunner()
 
 _A, _B, _C = NAMES
 _FIFTEEN = tuple(f"PF_{letter * 3}USD" for letter in "ABCDEFGHIJKLMNO")
+_PANEL_SET = "kraken-futures-panel"
 _FUTURES = "https://futures.kraken.com/derivatives/api/v3"
 _INSTRUMENTS = f"{_FUTURES}/instruments"
 _NO_CANDLE = b'{"candles":[],"more_candles":false}'
@@ -38,6 +39,23 @@ def _lines(result) -> list[str]:
 
 def _derivatives(*argv: object):
     return runner.invoke(app, ["derivatives", *map(str, argv)])
+
+
+def _refused(result, message: str) -> None:
+    """`result` is a refusal: the command's own exit 1, where a traceback is another exception's, and a last line
+    ending in `message`."""
+    assert isinstance(result.exception, SystemExit), repr(result.exception)
+    assert result.exit_code == 1
+    assert _lines(result)[-1].endswith(message), _lines(result)[-1]
+
+
+def _manifests(root: Path) -> Path:
+    """The two frozen sets as far as a command looks before a patched `perp_panel.load` reads them: each one's
+    `manifest.json`."""
+    for name in (_PANEL_SET, hourly_set.SET):
+        (root / name).mkdir(parents=True)
+        (root / name / "manifest.json").write_text("{}")
+    return root
 
 
 class _Venue:
@@ -180,6 +198,7 @@ def test_hourly_freeze_prints_each_of_the_freezes_figures(tmp_path: Path, monkey
         "panel_only": 18,
     }
     monkeypatch.setattr(hourly_set, "freeze_futures_hourly", lambda **named: given.update(named) or figures)
+    write_panel_set(tmp_path / "data")
 
     result = _derivatives("hourly-freeze", "--raw", tmp_path / "raw", "--data-root", tmp_path / "data")
 
@@ -190,7 +209,7 @@ def test_hourly_freeze_prints_each_of_the_freezes_figures(tmp_path: Path, monkey
     )
     assert {name: given[name] for name in ("raw", "panel_dir", "out_root", "source")} == {
         "raw": tmp_path / "raw",
-        "panel_dir": tmp_path / "data" / "kraken-futures-panel",
+        "panel_dir": tmp_path / "data" / _PANEL_SET,
         "out_root": tmp_path / "data" / hourly_set.SET,
         "source": kraken_candles.BASE,
     }
@@ -214,7 +233,7 @@ def _counted(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, short: slice | Non
     if short is not None:
         panel.cost[short, 3] = 10.01
     monkeypatch.setattr(perp_panel, "load", lambda reader: panel)
-    return _derivatives("list-count", "--data-root", tmp_path)
+    return _derivatives("list-count", "--data-root", _manifests(tmp_path / "data"))
 
 
 def test_list_count_prints_each_months_count_and_the_least(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -258,7 +277,7 @@ def test_a_refusal_of_the_panel_is_its_message_and_exit_1(tmp_path: Path, monkey
 
     monkeypatch.setattr(perp_panel, "load", load)
 
-    result = _derivatives("list-count", "--data-root", tmp_path)
+    result = _derivatives("list-count", "--data-root", _manifests(tmp_path / "data"))
 
     assert result.exit_code == 1
     assert _lines(result)[-1].endswith("the trade rows name PF_ZZZUSD, which the contracts lack")
@@ -284,6 +303,80 @@ def test_no_configured_data_root_is_refused(tmp_path: Path, monkeypatch: pytest.
 
     assert result.exit_code == 1
     assert "no data_dir configured" in _lines(result)[-1]
+    assert venue.made == 0 and not (tmp_path / "raw").exists()
+
+
+_READERS = {
+    "hourly-fetch": ("hourly-fetch", "--raw", "raw"),
+    "hourly-freeze": ("hourly-freeze", "--raw", "raw"),
+    "list-count": ("list-count",),
+    "forward-record --daily": ("forward-record", "--daily", "--staging", "staging"),
+}
+
+
+def _read(tmp_path: Path, command_name: str):
+    """One of the four commands that read the panel set, on the data root `tmp_path / "data"`, its other directories
+    under `tmp_path` too."""
+    argv = [tmp_path / word if word in ("raw", "staging") else word for word in _READERS[command_name]]
+    return _derivatives(*argv, "--data-root", tmp_path / "data")
+
+
+@pytest.mark.parametrize("command_name", list(_READERS))
+def test_a_data_root_without_the_panel_set_is_refused(tmp_path: Path, venue: _Venue, command_name: str) -> None:
+    root = tmp_path / "data"
+    root.mkdir()
+
+    result = _read(tmp_path, command_name)
+
+    _refused(result, f"the data root {root} holds no {_PANEL_SET} set: --data-root names the root that holds it")
+    assert venue.made == 0
+    assert list(tmp_path.iterdir()) == [root] and list(root.iterdir()) == []
+
+
+def test_list_count_without_the_hourly_set_is_refused(tmp_path: Path) -> None:
+    root = tmp_path / "data"
+    write_panel_set(root)
+
+    result = _derivatives("list-count", "--data-root", root)
+
+    _refused(result, f"the data root {root} holds no {hourly_set.SET} set: --data-root names the root that holds it")
+    assert [path.name for path in root.iterdir()] == [_PANEL_SET]
+
+
+@pytest.mark.parametrize(
+    ("command_name", "gone"),
+    [
+        ("hourly-fetch", f"{_PANEL_SET}/contracts.parquet"),
+        ("hourly-freeze", f"{_PANEL_SET}/costs.parquet"),
+        ("forward-record --daily", f"{_PANEL_SET}/contracts.parquet"),
+        ("list-count", f"{_PANEL_SET}/funding.parquet"),
+        ("list-count", f"{hourly_set.SET}/trade.parquet"),
+    ],
+)
+def test_a_set_whose_file_is_gone_is_refused_by_the_files_path(tmp_path: Path, venue: _Venue, command_name: str, gone: str) -> None:
+    root = tmp_path / "data"
+    write_panel_set(root)
+    if command_name == "list-count":
+        assert _derivatives("hourly-freeze", "--raw", raw_pages(tmp_path / "pages"), "--data-root", root).exit_code == 0
+    (root / gone).unlink()
+    held = sorted(path.relative_to(tmp_path) for path in tmp_path.rglob("*"))
+
+    result = _read(tmp_path, command_name)
+
+    _refused(result, f"under {root} lacks a file: {root / gone}")
+    assert venue.made == 0
+    assert sorted(path.relative_to(tmp_path) for path in tmp_path.rglob("*")) == held
+
+
+def test_a_set_the_reader_refuses_is_its_message_and_exit_1(tmp_path: Path, venue: _Venue) -> None:
+    root = tmp_path / "data"
+    panel_dir = write_panel_set(root)
+    panel_frames(names=(_A,))["contracts"].write_parquet(panel_dir / "contracts.parquet")
+
+    result = _derivatives("hourly-fetch", "--raw", tmp_path / "raw", "--data-root", root)
+
+    _refused(result, "the data changed since the freeze, or two series were swapped")
+    assert f"{_PANEL_SET}/contracts.parquet" in _lines(result)[-1]
     assert venue.made == 0 and not (tmp_path / "raw").exists()
 
 
@@ -393,6 +486,18 @@ def test_a_held_lock_is_refused(tmp_path: Path, venue: _Venue, recorder) -> None
     assert result.exit_code == 1
     assert _lines(result)[-1].endswith(f"the lock {held} is held: another run of the hourly part is recording")
     assert venue.asked == [] and list(recorder.root.glob("*-*-*")) == []
+
+
+def test_a_tick_whose_second_is_published_is_refused(venue: _Venue, recorder) -> None:
+    venue.listed = (_A,)
+    assert recorder().exit_code == 0
+    tick = recorder.root / "2026-06-10" / "hourly-092705Z"
+    asked = list(venue.asked)
+
+    result = recorder()
+
+    _refused(result, f"{tick} exists: a tick is written once, and this second's is published")
+    assert venue.asked == asked and [path.name for path in tick.parent.iterdir()] == [tick.name]
 
 
 def test_staging_is_under_the_checkout_by_default(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, venue: _Venue, recorder) -> None:

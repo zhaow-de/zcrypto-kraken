@@ -3,6 +3,8 @@ recorder's ticks. Wiring, each command's last line and its exit code; what a com
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Optional
@@ -15,6 +17,7 @@ from cli.config import ConfigError, load_config, resolve_data_dir
 from cli.derivatives import forward_recorder, hourly_set, kraken_candles, perp_panel
 from cli.derivatives.errors import DerivativesError
 from cli.logging import get_logger
+from cli.registry.errors import RegistryError
 from cli.registry.observed import ObservedReader
 
 logger = get_logger("derivatives.command")
@@ -28,7 +31,11 @@ STAGING = Path(__file__).resolve().parents[2] / ".local" / "forward-record"
 
 _FIRST_MONTH, _MIN_LISTED = "2024-01", 15
 _PANEL_SET = "kraken-futures-panel"
-_REFUSALS = (DerivativesError, Refusal)
+_SET_FILES = {
+    _PANEL_SET: ("contracts.parquet", "costs.parquet", "funding.parquet"),
+    hourly_set.SET: ("trade.parquet", "mark.parquet", "cost10.parquet"),
+}
+_REFUSALS = (DerivativesError, Refusal, RegistryError)
 _DATA_ROOT_OPTION = typer.Option(
     None, "--data-root", help="The data root the sets are under; the configured data_dir when omitted."
 )
@@ -49,8 +56,24 @@ def _root(given: Path | None) -> Path:
         raise _abort(str(exc)) from exc
 
 
+@contextmanager
+def _reading(data_root: Path, *sets: str) -> Iterator[None]:
+    """A read of the frozen `sets` under `data_root`: refused where one has no manifest there, and where a file the
+    read opens is missing, each missing one of `_SET_FILES` named by its path."""
+    for name in sets:
+        if not (data_root / name / "manifest.json").is_file():
+            raise DerivativesError(f"the data root {data_root} holds no {name} set: --data-root names the root that holds it")
+    try:
+        yield
+    except FileNotFoundError as exc:
+        gone = [path for name in sets for file in _SET_FILES[name] if not (path := data_root / name / file).is_file()]
+        which = ", ".join(map(str, gone)) if gone else exc
+        raise DerivativesError(f"the {' or '.join(sets)} set under {data_root} lacks a file: {which}") from exc
+
+
 def _panel_names(data_root: Path) -> list[str]:
-    return ObservedReader(data_root).read_series(_PANEL_SET, "contracts.parquet")["contract"].sort().to_list()
+    with _reading(data_root, _PANEL_SET):
+        return ObservedReader(data_root).read_series(_PANEL_SET, "contracts.parquet")["contract"].sort().to_list()
 
 
 @derivatives_app.command("hourly-fetch")
@@ -89,13 +112,14 @@ def hourly_freeze(
     """
     root = _root(data_root)
     try:
-        counts = hourly_set.freeze_futures_hourly(
-            raw=raw,
-            panel_dir=root / _PANEL_SET,
-            out_root=root / hourly_set.SET,
-            written_at=datetime.now(UTC).isoformat(timespec="seconds"),
-            source=kraken_candles.BASE,
-        )
+        with _reading(root, _PANEL_SET):
+            counts = hourly_set.freeze_futures_hourly(
+                raw=raw,
+                panel_dir=root / _PANEL_SET,
+                out_root=root / hourly_set.SET,
+                written_at=datetime.now(UTC).isoformat(timespec="seconds"),
+                source=kraken_candles.BASE,
+            )
     except _REFUSALS as exc:
         raise _abort(str(exc)) from exc
     quiet, passing = counts["missing"]
@@ -114,7 +138,8 @@ def list_count(data_root: Optional[Path] = _DATA_ROOT_OPTION) -> None:
     """
     root = _root(data_root)
     try:
-        panel = perp_panel.load(ObservedReader(root))
+        with _reading(root, _PANEL_SET, hourly_set.SET):
+            panel = perp_panel.load(ObservedReader(root))
         counts = []
         for row in month_rows(panel):
             month = str(np.datetime64(panel.hour0 + row, "h").astype("datetime64[M]"))

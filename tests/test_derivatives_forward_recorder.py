@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import stat
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -805,12 +806,26 @@ def test_a_tick_never_overwrites_one(tmp_path: Path) -> None:
     first = {path.name: path.read_bytes() for path in tick.iterdir()}
     venue = _Venue(_books(_A, _B) | {_book_url(_A): _book([[9, 400]], [[10, 400]])})
 
-    with pytest.raises(FileExistsError, match="the tick's target exists"):
+    with pytest.raises(DerivativesError, match=rf"^{re.escape(str(tick))} exists: a tick is written once"):
         _record(tmp_path, venue, "hourly", _HOUR)
 
     assert {path.name: path.read_bytes() for path in tick.iterdir()} == first
     assert venue.asked == []
     assert [path.name for path in (tmp_path / "staging").iterdir()] == ["hourly.lock"]
+
+
+def test_a_staged_directory_of_the_ticks_second_is_refused(tmp_path: Path) -> None:
+    staged = tmp_path / "staging" / "hourly-20260403T002700Z"
+    staged.mkdir(parents=True)
+    venue = _Venue(_books(_A, _B))
+
+    with pytest.raises(DerivativesError, match=rf"^{re.escape(str(staged))} exists: a tick is assembled in a directory"):
+        _record(tmp_path, venue, "hourly", _HOUR)
+
+    assert venue.asked == [] and list(staged.iterdir()) == []
+    assert list(_root(tmp_path).glob("*-*-*")) == []
+    later = _record(tmp_path, _Venue(_books(_A, _B)), "hourly", _HOUR + timedelta(seconds=1))
+    assert later["tick"].is_dir() and later["left"] == [staged.name]
 
 
 def test_the_second_tick_of_a_part_names_its_first(tmp_path: Path) -> None:

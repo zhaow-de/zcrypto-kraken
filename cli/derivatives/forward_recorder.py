@@ -8,7 +8,6 @@ funding. `health` reads the indexes alone."""
 
 from __future__ import annotations
 
-import errno
 import fcntl
 import hashlib
 import json
@@ -428,10 +427,13 @@ def _tick(
         return {"part": part, "tick": None, "answers": 0, "failed": [], "refused": {}, "left": left}
     target = root / day / f"{part}-{now.strftime('%H%M%S')}Z"
     if target.exists():
-        raise FileExistsError(errno.EEXIST, "the tick's target exists", str(target))
+        raise DerivativesError(f"{target} exists: a tick is written once, and this second's is published")
     newest = _seen(ticks[-1]) if ticks else None
     staged = staging / f"{part}-{now.strftime('%Y%m%dT%H%M%SZ')}"
-    staged.mkdir()
+    try:
+        staged.mkdir()
+    except FileExistsError as exc:
+        raise DerivativesError(f"{staged} exists: a tick is assembled in a directory its run makes") from exc
     tick = _Tick(staged, get, pause, sleep)
     if part == "hourly":
         own = _hourly(tick, limit_s, clock, began)

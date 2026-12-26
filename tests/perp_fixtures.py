@@ -13,7 +13,7 @@ import numpy as np
 import polars as pl
 
 from cli.alpha.perp_list import NEVER, Panel
-from cli.ohlc.dataset import write_parquet
+from cli.derivatives import ranking_sets
 
 NAMES = ("PF_AAAUSD", "PF_BBBUSD", "PF_CCCUSD")
 LAST_DAY = datetime(2026, 3, 31, tzinfo=UTC)
@@ -70,10 +70,11 @@ def panel_frames(names: Sequence[str] = NAMES, days: int = 4) -> dict[str, pl.Da
 
 
 def write_panel_set(root: Path, frames: Mapping[str, pl.DataFrame] | None = None) -> Path:
-    """`frames`, `panel_frames()` by default, as the panel set under the data root `root`; the set's directory."""
+    """`frames`, `panel_frames()` by default, as the panel set under the data root `root`, written with its manifest as
+    the set's freeze writes it; the set's directory."""
     folder = root / "kraken-futures-panel"
-    for name, frame in (panel_frames() if frames is None else frames).items():
-        write_parquet(frame, folder / f"{name}.parquet")
+    named = {f"{name}.parquet": frame for name, frame in (panel_frames() if frames is None else frames).items()}
+    ranking_sets._write(named, folder, "2026-12-26T00:00:00+00:00", {"source": "made-up frames"})
     return folder
 
 
