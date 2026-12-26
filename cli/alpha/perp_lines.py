@@ -68,6 +68,9 @@ def read(net: np.ndarray, stressed: np.ndarray, days: np.ndarray, market: np.nda
     A year counts toward `worst_year` only if every day of it is in the window. `slope` is fitted once, with an intercept.
     The flat and the top rate tax each calendar year's net gain, a year's loss carried on; the third reading taxes, at the
     flat rate, every contract's gain of a calendar year and sets its losses against nothing."""
+    lengths = {"net": len(net), "stressed": len(stressed), "days": len(days), "market": len(market)}
+    if len(set(lengths.values())) > 1:
+        raise Refusal(f"net, stressed, days and market hold a row a day, each as long as the others, and these are not: {lengths}")
     total = net.sum(axis=1)
     t = t_stats(total)[1]
     years = days.astype("datetime64[Y]")

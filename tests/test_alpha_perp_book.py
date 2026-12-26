@@ -146,6 +146,43 @@ def test_an_allowed_trade_at_a_missing_price_is_refused():
     _eq(pb.run(**refused).traded.sum(0), [1.05, 1.10, 0.0])
 
 
+@pytest.mark.parametrize(("at", "kind"), [(np.array([0.0, 24.0]), "float64"), (np.array([True, False]), "bool"), ([0, 24], "list")])
+def test_decision_rows_that_are_no_array_of_integers_are_refused(at, kind):
+    with pytest.raises(pl.Refusal) as refused:
+        pb.run(**_by_hand(at=at))
+    assert str(refused.value) == f"the decisions' rows are an array of integers, and at is {kind}"
+
+
+@pytest.mark.parametrize(
+    ("row", "contract"),
+    [(24, 0), (24, 2), (10, 2), (48, 0)],
+    ids=["a trade's", "of a contract the decision may not trade", "between two decisions", "the last row's"],
+)
+def test_a_price_of_zero_or_less_is_refused(row, contract):
+    for value in (0.0, -1.0):
+        worthless = _by_hand()
+        worthless["price"][row, contract] = value
+        with pytest.raises(pl.Refusal) as refused:
+            pb.run(**worthless)
+        assert str(refused.value) == f"a price is above 0, and {value} is not: row {row}, contract {contract}, and 0 more"
+    worthless["price"][row, 1] = 0.0
+    with pytest.raises(pl.Refusal, match=rf"row {row}, contract {min(contract, 1)}, and 1 more$"):
+        pb.run(**worthless)
+
+
+def test_a_cap_that_is_no_weight_from_zero_up_is_refused():
+    for value in (np.nan, -0.1):
+        cap = np.full((2, 3), np.inf)
+        cap[1, 1] = value
+        with pytest.raises(pl.Refusal) as refused:
+            pb.run(**_by_hand(cap=cap))
+        assert str(refused.value) == f"a cap is a weight from 0 up, and {value} is not: row 24, contract 1, and 0 more"
+    cap[0, 2] = -0.5
+    with pytest.raises(pl.Refusal, match=r"and -0\.5 is not: row 0, contract 2, and 1 more$"):
+        pb.run(**_by_hand(cap=cap))
+    _eq(pb.run(**_by_hand(cap=np.zeros((2, 3)))).traded.sum(), 0.0)
+
+
 def test_a_refused_contract_is_sized_at_no_less_than_its_holding():
     refused = np.array([[True, True, True], [True, False, True]])
     result = pb.run(**_flat(allowed=refused))
@@ -188,6 +225,16 @@ def test_a_closed_contract_and_a_first_day_may_not_trade():
     panel.closed[0] = 744
     assert pb.may_trade(panel, np.array([740, 744, 748])).tolist() == [[True, True, True], [False, True, True], [False, True, True]]
     assert pb.may_trade(flat_panel(), np.array([0, 20, 24])).tolist() == [[False] * 3, [False] * 3, [True] * 3]
+
+
+def test_a_decision_row_past_the_panels_last_is_refused():
+    panel = flat_panel()
+    assert len(panel.usd) == 2880
+    for row in (2880, 2884):
+        with pytest.raises(pl.Refusal) as refused:
+            pb.may_trade(panel, np.array([748, row]))
+        assert str(refused.value) == f"a decision's row is one of the panel's 2880 hours, and row {row} is not"
+    assert pb.may_trade(panel, np.array([2879])).tolist() == [[True, True, True]]
 
 
 def test_no_trade_candle_in_24_hours_keeps_the_holding():
@@ -250,6 +297,13 @@ def test_daily_sums_the_rows_of_a_utc_day():
     _eq(pb.daily(hours, _HOUR0), [hours[:24].sum(0), hours[24:].sum(0)])
     _eq(pb.daily(hours, _HOUR0 + 20), [hours[:4].sum(0), hours[4:28].sum(0), hours[28:].sum(0)])
     _eq(pb.daily(hours[:24], _HOUR0), [hours[:24].sum(0)])
+
+
+@pytest.mark.parametrize("shape", [(0, 2), (0,)])
+def test_daily_of_no_rows_is_refused(shape):
+    with pytest.raises(pl.Refusal) as refused:
+        pb.daily(np.zeros(shape), _HOUR0)
+    assert str(refused.value) == f"a day is the sum of its hours' rows, and x, of shape {shape}, holds none"
 
 
 def test_the_book_agrees_with_the_records_book(monkeypatch):

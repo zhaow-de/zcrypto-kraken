@@ -157,6 +157,18 @@ def test_partial_years_do_not_count(first, last):
     assert lines.worst_year > 0.0
 
 
+@pytest.mark.parametrize("short", ["net", "stressed", "days", "market"])
+def test_inputs_of_unequal_lengths_are_refused(short):
+    given = {"net": _NET, "stressed": 0.5 * _NET, "days": _DAYS, "market": _MARKET}
+    given[short] = given[short][:-1]
+    lengths = {name: 730 if name == short else 731 for name in given}
+    with pytest.raises(pl.Refusal) as refused:
+        pn.read(**given)
+    assert str(refused.value) == (
+        f"net, stressed, days and market hold a row a day, each as long as the others, and these are not: {lengths}"
+    )
+
+
 def test_a_window_without_a_whole_year_is_refused():
     days = _span("2024-03-01", "2024-11-30")
     net, market = _waves(days)

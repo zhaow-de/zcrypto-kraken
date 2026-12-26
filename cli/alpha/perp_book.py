@@ -44,6 +44,10 @@ def may_trade(panel: Panel, at: np.ndarray) -> np.ndarray:
     """Per decision row of `at` and contract, whether the decision may trade it: not closed, a trade candle in the
     `QUIET_HOURS` before, and the cost of a 1,000 USD order recorded in the hour before at `NO_TRADE_BP` or less. False for
     every contract where fewer than `QUIET_HOURS` rows lie behind the decision."""
+    hours = len(panel.usd)
+    outside = at[at >= hours]
+    if len(outside):
+        raise Refusal(f"a decision's row is one of the panel's {hours} hours, and row {outside[0]} is not")
     rows = np.maximum(at, QUIET_HOURS)
     candles = np.vstack([np.zeros((1, panel.usd.shape[1]), dtype=np.int64), np.cumsum(panel.usd > 0.0, axis=0)])
     traded = candles[rows] > candles[rows - QUIET_HOURS]
@@ -69,6 +73,8 @@ def sized(target: np.ndarray, cap: np.ndarray) -> np.ndarray:
 
 
 def _refuse_unless_runnable(at: np.ndarray, hour0: int, price: np.ndarray, **others: np.ndarray) -> None:
+    if not isinstance(at, np.ndarray) or at.dtype.kind not in "iu":
+        raise Refusal(f"the decisions' rows are an array of integers, and at is {getattr(at, 'dtype', type(at).__name__)}")
     if price.ndim != 2 or at.ndim != 1:
         raise Refusal(f"the shapes disagree: price {price.shape} is not hours by contracts, or at {at.shape} not a row a decision")
     hours, contracts = price.shape
@@ -90,9 +96,23 @@ def _refuse_unless_runnable(at: np.ndarray, hour0: int, price: np.ndarray, **oth
     unknown = np.count_nonzero(~np.isfinite(others["target"]))
     if unknown:
         raise Refusal(f"a target is a finite weight, and {unknown} are not")
+    cap = others["cap"]
+    uncapped = np.argwhere(~(cap >= 0.0))
+    if len(uncapped):
+        index, contract = uncapped[0]
+        raise Refusal(
+            f"a cap is a weight from 0 up, and {cap[index, contract]} is not: row {at[index]}, contract {contract}, "
+            f"and {len(uncapped) - 1} more"
+        )
     blind = np.argwhere(others["allowed"] & ~np.isfinite(price[at]))
     if len(blind):
         raise Refusal(f"an allowed trade has no price: row {at[blind[0, 0]]}, contract {blind[0, 1]}, and {len(blind) - 1} more")
+    worthless = np.argwhere(price <= 0.0)
+    if len(worthless):
+        row, contract = worthless[0]
+        raise Refusal(
+            f"a price is above 0, and {price[row, contract]} is not: row {row}, contract {contract}, and {len(worthless) - 1} more"
+        )
 
 
 def run(
@@ -223,5 +243,7 @@ def net(result: Result, *, fee: float, stress: float = 1.0) -> np.ndarray:
 
 def daily(x: np.ndarray, hour0: int) -> np.ndarray:
     """`x`'s rows summed by UTC day, per day and contract; a part-day at either end is a day of its own."""
+    if len(x) == 0:
+        raise Refusal(f"a day is the sum of its hours' rows, and x, of shape {np.shape(x)}, holds none")
     cuts = np.arange(24 - hour0 % 24, len(x), 24)
     return np.add.reduceat(x, np.r_[0, cuts], axis=0)
