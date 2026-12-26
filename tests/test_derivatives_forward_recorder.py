@@ -3,6 +3,7 @@ from __future__ import annotations
 import fcntl
 import gzip
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -360,6 +361,21 @@ def test_a_book_holding_a_number_too_large_to_read_is_named_and_the_rest_publish
     assert (index["asked"], index["rows"], done["answers"]) == (2, 1, 3)
     assert list((tmp_path / "staging").iterdir()) == []
     assert fr.book_cost(unread) is None
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [ConnectionResetError(104, "Connection reset by peer"), http.client.IncompleteRead(b"", 12)],
+    ids=["a reset connection", "a body cut short"],
+)
+def test_a_fault_the_getter_lets_through_costs_one_name_and_not_the_tick(tmp_path: Path, fault: Exception) -> None:
+    done = _record(tmp_path, _Venue(_books(_A, _B) | {_book_url(_A): fault}), "hourly", _HOUR)
+
+    index = _index(done["tick"])
+    assert index["failed"] == [{"what": "book", "name": _A, "reason": f"{type(fault).__name__}: {fault}"}]
+    assert [row["contract"] for row in json.loads(_raw(done["tick"], "book-costs.json.gz"))["rows"]] == [_B]
+    assert (index["asked"], index["rows"], done["answers"]) == (2, 1, 2)
+    assert list((tmp_path / "staging").iterdir()) == []
 
 
 def test_an_answer_of_the_wrong_shape_is_named(tmp_path: Path) -> None:

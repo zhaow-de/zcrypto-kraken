@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
+import http.client
 import json
 import math
 import os
@@ -252,6 +253,9 @@ class _Tick:
             return exc
         except DerivativesError as exc:
             self.fail(what, name, str(exc))
+            return None
+        except (OSError, http.client.HTTPException) as exc:
+            self.fail(what, name, f"{type(exc).__name__}: {exc}")
             return None
 
     def write(self, name: str, data: bytes) -> None:
