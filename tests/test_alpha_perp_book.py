@@ -400,6 +400,8 @@ def test_an_input_on_another_clock_is_refused():
     close, at = _rising(), np.array([24, 48, 68])
     with pytest.raises(pl.Refusal, match="'close': 72, 'daily': 3"):
         pb.decide(_before, {"close": close, "daily": np.zeros((3, 3))}, at)
+    with pytest.raises(pl.Refusal, match="'close': 72, 'daily': 70"):
+        pb.decide(_before, {"close": close, "daily": np.zeros((70, 3))}, at)
     with pytest.raises(pl.Refusal, match="the last decision's row 68, and these are not: {'close': 68}"):
         pb.decide(_before, {"close": close[:68]}, at)
     np.testing.assert_array_equal(pb.decide(_before, {"close": close[:69]}, at), close[at - 1])
