@@ -315,6 +315,14 @@ def test_a_book_is_sorted_by_the_recorder() -> None:
         _book(_BIDS, [[100, 5, 1]]),
         _book(_BIDS, [[100]]),
         _book(_BIDS, [[100, 0]]),
+        _book(_BIDS, [[100, 0], [101, 0.0]]),
+        _book([[99, 0], [98, 0]], _ASKS),
+        _book(_BIDS, [[100, 5], [0, 0]]),
+        _book(_BIDS, [[100, 5], [-101, 0]]),
+        _book(_BIDS, [[100, 5], [101, -1]]),
+        _book(_BIDS, [[100, 5], ["101", 0]]),
+        _book(_BIDS, [[100, 5], [101, 0, 1]]),
+        b'{"orderBook": {"bids": [], "asks": [[100, 5], [Infinity, 0]]}}',
         _book([[-98, 10]], _ASKS),
         _book(_BIDS, [[100, "5"]]),
         _book(_BIDS, [[True, 5]]),
@@ -324,6 +332,34 @@ def test_a_book_is_sorted_by_the_recorder() -> None:
 )
 def test_a_book_that_cannot_be_read_is_none(body: bytes) -> None:
     assert fr.book_cost(body) is None
+
+
+def test_a_level_of_size_0_is_left_out_of_its_side() -> None:
+    served = fr.book_cost(_book(_BIDS, _ASKS))
+
+    assert served is not None
+    assert fr.book_cost(_book(_BIDS, [[100, 5], [100.5, 0], [101, 10]])) == served
+    assert fr.book_cost(_book([[99, 5], [98.5, 0.0], [98, 10]], _ASKS)) == served
+    assert fr.book_cost(_book(_BIDS, [[99.5, 0], [100, 5], [101, 10]])) == served
+
+
+_HUGE = int("1" + "0" * 308)
+
+
+@pytest.mark.parametrize("level", [[_HUGE, 5], [100, _HUGE]], ids=["as a price", "as a size"])
+def test_a_book_holding_a_number_too_large_to_read_is_named_and_the_rest_published(tmp_path: Path, level: list) -> None:
+    assert len(str(_HUGE)) == 309
+    unread = _book(_BIDS, [level])
+
+    done = _record(tmp_path, _Venue(_books(_A, _B) | {_book_url(_A): unread}), "hourly", _HOUR)
+
+    index = _index(done["tick"])
+    reason = f"status 200 without an order book of priced levels, its best bid below its best ask: {kraken_candles.shape(unread)}"
+    assert index["failed"] == [{"what": "book", "name": _A, "reason": reason}]
+    assert [row["contract"] for row in json.loads(_raw(done["tick"], "book-costs.json.gz"))["rows"]] == [_B]
+    assert (index["asked"], index["rows"], done["answers"]) == (2, 1, 3)
+    assert list((tmp_path / "staging").iterdir()) == []
+    assert fr.book_cost(unread) is None
 
 
 def test_an_answer_of_the_wrong_shape_is_named(tmp_path: Path) -> None:

@@ -60,15 +60,22 @@ def _hour(moment: datetime) -> datetime:
 
 
 def _side(levels: object, *, falling: bool) -> list[list[float]] | None:
-    """A book's side sorted by price, best first; None where a level is not a pair of finite positive numbers."""
+    """A book's side sorted by price, best first, without its levels of size 0, which add nothing to a walk. None where a
+    level is not a pair of a finite price above 0 and a finite size from 0 up, and where every level it has is of size 0."""
     if not isinstance(levels, list):
         return None
+    sized = []
     for level in levels:
-        if not isinstance(level, list) or len(level) != 2:
+        if not isinstance(level, list) or len(level) != 2 or not all(type(number) in (int, float) for number in level):
             return None
-        if not all(type(number) in (int, float) and 0 < number < math.inf for number in level):
+        price, size = level
+        if not (0 < price < math.inf and 0 <= size < math.inf):
             return None
-    return sorted(levels, key=lambda level: level[0], reverse=falling)
+        if size > 0:
+            sized.append(level)
+    if levels and not sized:
+        return None
+    return sorted(sized, key=lambda level: level[0], reverse=falling)
 
 
 def _average(side: list[list[float]], usd: int) -> float | None:
@@ -97,7 +104,8 @@ def book_cost(body: bytes) -> dict | None:
     """An order-book answer as prices: the best bid and ask, the average price of buying and of selling each of `SIZES`
     USD, null where the side cannot fill it, and each side's levels, best first, up to the one that reaches the largest
     size. Each side is sorted here, whatever order it came in. None for a book that cannot be read: a body of another
-    shape, a level that is not a pair of finite positive numbers, a best bid not below the best ask."""
+    shape, a side `_side` gives None for, a best bid not below the best ask, an integer on the walk too large for a
+    float."""
     answer = _json(body)
     book = answer.get("orderBook") if isinstance(answer, dict) else None
     if not isinstance(book, dict):
@@ -108,13 +116,18 @@ def book_cost(body: bytes) -> dict | None:
         return None
     if asks and bids and bids[0][0] >= asks[0][0]:
         return None
+    try:
+        buy, sell = ({str(usd): _average(side, usd) for usd in SIZES} for side in (asks, bids))
+        levels = {"ask": _walked(asks, SIZES[-1]), "bid": _walked(bids, SIZES[-1])}
+    except OverflowError:
+        return None
     return {
         "server_time": answer.get("serverTime"),
         "bid": bids[0][0] if bids else None,
         "ask": asks[0][0] if asks else None,
-        "buy": {str(usd): _average(asks, usd) for usd in SIZES},
-        "sell": {str(usd): _average(bids, usd) for usd in SIZES},
-        "levels": {"ask": _walked(asks, SIZES[-1]), "bid": _walked(bids, SIZES[-1])},
+        "buy": buy,
+        "sell": sell,
+        "levels": levels,
     }
 
 
