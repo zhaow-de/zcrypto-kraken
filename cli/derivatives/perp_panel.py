@@ -4,11 +4,15 @@ contracts, cost and funding and the hourly set's candles and cost, laid out as `
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 import numpy as np
 import polars as pl
 
 from cli.alpha.perp_list import NEVER, Panel, Refusal
+
+if TYPE_CHECKING:
+    from cli.registry.observed import ObservedReader
 
 START = datetime(2023, 9, 30, tzinfo=UTC)
 END = datetime(2026, 4, 1, tzinfo=UTC)
@@ -68,4 +72,25 @@ def build(
         cost=hourly(costs, "costs", "cost_bp"),
         cost10=hourly(cost10, "cost10", "cost10_bp"),
         funding=hourly(funding, "funding", "funding_rate"),
+    )
+
+
+def load(
+    reader: ObservedReader,
+    *,
+    start: datetime = START,
+    end: datetime = END,
+    panel_set: str = "kraken-futures-panel",
+    hourly_set: str = "kraken-futures-hourly",
+) -> Panel:
+    """The panel `build` makes of the two frozen sets, each of the six files read whole through `reader`."""
+    return build(
+        contracts=reader.read_series(panel_set, "contracts.parquet"),
+        costs=reader.read_series(panel_set, "costs.parquet"),
+        funding=reader.read_series(panel_set, "funding.parquet"),
+        trade=reader.read_series(hourly_set, "trade.parquet"),
+        mark=reader.read_series(hourly_set, "mark.parquet"),
+        cost10=reader.read_series(hourly_set, "cost10.parquet"),
+        start=start,
+        end=end,
     )

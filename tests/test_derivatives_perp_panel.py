@@ -8,7 +8,10 @@ import polars as pl
 import pytest
 
 from cli.alpha import perp_list
+from cli.derivatives import hourly_set
 from cli.derivatives import perp_panel as pp
+from cli.registry.observed import ObservedReader
+from tests.perp_fixtures import NAMES, panel_frames, panel_hours, raw_pages, write_panel_set
 
 _START = datetime(2024, 1, 1, tzinfo=UTC)
 _END = datetime(2024, 1, 5, tzinfo=UTC)
@@ -156,3 +159,53 @@ def test_a_row_of_a_contract_the_contracts_lack_is_refused(table):
 def test_a_start_off_midnight_utc_is_refused(start):
     with pytest.raises(perp_list.Refusal, match="00:00 UTC"):
         _built(start=start)
+
+
+def test_load_reads_the_two_sets_through_the_reader_and_builds(tmp_path):
+    root = tmp_path / "data"
+    frames = panel_frames()
+    hourly_set.freeze_futures_hourly(
+        raw=raw_pages(tmp_path),
+        panel_dir=write_panel_set(root, frames),
+        out_root=root / "kraken-futures-hourly",
+        written_at="2026-12-26T00:00:00+00:00",
+        source="made-up pages",
+    )
+    first = panel_hours()[0]
+    reader = ObservedReader(root)
+
+    loaded = pp.load(reader, start=first)
+
+    own = {name: pl.read_parquet(root / "kraken-futures-hourly" / f"{name}.parquet") for name in ("trade", "mark", "cost10")}
+    built = pp.build(**frames, **own, start=first)
+    assert loaded.hour0 == built.hour0
+    assert loaded.contracts == built.contracts == NAMES
+    for name in ("opened", "closed", *_HOURLY):
+        np.testing.assert_array_equal(getattr(loaded, name), getattr(built, name), err_msg=name)
+    assert loaded.cost.shape == (_HOURS, 3)
+    np.testing.assert_array_equal(loaded.cost, 5.0)
+    np.testing.assert_allclose(loaded.cost10, 10.0, rtol=0, atol=1e-9)
+    assert {name: sorted(told["files"]) for name, told in reader.block().items()} == {
+        "kraken-futures-hourly": ["cost10.parquet", "mark.parquet", "trade.parquet"],
+        "kraken-futures-panel": ["contracts.parquet", "costs.parquet", "funding.parquet"],
+    }
+
+
+def test_load_takes_the_window_and_the_two_sets_names(tmp_path):
+    defaults = inspect.signature(pp.load).parameters
+    assert defaults["start"].default is pp.START
+    assert defaults["end"].default is pp.END
+    assert (defaults["panel_set"].default, defaults["hourly_set"].default) == ("kraken-futures-panel", hourly_set.SET)
+
+    root = tmp_path / "data"
+    panel_dir = write_panel_set(root)
+    hourly_set.freeze_futures_hourly(
+        raw=raw_pages(tmp_path), panel_dir=panel_dir, out_root=root / "hourly-b", written_at="2026-12-26T00:00:00+00:00", source="x"
+    )
+    panel_dir.rename(root / "panel-b")
+    first = panel_hours()[0]
+
+    day = pp.load(ObservedReader(root), start=first, end=first + timedelta(days=1), panel_set="panel-b", hourly_set="hourly-b")
+
+    assert day.cost.shape == (24, 3)
+    np.testing.assert_array_equal(day.trade_open[:, 0], [100.0 + hour for hour in range(24)])
