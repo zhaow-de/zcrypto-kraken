@@ -1,0 +1,15 @@
+# The timer half of zcrypto-forward-record-daily.service -- the placeholders, the prerequisites and
+# the install steps are in that file's header; this file has nothing to fill in. At 00:40 and 12:40
+# UTC: the daily part takes a UTC day once, so the second run of a day does nothing unless the first
+# failed. Persistent=true fires a run the workstation slept through as soon as it is up again.
+
+[Unit]
+Description=zcrypto forward recorder: the twice-daily trigger
+
+[Timer]
+OnCalendar=*-*-* 00,12:40:00 UTC
+Persistent=true
+Unit=zcrypto-forward-record-daily.service
+
+[Install]
+WantedBy=timers.target

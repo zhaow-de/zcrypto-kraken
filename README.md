@@ -19,6 +19,7 @@ Learning-for-Fun quant-trading research project for Kraken (spot + spot-margin).
   - [`zcrypto archive`](#zcrypto-archive)
   - [`zcrypto panel`](#zcrypto-panel)
   - [`zcrypto data`](#zcrypto-data)
+  - [`zcrypto derivatives`](#zcrypto-derivatives)
   - [`zcrypto research`](#zcrypto-research)
   - [`zcrypto tick`](#zcrypto-tick)
   - [`zcrypto snapshot`](#zcrypto-snapshot)
@@ -174,6 +175,22 @@ systemctl --user enable --now zcrypto-data-gated-tests.timer
 systemctl --user list-timers zcrypto-data-gated-tests.timer   # confirm the next fire
 systemctl --user start --no-block zcrypto-data-gated-tests.service   # a first run by hand, so tomorrow's read has a file; returns at once
 journalctl --user -u zcrypto-data-gated-tests.service -f      # follow it; the last line names the files written
+```
+
+**Forward recorder (systemd user units)**
+
+Two systemd **user**-unit pairs record the forward set `kraken-futures-forward` on the workstation. `infra/systemd/zcrypto-forward-record.service` and `.timer` run `zcrypto derivatives forward-record` hourly at minute 27 and then `zcrypto data push --set kraken-futures-forward`; `infra/systemd/zcrypto-forward-record-daily.service` and `.timer` run `zcrypto derivatives forward-record --daily` at 00:40 and 12:40 UTC, with no push of their own: the next hourly run's push sends the daily part's files. A push refused because an authored set is held ends the hourly unit failed with its tick published, and the next tick's push sends what waited. With lingering on as above, from the main checkout's root, render a copy of each service with its `<repo>`/`<uv>`/`<path>` placeholders filled into `~/.config/systemd/user/` and copy the two timers, which have none; each `systemctl --user` line carries `XDG_RUNTIME_DIR`, without which a shell that is no login session cannot reach the user manager:
+
+```bash
+mkdir -p ~/.config/systemd/user
+sed "s|<repo>|$PWD|; s|<uv>|$(command -v uv)|; s|<path>|$PATH|" infra/systemd/zcrypto-forward-record.service > ~/.config/systemd/user/zcrypto-forward-record.service
+sed "s|<repo>|$PWD|; s|<uv>|$(command -v uv)|; s|<path>|$PATH|" infra/systemd/zcrypto-forward-record-daily.service > ~/.config/systemd/user/zcrypto-forward-record-daily.service
+cp infra/systemd/zcrypto-forward-record.timer ~/.config/systemd/user/
+cp infra/systemd/zcrypto-forward-record-daily.timer ~/.config/systemd/user/
+XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user daemon-reload
+XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user show -p Environment zcrypto-forward-record.service zcrypto-forward-record-daily.service   # read it back: a PATH carrying & or | renders wrong through sed
+XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user enable --now zcrypto-forward-record.timer zcrypto-forward-record-daily.timer
+XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user list-timers zcrypto-forward-record.timer zcrypto-forward-record-daily.timer   # confirm the next fires
 ```
 
 **VPS journal pull and daily gate ops — retired (moved to the NAS)**
@@ -433,6 +450,26 @@ zcrypto data rolling verify --as-of <YYYY-MM-DD> [--root <PATH>]
 | `verify --as-of <YYYY-MM-DD> [--root <PATH>]` | Walk the set's index from the as-of day's line down to its base, checking that each line's sha256 is its successor's `prev` and re-hashing every file each line lists, then print the day, its line's sha256 — the pin to compare — and the count of files checked. `--root` defaults to `ohlc-rolling` under the configured data root. Read-only. |
 
 `--staging` is a directory outside `--out` on the same filesystem, where each file is written before its rename into `--out`, so a pull of the outbox never copies a temporary file. Each `rolling` command exits **1** on a refusal, naming the path or argument at fault, else **0**.
+
+### `zcrypto derivatives`<a name="zcrypto-derivatives"></a>
+
+Kraken's perpetuals: the hourly candle set, fetched once and frozen; the count of the monthly tradable list over it; and the recorder of the forward set `kraken-futures-forward`, which the two timer pairs under [`zcrypto engine`](#zcrypto-engine) run.
+
+```bash
+zcrypto derivatives hourly-fetch --raw <DIR> [--pause <S>] [--data-root <DIR>]
+zcrypto derivatives hourly-freeze --raw <DIR> [--data-root <DIR>]
+zcrypto derivatives list-count [--data-root <DIR>]
+zcrypto derivatives forward-record [--daily [--since <YYYY-MM-DD>]] [--staging <DIR>] [--data-root <DIR>]
+```
+
+| Command | What it does |
+| -- | -- |
+| `hourly-fetch` | Fetches, for each contract of the set `kraken-futures-panel` under the data root, its hourly trade and mark candles from 2022-01-01 and its recorded cost from 2023-09-30, both to 2026-03-31T23:00Z, from Kraken's futures chart service, each answer kept as it came under `--raw`, `--pause` seconds (default 0.3) between two requests; a later run resumes where the saved answers end. Ends with `hourly-fetch: contracts=<n> pages=<n> skipped=<n> cost windows=<n> cost skipped=<n>`. |
+| `hourly-freeze` | Freezes the answers under `--raw` into the set `kraken-futures-hourly` under the data root, a directory the run makes: `trade.parquet`, the candles with a volume above zero, `mark.parquet`, `cost10.parquet`, the recorded cost of a 10,000 USD order, and the manifest. Ends with `hourly-freeze: trade=<rows> mark=<rows> cost10=<rows> zero-volume dropped=<n> without a trade candle=<n> of <m> without a 10,000 USD cost=<n> panel hours without an answered cost=<n>`. |
+| `list-count` | Prints `YYYY-MM <n>`, the contracts on the tradable list, for each month start of the panel the two sets make, then `list-count: least <n> in <YYYY-MM>`. Exits **1** when a month from 2024-01 on lists fewer than 15 contracts. |
+| `forward-record` | Records one tick of the forward set and publishes it by one rename under the data root: the hourly part, the instrument list and each perpetual's order-book cost, or with `--daily` the daily part, the instrument list, the spot pairs, the candle service's two market lists and each perpetual name's candles, recorded cost and funding, which takes a UTC day once; `--since` asks from that day on, on a day already taken too. A tick is assembled under `--staging`, on the data root's device (default `.local/forward-record` under the checkout). A run holds its part's lock file in the set's root, `.hourly.lock` or `.daily.lock`, and a second run of that part is refused while it records, whatever `--staging` it names. Ends with `forward-record: part=<hourly\|daily> tick=<stamp> answers=<n> failed=<n> refused=<n> left=<n>`, or `forward-record: part=daily already taken`; exits **0** once the tick is published, whatever it counts as failed or refused. |
+
+`--data-root` is the directory the sets are under, the configured `data_dir` when omitted. Each command exits **1** on a refusal, logging its message.
 
 ### `zcrypto research`<a name="zcrypto-research"></a>
 

@@ -332,6 +332,77 @@ def test_a_bucket_filled_during_the_fit_refuses_the_run_after_its_print(tmp_path
     assert len(registry.read_text().splitlines()) == 24
 
 
+def test_a_family_at_its_cap_is_refused_before_its_fit(tmp_path, monkeypatch, _attempts_log):
+    registry = tmp_path / "registry.jsonl"
+    monkeypatch.setitem(budget.BUCKET_OF, "STUB", "B")
+    monkeypatch.setitem(budget.FAMILY_CAP, "STUB", 2)
+    _seed(registry, "STUB", 2)
+
+    # Two records make the family need 3, and the count's own check comes before any budget.
+    output = _refused_before_the_fit(tmp_path, monkeypatch, registry=registry, n_trials=3, no_verdict=None)
+
+    assert (
+        "family STUB has spent 2 of its 2 trials (2 records, 0 attempts that never landed), so this trial would exceed it: a "
+        "try from the reserve is the owner's word, written into cli/registry/budget.py by a pull request that quotes it"
+    ) in output
+    assert len(registry.read_text().splitlines()) == 2
+
+
+def test_a_family_filled_during_the_fit_refuses_the_run_after_its_print(tmp_path, monkeypatch, _attempts_log):
+    registry = tmp_path / "registry.jsonl"
+    monkeypatch.setitem(budget.BUCKET_OF, "STUB", "B")
+    monkeypatch.setitem(budget.FAMILY_CAP, "STUB", 2)
+    _seed(registry, "STUB", 1)
+    _anchor(monkeypatch, _stub_dataset(tmp_path), registry)
+    _stub_subject(monkeypatch, n_trials=3, no_verdict=None)
+    stub = subjects.SUBJECTS["stub"]
+
+    def build(reader, dataset, window, as_of=None, accept_holes=False):
+        _planted(_attempts_log, ("elsewhere", None))
+        return stub.build(reader, dataset, window, as_of, accept_holes)
+
+    monkeypatch.setitem(subjects.SUBJECTS, "stub", replace(stub, build=build))
+
+    result = runner.invoke(app, [*_stub_eval(), *_register_args(registry, n_trials=3)])
+
+    assert result.exit_code == 1 and '"sharpe": 1.0' in result.output, result.output
+    assert "family STUB has spent 2 of its 2 trials (1 records, 1 attempts that never landed)" in result.output
+    assert len(registry.read_text().splitlines()) == 1
+
+
+def test_a_retry_of_a_printed_attempt_at_a_familys_last_try_is_refused_before_its_fit(tmp_path, monkeypatch, _attempts_log):
+    registry = tmp_path / "registry.jsonl"
+    monkeypatch.setitem(budget.BUCKET_OF, "STUB", "B")
+    monkeypatch.setitem(budget.FAMILY_CAP, "STUB", 1)
+    _anchor(monkeypatch, _stub_dataset(tmp_path), registry)
+    _stub_subject(monkeypatch, no_verdict=None)
+    printed = runner.invoke(app, [*_stub_eval(), "--verdict", "park", *_register_args(registry, n_trials=1)])
+    assert printed.exit_code == 1 and '"sharpe": 1.0' in printed.output, printed.output
+
+    output = _refused_before_the_fit(tmp_path, monkeypatch, registry=registry, no_verdict=None)
+
+    assert "family STUB has spent 1 of its 1 trials (0 records, 1 attempts that never landed)" in output
+    assert not registry.exists()
+
+
+def test_a_capped_familys_subject_that_declares_a_stop_is_refused_before_its_fit(tmp_path, monkeypatch, _attempts_log):
+    registry = tmp_path / "registry.jsonl"
+    monkeypatch.setitem(budget.BUCKET_OF, "STUB", "B")
+    monkeypatch.setitem(budget.FAMILY_CAP, "STUB", 2)
+
+    output = _refused_before_the_fit(tmp_path, monkeypatch, registry=registry)
+
+    assert (
+        "stub declares a stop, and family STUB has a cap in cli/registry/budget.py: a run that ends in a stop prints its "
+        "numbers and spends no trial, so a subject of a capped family declares no no_verdict and its rule gives a verdict on "
+        "every run"
+    ) in output
+    _stub_subject(monkeypatch, no_verdict=None)
+    admitted = runner.invoke(app, [*_stub_eval(), *_register_args(registry, n_trials=1)])
+    assert admitted.exit_code == 0, admitted.output
+    assert len(registry.read_text().splitlines()) == 1
+
+
 def test_a_stop_after_its_bucket_filled_during_the_fit_keeps_its_reading(tmp_path, monkeypatch, _attempts_log):
     registry, ledger = tmp_path / "registry.jsonl", tmp_path / "ledger.jsonl"
     monkeypatch.setitem(budget.BUCKET_OF, "STUB", "B")

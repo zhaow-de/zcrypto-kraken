@@ -508,3 +508,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #1017 | 2026-12-21 | feat(research): iter-234 — record 35 read at Tier 6 as reading 62 | iter-234 | 00184 | T0238 |
 | #1035 | 2026-12-23 | fix(engine): iter-235 — a failed Kraken status read is asked once more | iter-235 | — | — |
 | #1039 | 2026-12-25 | fix(engine): iter-236 — an order is priced at the quote's own tick | iter-236 | — | — |
+| #1041 | 2026-12-26 | feat(research): 00185 — the perpetuals programme's substrate | — | 00185 | — |

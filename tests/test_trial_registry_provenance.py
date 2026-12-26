@@ -331,11 +331,13 @@ def _attempt_findings(
     subjects: dict,
     bucket_of: Mapping[str, str | None],
     budget: Mapping[str, int],
+    family_cap: Mapping[str, int],
     allowlist: frozenset[str],
 ) -> list[str]:
     """Checks (vii)-(xii) of docs/specs/00133-t0222-trial-attempts-design.md over the records past 48 and the readings past
-    1, the store's attempt floors, the records from trial 1 counting in (ix) and (x). An entry past the floors naming a
-    subject `subjects` lacks yields nothing here, since `_findings` refuses it."""
+    1, the store's attempt floors, the records from trial 1 counting in (ix) and (x) -- but for a family of `family_cap`,
+    whose own count in (x) takes its records past 48. An entry past the floors naming a subject `subjects` lacks yields
+    nothing here, since `_findings` refuses it."""
     records = [(f"trial-{n}", n, entry) for n, entry in sorted(trials.items())]
     ledger = [(f"reading-{n}", n, entry) for n, entry in sorted(readings.items())]
     subject_of = {label: subjects.get((entry.get("invocation") or {}).get("subject")) for label, _, entry in records + ledger}
@@ -481,6 +483,22 @@ def _attempt_findings(
                 f"{len(unlanded)} listed attempts no record or reading lands; an expansion is the owner's ruling, written "
                 "into cli/registry/budget.py by a pull request that quotes it",
             )
+    for family, cap in family_cap.items():
+        own = [entry for _, n, entry in records if n > 48 and entry["family"] == family]
+        unlanded = {
+            (listed["log"], listed["id"])
+            for _, _, entry in records
+            for listed in (entry.get("attempt") or {}).get("counted", ())
+            if listed["family"] == family and (listed["log"], listed["id"]) not in lands
+        }
+        if len(own) + len(unlanded) > cap:
+            finding(
+                f"family-{family}",
+                "x",
+                f"family {family} spends {len(own) + len(unlanded)} of its {cap} trials: {len(own)} records and "
+                f"{len(unlanded)} listed attempts no record or reading lands; a try from the reserve is the owner's ruling, "
+                "written into cli/registry/budget.py by a pull request that quotes it",
+            )
     unbucketed: dict[str, str] = {}
     for label, _, entry in records:
         if label not in skipped and entry["family"] not in bucket_of:
@@ -571,14 +589,31 @@ def test_the_legacy_incumbents_are_frozen_each_backed_by_a_subject_and_a_record_
     assert all(trial_id <= 47 and trial_id in committed for trial_id in LEGACY_INCUMBENTS), growth
 
 
+def _uncapped(bucket_of: Mapping[str, str | None], family_cap: Mapping[str, int]) -> list[str]:
+    capped = {bucket_of.get(family) for family in family_cap} - {None}
+    return sorted(family for family, bucket in bucket_of.items() if family not in family_cap and bucket in capped)
+
+
 def test_the_budgets_and_buckets_are_the_master_plans_literals():
     growth = (
         "an expansion is the owner's ruling and a new family joins with its bucket: each lands in a pull request that "
         "changes this literal and quotes the ruling"
     )
-    assert budget.BUDGET == {"A": 40, "B": 25, "C": 10, "S": 3, "R": 1}, growth
-    assert budget.BUCKET_OF == dict(A1="A", B1="B", B2="B", B3="B", B4="B", C3="C", P1=None, S1="S", R1="R"), growth
+    assert budget.BUDGET == {"A": 40, "B": 25, "C": 10, "S": 3, "R": 1, "M": 10}, growth
+    assert budget.BUCKET_OF == dict(
+        A1="A", B1="B", B2="B", B3="B", B4="B", C3="C", P1=None, S1="S", R1="R", M1="M", M2="M", M3="M"
+    ), growth
     assert {bucket for bucket in budget.BUCKET_OF.values() if bucket is not None} <= set(budget.BUDGET), growth
+    assert budget.FAMILY_CAP == {"M1": 3, "M2": 3, "M3": 1}, growth
+    assert all(budget.BUCKET_OF.get(family) is not None for family in budget.FAMILY_CAP), growth
+    assert _uncapped({"M1": "M", "M4": "M", "A1": "A"}, {"M1": 3}) == ["M4"]
+    assert _uncapped(budget.BUCKET_OF, budget.FAMILY_CAP) == [], (
+        "a family whose bucket holds a capped family joins FAMILY_CAP with its own count, in the pull request that adds it"
+    )
+    for bucket, allowed in budget.BUDGET.items():
+        caps = sum(cap for family, cap in budget.FAMILY_CAP.items() if budget.BUCKET_OF[family] == bucket)
+        assert caps <= allowed, growth
+    assert budget.BUDGET["M"] - sum(budget.FAMILY_CAP.values()) == 3, growth
 
 
 def test_the_allowlist_rows_are_ids_and_hosts_each_id_once():
@@ -798,21 +833,41 @@ def _floor_world() -> tuple[dict[int, dict], dict[int, dict]]:
 
 
 def _count_check(
-    trials=(), readings=(), *, subjects=_TABLE_SUBJECTS, bucket_of=BUCKET_OF, budget=BUDGET, allowlist=frozenset({_L})
+    trials=(),
+    readings=(),
+    *,
+    subjects=_TABLE_SUBJECTS,
+    bucket_of=BUCKET_OF,
+    budget=BUDGET,
+    family_cap={},
+    allowlist=frozenset({_L}),
 ) -> list[str]:
     committed_trials, committed_readings = _floor_world()
     committed_trials.update({trial["trial_id"]: trial for trial in trials})
     committed_readings.update({reading["reading_id"]: reading for reading in readings})
     return _attempt_findings(
-        committed_trials, committed_readings, subjects=subjects, bucket_of=bucket_of, budget=budget, allowlist=allowlist
+        committed_trials,
+        committed_readings,
+        subjects=subjects,
+        bucket_of=bucket_of,
+        budget=budget,
+        family_cap=family_cap,
+        allowlist=allowlist,
     )
 
 
 def test_every_record_past_48_holds_to_its_count_family_budget_log_and_carry_forward():
     allowlist = frozenset(parse_allowlist(ALLOWLIST_FILE.read_text(encoding="utf-8")))
-    assert (
-        _attempt_findings(_trials(), _readings(), subjects=SUBJECTS, bucket_of=BUCKET_OF, budget=BUDGET, allowlist=allowlist) == []
+    found = _attempt_findings(
+        _trials(),
+        _readings(),
+        subjects=SUBJECTS,
+        bucket_of=BUCKET_OF,
+        budget=BUDGET,
+        family_cap=budget.FAMILY_CAP,
+        allowlist=allowlist,
     )
+    assert found == []
 
 
 def test_a_clean_schema_6_trial_yields_no_finding():
@@ -958,6 +1013,21 @@ def test_an_entry_landing_past_the_floors_leaves_the_clean_row_clean(monkeypatch
             {"subjects": _WITH_FOLLOWER},
             "trial-50 (xii):",
             id="a-listed-orphan-swapped-for-another-begin",
+        ),
+        pytest.param([_trial6(49)], [], {"family_cap": {"B2": 1}}, None, id="a-family-at-its-cap"),
+        pytest.param(
+            [_trial6(49), _trial6(50, subject=_FOLLOW, n=2, attempt_id=2)],
+            [],
+            {"subjects": _WITH_FOLLOWER, "family_cap": {"B2": 1}},
+            "family-B2 (x): family B2 spends 2 of its 1 trials: 2 records and 0 listed attempts",
+            id="a-second-record-over-the-familys-cap",
+        ),
+        pytest.param(
+            [_trial6(49, subject=_FOLLOW, n=2, counted=[_listed(5)])],
+            [],
+            {"subjects": _WITH_FOLLOWER, "family_cap": {"B2": 1}},
+            "family-B2 (x): family B2 spends 2 of its 1 trials: 1 records and 1 listed attempts",
+            id="a-listed-attempt-over-the-familys-cap",
         ),
     ],
 )

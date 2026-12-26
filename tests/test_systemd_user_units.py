@@ -27,6 +27,10 @@ REGISTERED = {
     "zcrypto-data-gated-tests.service",
     "zcrypto-data-gated-tests.timer",
     "zcrypto-engine-shadow.service",
+    "zcrypto-forward-record-daily.service",
+    "zcrypto-forward-record-daily.timer",
+    "zcrypto-forward-record.service",
+    "zcrypto-forward-record.timer",
 }
 # The placeholders a header may name, with the absolute paths the render fills them with.
 KNOWN = {

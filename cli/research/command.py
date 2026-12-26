@@ -150,6 +150,24 @@ def _over_budget(bucket: str, count: attempts.Count) -> str:
     )
 
 
+def _over_cap(family: str, count: attempts.Count) -> str:
+    records = sum(1 for record in count.records if record["family"] == family)
+    orphans = sum(1 for orphan in count.orphans if orphan.family == family)
+    return (
+        f"family {family} has spent {count.required_n(family) - 1} of its {budget.FAMILY_CAP[family]} trials ({records} "
+        f"records, {orphans} attempts that never landed), so this trial would exceed it: a try from the reserve is the owner's "
+        "word, written into cli/registry/budget.py by a pull request that quotes it"
+    )
+
+
+def _declares_a_stop(subject: str, family: str) -> str:
+    return (
+        f"{subject} declares a stop, and family {family} has a cap in cli/registry/budget.py: a run that ends in a stop prints "
+        "its numbers and spends no trial, so a subject of a capped family declares no no_verdict and its rule gives a verdict "
+        "on every run"
+    )
+
+
 def _end_failed(log, attempt: int | None, failed: str) -> None:
     """Ends the run's attempt, when it began one, before an exit that prints no number. An error the log raises here ends
     the command in a traceback over the exit's own, the attempt left open for a retry of the same arguments to absorb."""
@@ -418,6 +436,8 @@ def eval_subject(
         bucket = budget.BUCKET_OF[family]
 
         def admit(lines: tuple[dict, ...]) -> None:
+            if family in budget.FAMILY_CAP and known.no_verdict is not None:
+                raise _abort(_declares_a_stop(subject, family))
             try:
                 seen = attempts.landed(_REPO_ROOT, target, ledger_target)
             except RegistryError as exc:
@@ -433,6 +453,8 @@ def eval_subject(
                 )
                 if strict.spent(bucket) + 1 > budget.BUDGET[bucket]:
                     raise _abort(_over_budget(bucket, strict))
+                if family in budget.FAMILY_CAP and strict.required_n(family) > budget.FAMILY_CAP[family]:
+                    raise _abort(_over_cap(family, strict))
 
         try:
             attempt = log.begin(
@@ -545,9 +567,11 @@ def eval_subject(
             raise _abort(
                 _short_count(lines, settled, log_id=log.log_id, known=known, family=family, hold=hold, this_run="the next run")
             )
-        # A stop spends no trial, so the budget never refuses its reading.
+        # A stop spends no trial, so neither the budget nor a family's cap refuses its reading.
         if ruled is not None and bucket is not None and count.spent(bucket) + 1 > budget.BUDGET[bucket]:
             raise _abort(_over_budget(bucket, count))
+        if ruled is not None and family in budget.FAMILY_CAP and count.required_n(family) > budget.FAMILY_CAP[family]:
+            raise _abort(_over_cap(family, count))
         if ruled is None:
             _keep_reading(ledger_target, **reading_fields, attempt={**own, "absorbs": list(count.absorbs)})
             return
