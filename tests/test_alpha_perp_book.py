@@ -6,6 +6,7 @@ import pytest
 import cli.alpha.coin_ranking as cr
 from cli.alpha import perp_book as pb
 from cli.alpha import perp_list as pl
+from cli.research.subject_core import EVALUATION_ERRORS
 from tests.perp_fixtures import flat_panel
 
 _HOUR0 = 473_352  # 2024-01-01T00:00Z
@@ -292,3 +293,177 @@ def test_the_book_agrees_with_the_records_book(monkeypatch):
         mine = result.price[row] - 5e-4 * result.traded[row] - result.crossing[row] - paid
         _eq(mine, theirs[day], 1e-9)
         _eq(result.traded[row], their_trades[day], 1e-9)
+
+
+_WEIGHTS = np.array([0.10, -0.05, -0.05])
+
+
+def _rising() -> np.ndarray:
+    """72 hours of three contracts, every value its own."""
+    return np.arange(216.0).reshape(72, 3)
+
+
+def _before(inputs: dict, at: np.ndarray) -> np.ndarray:
+    return inputs["close"][at - 1]
+
+
+def _fixed(inputs: dict, at: np.ndarray) -> np.ndarray:
+    """`_WEIGHTS` at every decision, read off the candle before it."""
+    return _WEIGHTS + 0.0 * inputs["close"][at - 1]
+
+
+def _thinned() -> pl.Panel:
+    """`flat_panel` with B at 720,000 USD a day from row 744 on: off the list from row 1440, and still trading."""
+    panel = flat_panel()
+    panel.usd[744:, 1] = 30_000.0
+    return panel
+
+
+def _net_held(result: pb.Result) -> np.ndarray:
+    """Per hour, the book's net after the row's trades: `flat_panel`'s rate is 1e-5 for every contract."""
+    return result.funding.sum(axis=1) / 1e-5
+
+
+def test_a_rule_reading_the_candle_before_decides():
+    close, at = _rising(), np.array([24, 48, 68])
+    close[47, 2] = np.nan
+    weights = pb.decide(_before, {"close": close}, at)
+    np.testing.assert_array_equal(weights, close[at - 1])
+    assert np.isnan(weights[1, 2])
+
+    live = np.ones((72, 3), dtype=bool)
+    weights = pb.decide(
+        lambda inputs, at: np.where(inputs["live"][at - 1], inputs["close"][at - 1], 0.0), {"close": close, "live": live}, at
+    )
+    np.testing.assert_array_equal(weights, close[at - 1])
+
+
+def test_decide_probes_decisions_spread_evenly_and_always_the_last():
+    blanked: list[int] = []
+
+    def counting(inputs: dict, at: np.ndarray) -> np.ndarray:
+        blanked.append(int(np.isnan(inputs["close"][:, 0]).sum()))
+        return inputs["close"][at - 1]
+
+    at = np.arange(4, 72, 4)
+    pb.decide(counting, {"close": _rising()}, at, probes=3)
+    assert blanked == [0, 68, 36, 4]
+    blanked.clear()
+    pb.decide(counting, {"close": _rising()}, at)
+    assert blanked == [0, *range(68, 0, -4)]
+    blanked.clear()
+    pb.decide(counting, {"close": _rising()}, at, probes=0)
+    assert blanked == [0, 4]
+
+
+def test_a_rule_reading_the_boundary_candle_is_caught():
+    close, at = _rising(), np.array([24, 48, 68])
+    with pytest.raises(pb.LookAhead, match="decide at row 24: contract 0"):
+        pb.decide(lambda inputs, at: inputs["close"][at], {"close": close}, at)
+    with pytest.raises(pb.LookAhead, match="decide at row 68: contract 0"):
+        pb.decide(lambda inputs, at: inputs["close"][at], {"close": close}, at, probes=1)
+
+    def second_ahead(inputs: dict, at: np.ndarray) -> np.ndarray:
+        weights = inputs["close"][at - 1].copy()
+        weights[:, 1] = inputs["close"][at, 1]
+        return weights
+
+    with pytest.raises(pb.LookAhead, match="decide at row 24: contract 1"):
+        pb.decide(second_ahead, {"close": close}, at)
+
+    live = np.ones((72, 3), dtype=bool)
+    with pytest.raises(pb.LookAhead, match="decide at row 24: contract 0"):
+        pb.decide(lambda inputs, at: np.where(inputs["live"][at], 1.0, 0.0), {"live": live}, at)
+
+
+def test_an_input_that_cannot_be_blanked_is_refused():
+    close, at = _rising(), np.array([24, 48, 68])
+    with pytest.raises(pl.Refusal, match="'count' is int64"):
+        pb.decide(_before, {"close": close, "count": np.zeros((72, 3), dtype=np.int64)}, at)
+
+
+def test_a_rule_returning_the_wrong_shape_is_refused():
+    close, at = _rising(), np.array([24, 48, 68])
+    with pytest.raises(pl.Refusal, match=r"3 rows by contracts, and this one returned \(2, 3\)"):
+        pb.decide(lambda inputs, at: inputs["close"][at[:-1] - 1], {"close": close}, at)
+    with pytest.raises(pl.Refusal, match=r"3 rows by contracts, and this one returned \(3,\)"):
+        pb.decide(lambda inputs, at: inputs["close"][at - 1, 0], {"close": close}, at)
+
+
+def test_a_refusal_ends_the_attempt():
+    assert issubclass(pl.Refusal, EVALUATION_ERRORS)
+    assert issubclass(pl.Refusal, ValueError)
+    assert issubclass(pb.LookAhead, EVALUATION_ERRORS)
+
+
+def test_an_input_on_another_clock_is_refused():
+    close, at = _rising(), np.array([24, 48, 68])
+    with pytest.raises(pl.Refusal, match="'close': 72, 'daily': 3"):
+        pb.decide(_before, {"close": close, "daily": np.zeros((3, 3))}, at)
+    with pytest.raises(pl.Refusal, match="the last decision's row 68, and these are not: {'close': 68}"):
+        pb.decide(_before, {"close": close[:68]}, at)
+    np.testing.assert_array_equal(pb.decide(_before, {"close": close[:69]}, at), close[at - 1])
+
+
+def test_a_contract_off_the_list_is_closed():
+    panel = _thinned()
+    panel.closed[2] = 1992
+    at = np.array([748, 1444, 2188])
+    assert pl.listed(panel, at).tolist() == [[True, True, True], [True, False, True], [True, False, False]]
+    assert pb.may_trade(panel, at).tolist() == [[True, True, True], [True, True, True], [True, True, False]]
+    result = pb.simulate(panel, _fixed, {"close": panel.trade_close}, at)
+    _eq(result.traded[748], [0.10, 0.05, 0.05])
+    _eq(result.traded[1444], [0.05, 0.05, 0.0])
+    _eq(result.funding[1443], [1e-6, -5e-7, -5e-7])
+    assert not result.funding[1444:, 1].any()
+    _eq(result.traded[1992, 2], 0.05)
+    _eq(result.crossing[1992, 2], 0.0002)
+    _eq(result.funding[1991, 2], -5e-7)
+    assert not result.funding[1992:, 2].any()
+    _eq(result.traded[2188], [0.05, 0.0, 0.0])
+    _eq(result.traded[-1], [0.0, 0.0, 0.0])
+    net = _net_held(result)
+    _eq(net[at], [0.0, 0.0, 0.0])
+    _eq(net[1992:2188], np.full(196, 0.05))
+
+    panel = _thinned()
+    panel.cost[[1443, 2187], 1] = 40.01
+    at = np.array([748, 1444, 1448, 2188])
+    assert pb.may_trade(panel, at)[:, 1].tolist() == [True, False, True, False]
+    result = pb.simulate(panel, _fixed, {"close": panel.trade_close}, at)
+    _eq(result.traded[748], [0.10, 0.05, 0.05])
+    _eq(result.traded[1444], [0.0, 0.0, 0.0])
+    _eq(result.traded[1448], [0.05, 0.05, 0.0])
+    _eq(result.funding[1447], [1e-6, -5e-7, -5e-7])
+    assert not result.funding[1448:, 1].any()
+    _eq(result.traded[2188], [0.0, 0.0, 0.0])
+    _eq(result.traded[-1], [0.05, 0.0, 0.05])
+    _eq(_net_held(result), np.zeros(2880))
+
+
+def test_a_trade_is_charged_the_cost_of_a_10_000_usd_order():
+    panel, at = flat_panel(), np.array([748])
+    assert panel.cost[748].tolist() == [5.0] * 3 and panel.cost10[748].tolist() == [10.0] * 3
+    result = pb.simulate(panel, _fixed, {"close": panel.trade_close}, at)
+    _eq(result.traded[748], [0.10, 0.05, 0.05])
+    _eq(result.crossing[748], [0.0001, 0.00005, 0.00005])
+
+    panel.cost10[748, 0] = np.nan
+    result = pb.simulate(panel, _fixed, {"close": panel.trade_close}, at)
+    _eq(result.traded[748], [0.10, 0.05, 0.05])
+    _eq(result.crossing[748], [0.0004, 0.00005, 0.00005])
+
+
+def test_what_the_panel_does_not_hold_is_refused():
+    panel = flat_panel()
+    with pytest.raises(pl.Refusal, match="the panel's 2880 hours, and these do not: {'close': 2879}"):
+        pb.simulate(panel, _fixed, {"close": panel.trade_close[:-1]}, np.array([748]))
+
+    def unread(inputs: dict, at: np.ndarray) -> np.ndarray:
+        return np.tile(_WEIGHTS, (len(at), 1))
+
+    for row in (-4, 2880, 2904):
+        with pytest.raises(pl.Refusal, match=f"the panel's 2880 hours, and row {row} is not"):
+            pb.simulate(panel, unread, {}, np.array([748, row]))
+    with pytest.raises(pl.Refusal, match="the panel's 2880 hours, and row -4 is not"):
+        pb.simulate(panel, _fixed, {"close": panel.trade_close}, np.array([-4, 748]))

@@ -6,15 +6,23 @@ a constant book; a cost is bp a side; a funding rate is a share of the position 
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from typing import NamedTuple
 
 import numpy as np
 
 from cli.alpha.coin_ranking import carried
-from cli.alpha.perp_list import Panel, Refusal
+from cli.alpha.errors import AlphaError
+from cli.alpha.perp_list import Panel, Refusal, listed, position_caps
 
 FEE, NO_TRADE_BP, GROSS, BOUNDARY_HOURS = 5e-4, 40.0, 2.0, 4
 QUIET_HOURS = 24
+
+Rule = Callable[[Mapping[str, np.ndarray], np.ndarray], np.ndarray]
+
+
+class LookAhead(AlphaError):
+    """A rule's weights at a decision change when every row at or after the decision's is blanked."""
 
 
 class Result(NamedTuple):
@@ -134,6 +142,77 @@ def run(
         held = wanted
         paid[h] = held * rate[h]
     return Result(earned, paid, traded, crossing)
+
+
+def _blanked(array: np.ndarray, row: int) -> np.ndarray:
+    copy = array.copy()
+    copy[np.arange(len(copy)) >= row] = np.nan if copy.dtype.kind == "f" else False
+    return copy
+
+
+def _asked(rule: Rule, inputs: Mapping[str, np.ndarray], at: np.ndarray) -> np.ndarray:
+    weights = np.asarray(rule(inputs, at))
+    if weights.ndim != 2 or len(weights) != len(at):
+        raise Refusal(
+            f"a rule returns a row of weights a decision, {len(at)} rows by contracts, and this one returned {weights.shape}"
+        )
+    return weights
+
+
+def decide(rule: Rule, inputs: Mapping[str, np.ndarray], at: np.ndarray, *, probes: int = 24) -> np.ndarray:
+    """The rule's weights per decision row of `at` and contract, once the rule is shown to read no row at or after a
+    decision's. `inputs` are hourly arrays of floats or of booleans, one row an hour, which the rule takes with `at`.
+
+    The rule runs once on the arrays whole. Then, for up to `probes` decisions spread evenly, the last always one of them,
+    it runs on a copy in which every row at or after the decision's is NaN, False in a boolean array, and that decision's
+    weights must come out the same, NaN equal to NaN."""
+    for name, array in inputs.items():
+        if array.dtype.kind not in "fb":
+            raise Refusal(f"an input is blanked with NaN, or with False where it is boolean, and {name!r} is {array.dtype}")
+    last = int(at.max()) if len(at) else -1
+    lengths = {name: len(array) for name, array in inputs.items()}
+    if len(set(lengths.values())) > 1 or any(rows <= last for rows in lengths.values()):
+        raise Refusal(
+            f"every input is hourly, as long as the others and longer than the last decision's row {last}, and these are not: {lengths}"
+        )
+    whole = _asked(rule, inputs, at)
+    for index in np.unique(np.linspace(len(at) - 1, 0, min(max(probes, 1), len(at))).round().astype(int)):
+        row = int(at[index])
+        probe = _asked(rule, {name: _blanked(array, row) for name, array in inputs.items()}, at)
+        differs = (probe[index] != whole[index]) & ~(np.isnan(probe[index]) & np.isnan(whole[index]))
+        if differs.any():
+            contract = int(np.argmax(differs))
+            raise LookAhead(
+                f"the rule reads row {row} or a later one to decide at row {row}: contract {contract}'s weight is "
+                f"{whole[index, contract]} on the arrays whole and {probe[index, contract]} with every row from {row} on blanked"
+            )
+    return whole
+
+
+def simulate(panel: Panel, rule: Rule, inputs: Mapping[str, np.ndarray], at: np.ndarray, *, probes: int = 24) -> Result:
+    """The one entry a try uses, so that every try is read on the same book: `run` over `panel` of the weights `decide`
+    returns, left as the rule gave them, charged the cost of a 10,000 USD order. `inputs` are as long as the panel's arrays.
+
+    A contract off its month's list has a cap of 0, its target left standing: `sized` cuts it to nothing and scales the other
+    side down with it, and it is closed at the first decision off the list at which it may trade."""
+    hours = len(panel.usd)
+    wrong = {name: len(array) for name, array in inputs.items() if len(array) != hours}
+    if wrong:
+        raise Refusal(f"an input holds a row for each of the panel's {hours} hours, and these do not: {wrong}")
+    outside = at[(at < 0) | (at >= hours)]
+    if len(outside):
+        raise Refusal(f"a decision's row is one of the panel's {hours} hours, and row {outside[0]} is not")
+    return run(
+        decide(rule, inputs, at, probes=probes),
+        at,
+        hour0=panel.hour0,
+        price=fills(panel),
+        cost=panel.cost10,
+        funding=panel.funding,
+        allowed=may_trade(panel, at),
+        cap=np.where(listed(panel, at), position_caps(panel, at), 0.0),
+        gone=panel.closed,
+    )
 
 
 def net(result: Result, *, fee: float, stress: float = 1.0) -> np.ndarray:
