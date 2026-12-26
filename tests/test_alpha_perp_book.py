@@ -154,6 +154,28 @@ def test_decision_rows_that_are_no_array_of_integers_are_refused(at, kind):
 
 
 @pytest.mark.parametrize(
+    ("at", "words"),
+    [
+        (np.array([744.0, 768.0]), "an array of integers, and at is float64"),
+        ([744, 768], "an array of integers, and at is list"),
+        (np.array([[744, 768]]), "one row of integers, and at has the shape (1, 2)"),
+    ],
+)
+def test_each_entry_that_takes_decision_rows_refuses_what_run_refuses(at, words):
+    panel = flat_panel()
+    inputs = {"close": panel.trade_close}
+    entries = {
+        "may_trade": lambda: pb.may_trade(panel, at),
+        "decide": lambda: pb.decide(_before, inputs, at),
+        "simulate": lambda: pb.simulate(panel, _before, inputs, at),
+    }
+    for entry, enter in entries.items():
+        with pytest.raises(pl.Refusal) as refused:
+            enter()
+        assert str(refused.value) == f"the decisions' rows are {words}", entry
+
+
+@pytest.mark.parametrize(
     ("row", "contract"),
     [(24, 0), (24, 2), (10, 2), (48, 0)],
     ids=["a trade's", "of a contract the decision may not trade", "between two decisions", "the last row's"],

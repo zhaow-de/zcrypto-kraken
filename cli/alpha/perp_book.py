@@ -40,10 +40,22 @@ def fills(panel: Panel) -> np.ndarray:
     return carried(np.where(np.isfinite(panel.trade_open), panel.trade_open, panel.mark_open))
 
 
+def _refuse_unless_integers(at: np.ndarray) -> None:
+    if not isinstance(at, np.ndarray) or at.dtype.kind not in "iu":
+        raise Refusal(f"the decisions' rows are an array of integers, and at is {getattr(at, 'dtype', type(at).__name__)}")
+
+
+def _refuse_unless_rows(at: np.ndarray) -> None:
+    _refuse_unless_integers(at)
+    if at.ndim != 1:
+        raise Refusal(f"the decisions' rows are one row of integers, and at has the shape {at.shape}")
+
+
 def may_trade(panel: Panel, at: np.ndarray) -> np.ndarray:
     """Per decision row of `at` and contract, whether the decision may trade it: not closed, a trade candle in the
     `QUIET_HOURS` before, and the cost of a 1,000 USD order recorded in the hour before at `NO_TRADE_BP` or less. False for
     every contract where fewer than `QUIET_HOURS` rows lie behind the decision."""
+    _refuse_unless_rows(at)
     hours = len(panel.usd)
     outside = at[at >= hours]
     if len(outside):
@@ -73,8 +85,7 @@ def sized(target: np.ndarray, cap: np.ndarray) -> np.ndarray:
 
 
 def _refuse_unless_runnable(at: np.ndarray, hour0: int, price: np.ndarray, **others: np.ndarray) -> None:
-    if not isinstance(at, np.ndarray) or at.dtype.kind not in "iu":
-        raise Refusal(f"the decisions' rows are an array of integers, and at is {getattr(at, 'dtype', type(at).__name__)}")
+    _refuse_unless_integers(at)
     if price.ndim != 2 or at.ndim != 1:
         raise Refusal(f"the shapes disagree: price {price.shape} is not hours by contracts, or at {at.shape} not a row a decision")
     hours, contracts = price.shape
@@ -182,6 +193,7 @@ def decide(rule: Rule, inputs: Mapping[str, np.ndarray], at: np.ndarray, *, prob
     The rule runs once on the arrays whole. Then, for up to `probes` decisions spread evenly, the last always one of them,
     it runs on a copy in which every row at or after the decision's is NaN, False in a boolean array, and that decision's
     weights must come out the same, NaN equal to NaN."""
+    _refuse_unless_rows(at)
     for name, array in inputs.items():
         if array.dtype.kind not in "fb":
             raise Refusal(f"an input is blanked with NaN, or with False where it is boolean, and {name!r} is {array.dtype}")
@@ -216,6 +228,7 @@ def simulate(panel: Panel, rule: Rule, inputs: Mapping[str, np.ndarray], at: np.
 
     A contract off its month's list has a cap of 0, its target left standing: `sized` cuts it to nothing and scales the other
     side down with it, and it is closed at the first decision off the list at which it may trade."""
+    _refuse_unless_rows(at)
     hours = len(panel.usd)
     wrong = {name: len(array) for name, array in inputs.items() if len(array) != hours}
     if wrong:
