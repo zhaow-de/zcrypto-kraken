@@ -212,13 +212,16 @@ class _Tick:
         self._refusals: dict[tuple[str, int], set[str]] = {}
 
     def get(self, url: str) -> bytes:
-        """One request, counted where the venue answered it, with a body or with a refusal."""
+        """One request, counted where the venue answered it, with a body or with a refusal. A network fault the getter
+        lets through is raised as a `DerivativesError`, the failure of this request alone."""
         self._asked = True
         try:
             body = self._get(url)
         except Refused:
             self.answers += 1
             raise
+        except (OSError, http.client.HTTPException) as exc:
+            raise DerivativesError(f"{type(exc).__name__}: {exc}") from exc
         self.answers += 1
         return body
 
@@ -251,9 +254,6 @@ class _Tick:
             return exc
         except DerivativesError as exc:
             self.fail(what, name, str(exc))
-            return None
-        except (OSError, http.client.HTTPException) as exc:
-            self.fail(what, name, f"{type(exc).__name__}: {exc}")
             return None
 
     def write(self, name: str, data: bytes) -> None:

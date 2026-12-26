@@ -754,6 +754,22 @@ def test_the_daily_part_asks_every_perpetual_name_it_is_given(tmp_path: Path) ->
     assert done["refused"] == {}
 
 
+@pytest.mark.parametrize("kind", ["trade", "mark"])
+def test_a_fault_on_a_candle_request_costs_that_series_and_not_the_daily_tick(tmp_path: Path, kind: str) -> None:
+    fault = ConnectionResetError(104, "Connection reset by peer")
+    answers = _lists((_A, _B))
+    for name in (_A, _B):
+        answers |= _name(name, _FIRST, _NOW)
+    [url] = [url for url in answers if f"/{kind}/{_A}/" in url]
+
+    done = _record(tmp_path, _Venue(answers | {url: fault}), "daily", _NOW, panel_names=[_A, _B])
+
+    failed = [{"what": f"candles-{kind}", "name": _A, "reason": f"{type(fault).__name__}: {fault}"}]
+    assert _index(done["tick"])["failed"] == failed
+    assert [line["name"] for line in _lines(done["tick"], f"candles-{kind}")] == [_B]
+    assert list((tmp_path / "staging").iterdir()) == []
+
+
 @pytest.mark.parametrize(
     ("newest", "since", "start"),
     [
