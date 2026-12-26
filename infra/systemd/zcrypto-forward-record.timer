@@ -1,0 +1,15 @@
+# The timer half of zcrypto-forward-record.service -- the placeholders, the prerequisites and the
+# install steps are in that file's header; this file has nothing to fill in. Hourly at minute 27.
+# Persistent=true fires a run the workstation slept through as soon as it is up again: once,
+# whatever the count of hours missed, and an order book of a missed hour is not asked again.
+
+[Unit]
+Description=zcrypto forward recorder: the hourly trigger
+
+[Timer]
+OnCalendar=*-*-* *:27:00 UTC
+Persistent=true
+Unit=zcrypto-forward-record.service
+
+[Install]
+WantedBy=timers.target

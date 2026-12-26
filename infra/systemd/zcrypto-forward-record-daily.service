@@ -1,0 +1,43 @@
+# zcrypto forward recorder, the daily part -- a systemd USER unit template. It records what Kraken's
+# services answer again on a later day: the futures instrument list, the spot pairs, the candle
+# service's two market lists and, for every perpetual name, its hourly candles, recorded cost and
+# funding, one tick of the set kraken-futures-forward under the data root of the checkout it runs
+# in. A UTC day is taken once: the timer fires twice a day, and the second run finds the day taken
+# and asks nothing, or takes it where the first failed. The unit has no push of its own, since the
+# next hourly run's push (zcrypto-forward-record.service) sends its files. The timer beside this
+# file is what gets enabled; the service carries no [Install] section. `--no-sync` keeps a tick
+# from waiting on, or changing, the environment.
+#
+# Placeholders: <repo>, <uv> and <path> are filled into a COPY by the install below -- this tracked
+# file keeps them, and tests/test_systemd_user_units.py reads it with them in place --
+#   <repo> = the MAIN zcrypto-kraken checkout, the one whose data/ holds the sets
+#   <uv>   = the uv binary (`command -v uv`)
+#   <path> = your login PATH
+#
+# Prerequisites. Lingering, as zcrypto-data-gated-tests.service's header sets it up. And the timers
+# are enabled only after kraken-futures-forward is an authored set of the checkout
+# (`[zcrypto.data].authored_sets` in zcrypto.toml), so that the hourly unit's push sends what this
+# one records.
+#
+# Install, from the main checkout's root -- the render fills the placeholders into the copy under
+# ~/.config/systemd/user/, never into this file; the timer has none and is copied as it is. Each
+# `systemctl --user` and `journalctl --user` line carries XDG_RUNTIME_DIR, without which a shell
+# that is no login session cannot reach the user manager:
+#   mkdir -p ~/.config/systemd/user
+#   sed "s|<repo>|$PWD|; s|<uv>|$(command -v uv)|; s|<path>|$PATH|" infra/systemd/zcrypto-forward-record-daily.service > ~/.config/systemd/user/zcrypto-forward-record-daily.service
+#   cp infra/systemd/zcrypto-forward-record-daily.timer ~/.config/systemd/user/
+#   XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user daemon-reload
+#   XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user show -p Environment zcrypto-forward-record-daily.service   # read it back: a PATH carrying & or | renders wrong through sed
+#   XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user enable --now zcrypto-forward-record-daily.timer
+#   XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user list-timers zcrypto-forward-record-daily.timer   # confirm: NEXT is 00:40 or 12:40 UTC
+#   XDG_RUNTIME_DIR=/run/user/$(id -u) journalctl --user -u zcrypto-forward-record-daily.service -n 20   # a tick's last line is `forward-record: part=daily ...`
+
+[Unit]
+Description=zcrypto forward recorder: the daily tick
+
+[Service]
+Type=oneshot
+WorkingDirectory=<repo>
+Environment=PATH=<path>
+TimeoutStartSec=3h
+ExecStart=<uv> run --no-sync zcrypto derivatives forward-record --daily

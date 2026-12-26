@@ -1,0 +1,51 @@
+# zcrypto forward recorder, the hourly part -- a systemd USER unit template. Once an hour it records
+# what Kraken's futures services will not answer again: the instrument list and the order-book cost
+# of every perpetual on it, one tick of the set kraken-futures-forward under the data root of the
+# checkout it runs in. It then pushes the set, which sends the daily part's files as well. The timer
+# beside this file is what gets enabled; the service carries no [Install] section, so it cannot be
+# enabled to run at login by mistake. `--no-sync` keeps a tick from waiting on, or changing, the
+# environment.
+#
+# Placeholders: <repo>, <uv> and <path> are filled into a COPY by the install below -- this tracked
+# file keeps them, and tests/test_systemd_user_units.py reads it with them in place --
+#   <repo> = the MAIN zcrypto-kraken checkout, the one whose data/ holds the sets
+#   <uv>   = the uv binary (`command -v uv`)
+#   <path> = your login PATH
+#
+# The push. `zcrypto data push` refuses while any authored set of the checkout holds `.push-held`:
+# the unit then ends failed with its tick published, and the next tick's push sends what waited.
+#
+# The timeout. TimeoutStartSec=3300 stands above the recorder's own limit for an hourly tick, the
+# 2400 s of `limit_s` in cli/derivatives/forward_recorder.py, by 900 s: more than the 205 s of four
+# tries at the getter's 30 s socket timeout with its waits of 5, 20 and 60 s between them, so a
+# slow tick publishes what it has before the unit stops it. An answer that arrives slower than that
+# is bounded by the unit alone. Whether systemd counts the push's time against the same timeout was
+# not measured.
+#
+# Prerequisites. Lingering, as zcrypto-data-gated-tests.service's header sets it up. And the timers
+# are enabled only after kraken-futures-forward is an authored set of the checkout
+# (`[zcrypto.data].authored_sets` in zcrypto.toml): the push refuses a set that is not one.
+#
+# Install, from the main checkout's root -- the render fills the placeholders into the copy under
+# ~/.config/systemd/user/, never into this file; the timer has none and is copied as it is. Each
+# `systemctl --user` and `journalctl --user` line carries XDG_RUNTIME_DIR, without which a shell
+# that is no login session cannot reach the user manager:
+#   mkdir -p ~/.config/systemd/user
+#   sed "s|<repo>|$PWD|; s|<uv>|$(command -v uv)|; s|<path>|$PATH|" infra/systemd/zcrypto-forward-record.service > ~/.config/systemd/user/zcrypto-forward-record.service
+#   cp infra/systemd/zcrypto-forward-record.timer ~/.config/systemd/user/
+#   XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user daemon-reload
+#   XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user show -p Environment zcrypto-forward-record.service   # read it back: a PATH carrying & or | renders wrong through sed
+#   XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user enable --now zcrypto-forward-record.timer
+#   XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user list-timers zcrypto-forward-record.timer   # confirm: NEXT is minute 27
+#   XDG_RUNTIME_DIR=/run/user/$(id -u) journalctl --user -u zcrypto-forward-record.service -n 20   # a tick's last line is `forward-record: part=hourly tick=...`
+
+[Unit]
+Description=zcrypto forward recorder: the hourly tick, then the set's push
+
+[Service]
+Type=oneshot
+WorkingDirectory=<repo>
+Environment=PATH=<path>
+TimeoutStartSec=3300
+ExecStart=<uv> run --no-sync zcrypto derivatives forward-record
+ExecStart=<uv> run --no-sync zcrypto data push --set kraken-futures-forward
