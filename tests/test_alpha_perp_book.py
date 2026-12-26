@@ -398,6 +398,19 @@ def test_a_rule_returning_the_wrong_shape_is_refused():
         pb.decide(lambda inputs, at: inputs["close"][at - 1, 0], {"close": close}, at)
 
 
+@pytest.mark.parametrize("columns", [2, 1])
+def test_a_rule_answering_the_blanked_run_in_another_shape_is_refused(columns):
+    close, at = _rising(), np.array([24, 48, 68])
+
+    def narrower_when_blanked(inputs: dict, at: np.ndarray) -> np.ndarray:
+        weights = inputs["close"][at - 1]
+        return weights[:, :columns] if np.isnan(inputs["close"][-1]).all() else weights
+
+    shapes = rf"\(3, 3\) on the arrays whole and \(3, {columns}\) with every row from 24 on blanked"
+    with pytest.raises(pl.Refusal, match=shapes):
+        pb.decide(narrower_when_blanked, {"close": close}, at)
+
+
 def test_a_refusal_ends_the_attempt():
     assert issubclass(pl.Refusal, EVALUATION_ERRORS)
     assert issubclass(pl.Refusal, ValueError)

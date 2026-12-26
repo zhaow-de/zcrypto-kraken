@@ -175,6 +175,11 @@ def decide(rule: Rule, inputs: Mapping[str, np.ndarray], at: np.ndarray, *, prob
     for index in np.unique(np.linspace(len(at) - 1, 0, min(max(probes, 1), len(at))).round().astype(int)):
         row = int(at[index])
         probe = _asked(rule, {name: _blanked(array, row) for name, array in inputs.items()}, at)
+        if probe.shape != whole.shape:
+            raise Refusal(
+                f"a rule returns weights of one shape, and this one returned {whole.shape} on the arrays whole and "
+                f"{probe.shape} with every row from {row} on blanked"
+            )
         differs = (probe[index] != whole[index]) & ~(np.isnan(probe[index]) & np.isnan(whole[index]))
         if differs.any():
             contract = int(np.argmax(differs))
