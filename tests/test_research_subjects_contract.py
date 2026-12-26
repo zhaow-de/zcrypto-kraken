@@ -107,6 +107,7 @@ from tests.research_fixtures import (
     _rolling_set,
     _rows,
     _stub_dataset,
+    _stub_subject,
     _write_series,
     runner,
 )
@@ -143,13 +144,25 @@ def test_every_subject_declares_a_tracked_spec_its_keys_seeds_rule_and_incumbent
     )
     assert tracked.returncode == 0, f"{name} declares the spec {subject.spec!r}, which git does not track: {tracked.stderr}"
     assert subject.metric_keys
-    assert (subject.verdict is None) == (subject.no_verdict is None)
+    assert (subject.no_verdict is None) == (subject.verdict is None or subject.family in budget.FAMILY_CAP)
     assert subject.incumbent is None or subject.incumbent in subjects.SUBJECTS
     assert type(subject.seeds) is tuple and all(type(seed) is int for seed in subject.seeds)
     if subject.verdict is None:
         assert subject.family is None and subject.n_trials is None
     else:
         assert subject.family in budget.BUCKET_OF and type(subject.n_trials) is int and subject.n_trials >= 1
+
+
+def test_a_capped_familys_subject_declares_no_stop(monkeypatch):
+    monkeypatch.setitem(budget.BUCKET_OF, "STUB", "B")
+    monkeypatch.setitem(budget.FAMILY_CAP, "STUB", 1)
+    _stub_subject(monkeypatch, no_verdict=None)
+    test_every_subject_declares_a_tracked_spec_its_keys_seeds_rule_and_incumbent("stub")
+
+    _stub_subject(monkeypatch)
+
+    with pytest.raises(AssertionError, match=r"\"the stub's stop\" is None\) == "):
+        test_every_subject_declares_a_tracked_spec_its_keys_seeds_rule_and_incumbent("stub")
 
 
 def test_each_subject_declares_the_metric_keys_its_build_returns():
