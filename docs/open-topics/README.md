@@ -6,6 +6,7 @@ Topics worth follow-up are parked here, one file per topic; the file mechanics a
 
 - [T0221 — engine-procedures.md without the one-time rungs](T0221-engine-procedures-without-the-rungs.md) — ripe when: a milestone: rung 3's go/no-go decided, `engine-rung-3` step 9; check: `grep -c -E "^\[[^]]+\] Rung 3.s go/no-go" docs/research/14.phase6-decisions.md` prints at least 1
 - [T0236 — Record the perpetuals tax probe's result and its transfer reading](T0236-record-the-perpetuals-tax-probes-result-and-its-transfer-reading.md) — ripe when: a date: 2026-12-31, by which every row of spec 00182's probe has landed (its D6, by 2026-12-31T12:00Z) and the owner's step-10 report on the derivatives log is due — check: date -u +%F reads 2026-12-31 or later
+- [T0239 — Hold a family's one read and a try's two-arm rule at project 2's first spec](T0239-hold-a-familys-one-read-and-a-trys-two-arm-rule-at-project-2s-first-spec.md) — ripe when: a milestone: the first spec that specifies a try of bucket M is being written, project 2 of spec 00185 — check: `grep -l -E "\bM[123]\b" docs/specs/*.md` prints a spec above serial 00185 that specifies a try; the funding read's own spec names `M1` and is a read, not a try, so it does not count
 
 ## Partially done
 
