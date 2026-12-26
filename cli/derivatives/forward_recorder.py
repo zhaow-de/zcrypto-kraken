@@ -1,10 +1,10 @@
 """The forward recording's one writer (docs/specs/00185-perps-programme-design.md D5, the operating model): what Kraken's
 futures services answer from 2026-04-01 on, kept tick by tick under the set `SET`, each tick a directory written once.
 
-It has two parts, each with its own lock, staged directory and chain of `index.json` files. The hourly part keeps what
-cannot be asked again, the instrument list and each perpetual's order-book cost; the daily part keeps what can: the
-spot pairs, the candle service's two market lists and, for each perpetual name, its candles, recorded cost and
-funding. `health` reads the indexes alone."""
+It has two parts, each with its own lock in the set's root, staged directory and chain of `index.json` files. The
+hourly part keeps what cannot be asked again, the instrument list and each perpetual's order-book cost; the daily part
+keeps what can: the spot pairs, the candle service's two market lists and, for each perpetual name, its candles,
+recorded cost and funding. `health` reads the indexes alone."""
 
 from __future__ import annotations
 
@@ -479,8 +479,9 @@ def record(
 ) -> dict:
     """Record one tick of `part` at `now`, a UTC time, and publish it by one rename to
     `data_root/SET/<day>/<part>-<HHMMSS>Z/`, its files read-only and its `index.json` written last, naming the sha256
-    of the part's tick before it. `staging` is where the tick is assembled, on the set's device, and holds the part's
-    lock; a directory a killed run left there is named in `left` and never removed.
+    of the part's tick before it. `staging` is where the tick is assembled, on the set's device; a directory a killed
+    run left there is named in `left` and never removed. The part's lock is `.<part>.lock` in the set's root, so a data
+    root has one writer of a part whatever `staging` a run is given, and the two parts never exclude each other.
 
     Past `limit_s` seconds by `clock` the hourly part asks no further book, so that the tick is published with the rows
     it has. The daily part takes a UTC day once: without `since`, on a day that holds a daily tick, it asks nothing and
@@ -497,7 +498,7 @@ def record(
     root.mkdir(parents=True, exist_ok=True)
     if os.stat(staging).st_dev != os.stat(root).st_dev:
         raise DerivativesError(f"{staging} and {root} are on different devices, and a tick is published by one rename")
-    held = staging / f"{part}.lock"
+    held = root / f".{part}.lock"
     lock = os.open(held, os.O_RDWR | os.O_CREAT, 0o644)
     try:
         try:

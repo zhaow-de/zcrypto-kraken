@@ -262,8 +262,8 @@ def test_an_hourly_tick_is_its_two_files_and_an_index(tmp_path: Path) -> None:
         "rows": [{"contract": _A, **fr.book_cost(_book(_BIDS, _ASKS))}, {"contract": _B, **fr.book_cost(thin)}],
         "refused": [],
     }
-    assert (_root(tmp_path) / ".producing").exists()
-    assert [path.name for path in (tmp_path / "staging").iterdir()] == ["hourly.lock"]
+    assert sorted(path.name for path in _root(tmp_path).iterdir()) == [".hourly.lock", ".producing", "2026-06-10"]
+    assert list((tmp_path / "staging").iterdir()) == []
 
 
 def test_book_cost_walks_each_side_from_its_best_level() -> None:
@@ -629,19 +629,56 @@ def test_a_daily_part_that_raises_leaves_the_hourly_chain_whole(tmp_path: Path) 
 
 
 def test_a_part_runs_under_its_own_lock(tmp_path: Path) -> None:
-    staging = tmp_path / "staging"
-    staging.mkdir()
-    held = os.open(staging / "daily.lock", os.O_RDWR | os.O_CREAT, 0o644)
+    _root(tmp_path).mkdir(parents=True)
+    lock = _root(tmp_path) / ".daily.lock"
+    held = os.open(lock, os.O_RDWR | os.O_CREAT, 0o644)
     try:
         fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
         assert _record(tmp_path, _Venue(_books(_A, _B)), "hourly", _HOUR)["tick"].is_dir()
         venue = _Venue(_whole(_NOW))
-        with pytest.raises(DerivativesError, match=r"the lock \S+/daily\.lock is held"):
+        with pytest.raises(DerivativesError, match=rf"^the lock {re.escape(str(lock))} is held: another run of the daily part"):
             _record(tmp_path, venue, "daily", _NOW)
         assert venue.asked == []
     finally:
         os.close(held)
     assert _record(tmp_path, _Venue(_whole(_NOW)), "daily", _NOW)["tick"].is_dir()
+
+
+@pytest.mark.parametrize("staging", ["staging", "elsewhere"], ids=["from the same staging", "from another staging"])
+def test_a_data_root_has_one_writer_of_a_part(tmp_path: Path, staging: str) -> None:
+    second = _Venue(_books(_A, _B))
+    raised: list[str] = []
+
+    def in_flight() -> bytes:
+        try:
+            later = _HOUR + timedelta(seconds=5)
+            fr.record(tmp_path / "data", tmp_path / staging, part="hourly", now=later, get=second, sleep=lambda seconds: None)
+        except DerivativesError as exc:
+            raised.append(str(exc))
+        return _instruments(_A, _B)
+
+    first = _record(tmp_path, _Venue(_books(_A, _B) | {_INSTRUMENTS: in_flight}), "hourly", _HOUR)
+
+    lock = _root(tmp_path) / ".hourly.lock"
+    assert raised == [f"the lock {lock} is held: another run of the hourly part is recording"]
+    assert second.asked == []
+    assert list(_root(tmp_path).glob("*/hourly-*")) == [first["tick"]]
+    assert not any((tmp_path / staging).glob("hourly-*"))
+
+
+def test_a_daily_run_in_flight_does_not_refuse_an_hourly_one(tmp_path: Path) -> None:
+    hourly: list[dict] = []
+
+    def in_flight() -> bytes:
+        hourly.append(_record(tmp_path, _Venue(_books(_A, _B)), "hourly", _HOUR))
+        return _instruments(_A, _B)
+
+    daily = _record(tmp_path, _Venue(_whole(_NOW) | {_INSTRUMENTS: in_flight}), "daily", _NOW)
+
+    assert hourly[0]["tick"].is_dir() and daily["tick"].is_dir()
+    assert (hourly[0]["failed"], daily["failed"]) == ([], [])
+    marks = sorted(path.name for path in _root(tmp_path).iterdir() if path.is_file())
+    assert marks == [".daily.lock", ".hourly.lock", ".producing"]
 
 
 def test_a_part_the_recorder_does_not_have_is_refused(tmp_path: Path) -> None:
@@ -811,7 +848,7 @@ def test_a_tick_never_overwrites_one(tmp_path: Path) -> None:
 
     assert {path.name: path.read_bytes() for path in tick.iterdir()} == first
     assert venue.asked == []
-    assert [path.name for path in (tmp_path / "staging").iterdir()] == ["hourly.lock"]
+    assert list((tmp_path / "staging").iterdir()) == []
 
 
 def test_a_staged_directory_of_the_ticks_second_is_refused(tmp_path: Path) -> None:

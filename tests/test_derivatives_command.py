@@ -473,8 +473,8 @@ def test_a_since_that_is_no_day_is_a_usage_error(venue: _Venue, recorder) -> Non
 
 
 def test_a_held_lock_is_refused(tmp_path: Path, venue: _Venue, recorder) -> None:
-    (tmp_path / "staging").mkdir()
-    held = tmp_path / "staging" / "hourly.lock"
+    recorder.root.mkdir(parents=True)
+    held = recorder.root / ".hourly.lock"
     lock = os.open(held, os.O_RDWR | os.O_CREAT, 0o644)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -503,9 +503,11 @@ def test_a_tick_whose_second_is_published_is_refused(venue: _Venue, recorder) ->
 def test_staging_is_under_the_checkout_by_default(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, venue: _Venue, recorder) -> None:
     assert command.STAGING == Path(__file__).resolve().parents[1] / ".local" / "forward-record"
     monkeypatch.setattr(command, "STAGING", tmp_path / "elsewhere")
+    (tmp_path / "elsewhere" / "hourly-20260609T092705Z").mkdir(parents=True)
     venue.listed = (_A,)
 
     result = _derivatives("forward-record", "--data-root", tmp_path / "data")
 
     assert result.exit_code == 0, result.output
-    assert [path.name for path in (tmp_path / "elsewhere").iterdir()] == ["hourly.lock"]
+    assert _lines(result)[-1].endswith("answers=2 failed=0 refused=0 left=1")
+    assert [path.name for path in (tmp_path / "elsewhere").iterdir()] == ["hourly-20260609T092705Z"]
