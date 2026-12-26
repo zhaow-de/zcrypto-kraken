@@ -159,7 +159,7 @@ def _kept(start: datetime | None) -> list[dict]:
 def _lists(listed: tuple[str, ...] = (_A, _B), trade: tuple = (), mark: tuple = ()) -> dict:
     return {
         _INSTRUMENTS: _instruments(*listed),
-        _PAIRS: _compact({"error": [], "result": {"XXBTZUSD": {"altname": "XBTUSD"}}}),
+        _PAIRS: _compact({"error": [], "result": {"XAAAZUSD": {"altname": "AAAUSD"}}}),
         f"{_CHARTS}/trade": _compact(list(trade)),
         f"{_CHARTS}/mark": _compact(list(mark)),
     }
@@ -225,7 +225,7 @@ def _named(failed: list[dict]) -> list[tuple]:
 def test_an_hourly_tick_is_its_two_files_and_an_index(tmp_path: Path) -> None:
     now = _utc(2026, 6, 10, 9, 27, 5)
     clock = _Clock()
-    listed = _instruments(_B, "FI_XBTUSD_260626", _A)
+    listed = _instruments(_B, "FI_AAAUSD", _A)
     thin = _book([[9, 400]], [[10, 400]])
     venue = _Venue({_INSTRUMENTS: listed, _book_url(_A): _book(_BIDS, _ASKS), _book_url(_B): thin}, clock, step=1.5)
     slept: list[float] = []
@@ -650,12 +650,12 @@ def test_a_part_the_recorder_does_not_have_is_refused(tmp_path: Path) -> None:
 
 
 def test_the_daily_part_asks_every_perpetual_name_it_is_given(tmp_path: Path) -> None:
-    answers = _lists((_A, "FI_XBTUSD_260626"), trade=(_B, "FF_XBTUSD_260626"), mark=(_D, "PI_XBTUSD"))
+    answers = _lists((_A, "FI_AAAUSD"), trade=(_B, "FF_BBBUSD"), mark=(_D, "PI_CCCUSD"))
     for name in (_A, _B, _C, _D):
         answers |= _name(name, _FIRST, _NOW)
     venue = _Venue(answers)
 
-    done = _record(tmp_path, venue, "daily", _NOW, panel_names=[_C, "PV_XRPXBT", _A])
+    done = _record(tmp_path, venue, "daily", _NOW, panel_names=[_C, "PV_DDDEEE", _A])
 
     assert done["failed"] == []
     for what in ("candles-trade", "candles-mark", "cost", "funding"):
