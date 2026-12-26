@@ -115,6 +115,10 @@ def test_no_third_reader_of_the_sealed_set() -> None:
     files = {path: (REPO / path).read_text(errors="replace") for path in listed.decode().split("\0") if path}
 
     assert len(files) > 100
-    assert {"tests/test_forward_set_sealed.py", "docs/reference/derivations/coin-ranking-checks.md"} <= set(files)
+    assert {
+        "tests/test_forward_set_sealed.py",
+        "docs/reference/derivations/coin-ranking-checks.md",
+        "infra/scripts/data-gated-run.py",
+    } <= set(files)
     assert "cli/derivatives/forward_recorder.py" in [path for path, text in files.items() if _SET in text]
     assert _offenders(files) == []
