@@ -2,6 +2,8 @@
 
 The scripts behind the `[iter-226]` and `[iter-228]` entries of `docs/research/10.phase4-decisions.md`. Tier 6 is 0.12 % maker and 0.25 % taker on spot, 0.0075 % and 0.0275 % on futures (`docs/reference/kraken-fee-schedule.md`). The run's three readings with a fee in them are taken again at those fees, with nothing else changed, and five earlier stops are held against them; no trial is re-run.
 
+Note of 2026-12-26: the futures legs of this run are priced on the one-tier reading of the fee, 0.0075 % and 0.0275 %; Kraken's EEA derivatives fee page says otherwise, and no fill has shown which holds (`docs/reference/kraken-fee-schedule.md`).
+
 ## What changes
 
 Only the rail's verdict moves, and it moves from a pass to a miss.

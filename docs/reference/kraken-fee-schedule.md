@@ -50,7 +50,7 @@ An **alternative** qualification path: the real-time USD value of eligible holdi
 
 ## Futures maker/taker (read 2026-12-17)
 
-The one tier above sets the futures rate on crypto and FX perpetuals as well (Kraken's blog post of 2026-07-09, "New Kraken Pro fee tiers", and `kraken.com/pro/fees`). Kraken's EEA derivatives fee page (`support.kraken.com/articles/fees-for-derivatives-trading-eea`, updated 2026-10-30) still says spot volume discounts do not carry over to derivatives; at Tier 1 both give the same rate, so only a higher tier would show which holds. Perpetuals on xStocks, indices, equities and commodities have their own ladder, by futures volume alone.
+The sources conflict on whether the spot tier sets the futures rate on crypto and FX perpetuals. Kraken's Pro fee page (`kraken.com/pro/fees`), its cross-platform article (2026-10-30) and its blog post of 2026-07-09, "New Kraken Pro fee tiers", say one tier sets the spot and the futures rates; its EEA derivatives fee page (`support.kraken.com/articles/fees-for-derivatives-trading-eea`, updated 2026-12-18, read 2026-12-26) says spot volume discounts do not carry over to derivatives. The bottom rate is the same under either reading, 0.0200% maker and 0.0500% taker — Tier 1 below, and the first step of the ladders by futures volume that the venue's fee-schedule service lists (`docs/specs/00185-perps-programme-design.md`, the measured basis, item 3) — and that pair is what is planned on. A fill on an account above the lowest spot tier shows which reading holds. The table below is the one-tier reading. Perpetuals on xStocks, indices, equities and commodities have their own ladder, by futures volume alone.
 
 | Tier | Maker | Taker | | Tier | Maker | Taker |
 |---|---|---|---|---|---|---|
