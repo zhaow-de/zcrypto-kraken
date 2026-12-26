@@ -212,8 +212,7 @@ class _Tick:
         self._refusals: dict[tuple[str, int], set[str]] = {}
 
     def get(self, url: str) -> bytes:
-        """One request, counted where the venue answered it, with a body or with a refusal. A network fault the getter
-        lets through is raised as a `DerivativesError`, the failure of this request alone."""
+        """One request, counted where the venue answered it, with a body or with a refusal."""
         self._asked = True
         try:
             body = self._get(url)
