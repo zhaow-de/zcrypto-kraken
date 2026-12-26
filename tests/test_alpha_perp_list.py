@@ -109,8 +109,9 @@ def test_the_funding_line_needs_648_known_hours():
     _a_is(panel, "funding", False)
 
 
-def test_a_pegged_contract_is_never_listed():
-    panel = flat_panel(names=("PF_AAAUSD", "PF_BBBUSD", "PF_CCCUSD", "PF_USDCUSD"))
+@pytest.mark.parametrize("pegged", ["PF_USDCUSD", "PF_USDTUSD", "PF_PAXGUSD", "PF_XAUTUSD"])
+def test_a_pegged_contract_is_never_listed(pegged):
+    panel = flat_panel(names=("PF_AAAUSD", "PF_BBBUSD", "PF_CCCUSD", pegged))
     assert all(lines.all() for lines in pl.conditions(panel, _ROW).values())
     assert pl.month_list(panel, _ROW).tolist() == [True, True, True, False]
 

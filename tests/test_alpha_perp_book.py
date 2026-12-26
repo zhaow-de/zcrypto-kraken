@@ -237,6 +237,14 @@ def test_a_fill_is_the_trade_open_then_the_mark_open_then_the_last_of_either():
     assert price[8:, 2].tolist() == [100.0] + [99.0] * 15
 
 
+def test_the_fee_is_0_05_percent_of_the_notional_traded_a_side():
+    one = np.ones((1, 1))
+    whole_book = pb.Result(price=0.0 * one, funding=0.0 * one, traded=one, crossing=0.0 * one)
+
+    assert pb.FEE == 5e-4
+    _eq(pb.net(whole_book, fee=pb.FEE), [[-0.0005]])
+
+
 def test_daily_sums_the_rows_of_a_utc_day():
     hours = np.arange(60.0).reshape(30, 2)
     _eq(pb.daily(hours, _HOUR0), [hours[:24].sum(0), hours[24:].sum(0)])
