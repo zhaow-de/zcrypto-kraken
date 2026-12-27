@@ -80,9 +80,13 @@ def _build(
                 f"{_b2_over(_NAME, None)}: a set named {_PANEL} is read by the pinned sha256 of its four files: {'; '.join(faults)}"
             )
     unpriced = pl.DataFrame(schema=_CANDLES)
-    panel = perp_panel.build(
-        contracts=contracts, costs=costs, cost10=cost10, funding=funding, trade=unpriced, mark=unpriced, start=_START, end=_END
-    )
+    try:
+        panel = perp_panel.build(
+            contracts=contracts, costs=costs, cost10=cost10, funding=funding, trade=unpriced, mark=unpriced, start=_START, end=_END
+        )
+    except pl.exceptions.PolarsError as exc:
+        reason = str(exc).partition("\n")[0]
+        raise SubjectError(f"{dataset}'s three files and {_HOURLY}/cost10.parquet do not lay out as a panel: {reason}") from exc
     return funding_read.read(panel)
 
 

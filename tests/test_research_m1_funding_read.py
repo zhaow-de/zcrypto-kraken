@@ -154,6 +154,18 @@ def test_a_file_it_cannot_read_is_refused_by_its_name(tmp_path, name, relpath, a
         subjects_m1._build(ObservedReader(tmp_path), "ohlc-test", None)
 
 
+def test_a_set_whose_file_lacks_a_column_is_refused_by_its_name(tmp_path):
+    write_sets(tmp_path, planted("lasting"))
+    path = tmp_path / "ohlc-test" / "funding.parquet"
+    pl.read_parquet(path).rename({"funding_rate": "rate"}).write_parquet(path)
+    reason = rf"^ohlc-test's three files and {HOURLY}/cost10\.parquet do not lay out as a panel: .*funding_rate"
+
+    with pytest.raises(SubjectError, match=reason) as refusal:
+        subjects_m1._build(ObservedReader(tmp_path), "ohlc-test", None)
+
+    assert "\n" not in str(refusal.value)
+
+
 def test_the_pinned_bytes_are_the_records():
     spec = (REPO / "docs/specs/00186-funding-read-design.md").read_text()
     lines = (REPO / "docs/reference/trial-registry.jsonl").read_text().splitlines()
