@@ -1,4 +1,4 @@
-"""The funding read of the perpetuals (docs/specs/00186-funding-read-design.md D3 to D9): each month's list and its cut,
+"""The funding read of the perpetuals (docs/specs/00186-funding-read-design.md D3 to D10): each month's list and its cut,
 the ranking variable, the weekly rebalance rows and the coverage counts; the weekly book, its charges and a period's
 figures; the read itself, the line it stands on and that line's word — over a `perp_list.Panel`'s arrays alone.
 
@@ -405,12 +405,17 @@ def _not_measured(counts: dict) -> dict:
 
 def _leaves(value, path: str = ""):
     """`value`, a reading or the part of one under the key path `path`, each numpy integer or floating leaf the builtin of
-    its value; refused where a leaf is then no `int` or `float` — a `bool` is neither — or is not finite."""
+    its value; refused where a key is no `str`, or a leaf is then no `int` or `float` — a `bool` is neither — or is not
+    finite."""
     if type(value) is dict:
+        for key in value:
+            if type(key) is not str:
+                at = f"{path}.{key!r}" if path else repr(key)
+                raise Refusal(f"the reading's key {at} is of type {type(key).__name__}, and a reading's key is a str")
         return {key: _leaves(each, f"{path}.{key}" if path else key) for key, each in value.items()}
     plain = value.item() if isinstance(value, (np.integer, np.floating)) else value
     if type(plain) not in (int, float):
-        raise Refusal(f"the reading's leaf {path} is a {type(plain).__name__}, and a reading holds an int or a float")
+        raise Refusal(f"the reading's leaf {path} is of type {type(plain).__name__}, and a reading holds an int or a float")
     if not math.isfinite(plain):
         raise Refusal(f"the reading's leaf {path} is not finite: {plain!r}")
     return plain
@@ -425,7 +430,7 @@ def read(panel: Panel) -> dict:
     `MIN_LIST`. The read is not measured, `line_not_measured` 1 and both books' figures `{}`, where the worst unfunded
     share of a month is above `MOST_UNFUNDED` or the worst unranked share of a rebalance above `MOST_UNRANKED`, no book
     built and none in `counts`; and where the whole list's book is missing a rate in more than `MOST_MISSING` of its held
-    hours. A whole list's book that held nothing in any hour is refused."""
+    hours. A panel without a rebalance is refused, and a whole list's book that held nothing in any hour."""
     return _leaves(_reading(panel))
 
 
@@ -438,6 +443,8 @@ def _reading(panel: Panel) -> dict:
         if np.datetime64(month) >= LIST_FROM and length < MIN_LIST:
             raise Refusal(f"the list of {month} holds {length} contracts, and a month from {LIST_FROM} on needs {MIN_LIST}")
     counts = coverage(panel, drawn)
+    if counts["rebalances"] == 0:
+        raise Refusal(f"the panel holds no rebalance: its first month start, row {drawn.rows[0]}, is its last row")
     if counts["unfunded_worst_share"] > MOST_UNFUNDED or counts["unranked_worst_share"] > MOST_UNRANKED:
         return _not_measured(counts)
     whole_book = book(panel, drawn.rows, drawn.whole)
@@ -459,10 +466,17 @@ def _reading(panel: Panel) -> dict:
 
 
 def word(metrics: Mapping) -> str:
-    """The word of the line a reading's `metrics` stand on; refused unless exactly one of the four line keys holds 1."""
-    held = [key for key in WORDS if metrics.get(key) == 1]
+    """The word of the line a reading's `metrics` stand on; refused unless each of the four line keys holds the `int` 0 or
+    1 and exactly one of them 1."""
+    faults = [
+        f"{metrics[key]!r} under {key}" if key in metrics else f"no {key}"
+        for key in WORDS
+        if key not in metrics or type(metrics[key]) is not int or metrics[key] not in (0, 1)
+    ]
+    if faults:
+        raise Refusal(f"a reading holds the int 0 or 1 under each of its four line keys, and this one has {'; '.join(faults)}")
+    held = [key for key in WORDS if metrics[key] == 1]
     if len(held) != 1:
-        raise Refusal(
-            f"a reading stands on one line, and this one holds 1 under {len(held)} of its four line keys: {', '.join(held)}"
-        )
+        found = f"{len(held)} of its four line keys: {', '.join(held)}" if held else "none of its four line keys"
+        raise Refusal(f"a reading stands on one line, and this one holds 1 under {found}")
     return WORDS[held[0]]

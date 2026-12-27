@@ -771,8 +771,19 @@ def test_the_word_is_the_line_that_holds_one():
         assert fr.word(metrics) == word
     with pytest.raises(Refusal, match="holds 1 under 2 of its four line keys: line_no_try, line_ahead"):
         fr.word(dict.fromkeys(_LINE_KEYS, 0) | {"line_no_try": 1, "line_ahead": 1})
-    with pytest.raises(Refusal, match="holds 1 under 0 of its four line keys"):
+    with pytest.raises(Refusal, match="holds 1 under none of its four line keys$"):
         fr.word(dict.fromkeys(_LINE_KEYS, 0))
+
+    ahead = dict.fromkeys(_LINE_KEYS, 0) | {"line_ahead": 1}
+    for moved, fault in (
+        ({"line_ahead": True}, "this one has True under line_ahead$"),
+        ({"line_ahead": 1.0}, r"this one has 1\.0 under line_ahead$"),
+        ({"line_no_try": 2}, "this one has 2 under line_no_try$"),
+    ):
+        with pytest.raises(Refusal, match=fault):
+            fr.word(ahead | moved)
+    with pytest.raises(Refusal, match="this one has no line_between$"):
+        fr.word({key: value for key, value in ahead.items() if key != "line_between"})
 
 
 def _close(actual: float, expected: float) -> None:
@@ -973,6 +984,13 @@ def test_a_panel_without_a_month_start_is_refused():
         fr.read(_panel(*_flat(700)))
 
 
+def test_a_panel_without_a_rebalance_is_refused():
+    panel = _panel(*_flat(745))  # its one month start, row 744, is its last row
+    assert (fr.lists(panel).rows, fr.rebalance_rows(panel).tolist()) == ((_ROW,), [])
+    with pytest.raises(Refusal, match="no rebalance"):
+        fr.read(panel)
+
+
 def test_a_book_that_never_holds_is_refused():
     before = 768 + 168 * np.arange(126)  # the row before each rebalance
     panel = planted("lasting")
@@ -1107,5 +1125,14 @@ def test_a_line_key_that_is_a_bool_is_refused(monkeypatch: pytest.MonkeyPatch):
         lines["line_ahead"] = True
 
     _respelled("lines", ahead, monkeypatch)
-    with pytest.raises(Refusal, match="line_ahead is a bool"):
+    with pytest.raises(Refusal, match="leaf line_ahead is of type bool"):
+        fr.read(planted("lasting"))
+
+
+def test_a_key_that_is_not_a_str_is_refused(monkeypatch: pytest.MonkeyPatch):
+    def june(counts: dict) -> None:
+        counts["lists"][202406] = counts["lists"].pop("2024-06")
+
+    _respelled("coverage", june, monkeypatch)
+    with pytest.raises(Refusal, match=r"key counts\.lists\.202406 is of type int"):
         fr.read(planted("lasting"))
