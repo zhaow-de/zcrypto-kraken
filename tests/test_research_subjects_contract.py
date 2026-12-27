@@ -27,6 +27,7 @@ import pytest
 
 from cli.__main__ import app
 from cli.data.manifest import build_manifest, series_entry
+from cli.derivatives import perp_panel
 from cli.ohlc.dataset import to_frame, write_parquet
 from cli.onchain.freeze import SNAPSHOT_RELPATH
 from cli.onchain.series import COLUMNS, SCHEMA
@@ -37,6 +38,7 @@ from cli.registry.observed import ObservedReader
 from cli.research import subjects
 from cli.research.subjects_tier6 import RECORD_SUBJECTS
 from cli.validation import ValidationError
+from tests.funding_read_fixtures import planted, write_sets
 from tests.l2_fills_fixtures import write_l2_fills_set
 from tests.l2_ladder_fixtures import write_l2_ladder_set
 from tests.ranking_fixtures import ranking_dataset
@@ -406,6 +408,7 @@ _CONTRACT_DATASETS = {
     "s1-hold-recent": lambda tmp_path, subject: (_s1_recent_dataset(tmp_path), _S1_RECENT_FROM),
     "r1-coin-ranking-checks": lambda tmp_path, subject: (ranking_dataset(tmp_path), datetime(2020, 10, 1, tzinfo=UTC)),
     "r1-coin-ranking": lambda tmp_path, subject: (ranking_dataset(tmp_path), datetime(2020, 10, 1, tzinfo=UTC)),
+    "m1-funding-read": lambda tmp_path, subject: (write_sets(tmp_path / "data", planted("lasting")), perp_panel.START),
 }
 _CONTRACT_DATASETS |= {
     **{f"tier6-{record_id}": _CONTRACT_DATASETS.get(name, _declared_series) for record_id, name in RECORD_SUBJECTS.items()},

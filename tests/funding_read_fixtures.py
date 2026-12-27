@@ -4,10 +4,13 @@ calendars the cases stand on."""
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import UTC, date, datetime, timedelta
 from itertools import islice, product
+from pathlib import Path
 from string import ascii_uppercase
 
 import numpy as np
+import polars as pl
 
 from cli.alpha.perp_list import NEVER, Panel
 
@@ -118,3 +121,47 @@ def scattered(seed: int) -> Panel:
     closed[others[7:10]] = 24 * rng.integers(101, 150, 3)
     closed[2:4] = 1512, 2256
     return price_free(funding, cost, cost10, hour0=REAL_HOUR0, opened=opened, closed=closed)
+
+
+def write_sets(root: Path, panel: Panel, panel_set: str = "ohlc-test") -> Path:
+    """`panel` as the two sets the funding read's subject opens under the data root `root`, each file in its set's schema:
+    its contracts, cost and funding as `<panel_set>/{contracts,costs,funding}.parquet` and its 10,000 USD cost as
+    `kraken-futures-hourly/cost10.parquet`, a NaN cell no row; `root`."""
+    stamp = pl.Datetime("us", "UTC")
+    day0 = date(1970, 1, 1) + timedelta(days=panel.hour0 // 24)
+
+    def days(rows: np.ndarray) -> list[date | None]:
+        return [None if row == NEVER else day0 + timedelta(days=row // 24) for row in rows.tolist()]
+
+    def cells(values: np.ndarray, column: str) -> pl.DataFrame:
+        rows, columns = np.nonzero(~np.isnan(values))
+        return pl.DataFrame(
+            {
+                "ts": pl.Series((panel.hour0 + rows) * 3_600_000_000, dtype=pl.Int64).cast(stamp),
+                "contract": pl.Series(panel.contracts, dtype=pl.String).gather(columns),
+                column: values[rows, columns],
+            },
+            schema={"ts": stamp, "contract": pl.String, column: pl.Float64},
+        )
+
+    last_day = datetime(1970, 1, 1, tzinfo=UTC) + timedelta(hours=panel.hour0 + (len(panel.funding) - 1) // 24 * 24)
+    contracts = pl.DataFrame(
+        {
+            "ts": [last_day] * len(panel.contracts),
+            "contract": panel.contracts,
+            "pair": [name[3:-3] for name in panel.contracts],
+            "opened": days(panel.opened),
+            "closed": days(panel.closed),
+        },
+        schema={"ts": stamp, "contract": pl.String, "pair": pl.String, "opened": pl.Date, "closed": pl.Date},
+    )
+    files = {
+        f"{panel_set}/contracts.parquet": contracts,
+        f"{panel_set}/costs.parquet": cells(panel.cost, "cost_bp"),
+        f"{panel_set}/funding.parquet": cells(panel.funding, "funding_rate"),
+        "kraken-futures-hourly/cost10.parquet": cells(panel.cost10, "cost10_bp"),
+    }
+    for relpath, frame in files.items():
+        (root / relpath).parent.mkdir(parents=True, exist_ok=True)
+        frame.write_parquet(root / relpath)
+    return root
