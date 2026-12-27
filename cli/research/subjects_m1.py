@@ -10,6 +10,7 @@ the subjects registry in an image with neither `docs/` nor `tests/`.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import PurePath
 
 import polars as pl
 
@@ -36,6 +37,13 @@ _CANDLES = {"ts": pl.Datetime("us", "UTC"), "contract": pl.String} | dict.fromke
 )
 
 
+def _whole(reader: ObservedReader, dataset: str, relpath: str) -> pl.DataFrame:
+    try:
+        return reader.read_series(dataset, relpath)
+    except (pl.exceptions.PolarsError, OSError) as exc:
+        raise SubjectError(f"{dataset}/{relpath}: {exc}") from exc
+
+
 def _build(
     reader: ObservedReader,
     dataset: str,
@@ -47,10 +55,18 @@ def _build(
         raise SubjectError(
             f"{_b2_over(_NAME, window)}: it reads two frozen sets whole, never a window or an as-of: drop --window and --as-of"
         )
-    contracts = reader.read_series(dataset, "contracts.parquet")
-    costs = reader.read_series(dataset, "costs.parquet")
-    funding = reader.read_series(dataset, "funding.parquet")
-    cost10 = reader.read_series(_HOURLY, "cost10.parquet")
+    # The pin below is held to the set's name, so a path that spells the panel's directory another way is no name to read by.
+    bare = PurePath(dataset).name
+    if dataset != bare or bare in ("", ".."):
+        hint = "the directory's name alone" if bare in ("", "..") else bare
+        raise SubjectError(
+            f"{_b2_over(_NAME, None)}: --dataset {dataset!r} is not the bare name of a set's directory under the data root: "
+            f"pass {hint}"
+        )
+    contracts = _whole(reader, dataset, "contracts.parquet")
+    costs = _whole(reader, dataset, "costs.parquet")
+    funding = _whole(reader, dataset, "funding.parquet")
+    cost10 = _whole(reader, _HOURLY, "cost10.parquet")
     if dataset == _PANEL:
         held = {(name, relpath): digest for name, entry in reader.block().items() for relpath, digest in entry["files"].items()}
         faults = [

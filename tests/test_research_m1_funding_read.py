@@ -1,6 +1,6 @@
 """The funding read's subject, `cli/research/subjects_m1.py`: ruleless under its spec, the four files it opens and no fifth,
-the calendar it lays them out on, the bytes a set under the panel's own name is held to, and its refusal of a window or an
-as-of."""
+the calendar it lays them out on, the bytes a set under the panel's own name is held to, and its refusals: a set named by
+a path's spelling, a file it cannot read, a window and an as-of."""
 
 from __future__ import annotations
 
@@ -102,6 +102,43 @@ def test_a_set_under_the_panels_name_is_refused_for_its_bytes(tmp_path, monkeypa
     with pytest.raises(SubjectError, match=rf"{PANEL}/marks\.parquet was read and is none of the four") as refusal:
         subjects_m1._build(reader, PANEL, None)
     assert _named(str(refusal.value)) == []
+
+
+@pytest.mark.parametrize(
+    ("spelling", "bare"),
+    [(f"{PANEL}/", PANEL), (f"./{PANEL}", PANEL), (f"sub/{PANEL}", PANEL), ("", None), (".", None), ("..", None)],
+)
+def test_a_set_named_by_a_paths_spelling_is_refused(tmp_path, spelling, bare):
+    root = tmp_path / "data"
+    write_sets(root, planted("lasting"), panel_set=spelling or ".")
+    reader = ObservedReader(root)
+    reason = f"--dataset {spelling!r} is not the bare name of a set's directory under the data root"
+
+    with pytest.raises(SubjectError, match=re.escape(reason)) as refusal:
+        subjects_m1._build(reader, spelling, None)
+
+    assert str(refusal.value).endswith(f": pass {bare}" if bare else ": pass the directory's name alone")
+    with pytest.raises(RegistryError, match="accumulated nothing"):
+        reader.block()
+
+
+@pytest.mark.parametrize(
+    ("name", "relpath", "absent"),
+    [
+        *(pytest.param("ohlc-test", relpath, False, id=f"{relpath}-no-parquet") for relpath in PANEL_FILES),
+        pytest.param(HOURLY, "cost10.parquet", False, id="cost10.parquet-no-parquet"),
+        pytest.param(HOURLY, "cost10.parquet", True, id="cost10.parquet-absent"),
+    ],
+)
+def test_a_file_it_cannot_read_is_refused_by_its_name(tmp_path, name, relpath, absent):
+    write_sets(tmp_path, planted("lasting"))
+    if absent:
+        (tmp_path / name / relpath).unlink()
+    else:
+        (tmp_path / name / relpath).write_bytes(b"not a parquet file")
+
+    with pytest.raises(SubjectError, match=rf"^{name}/{re.escape(relpath)}: "):
+        subjects_m1._build(ObservedReader(tmp_path), "ohlc-test", None)
 
 
 def test_the_pinned_bytes_are_the_records():
