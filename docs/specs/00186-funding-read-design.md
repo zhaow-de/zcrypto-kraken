@@ -79,7 +79,7 @@ Decides: three counts are taken first, none of them a sum of rates, and the firs
 2. **Per rebalance:** of the month's list members not closed, the share without the ranking variable; more than 10 % at any one rebalance is NOT MEASURED.
 3. **Over the whole list's book:** the share of held contract-hours with no rate; more than 3 % is NOT MEASURED. It is known once the weights are: both books are built, then it is read, before any figure is formed. The same share of the book of the 25 cheapest is reported, on a NOT MEASURED reading too, and decides nothing.
 - Item 4: on the pinned bytes the first is 0 in every month and the second at most 2 contracts, of a list of 75.
-- **What NOT MEASURED leaves written:** the reading, with its four line keys, its counts, and its two figure keys empty. The counts it keeps: the lists' lengths and the first two counts always; both books' counts of D9, the third count of each among them, when the third count ended the read, and neither book's when the first or the second did. No funding figure is written or printed. By spec 00185 D6 the read may then be specified once more, as a new spec and a new subject, and a second NOT MEASURED closes the family.
+- **What NOT MEASURED leaves written:** the reading, with its four line keys, its counts, and its two figure keys empty. The counts it keeps: the lists' and the cut's lengths, the number of rebalances and the first two counts always; both books' counts of D9, the third count of each among them, when the third count ended the read, and neither book's when the first or the second did. No funding figure is written or printed. By spec 00185 D6 the read may then be specified once more, as a new spec and a new subject, and a second NOT MEASURED closes the family.
 - **Rejected:** the share pooled over all months, as drafted. One month in 29 cannot move it past 10 % (the check's sixth point).
 ## D8 — the lines
 Decides: all four words are read from funding less cost in % of gross a year, annualised on the gross held, over the whole calendar from 2023-11-01 01:00 UTC, the whole list unless said. NO_TRY is 8.18 and AHEAD is 14.12 (item 6), each rounded up from the level it stands for.
@@ -114,7 +114,7 @@ Decides: the result is one line of `docs/reference/reading-ledger.jsonl`, by a s
 - **Rejected:** the word typed into `--notes` after an unrecorded first run. That is two runs.
 - **Rejected:** refusing in place of a NOT MEASURED line. No record would show the read was run, and spec 00185 D6 counts a NOT MEASURED.
 ## D11 — the proof on made-up tables
-Decides: before the hash is taken, the read proves itself on made-up sets written in the two sets' own schema and read back through the real reader, and each guard is shown to fail by `infra/scripts/mutate-probe.sh`. The cases:
+Decides: before the hash is taken, the read proves itself on made-up tables, and its subject on made-up sets written in the two sets' own schema and read back through the real reader, and each guard is shown to fail by `infra/scripts/mutate-probe.sh`. The cases:
 1. **By hand, still:** ten contracts whose ranks never change, every weight, receipt and charge typed in.
 2. **By hand, moving:** a rank change inside the band and one outside it, a blocked trade, a trade hour without a 10,000 USD cost, a contract gone quiet and one closed by the venue while held, each with its expected weight and charge typed in.
 3. **A planted level found and a null read as NO TRY;** and a level whose members are redrawn every 720 hours read lower than one that lasts.
