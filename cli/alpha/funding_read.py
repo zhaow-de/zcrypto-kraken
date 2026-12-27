@@ -135,8 +135,7 @@ def _side(place: np.ndarray, k: int, mine: np.ndarray) -> np.ndarray:
 
 
 def _targets(value: np.ndarray, able: np.ndarray, held: np.ndarray) -> np.ndarray:
-    """Per contract, the weight the ranking asks for: the `able` ranked by `value`, ties by position, a contract `held` on a
-    side staying on it inside twice that side's size, and 0.0 for every other contract."""
+    """Per contract, the weight the ranking asks for, the `able` ranked by `value`, low to high, ties by position."""
     n = int(able.sum())
     if n < MIN_RANKED:
         return np.zeros(len(held))
