@@ -710,6 +710,8 @@ def test_a_book_whose_first_rebalance_is_before_its_first_list_is_refused():
     panel = price_free(funding, cost, cost10, hour0=BY_HAND_HOUR0)
     with pytest.raises(Refusal, match="the first rebalance, row 745, is before the first list's month start, row 1056"):
         fr.book(panel, (1056,), np.ones((1, 12), dtype=bool))
+    with pytest.raises(Refusal, match="the book has a rebalance and no list to read at it: no month start was given"):
+        fr.book(panel, (), np.ones((0, 12), dtype=bool))
 
 
 def test_figures_whose_first_rebalance_is_before_the_first_list_are_refused():
@@ -717,6 +719,8 @@ def test_figures_whose_first_rebalance_is_before_the_first_list_are_refused():
     assert case.run.at[0] == 745
     with pytest.raises(Refusal, match="the book's first rebalance, row 745, is before the first list's month start, row 1056"):
         fr.figures(case.panel, (1056,), case.members, case.run)
+    with pytest.raises(Refusal, match="the book's figures have no list to read: no month start was given"):
+        fr.figures(case.panel, (), case.members[:0], case.run)
 
 
 _LINE_KEYS = ["line_not_measured", "line_no_try", "line_between", "line_ahead"]
@@ -1056,3 +1060,52 @@ def test_every_leaf_is_a_finite_builtin_number():
         assert set(out) == fr.KEYS
         assert _leaf_types(out) <= {int, float}, line
         assert fr.read(panel) == out
+
+
+def _respelled(name: str, respell: Callable[[dict], None], monkeypatch: pytest.MonkeyPatch) -> None:
+    """`fr`'s function `name` made to return its own result after `respell` has written to it."""
+    real = getattr(fr, name)
+
+    def patched(*args) -> dict:
+        out = real(*args)
+        respell(out)
+        return out
+
+    monkeypatch.setattr(fr, name, patched)
+
+
+def test_a_numpy_leaf_leaves_the_read_as_the_builtin_of_its_value(monkeypatch: pytest.MonkeyPatch):
+    panel = planted("lasting")
+    expected = fr.read(panel)
+
+    def net(rows: dict) -> None:
+        rows["whole"]["net"] = np.float64(rows["whole"]["net"])
+
+    def rebalances(counts: dict) -> None:
+        counts["rebalances"] = np.int64(counts["rebalances"])
+
+    _respelled("figures", net, monkeypatch)
+    _respelled("coverage", rebalances, monkeypatch)
+    out = fr.read(panel)
+    assert out == expected
+    assert _leaf_types(out) == {int, float}
+    assert (type(out["whole_list"]["whole"]["net"]), type(out["counts"]["rebalances"])) == (float, int)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")], ids=["nan", "inf"])
+def test_a_leaf_that_is_not_finite_is_refused(value: float, monkeypatch: pytest.MonkeyPatch):
+    def turnover(rows: dict) -> None:
+        rows["2024H1"]["turnover"] = value
+
+    _respelled("figures", turnover, monkeypatch)
+    with pytest.raises(Refusal, match=r"whole_list\.2024H1\.turnover is not finite"):
+        fr.read(planted("lasting"))
+
+
+def test_a_line_key_that_is_a_bool_is_refused(monkeypatch: pytest.MonkeyPatch):
+    def ahead(lines: dict) -> None:
+        lines["line_ahead"] = True
+
+    _respelled("lines", ahead, monkeypatch)
+    with pytest.raises(Refusal, match="line_ahead is a bool"):
+        fr.read(planted("lasting"))

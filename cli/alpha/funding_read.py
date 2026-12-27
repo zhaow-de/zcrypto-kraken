@@ -6,6 +6,7 @@ A weight and every amount of a book are shares of a book of gross 1, and a cost 
 
 from __future__ import annotations
 
+import math
 from bisect import bisect_right
 from collections.abc import Mapping, Sequence
 from typing import NamedTuple
@@ -161,6 +162,8 @@ def book(panel: Panel, rows: Sequence[int], members: np.ndarray) -> Book:
     is charged. A contract earns in no hour from its `closed` row on or without a rate, and `-weight * rate` in every other."""
     hours, width = panel.funding.shape
     at = rebalance_rows(panel)
+    if at.size and len(rows) == 0:
+        raise Refusal("the book has a rebalance and no list to read at it: no month start was given")
     if at.size and at[0] < rows[0]:
         raise Refusal(f"the first rebalance, row {int(at[0])}, is before the first list's month start, row {rows[0]}")
     earning, traded, fee, crossing = (np.zeros((hours, width)) for _ in range(4))
@@ -317,6 +320,8 @@ def figures(panel: Panel, rows: Sequence[int], members: np.ndarray, run: Book) -
     `best_share`, that contract's part of the total; and, over the hours after the first rebalance, `gross_mean`, and
     `net_position_mean` and `net_position_largest`, the mean and the largest of the absolute sum of the earning weights."""
     hours, first = len(run.earning), int(run.at[0])
+    if len(rows) == 0:
+        raise Refusal("the book's figures have no list to read: no month start was given")
     if first < rows[0]:
         raise Refusal(f"the book's first rebalance, row {first}, is before the first list's month start, row {rows[0]}")
     gross = np.abs(run.earning).sum(axis=1)
@@ -398,15 +403,34 @@ def _not_measured(counts: dict) -> dict:
     }
 
 
+def _leaves(value, path: str = ""):
+    """`value`, a reading or the part of one under the key path `path`, each numpy integer or floating leaf the builtin of
+    its value; refused where a leaf is then no `int` or `float` — a `bool` is neither — or is not finite."""
+    if type(value) is dict:
+        return {key: _leaves(each, f"{path}.{key}" if path else key) for key, each in value.items()}
+    plain = value.item() if isinstance(value, (np.integer, np.floating)) else value
+    if type(plain) not in (int, float):
+        raise Refusal(f"the reading's leaf {path} is a {type(plain).__name__}, and a reading holds an int or a float")
+    if not math.isfinite(plain):
+        raise Refusal(f"the reading's leaf {path} is not finite: {plain!r}")
+    return plain
+
+
 def read(panel: Panel) -> dict:
     """The reading of `panel`, its keys `KEYS`: the four line keys, one of them 1; `counts`, the coverage counts and under
-    `whole_list` and `cheapest` each book's; and `whole_list` and `cheapest`, each book's figures by period.
+    `whole_list` and `cheapest` each book's; and `whole_list` and `cheapest`, each book's figures by period. Every leaf is
+    a finite builtin `int` or `float`: `_leaves` walks whatever `_reading` returns.
 
     A panel without a month start is refused, and one whose list of a month from `LIST_FROM` on holds fewer than
     `MIN_LIST`. The read is not measured, `line_not_measured` 1 and both books' figures `{}`, where the worst unfunded
     share of a month is above `MOST_UNFUNDED` or the worst unranked share of a rebalance above `MOST_UNRANKED`, no book
     built and none in `counts`; and where the whole list's book is missing a rate in more than `MOST_MISSING` of its held
     hours. A whole list's book that held nothing in any hour is refused."""
+    return _leaves(_reading(panel))
+
+
+def _reading(panel: Panel) -> dict:
+    """`read`'s result before its leaves are walked."""
     drawn = lists(panel)
     if not drawn.rows:
         raise Refusal(f"the panel holds no month start with {WINDOW_HOURS} hours behind it, so no list to read")
