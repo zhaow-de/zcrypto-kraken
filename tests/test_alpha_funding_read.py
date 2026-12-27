@@ -1064,6 +1064,18 @@ def test_a_short_list_is_refused():
         assert fr.read(_dear(before, 6))["counts"]["lists"][month] == 24, month
 
 
+def test_a_panel_whose_contracts_are_out_of_name_order_is_refused():
+    earlier, later = names(30)[28:]
+    reason = "the panel's contracts are not in strictly ascending name order: "
+    with pytest.raises(Refusal, match=f"{reason}{earlier} stands after {later}$"):
+        fr.read(planted("lasting")._replace(contracts=(*names(30)[:28], later, earlier)))
+    with pytest.raises(Refusal, match=f"{reason}{earlier} stands after {earlier}$"):
+        fr.read(planted("lasting")._replace(contracts=(*names(30)[:29], earlier)))
+    # The first of the read's stops: a panel that has no month start either is refused for its names.
+    with pytest.raises(Refusal, match=reason):
+        fr.read(_panel(*_flat(700), contracts=names(30)[::-1]))
+
+
 def test_a_panel_without_a_month_start_is_refused():
     with pytest.raises(Refusal, match="no month start"):
         fr.read(_panel(*_flat(700)))

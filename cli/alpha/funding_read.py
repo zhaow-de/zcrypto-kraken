@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 from bisect import bisect_right
 from collections.abc import Mapping, Sequence
+from itertools import pairwise
 from typing import NamedTuple
 
 import numpy as np
@@ -417,6 +418,10 @@ def read(panel: Panel) -> dict:
 
 def _reading(panel: Panel) -> dict:
     """`read`'s result before its leaves are walked."""
+    # The cut breaks a tie by name and the ranking by position: one rule only where the columns stand in name order.
+    for one, other in pairwise(panel.contracts):
+        if one >= other:
+            raise Refusal(f"the panel's contracts are not in strictly ascending name order: {other} stands after {one}")
     drawn = lists(panel)
     if not drawn.rows:
         raise Refusal(f"the panel holds no month start with {WINDOW_HOURS} hours behind it, so no list to read")
