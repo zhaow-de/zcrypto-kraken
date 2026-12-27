@@ -13,6 +13,8 @@ from cli.alpha.perp_list import NEVER, Panel
 
 BY_HAND_HOUR0 = 472_608  # 2023-12-01T00:00Z: row 744 is the one month start of a 1,200-hour panel
 REAL_HOUR0, REAL_HOURS = 471_120, 21_936  # 2023-09-30T00:00Z to 2026-04-01T00:00Z
+TEN_RATES = (-5, -4, -3, -2, -1, 1, 2, 3, 4, 5)
+TWELVE_RATES = (-6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6)
 
 
 def names(count: int) -> tuple[str, ...]:
@@ -52,3 +54,10 @@ def price_free(
         cost10=cost10,
         funding=funding,
     )
+
+
+def rated(rates: Sequence[float], hours: int = 1200) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """`(funding, cost, cost10)` of `hours` rows by a contract a rate: its rate times 1e-6 in every hour, a cost of 4.0 and
+    a 10,000 USD cost of 8.0."""
+    shape = (hours, len(rates))
+    return np.tile(np.asarray(rates, dtype=np.float64) * 1e-6, (hours, 1)), np.full(shape, 4.0), np.full(shape, 8.0)

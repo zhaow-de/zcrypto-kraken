@@ -1,5 +1,8 @@
-"""The funding read of the perpetuals (docs/specs/00186-funding-read-design.md D3, D4, D5, D7): each month's list and its
-cut, the ranking variable, the weekly rebalance rows and the coverage counts, over a `perp_list.Panel`'s arrays alone."""
+"""The funding read of the perpetuals (docs/specs/00186-funding-read-design.md D3, D4, D5, D6, D7, D9): each month's list
+and its cut, the ranking variable, the weekly rebalance rows and the coverage counts; the weekly book, its charges and a
+period's figures — over a `perp_list.Panel`'s arrays alone.
+
+A weight and every amount of a book are shares of a book of gross 1, and a cost is bp a side."""
 
 from __future__ import annotations
 
@@ -15,6 +18,9 @@ RANK_HOURS, RANK_ENOUGH, LAG = 720, 648, 1  # the 720 hours that end one hour be
 STEP, MIN_RANKED, CHEAPEST = 168, 10, 25
 MIN_LIST, LIST_FROM = 25, np.datetime64("2024-01")
 MOST_UNFUNDED, MOST_UNRANKED, MOST_MISSING = 0.10, 0.10, 0.03
+QUIET_HOURS, STRESS = 168, 1.5
+FEE_BP, NO_TRADE_BP, UNRECORDED_BP, GONE_BP = 5.0, 40.0, 40.0, 40.0
+PLACE_LAGS, DAY_ENOUGH = (1, 7, 30), 20
 
 
 class Lists(NamedTuple):
@@ -101,3 +107,247 @@ def month_names(panel: Panel, rows: Sequence[int]) -> list[str]:
     """The calendar month, `2023-11`, of each row of `rows`."""
     day0 = np.datetime64(panel.hour0 // 24, "D")
     return [str((day0 + np.timedelta64(row // 24, "D")).astype("datetime64[M]")) for row in rows]
+
+
+class Book(NamedTuple):
+    at: np.ndarray  # the rebalance rows
+    weights: np.ndarray  # (rebalances, contracts): the weights standing after each rebalance
+    ranked: np.ndarray  # per rebalance: the members ranked
+    wanted: np.ndarray  # per rebalance: contracts whose target differs from their weight
+    blocked: np.ndarray  # per rebalance: those of them the no-trade rule left
+    unrecorded: int  # trades charged `UNRECORDED_BP` for want of a 10,000 USD cost, the final close's among them
+    earning: np.ndarray  # (hours, contracts): the weight that earns in the hour, 0.0 from a contract's closing hour on
+    received: np.ndarray  # (hours, contracts): funding received, negative where paid
+    missing: np.ndarray  # (hours, contracts) bool: a weight earning in an hour without a rate
+    traded: np.ndarray  # (hours, contracts): the absolute change of weight booked in the hour
+    fee: np.ndarray  # (hours, contracts)
+    crossing: np.ndarray  # (hours, contracts)
+
+
+def _side(place: np.ndarray, k: int, mine: np.ndarray) -> np.ndarray:
+    """One side of the book: the contracts at the `k` first places, and each of `mine`, the names the side holds, among the
+    `2 * k` first."""
+    return (place < k) | (mine & (place < 2 * k))
+
+
+def _targets(value: np.ndarray, able: np.ndarray, held: np.ndarray) -> np.ndarray:
+    """Per contract, the weight the ranking asks for. The `able` are ranked by `value`, low to high, ties by position; with
+    `n` of them and `k = max(1, round(n / 5))`, the `k` lowest are long and the `k` highest short, a contract `held` on a
+    side stays on it inside that side's `2 * k`, and each side's names share 0.5 equally. Every other contract's is 0.0,
+    and every contract's where `n` is under `MIN_RANKED`."""
+    n = int(able.sum())
+    if n < MIN_RANKED:
+        return np.zeros(len(held))
+    k = max(1, round(n / 5))
+    order = np.flatnonzero(able)[np.argsort(value[able], kind="stable")]
+    low, high = np.full(len(held), n), np.full(len(held), n)
+    low[order], high[order] = np.arange(n), np.arange(n)[::-1]
+    longs, shorts = _side(low, k, held > 0.0), _side(high, k, held < 0.0)
+    return 0.5 * longs / longs.sum() - 0.5 * shorts / shorts.sum()
+
+
+def book(panel: Panel, rows: Sequence[int], members: np.ndarray) -> Book:
+    """The weekly book of `members`, one list per month start of `rows`, a rebalance taking the list of the last month start
+    at or before it. At a rebalance `at`, in order: the weights standing earn up to and including `at`; a held contract
+    closed at or before `at` leaves in its `closed` row, and one with neither a rate nor a 1,000 USD cost in any of the
+    `QUIET_HOURS` rows before `at` leaves at `at`, each at `FEE_BP + GONE_BP`; the members that have the variable and are
+    not closed are ranked; and a contract moves to its target only where the 1,000 USD cost of the row before `at` is
+    recorded and at most `NO_TRADE_BP`, at `FEE_BP` and the 10,000 USD cost of `at`, `UNRECORDED_BP` where it has none.
+    After the last rebalance the weights earn to the last row, where every contract not closed by then is closed as a move
+    is charged. A contract earns in no hour from its `closed` row on or without a rate, and `-weight * rate` in every other."""
+    hours, width = panel.funding.shape
+    at = rebalance_rows(panel)
+    earning, traded, fee, crossing = (np.zeros((hours, width)) for _ in range(4))
+    weights = np.zeros((len(at), width))
+    ranked, wanted, blocked = (np.zeros(len(at), dtype=np.int64) for _ in range(3))
+    held, unrecorded, start = np.zeros(width), 0, 0
+
+    def charge(when: np.ndarray, change: np.ndarray, bp: np.ndarray | float) -> None:
+        """Book each contract's `change` of weight in its row of `when`, at `FEE_BP` and a crossing cost of `bp`."""
+        who = np.flatnonzero(change)
+        size = np.abs(change[who])
+        traded[when[who], who] += size
+        fee[when[who], who] += size * FEE_BP / 1e4
+        crossing[when[who], who] += size * np.broadcast_to(bp, width)[who] / 1e4
+
+    for index, row in enumerate(at.tolist()):
+        earning[start : row + 1] = held
+        start = row + 1
+        window = slice(row - QUIET_HOURS, row)
+        quiet = np.isnan(panel.funding[window]).all(axis=0) & np.isnan(panel.cost[window]).all(axis=0)
+        gone = panel.closed <= row
+        leaving = np.where(gone | quiet, held, 0.0)
+        charge(np.minimum(panel.closed, row), leaving, GONE_BP)
+        held = held - leaving
+        value = variable(panel.funding, row)
+        listed = members[bisect_right(rows, row) - 1]
+        able = listed & np.isfinite(value) & (panel.closed > row)
+        target = _targets(value, able, held)
+        differs = target != held
+        free = panel.cost[row - 1] <= NO_TRADE_BP
+        moves = differs & free
+        bare = np.isnan(panel.cost10[row])
+        bp = np.where(bare, UNRECORDED_BP, panel.cost10[row])
+        charge(np.full(width, row), np.where(moves, target - held, 0.0), bp)
+        held = np.where(moves, target, held)
+        weights[index] = held
+        ranked[index], wanted[index], blocked[index] = able.sum(), differs.sum(), (differs & ~free).sum()
+        unrecorded += int((moves & bare).sum())
+    earning[start:] = held
+    last = hours - 1
+    gone = panel.closed <= last
+    charge(np.minimum(panel.closed, last), np.where(gone, held, 0.0), GONE_BP)
+    bare = np.isnan(panel.cost10[last])
+    bp = np.where(bare, UNRECORDED_BP, panel.cost10[last])
+    charge(np.full(width, last), np.where(gone, 0.0, held), bp)
+    unrecorded += int((bare & ~gone & (held != 0.0)).sum())
+    earning[np.arange(hours)[:, None] >= panel.closed] = 0.0
+    received = np.where(np.isnan(panel.funding), 0.0, -earning * panel.funding)
+    missing = (earning != 0.0) & np.isnan(panel.funding)
+    return Book(at, weights, ranked, wanted, blocked, unrecorded, earning, received, missing, traded, fee, crossing)
+
+
+def paid(run: Book) -> np.ndarray:
+    """Per UTC day, the funding the book paid: the sum over the contracts of what each paid in the day net of what it
+    received in it, a contract that received the more counting nothing."""
+    day = np.arange(len(run.received)) // 24
+    net = np.add.reduceat(run.received, np.flatnonzero(np.diff(day, prepend=-1)), axis=0)
+    return np.where(net < 0.0, -net, 0.0).sum(axis=1)
+
+
+def _months(panel: Panel, hours: int) -> np.ndarray:
+    """Per row of the first `hours`, the calendar month it starts in, in months since 1970-01."""
+    return (np.datetime64(panel.hour0, "h") + np.arange(hours)).astype("datetime64[M]").astype(np.int64)
+
+
+def book_counts(panel: Panel, run: Book) -> dict:
+    """One book's counts. By calendar month, `2024-01`, with an hour after the first rebalance: `held_hours`, the
+    contract-hours whose earning weight is not 0.0, and `missing_hours`, those of them without a rate; `missing_share` is
+    all the second over all the first, 0.0 with none held. Over the rebalances: `rebalances_without_a_book`, those with
+    fewer than `MIN_RANKED` ranked; `ranked_mean`; `held_mean`, the mean number of weights standing after one that are not
+    0.0; `trades_wanted` and `trades_blocked`, the two sums. `trades_unrecorded` is the book's `unrecorded`."""
+    month = _months(panel, len(run.earning))
+    held, missing = (run.earning != 0.0).sum(axis=1), run.missing.sum(axis=1)
+    after = np.unique(month[int(run.at[0]) + 1 :]).tolist()
+    held_hours = {str(np.datetime64(each, "M")): int(held[month == each].sum()) for each in after}
+    missing_hours = {str(np.datetime64(each, "M")): int(missing[month == each].sum()) for each in after}
+    total = sum(held_hours.values())
+    return {
+        "held_hours": held_hours,
+        "missing_hours": missing_hours,
+        "missing_share": sum(missing_hours.values()) / total if total else 0.0,
+        "rebalances_without_a_book": int((run.ranked < MIN_RANKED).sum()),
+        "ranked_mean": float(run.ranked.mean()),
+        "held_mean": float((run.weights != 0.0).sum(axis=1).mean()),
+        "trades_wanted": int(run.wanted.sum()),
+        "trades_blocked": int(run.blocked.sum()),
+        "trades_unrecorded": run.unrecorded,
+    }
+
+
+def _periods(panel: Panel, first: int, hours: int) -> dict[str, np.ndarray]:
+    """Per period, its hours: `whole`, then each calendar year with an hour from row `first` on, `2024`, then each half of
+    those years, `2024H1`."""
+    month = _months(panel, hours)
+    year, half = 1970 + month // 12, 1 + (month % 12 >= 6)
+    years = np.unique(year[first:]).tolist()
+    out = {"whole": np.ones(hours, dtype=bool)}
+    out |= {str(each): year == each for each in years}
+    out |= {f"{each}H{part}": (year == each) & (half == part) for each in years for part in (1, 2)}
+    return out
+
+
+def _spearman(one: np.ndarray, other: np.ndarray) -> float:
+    """Spearman's rank correlation of two readings of the same contracts, tied values at their mean rank; NaN where either
+    reading is constant."""
+    centred = []
+    for values in (one, other):
+        _, index, count = np.unique(values, return_inverse=True, return_counts=True)
+        rank = (count.cumsum() - (count - 1) / 2.0)[index]
+        centred.append(rank - rank.mean())
+    scale = np.sqrt((centred[0] ** 2).sum() * (centred[1] ** 2).sum())
+    return float((centred[0] * centred[1]).sum() / scale) if scale > 0.0 else np.nan
+
+
+def _places(panel: Panel, rows: Sequence[int], members: np.ndarray, first: int) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+    """The day rows `first, first + 24, …` and, per place, a value per day, NaN without one. A day reads the ranking
+    variable and the day's own, the mean of the 24 hours that end an hour before with `DAY_ENOUGH` of them known; a place
+    of a lag is the rank correlation of a reading between day `d` and the day the lag later, over the contracts on the
+    list of `d`'s month with a value on both days, `MIN_RANKED` of them or more."""
+    days = np.arange(first, len(panel.funding), 24)
+    listed = members[np.searchsorted(rows, days, side="right") - 1]
+    readings = {
+        "variable": np.array([variable(panel.funding, day) for day in days.tolist()]),
+        "day": np.array([variable(panel.funding, day, 24, DAY_ENOUGH) for day in days.tolist()]),
+    }
+    out = {}
+    for kind, values in readings.items():
+        known = np.isfinite(values)
+        for lag in PLACE_LAGS:
+            kept = np.full(len(days), np.nan)
+            for day in range(len(days) - lag):
+                both = listed[day] & known[day] & known[day + lag]
+                if both.sum() >= MIN_RANKED:
+                    kept[day] = _spearman(values[day, both], values[day + lag, both])
+            out[f"place_{kind}_{lag}d"] = kept
+    return days, out
+
+
+def _of_gross(amounts: np.ndarray, years: float) -> float:
+    """`amounts` in % of gross a year, `years` the gross-years they fell in."""
+    return 100.0 * float(amounts.sum()) / years
+
+
+def figures(panel: Panel, rows: Sequence[int], members: np.ndarray, run: Book) -> dict[str, dict[str, float]]:
+    """The figures of `run`, the book of `members` at the month starts `rows`, by period: `whole`, each calendar year and
+    each half-year, a period without gross having no row and a figure without a value being left out of its row.
+
+    Of a period's hours, in % of gross a year: `funding`, the funding received less paid, and its parts `funding_long` and
+    `funding_short` by the sign of the earning weight; `funding_paid`, `paid` over its days; `fee` and `crossing`; `net`,
+    `funding - fee - crossing`; `net_stressed`, the funding paid and the charges each `STRESS` times theirs. `turnover` is
+    the weight traded over the gross-years. A `place_…` is the mean of that place over the period's days.
+
+    `whole` has also `net_without_best`, `net` less the contract whose receipts less charges are largest, and
+    `best_share`, that contract's part of the total; and, over the hours after the first rebalance, `gross_mean`, and
+    `net_position_mean` and `net_position_largest`, the mean and the largest of the absolute sum of the earning weights."""
+    hours, first = len(run.earning), int(run.at[0])
+    gross = np.abs(run.earning).sum(axis=1)
+    received, traded, fees, crossings = (each.sum(axis=1) for each in (run.received, run.traded, run.fee, run.crossing))
+    long = np.where(run.earning > 0.0, run.received, 0.0).sum(axis=1)
+    short = np.where(run.earning < 0.0, run.received, 0.0).sum(axis=1)
+    daily = paid(run)
+    days, places = _places(panel, rows, members, first)
+    out = {}
+    for name, within in _periods(panel, first, hours).items():
+        years = float(gross[within].sum()) / 8760.0
+        if years == 0.0:
+            continue
+        funding, fee, crossing = (_of_gross(each[within], years) for each in (received, fees, crossings))
+        funding_paid = _of_gross(daily[within[::24]], years)
+        out[name] = {
+            "funding": funding,
+            "funding_paid": funding_paid,
+            "funding_long": _of_gross(long[within], years),
+            "funding_short": _of_gross(short[within], years),
+            "turnover": float(traded[within].sum()) / years,
+            "fee": fee,
+            "crossing": crossing,
+            "net": funding - fee - crossing,
+            "net_stressed": funding - (STRESS - 1.0) * funding_paid - STRESS * (fee + crossing),
+        }
+        for place, kept in places.items():
+            mine = kept[within[days]]
+            if np.isfinite(mine).any():
+                out[name][place] = float(np.nanmean(mine))
+    if "whole" in out:
+        earned = (run.received - run.fee - run.crossing).sum(axis=0)
+        best = int(np.argmax(earned))
+        total = float(earned.sum())
+        position = np.abs(run.earning[first + 1 :].sum(axis=1))
+        out["whole"]["net_without_best"] = 100.0 * (total - float(earned[best])) / (float(gross.sum()) / 8760.0)
+        if total != 0.0:
+            out["whole"]["best_share"] = float(earned[best]) / total
+        out["whole"]["gross_mean"] = float(gross[first + 1 :].mean())
+        out["whole"]["net_position_mean"] = float(position.mean())
+        out["whole"]["net_position_largest"] = float(position.max())
+    return out
