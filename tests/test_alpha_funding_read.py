@@ -136,6 +136,13 @@ def test_the_cut_is_the_25_cheapest_with_ties_by_name():
     assert drawn.whole[0].all() and drawn.cheapest[0].all()
 
 
+def test_the_cuts_tie_goes_to_the_earlier_name_where_the_columns_are_out_of_name_order():
+    # Every median is 4.0 and column 29 holds the first name: the 25 first names are columns 29 down to 5.
+    drawn = fr.lists(_panel(*_flat(1200), contracts=names(30)[::-1]))
+    assert drawn.whole[0].all()
+    assert drawn.cheapest[0].tolist() == _but(0, 1, 2, 3, 4)
+
+
 def test_the_list_reads_nothing_from_its_month_start_on():
     funding, cost = _flat(1200, cost=8.0)
     funding[100:172, 0] = np.nan  # 72 of the 720 hours unknown
@@ -536,6 +543,53 @@ def test_a_place_is_kept_or_lost():
     _figures_are(whole, {"place_day_1d": -1.0, "place_day_7d": -1.0, "place_day_30d": 1.0})
 
 
+def _read_on(day: int) -> slice:
+    """The 24 rows the day's own reading takes on day `day` of a by-hand book's 19, counted from 0: a whole UTC day."""
+    return slice(720 + 24 * day, 744 + 24 * day)
+
+
+def test_a_days_reading_needs_twenty_of_its_24_hours():
+    funding, cost, cost10 = rated(TWELVE_RATES)
+    funding[_read_on(10), A] = 100e-6  # the highest of the twelve, where A's rate is the lowest on every other day
+    funding[960:965, A] = np.nan
+    assert int(np.isfinite(funding[_read_on(10), A]).sum()) == 19
+    # A has no reading on day 10 and the other eleven stand as on every day: each pair of days reads 1.0.
+    whole = fr.figures(*_case(funding, cost, cost10))["whole"]
+    _figures_are(whole, {"place_day_1d": 1.0, "place_day_7d": 1.0})
+
+    funding[964, A] = 100e-6
+    assert int(np.isfinite(funding[_read_on(10), A]).sum()) == 20
+    # A is last of twelve on day 10 and first on every other, each of the other eleven a place lower there: the squared
+    # differences of rank sum to 11 * 11 + 11 = 132, and Spearman's is 1 - 6 * 132 / (12 * 143) = 7 / 13 in the two pairs
+    # that hold day 10, of the 18 a day apart and of the 12 a week apart.
+    whole = fr.figures(*_case(funding, cost, cost10))["whole"]
+    _figures_are(whole, {"place_day_1d": (16 + 2 * 7 / 13) / 18, "place_day_7d": (10 + 2 * 7 / 13) / 12})
+
+
+def test_tied_values_of_a_place_take_their_mean_rank():
+    funding, cost, cost10 = rated(TWELVE_RATES)
+    odd = _every_second_day(1200)
+    funding[odd, B] = funding[odd, C]
+    # Each pair of days a day or a week apart sets twelve distinct readings, ranks 1 to 12, against a day on which B and C
+    # share rank 2.5. About the mean rank of 6.5 the first day's squares sum to 143; the second has -4 and -4 where the
+    # first has -4.5 and -3.5, so its squares sum to 143 - 32.5 + 32 and its products with the first to the same 142.5.
+    whole = fr.figures(*_case(funding, cost, cost10))["whole"]
+    _figures_are(whole, dict.fromkeys(("place_day_1d", "place_day_7d"), 142.5 / (143 * 142.5) ** 0.5))
+
+
+def test_a_pair_of_days_needs_ten_contracts_with_a_reading_on_both():
+    funding, cost, cost10 = rated(TEN_RATES)
+    funding[_read_on(10)] = funding[_read_on(10), ::-1]
+    # Ten contracts in the opposite order on day 10: -1.0 in the two pairs of days that hold it, 1.0 in every other.
+    whole = fr.figures(*_case(funding, cost, cost10))["whole"]
+    _figures_are(whole, {"place_day_1d": (16 - 2) / 18, "place_day_7d": (10 - 2) / 12})
+
+    funding[_read_on(10), A] = np.nan
+    # Nine have a reading on day 10, in the opposite order still: its pairs have no value and every other reads 1.0.
+    whole = fr.figures(*_case(funding, cost, cost10))["whole"]
+    _figures_are(whole, {"place_day_1d": 1.0, "place_day_7d": 1.0})
+
+
 def test_fourteen_ranked_hold_three_a_side_inside_a_band_of_six():
     funding, cost, cost10 = rated((-7, -6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 7))
     funding[745:912, [A, B, M, L]] = np.array([20.0, 19.0, -19.0, -15.0]) * 1e-6
@@ -581,6 +635,22 @@ def test_a_final_close_without_a_recorded_cost_is_charged_as_unrecorded():
     assert run.unrecorded == 1
     _near(run.crossing[1199], _named(10, A=0.001, B=0.0002, I=0.0002, J=0.0002))
     _near(run.crossing.sum(), 0.0024)
+
+
+def test_the_final_closes_unrecorded_count_is_of_the_contracts_held_and_open():
+    funding, cost, cost10 = rated(TEN_RATES)
+
+    def unrecorded() -> int:
+        run = _case(funding, cost, cost10, closed={J: 1150}).run
+        _near(run.weights[2], _STILL)
+        return run.unrecorded
+
+    cost10[1199, C] = np.nan  # C is never held
+    assert unrecorded() == 0
+    cost10[1199, J] = np.nan  # J, held to its closing at row 1150, is charged there and closes nothing in the last row
+    assert unrecorded() == 0
+    cost10[1199, B] = np.nan  # B is held and open
+    assert unrecorded() == 1
 
 
 def test_a_contract_quiet_on_one_side_or_for_part_of_the_week_stays():
@@ -674,6 +744,21 @@ def test_the_best_contract_is_the_one_whose_receipts_less_charges_are_largest():
         # Leaving out A gives a share of 1444.5 / 6110.5.
         {"net": 3.236274486094316, "net_without_best": 2.2665308343409953, "best_share": 1831 / 6110.5},
     )
+
+
+def test_a_book_whose_receipts_less_charges_sum_to_nothing_has_no_best_share():
+    case = _case(*rated(TEN_RATES))
+    received, fee, crossing = (np.zeros_like(case.run.received) for _ in range(3))
+    received[800, A] = 0.5
+    fee[745, J], crossing[745, J] = 0.25, 0.25
+    run = case.run._replace(received=received, fee=fee, crossing=crossing)
+    assert (received - fee - crossing).sum(axis=0).tolist() == _named(10, A=0.5, J=-0.5)
+
+    whole = fr.figures(case.panel, case.rows, case.members, run)["whole"]
+    places = [key for key in _PLACE_KEYS if not key.endswith("_30d")]
+    assert list(whole) == _ROW_KEYS + places + [key for key in _WHOLE_KEYS if key != "best_share"]
+    # The still book's gross is 1.0 in each of its 454 hours; without A the rest ends 0.5 down.
+    _figures_are(whole, {"net": 0.0, "net_without_best": -50.0 * 8760 / 454})
 
 
 def test_a_cost_of_exactly_forty_the_hour_before_trades():
@@ -1047,7 +1132,9 @@ def test_nothing_at_or_after_a_cut_moves_what_was_set_before_it(cut: int, seed: 
     funding[cut:, 0] = 1.0 if whole.weights[at, 0] > 0.0 else -1.0
     funding[cut:, 1] = -1.0 if whole.weights[at, 1] < 0.0 else 1.0
     closed = _reclosed(p.closed, cut)
-    assert (closed[closed != p.closed] > cut).all() and (closed[2:4][p.closed[2:4] > cut] == NEVER).all()
+    moved = closed != p.closed
+    assert moved.any()
+    assert (closed[moved] > cut).all() and (closed[2:4][p.closed[2:4] > cut] == NEVER).all()
     q = p._replace(funding=funding, cost=cost, cost10=cost10, closed=closed)
 
     lists_q = fr.lists(q)

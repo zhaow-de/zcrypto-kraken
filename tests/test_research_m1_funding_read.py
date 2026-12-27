@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -13,12 +13,13 @@ import polars as pl
 import pytest
 
 from cli.alpha import funding_read
+from cli.alpha.perp_list import NEVER
 from cli.derivatives import perp_panel
 from cli.registry.errors import RegistryError
 from cli.registry.observed import ObservedReader
 from cli.research import subjects_m1
 from cli.research.subject_core import SubjectError
-from tests.funding_read_fixtures import REAL_HOUR0, REAL_HOURS, planted, price_free, write_sets
+from tests.funding_read_fixtures import REAL_HOUR0, REAL_HOURS, planted, price_free, scattered, write_sets
 
 REPO = Path(__file__).resolve().parents[1]
 PANEL, HOURLY = "kraken-futures-panel", "kraken-futures-hourly"
@@ -60,6 +61,20 @@ def test_the_calendar_is_the_subjects_own_when_the_panels_defaults_move(tmp_path
     monkeypatch.setitem(perp_panel.build.__kwdefaults__, "end", datetime(2026, 3, 1, tzinfo=UTC))
 
     assert subjects_m1._build(ObservedReader(tmp_path), "ohlc-test", None) == funding_read.read(planted("lasting"))
+
+
+def test_a_closing_date_and_an_absent_cell_come_back_through_the_four_files(tmp_path, monkeypatch):
+    panel = scattered(0)
+    assert (panel.closed != NEVER).any() and all(np.isnan(cells).any() for cells in (panel.funding, panel.cost, panel.cost10))
+    # The panel is the calendar's first 3,600 hours, so the subject's calendar is made to end where it does.
+    end = datetime(1970, 1, 1, tzinfo=UTC) + timedelta(hours=panel.hour0 + len(panel.funding))
+    monkeypatch.setattr(subjects_m1, "_END", end)
+    write_sets(tmp_path, panel, panel_set="made-up")
+
+    out = subjects_m1._build(ObservedReader(tmp_path), "made-up", None)
+
+    assert out == funding_read.read(panel)
+    assert out["line_not_measured"] == 0
 
 
 def _named(message: str) -> list[tuple[str, str]]:
@@ -153,6 +168,8 @@ def test_the_pinned_bytes_are_the_records():
     }
     assert sorted(set(files) - set(PANEL_FILES)) == ["marks.parquet"]
     assert files["marks.parquet"] not in subjects_m1._PINNED.values()
+    (own,) = re.findall(rf"`sha256sum` of `data/{HOURLY}/cost10\.parquet` printed `([0-9a-f]{{64}})`", spec)
+    assert subjects_m1._PINNED[HOURLY, "cost10.parquet"] == own
 
 
 def test_a_window_and_an_as_of_are_refused(tmp_path):
