@@ -1,18 +1,18 @@
-"""The funding read of the perpetuals (docs/specs/00186-funding-read-design.md D3, D4, D5, D6, D7, D9): each month's list
-and its cut, the ranking variable, the weekly rebalance rows and the coverage counts; the weekly book, its charges and a
-period's figures — over a `perp_list.Panel`'s arrays alone.
+"""The funding read of the perpetuals (docs/specs/00186-funding-read-design.md D3 to D9): each month's list and its cut,
+the ranking variable, the weekly rebalance rows and the coverage counts; the weekly book, its charges and a period's
+figures; the read itself, the line it stands on and that line's word — over a `perp_list.Panel`'s arrays alone.
 
 A weight and every amount of a book are shares of a book of gross 1, and a cost is bp a side."""
 
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import NamedTuple
 
 import numpy as np
 
-from cli.alpha.perp_list import PEGGED, WINDOW_HOURS, Panel, conditions, month_rows
+from cli.alpha.perp_list import PEGGED, WINDOW_HOURS, Panel, Refusal, conditions, month_rows
 
 RANK_HOURS, RANK_ENOUGH, LAG = 720, 648, 1  # the 720 hours that end one hour before the rebalance, 648 of them known
 STEP, MIN_RANKED, CHEAPEST = 168, 10, 25
@@ -21,6 +21,10 @@ MOST_UNFUNDED, MOST_UNRANKED, MOST_MISSING = 0.10, 0.10, 0.03
 QUIET_HOURS, STRESS = 168, 1.5
 FEE_BP, NO_TRADE_BP, UNRECORDED_BP, GONE_BP = 5.0, 40.0, 40.0, 40.0
 PLACE_LAGS, DAY_ENOUGH = (1, 7, 30), 20
+NO_TRY, AHEAD = 8.18, 14.12  # % of gross a year
+WHOLE_YEARS, WHOLE_HALVES = ("2024", "2025"), ("2024H1", "2024H2", "2025H1", "2025H2")
+KEYS = frozenset({"line_not_measured", "line_no_try", "line_between", "line_ahead", "counts", "whole_list", "cheapest"})
+WORDS = {"line_not_measured": "NOT MEASURED", "line_no_try": "NO TRY", "line_between": "BETWEEN", "line_ahead": "AHEAD"}
 
 
 class Lists(NamedTuple):
@@ -157,6 +161,8 @@ def book(panel: Panel, rows: Sequence[int], members: np.ndarray) -> Book:
     is charged. A contract earns in no hour from its `closed` row on or without a rate, and `-weight * rate` in every other."""
     hours, width = panel.funding.shape
     at = rebalance_rows(panel)
+    if at.size and at[0] < rows[0]:
+        raise Refusal(f"the first rebalance, row {int(at[0])}, is before the first list's month start, row {rows[0]}")
     earning, traded, fee, crossing = (np.zeros((hours, width)) for _ in range(4))
     weights = np.zeros((len(at), width))
     ranked, wanted, blocked = (np.zeros(len(at), dtype=np.int64) for _ in range(3))
@@ -311,6 +317,8 @@ def figures(panel: Panel, rows: Sequence[int], members: np.ndarray, run: Book) -
     `best_share`, that contract's part of the total; and, over the hours after the first rebalance, `gross_mean`, and
     `net_position_mean` and `net_position_largest`, the mean and the largest of the absolute sum of the earning weights."""
     hours, first = len(run.earning), int(run.at[0])
+    if first < rows[0]:
+        raise Refusal(f"the book's first rebalance, row {first}, is before the first list's month start, row {rows[0]}")
     gross = np.abs(run.earning).sum(axis=1)
     received, traded, fees, crossings = (each.sum(axis=1) for each in (run.received, run.traded, run.fee, run.crossing))
     long = np.where(run.earning > 0.0, run.received, 0.0).sum(axis=1)
@@ -351,3 +359,86 @@ def figures(panel: Panel, rows: Sequence[int], members: np.ndarray, run: Book) -
         out["whole"]["net_position_mean"] = float(position.mean())
         out["whole"]["net_position_largest"] = float(position.max())
     return out
+
+
+def _gains(rows: Mapping, period: str) -> bool:
+    """Whether `rows`, a book's figures, have a row for `period` whose `net` is above 0."""
+    return period in rows and rows[period]["net"] > 0.0
+
+
+def lines(whole_list: Mapping, cheapest: Mapping) -> dict[str, int]:
+    """The line a measured read stands on, 1 under its key and 0 under the other two, from the two books' figures.
+    `line_no_try`: the whole list's `net` over the whole calendar is under `NO_TRY`, or its `net` of a year of
+    `WHOLE_YEARS` that has a row is below 0. Else `line_ahead`: over the whole calendar the whole list's `net` is `AHEAD`
+    or more and its `net_stressed` and `net_without_best` each `NO_TRY` or more, every half-year of `WHOLE_HALVES` has a
+    row whose `net` is above 0, and so has the cheapest book over the whole calendar. Else `line_between`."""
+    whole = whole_list["whole"]
+    no_try = whole["net"] < NO_TRY or any(whole_list[year]["net"] < 0.0 for year in WHOLE_YEARS if year in whole_list)
+    ahead = (
+        whole["net"] >= AHEAD
+        and whole["net_stressed"] >= NO_TRY
+        and whole["net_without_best"] >= NO_TRY
+        and all(_gains(whole_list, half) for half in WHOLE_HALVES)
+        and _gains(cheapest, "whole")
+    )
+    line = "line_no_try" if no_try else "line_ahead" if ahead else "line_between"
+    return {key: int(key == line) for key in ("line_no_try", "line_between", "line_ahead")}
+
+
+def _not_measured(counts: dict) -> dict:
+    """The result of a read a coverage line ended: `counts`, and no figure of either book."""
+    return {
+        "line_not_measured": 1,
+        "line_no_try": 0,
+        "line_between": 0,
+        "line_ahead": 0,
+        "counts": counts,
+        "whole_list": {},
+        "cheapest": {},
+    }
+
+
+def read(panel: Panel) -> dict:
+    """The reading of `panel`, its keys `KEYS`: the four line keys, one of them 1; `counts`, the coverage counts and under
+    `whole_list` and `cheapest` each book's; and `whole_list` and `cheapest`, each book's figures by period.
+
+    A panel without a month start is refused, and one whose list of a month from `LIST_FROM` on holds fewer than
+    `MIN_LIST`. The read is not measured, `line_not_measured` 1 and both books' figures `{}`, where the worst unfunded
+    share of a month is above `MOST_UNFUNDED` or the worst unranked share of a rebalance above `MOST_UNRANKED`, no book
+    built and none in `counts`; and where the whole list's book is missing a rate in more than `MOST_MISSING` of its held
+    hours. A whole list's book that held nothing in any hour is refused."""
+    drawn = lists(panel)
+    if not drawn.rows:
+        raise Refusal(f"the panel holds no month start with {WINDOW_HOURS} hours behind it, so no list to read")
+    for month, length in zip(month_names(panel, drawn.rows), drawn.whole.sum(axis=1).tolist(), strict=True):
+        if np.datetime64(month) >= LIST_FROM and length < MIN_LIST:
+            raise Refusal(f"the list of {month} holds {length} contracts, and a month from {LIST_FROM} on needs {MIN_LIST}")
+    counts = coverage(panel, drawn)
+    if counts["unfunded_worst_share"] > MOST_UNFUNDED or counts["unranked_worst_share"] > MOST_UNRANKED:
+        return _not_measured(counts)
+    whole_book = book(panel, drawn.rows, drawn.whole)
+    cheapest_book = book(panel, drawn.rows, drawn.cheapest)
+    books = {"whole_list": book_counts(panel, whole_book), "cheapest": book_counts(panel, cheapest_book)}
+    if books["whole_list"]["missing_share"] > MOST_MISSING:
+        return _not_measured(counts | books)
+    if not whole_book.earning.any():
+        raise Refusal("the whole list's book held no contract in any hour, so the read has no figure")
+    whole_list = figures(panel, drawn.rows, drawn.whole, whole_book)
+    cheapest = figures(panel, drawn.rows, drawn.cheapest, cheapest_book)
+    return {
+        "line_not_measured": 0,
+        **lines(whole_list, cheapest),
+        "counts": counts | books,
+        "whole_list": whole_list,
+        "cheapest": cheapest,
+    }
+
+
+def word(metrics: Mapping) -> str:
+    """The word of the line a reading's `metrics` stand on; refused unless exactly one of the four line keys holds 1."""
+    held = [key for key in WORDS if metrics.get(key) == 1]
+    if len(held) != 1:
+        raise Refusal(
+            f"a reading stands on one line, and this one holds 1 under {len(held)} of its four line keys: {', '.join(held)}"
+        )
+    return WORDS[held[0]]

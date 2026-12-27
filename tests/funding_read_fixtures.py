@@ -61,3 +61,60 @@ def rated(rates: Sequence[float], hours: int = 1200) -> tuple[np.ndarray, np.nda
     a 10,000 USD cost of 8.0."""
     shape = (hours, len(rates))
     return np.tile(np.asarray(rates, dtype=np.float64) * 1e-6, (hours, 1)), np.full(shape, 4.0), np.full(shape, 8.0)
+
+
+def planted(kind: str, seed: int = 0) -> Panel:
+    """30 contracts on the real calendar's shape, a cost of 4.0 and a 10,000 USD cost of 8.0 in every hour. `"lasting"`:
+    contracts 0 to 5 at a rate of -2.5e-5 an hour and 6 to 11 at +2.5e-5, every other rate a normal draw of sd 1e-6;
+    `"redrawn"`: the two levels held by six and six contracts drawn afresh from the 30 every 720 hours; `"null"`: every
+    rate a normal draw of sd 1e-5."""
+    rng = np.random.default_rng(seed)
+    shape = (REAL_HOURS, 30)
+    funding = rng.normal(0.0, 1e-5 if kind == "null" else 1e-6, shape)
+    if kind == "lasting":
+        funding[:, :6], funding[:, 6:12] = -2.5e-5, 2.5e-5
+    elif kind == "redrawn":
+        for start in range(0, REAL_HOURS, 720):
+            low, high = np.split(rng.permutation(30)[:12], 2)
+            funding[start : start + 720, low], funding[start : start + 720, high] = -2.5e-5, 2.5e-5
+    elif kind != "null":
+        raise ValueError(f"no planted panel of kind {kind!r}")
+    return price_free(funding, np.full(shape, 4.0), np.full(shape, 8.0), hour0=REAL_HOUR0)
+
+
+def drawn(seed: int, hours: int = 3600, width: int = 30) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """`(funding, cost, cost10)` of scattered cells: rates of sd 3e-5 around 1e-5, 3 % of them NaN; a cost log-normal around
+    6 bp, a tenth of its cells above 40 and a twentieth NaN; a 10,000 USD cost of twice the cost, NaN in a tenth of its
+    cells more."""
+    rng = np.random.default_rng(seed)
+    shape = (hours, width)
+    funding = rng.normal(1e-5, 3e-5, shape)
+    funding[rng.random(shape) < 0.03] = np.nan
+    cost = 6.0 * rng.lognormal(0.0, 0.25, shape)
+    cost[rng.random(shape) < 0.10] += 40.0
+    cost[rng.random(shape) < 0.05] = np.nan
+    cost10 = 2.0 * cost
+    cost10[rng.random(shape) < 0.10] = np.nan
+    return funding, cost, cost10
+
+
+def scattered(seed: int) -> Panel:
+    """30 contracts over 3,600 hours from `REAL_HOUR0`, their cells `drawn(seed)`'s. Five contracts open inside the calendar,
+    on one of its first three day starts, so that each joins the lists from the third on; five close inside it on a day
+    start, two before row 2232, the third list's month start, and three more than a week after it; none of the ten is a
+    contract of 0 to 3. Contracts 0 to 3 cost 4.0 in every hour; 0 and 1 never close and are on every list; 2 and 3 have a
+    rate in every hour and close at rows 1512 and 2256, a day after the month starts 1488 and 2232. The third list, 27
+    contracts where every line but the listing's passes, is longer than its cut."""
+    funding, cost, cost10 = drawn(seed)
+    rng = np.random.default_rng([seed, 1])
+    cost[:, :4] = 4.0
+    cost10[:, :4] = np.where(np.isnan(cost10[:, :4]), np.nan, 8.0)
+    funding[:, 2:4] = rng.normal(1e-5, 3e-5, (len(funding), 2))
+    others = rng.permutation(np.arange(4, 30))
+    opened = np.full(30, -2400, dtype=np.int64)
+    opened[others[:5]] = 24 * rng.integers(1, 4, 5)
+    closed = np.full(30, NEVER, dtype=np.int64)
+    closed[others[5:7]] = 24 * rng.integers(40, 93, 2)
+    closed[others[7:10]] = 24 * rng.integers(101, 150, 3)
+    closed[2:4] = 1512, 2256
+    return price_free(funding, cost, cost10, hour0=REAL_HOUR0, opened=opened, closed=closed)

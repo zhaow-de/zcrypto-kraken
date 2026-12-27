@@ -1,21 +1,28 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import partial
 from string import ascii_uppercase
 from typing import NamedTuple
 
 import numpy as np
+import pytest
 
 from cli.alpha import funding_read as fr
-from cli.alpha.perp_list import NEVER, Panel
+from cli.alpha.perp_list import NEVER, Panel, Refusal
+from cli.registry.record import validate_metrics
 from tests.funding_read_fixtures import (
     BY_HAND_HOUR0,
     REAL_HOUR0,
     REAL_HOURS,
     TEN_RATES,
     TWELVE_RATES,
+    drawn,
     names,
+    planted,
     price_free,
     rated,
+    scattered,
 )
 
 _ROW = 744  # 2024-01-01T00:00Z, the one month start of a 1,200-hour panel from `BY_HAND_HOUR0`
@@ -696,3 +703,356 @@ def test_a_contract_quiet_for_167_of_the_168_rows_stays():
     assert _counts_of(run) == ([12, 12, 11], [4, 0, 2], [0, 0, 1], 0)
     _near(_booked(run, 1081)[::2], [0.25, 0.0002])
     _near(run.traded[1199].sum(), 1.25)
+
+
+def test_a_book_whose_first_rebalance_is_before_its_first_list_is_refused():
+    funding, cost, cost10 = rated(TWELVE_RATES)
+    panel = price_free(funding, cost, cost10, hour0=BY_HAND_HOUR0)
+    with pytest.raises(Refusal, match="the first rebalance, row 745, is before the first list's month start, row 1056"):
+        fr.book(panel, (1056,), np.ones((1, 12), dtype=bool))
+
+
+def test_figures_whose_first_rebalance_is_before_the_first_list_are_refused():
+    case = _case(*rated(TWELVE_RATES))
+    assert case.run.at[0] == 745
+    with pytest.raises(Refusal, match="the book's first rebalance, row 745, is before the first list's month start, row 1056"):
+        fr.figures(case.panel, (1056,), case.members, case.run)
+
+
+_LINE_KEYS = ["line_not_measured", "line_no_try", "line_between", "line_ahead"]
+_YEARS = ("2024", "2025")
+_HALVES = ("2024H1", "2024H2", "2025H1", "2025H2")
+_PERIODS = ["whole", "2023", "2024", "2025", "2026", "2023H2", "2024H1", "2024H2", "2025H1", "2025H2", "2026H1"]
+
+
+def _typed(moved: dict[str, float] | None = None, *, absent: str = "", cheapest: float | None = 0.01) -> tuple[dict, dict]:
+    """The two dicts `lines` reads, holding nothing else: the whole list's, with the three figures of AHEAD's `whole` row at
+    their edges, each year's `net` 0.0 and each half-year's 0.01, and the cheapest book's, its `whole` row's `net` `cheapest`
+    and no row where that is None. `moved` gives a figure of the `whole` row or a period's `net` another value, and the
+    period `absent` has no row."""
+    whole = {"net": 14.12, "net_stressed": 8.18, "net_without_best": 8.18}
+    nets = dict.fromkeys(_YEARS, 0.0) | dict.fromkeys(_HALVES, 0.01)
+    for key, value in (moved or {}).items():
+        assert key in whole or key in nets, key
+        (whole if key in whole else nets)[key] = value
+    whole_list = {"whole": whole} | {period: {"net": net} for period, net in nets.items() if period != absent}
+    return whole_list, {} if cheapest is None else {"whole": {"net": cheapest}}
+
+
+_TYPED = {
+    "every_edge": ("line_ahead", _typed()),
+    "net_14.11": ("line_between", _typed({"net": 14.11})),
+    "net_stressed_8.17": ("line_between", _typed({"net_stressed": 8.17})),
+    "net_without_best_8.17": ("line_between", _typed({"net_without_best": 8.17})),
+    **{f"{half}_at_0.0": ("line_between", _typed({half: 0.0})) for half in _HALVES},
+    **{f"{half}_absent": ("line_between", _typed(absent=half)) for half in _HALVES},
+    "cheapest_at_0.0": ("line_between", _typed(cheapest=0.0)),
+    "cheapest_without_a_row": ("line_between", _typed(cheapest=None)),
+    "net_8.18": ("line_between", _typed({"net": 8.18})),
+    "net_8.17": ("line_no_try", _typed({"net": 8.17})),
+    **{f"{year}_at_-0.01": ("line_no_try", _typed({"net": 20.0, year: -0.01})) for year in _YEARS},
+    # With a year's row absent the read is not NO TRY, and AHEAD by the five that stand at their edges.
+    **{f"{year}_absent": ("line_ahead", _typed({"net": 20.0}, absent=year)) for year in _YEARS},
+}
+
+
+@pytest.mark.parametrize(("line", "typed"), _TYPED.values(), ids=_TYPED)
+def test_each_line_from_typed_figures(line: str, typed: tuple[dict, dict]):
+    assert fr.lines(*typed) == {key: int(key == line) for key in _LINE_KEYS[1:]}
+
+
+def test_the_word_is_the_line_that_holds_one():
+    for line, word in zip(_LINE_KEYS, ["NOT MEASURED", "NO TRY", "BETWEEN", "AHEAD"], strict=True):
+        metrics = {key: int(key == line) for key in _LINE_KEYS} | {"counts": {}, "whole_list": {}, "cheapest": {}}
+        assert fr.word(metrics) == word
+    with pytest.raises(Refusal, match="holds 1 under 2 of its four line keys: line_no_try, line_ahead"):
+        fr.word(dict.fromkeys(_LINE_KEYS, 0) | {"line_no_try": 1, "line_ahead": 1})
+    with pytest.raises(Refusal, match="holds 1 under 0 of its four line keys"):
+        fr.word(dict.fromkeys(_LINE_KEYS, 0))
+
+
+def _close(actual: float, expected: float) -> None:
+    np.testing.assert_allclose(actual, expected, rtol=1e-9, atol=0.0)
+
+
+def test_a_planted_level_is_found():
+    out = fr.read(planted("lasting"))
+    assert [out[key] for key in _LINE_KEYS] == [0, 0, 0, 1]
+    whole, counts = out["whole_list"]["whole"], out["counts"]
+    _close(whole["funding"], 21.9)
+    _close(whole["fee"], 100 * 0.001 * 8760 / 21166)
+    _close(whole["crossing"], 100 * 0.0016 * 8760 / 21166)
+    _close(whole["net_without_best"], whole["net"] * 11 / 12)
+    _close(whole["best_share"], 1 / 12)
+    _close(out["cheapest"]["whole"]["funding"], 21.9)
+    assert list(out["whole_list"]) == _PERIODS and list(out["cheapest"]) == _PERIODS
+
+    assert list(counts) == [*_COUNT_KEYS, "whole_list", "cheapest"]
+    assert counts["lists"] == _by_month(30) and len(counts["lists"]) == 29
+    assert counts["cut"] == _by_month(25)
+    books = counts["whole_list"], counts["cheapest"]
+    assert [list(each) for each in books] == [_BOOK_KEYS, _BOOK_KEYS]
+    by_key = {key: [each[key] for each in books] for key in _BOOK_KEYS[2:]}
+    assert by_key == {
+        "missing_share": [0.0, 0.0],
+        "rebalances_without_a_book": [0, 0],
+        "ranked_mean": [30.0, 25.0],
+        "held_mean": [12.0, 10.0],
+        "trades_wanted": [12, 10],
+        "trades_blocked": [0, 0],
+        "trades_unrecorded": [0, 0],
+    }
+    held = counts["whole_list"]["held_hours"]
+    assert list(held) == _MONTHS
+    # The first rebalance is row 769, so the book earns from row 770: 718 of 2023-11's 720 hours.
+    assert (held["2023-11"], held["2024-02"]) == (12 * 718, 12 * 696)
+
+
+def test_a_null_reads_no_try():
+    out = fr.read(planted("null"))
+    assert [out[key] for key in _LINE_KEYS] == [0, 1, 0, 0]
+    assert out["whole_list"]["whole"]["net"] < 0.0
+
+
+def test_a_level_redrawn_every_720_hours_reads_lower_than_one_that_lasts():
+    lasting = fr.read(planted("lasting"))["whole_list"]["whole"]
+    redrawn = fr.read(planted("redrawn"))["whole_list"]["whole"]
+    assert redrawn["net"] < lasting["net"]
+    assert redrawn["turnover"] > lasting["turnover"]
+
+
+def test_the_two_books_are_told_apart():
+    panel = planted("lasting")
+    panel.cost[:, :5] = 9.0  # the cut is contracts 5 to 29: one of the six low levels and the six high
+    out = fr.read(panel)
+    counts, whole, cheapest = out["counts"], out["whole_list"]["whole"], out["cheapest"]["whole"]
+    assert counts["lists"] == _by_month(30) and counts["cut"] == _by_month(25)
+    assert out["line_ahead"] == 1
+    _close(whole["funding"], 21.9)
+    assert (counts["whole_list"]["ranked_mean"], counts["cheapest"]["ranked_mean"]) == (30.0, 25.0)
+    assert 0.0 < cheapest["net"] < 14.12
+    assert cheapest["place_day_1d"] < whole["place_day_1d"]  # seven planted names of 25 against twelve of 30
+
+
+def _month_spoil(count: int, panel: Panel) -> None:
+    """No rate in the last 100 hours before 2024-06 for `count` contracts from the thirteenth on: 620 of the list's 720."""
+    panel.funding[_JUNE - 100 : _JUNE, 12 : 12 + count] = np.nan
+
+
+def _rebalance_spoil(count: int, panel: Panel) -> None:
+    """No rate in the 100 hours around the start of 2024-06 for `count` contracts from the thirteenth on: 670 of the 720
+    hours of each list that reads them, and 620 of the variable's at the rebalance of row 5977."""
+    panel.funding[_JUNE - 50 : _JUNE + 50, 12 : 12 + count] = np.nan
+
+
+def _unrated(every: int, contracts: list[int], panel: Panel) -> None:
+    """No rate in every `every`th row from the first rebalance, row 769, on for `contracts`."""
+    panel.funding[769::every, contracts] = np.nan
+
+
+def _missing_off_the_cut(panel: Panel) -> None:
+    """Five of the twelve planted names dearer than the other 25, so off the cut, and without a rate in every twelfth row:
+    1,763 of the 21,166 hours the whole list's book holds each of them."""
+    panel.cost[:, [0, 1, 2, 6, 7]] = 9.0
+    _unrated(12, [0, 1, 2, 6, 7], panel)
+
+
+def _missing_in_the_cut(panel: Panel) -> None:
+    """Each planted level its own, so the cut's book of five a side holds contracts 0 to 4 and 7 to 11, and those ten
+    without a rate in every thirtieth row: 705 of the 21,166 hours each is held."""
+    panel.funding[:, :6] = -2.5e-5 - (5 - np.arange(6)) * 1e-7
+    panel.funding[:, 6:12] = 2.5e-5 + np.arange(6) * 1e-7
+    _unrated(30, [0, 1, 2, 3, 4, 7, 8, 9, 10, 11], panel)
+
+
+def _missing_in_a_late_book(panel: Panel) -> None:
+    """Every trade of the first twelve rebalances blocked, so the book opens at the thirteenth, row 2785, and earns over
+    19,150 hours; contracts 0 to 5 without a rate in 1,149 of them."""
+    panel.cost[768 + 168 * np.arange(12)] = 41.0
+    panel.funding[2800 + 16 * np.arange(1149), :6] = np.nan
+
+
+class _Line(NamedTuple):
+    spoil: Callable[[Panel], None]
+    ends: str  # where a coverage line ends the read, "before a book" or "after the books"; "" where the read is measured
+    counts: dict[str, float]  # a count by its key, one of a book's as `whole_list.missing_share`
+    funding: float | None = None  # the whole list's `funding` over the whole calendar
+
+
+_LINES = {
+    "four_unfunded": _Line(
+        partial(_month_spoil, 4), "before a book", {"unfunded_worst_share": 4 / 30, "unranked_worst_share": 0.0}
+    ),
+    "four_unranked": _Line(
+        partial(_rebalance_spoil, 4), "before a book", {"unfunded_worst_share": 0.0, "unranked_worst_share": 4 / 30}
+    ),
+    "a_twentieth_missing": _Line(
+        partial(_unrated, 20, list(range(12))), "after the books", {"whole_list.missing_share": 1058 / 21166}
+    ),
+    # An hour without a rate earns nothing and stays in the gross.
+    "a_fiftieth_missing": _Line(
+        partial(_unrated, 50, list(range(12))), "", {"whole_list.missing_share": 423 / 21166}, 21.9 * (1 - 423 / 21166)
+    ),
+    "missing_off_the_cut": _Line(
+        _missing_off_the_cut,
+        "after the books",
+        {"whole_list.missing_share": 5 * 1763 / (12 * 21166), "cheapest.missing_share": 0.0},
+    ),
+    "missing_in_the_cut": _Line(
+        _missing_in_the_cut, "", {"whole_list.missing_share": 10 * 705 / (12 * 21166), "cheapest.missing_share": 705 / 21166}
+    ),
+    "three_unfunded": _Line(partial(_month_spoil, 3), "", {"unfunded_worst_share": 0.1}),
+    "three_unranked": _Line(partial(_rebalance_spoil, 3), "", {"unranked_worst_share": 0.1}),
+    "three_in_a_hundred_missing": _Line(_missing_in_a_late_book, "", {"whole_list.missing_share": 0.03}),
+}
+
+
+def _no_book(*_) -> None:
+    raise AssertionError("a book was built after a coverage line that ends the read before one")
+
+
+def _count(counts: dict, key: str) -> float:
+    for part in key.split("."):
+        counts = counts[part]
+    return counts
+
+
+@pytest.mark.parametrize("line", _LINES.values(), ids=_LINES)
+def test_each_coverage_line_ends_the_read_without_a_figure(line: _Line, monkeypatch: pytest.MonkeyPatch):
+    panel = planted("lasting")
+    line.spoil(panel)
+    if line.ends == "before a book":
+        monkeypatch.setattr(fr, "book", _no_book)
+    out = fr.read(panel)
+    counts = out["counts"]
+    for key, expected in line.counts.items():
+        assert _count(counts, key) == expected, key
+
+    books = [] if line.ends == "before a book" else ["whole_list", "cheapest"]
+    assert list(counts) == _COUNT_KEYS + books
+    for key in books:
+        assert list(counts[key]) == _BOOK_KEYS, key
+    if line.ends:
+        assert [out[key] for key in _LINE_KEYS] == [1, 0, 0, 0]
+        assert out["whole_list"] == {} and out["cheapest"] == {}
+        assert fr.word(out) == "NOT MEASURED"
+    else:
+        assert out["line_not_measured"] == 0
+    if line.ends == "after the books":
+        assert counts["whole_list"]["missing_share"] > 0.03
+    if line.funding is not None:
+        _close(out["whole_list"]["whole"]["funding"], line.funding)
+
+
+def _dear(before: int, count: int) -> Panel:
+    """`planted("lasting")` with a cost of 15.0, over the list's line, in the 720 hours before row `before` for `count`
+    contracts that carry no planted level."""
+    panel = planted("lasting")
+    panel.cost[before - 720 : before, 24 : 24 + count] = 15.0
+    return panel
+
+
+def test_a_short_list_is_refused():
+    with pytest.raises(Refusal, match="the list of 2024-06 holds 24 contracts"):
+        fr.read(_dear(_JUNE, 6))
+    counts = fr.read(_dear(_JUNE, 5))["counts"]
+    assert (counts["lists"]["2024-06"], counts["cut"]["2024-06"]) == (25, 25)
+
+    with pytest.raises(Refusal, match="the list of 2024-01 holds 24 contracts"):
+        fr.read(_dear(2232, 6))
+    for before, month in ((1488, "2023-12"), (768, "2023-11")):
+        assert fr.read(_dear(before, 6))["counts"]["lists"][month] == 24, month
+
+
+def test_a_panel_without_a_month_start_is_refused():
+    with pytest.raises(Refusal, match="no month start"):
+        fr.read(_panel(*_flat(700)))
+
+
+def test_a_book_that_never_holds_is_refused():
+    before = 768 + 168 * np.arange(126)  # the row before each rebalance
+    panel = planted("lasting")
+    panel.cost[before] = 41.0
+    with pytest.raises(Refusal, match="the whole list's book held no contract in any hour"):
+        fr.read(panel)
+
+    panel = planted("lasting")
+    panel.cost[:, :5] = 9.0
+    panel.cost[before, 5:] = 41.0
+    out = fr.read(panel)
+    counts = out["counts"]
+    assert counts["cut"] == _by_month(25)
+    assert (counts["cheapest"]["ranked_mean"], counts["cheapest"]["held_mean"]) == (25.0, 0.0)
+    assert counts["whole_list"]["held_mean"] == 5.0
+    _close(out["whole_list"]["whole"]["gross_mean"], 5 / 12)
+    assert out["cheapest"] == {}
+    assert [out[key] for key in _LINE_KEYS] == [0, 0, 1, 0]
+
+
+def _reclosed(closed: np.ndarray, cut: int) -> np.ndarray:
+    """`closed` with every row after `cut` moved: every second of them and those of contracts 2 and 3 to `NEVER`, each
+    other to the first day start after `cut`, or to the one after that where it is the row it had."""
+    out = closed.copy()
+    day = (cut // 24 + 1) * 24
+    later = np.flatnonzero((closed > cut) & (closed != NEVER))
+    for turn, contract in enumerate(later.tolist()):
+        out[contract] = NEVER if contract in (2, 3) or turn % 2 else day + 24 * (closed[contract] == day)
+    return out
+
+
+@pytest.mark.parametrize("seed", [0, 1])
+@pytest.mark.parametrize("cut", [1273, 2449, 1488, 2232])
+def test_nothing_at_or_after_a_cut_moves_what_was_set_before_it(cut: int, seed: int):
+    p = scattered(seed)
+    lists_p = fr.lists(p)
+    assert lists_p.rows == (768, 1488, 2232, 2976)
+    runs = {mask: fr.book(p, lists_p.rows, getattr(lists_p, mask)) for mask in ("whole", "cheapest")}
+    whole = runs["whole"]
+    assert cut in whole.at or cut in lists_p.rows
+    closing = np.flatnonzero(p.closed != NEVER)
+    assert whole.blocked.sum() > 0
+    assert (whole.earning[p.closed[closing] - 1, closing] != 0.0).any()  # a contract held in the hour before it closes
+    assert (lists_p.whole[1:] != lists_p.whole[:-1]).any()
+    assert (lists_p.cheapest != lists_p.whole).any()
+
+    # Contracts 0 and 1 take, from the cut on, a rate that outweighs a month of the others': a rank that reads one such row
+    # puts each at the end where `p` does not hold it at the first rebalance at or after the cut.
+    funding, cost, cost10 = (
+        np.concatenate([mine[:cut], fresh[cut:]])
+        for mine, fresh in zip((p.funding, p.cost, p.cost10), drawn(seed + 100), strict=True)
+    )
+    at = int(np.searchsorted(whole.at, cut))
+    funding[cut:, 0] = 1.0 if whole.weights[at, 0] > 0.0 else -1.0
+    funding[cut:, 1] = -1.0 if whole.weights[at, 1] < 0.0 else 1.0
+    closed = _reclosed(p.closed, cut)
+    assert (closed[closed != p.closed] > cut).all() and (closed[2:4][p.closed[2:4] > cut] == NEVER).all()
+    q = p._replace(funding=funding, cost=cost, cost10=cost10, closed=closed)
+
+    lists_q = fr.lists(q)
+    months = sum(row <= cut for row in lists_p.rows)
+    for field in ("whole", "cheapest", "eligible", "unfunded"):
+        assert np.array_equal(getattr(lists_q, field)[:months], getattr(lists_p, field)[:months]), field
+    for mask, run in runs.items():
+        again = fr.book(q, lists_q.rows, getattr(lists_q, mask))
+        rebalances = int((run.at <= cut).sum())
+        assert np.array_equal(again.weights[:rebalances], run.weights[:rebalances]), mask
+        for field in ("received", "fee", "crossing", "traded"):
+            assert np.array_equal(getattr(again, field)[:cut], getattr(run, field)[:cut]), (mask, field)
+
+
+def _leaf_types(value) -> set[type]:
+    if type(value) is dict:
+        return set().union(*(_leaf_types(each) for each in value.values()))
+    return {type(value)}
+
+
+def test_every_leaf_is_a_finite_builtin_number():
+    unfunded = planted("lasting")
+    _month_spoil(4, unfunded)
+    for panel, line in ((planted("lasting"), "line_ahead"), (planted("null"), "line_no_try"), (unfunded, "line_not_measured")):
+        out = fr.read(panel)
+        assert out[line] == 1
+        validate_metrics(out, line)
+        assert set(out) == fr.KEYS
+        assert _leaf_types(out) <= {int, float}, line
+        assert fr.read(panel) == out
