@@ -1,6 +1,4 @@
-"""The funding read's subject, `cli/research/subjects_m1.py`: ruleless under its spec, the four files it opens and no fifth,
-the calendar it lays them out on, the bytes a set under the panel's own name is held to, and its refusals: a set named by
-a path's spelling, a file it cannot read, a window and an as-of."""
+"""The funding read's subject, `cli/research/subjects_m1.py`."""
 
 from __future__ import annotations
 

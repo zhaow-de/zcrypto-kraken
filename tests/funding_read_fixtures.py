@@ -1,5 +1,4 @@
-"""What the funding read's test files share: made-up contract names, a panel of funding and cost alone, and the two
-calendars the cases stand on."""
+"""What the funding read's test files share."""
 
 from __future__ import annotations
 
