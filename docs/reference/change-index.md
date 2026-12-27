@@ -509,3 +509,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #1035 | 2026-12-23 | fix(engine): iter-235 — a failed Kraken status read is asked once more | iter-235 | — | — |
 | #1039 | 2026-12-25 | fix(engine): iter-236 — an order is priced at the quote's own tick | iter-236 | — | — |
 | #1041 | 2026-12-26 | feat(research): 00185 — the perpetuals programme's substrate | — | 00185 | — |
+| #1042 | 2026-12-27 | feat(research): iter-237 — the funding read that gates family M1 | iter-237 | 00186 | — |
