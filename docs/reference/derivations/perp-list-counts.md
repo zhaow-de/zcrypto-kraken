@@ -36,7 +36,7 @@ list-count: least 8 in 2023-11
 Its one line on stderr, less the logger's prefix: `a month from 2024-01 on lists fewer than 15 contracts`.
 What it says of D3: 2024-01 lists 11 and 2024-02 lists 12, under the 15 that sends the rule back to the owner before any try is specified (spec 00185 D3, its last paragraph); from 2024-03 on no month lists fewer than 16. The months before 2024-01 are outside that line and are printed for the record. The panel's arrays open on 2023-09-30 and a month start is counted once 720 hours of rows stand behind it, which is why the first month printed is 2023-11.
 ## Which of D3's lines makes a month short
-A breakdown of the same count, run on 2026-12-28 from the workstation's checkout at code `ff7aa0026` over the same two sets at the hashes above: `uv run python conds.py <the main checkout>/data`, the script given whole below, which is kept outside the tree. It reads what the count reads — volume, recorded cost, funding presence and listing dates — and no return. Its output, whole, less the logger's lines:
+The same count broken down, run 2026-12-28 at `ff7aa0026` over the same sets: `uv run python conds.py <the main checkout>/data`, below, sha256 `ac0878fd25af6ce2b0887bd67340d19f1276c260a1dc0c569cf2277af30690cd`, kept in `.local/reads-archive/00185-perps-programme/list15/`. It reads no return; its docstring's "no price" is wrong, USD volume being volume times close. Its output, less the logger's lines:
 ```
 contracts 345 pegged 0
 month  list | open vol cost fund | all-but: open vol cost fund | open&cost&fund with vol>=: 500k 250k 100k | vol-only fails | caps of listed: min median sum, n cap>=0.5
@@ -71,7 +71,7 @@ month  list | open vol cost fund | all-but: open vol cost fund | open&cost&fund 
 2026-03   23 |  238  23   48  143 |   23  48   23   23 |   30   39   47 |   25 | 0.11 0.34 68.4 8
 ```
 The columns, per month start: the list's length; the contracts that pass each of D3's four lines on its own, in the order age, volume, cost, funding; the contracts that pass all but that one line, in the same order; the contracts that pass the other three lines with the volume floor at 500,000, 250,000 and 100,000 USD a day; the contracts the volume line alone keeps off the list; and, of the listed, the least and the median position cap as a share of the book, the sum of the caps, and how many caps are half the book or more.
-What it says: the volume line decides the list's length. Over the 29 months, dropping the age line adds at most 2 contracts to a month's list, dropping the cost line at most 3 and dropping the funding line none, while 16 to 82 contracts pass all but the volume line. The owner's ruling of 2026-12-28 on the two months under 15 is in spec 00185's D3 and in `docs/research/10.phase4-decisions.md`.
+What it says: the volume line decides the list's length. The ruling on the two months under 15 is in `docs/research/10.phase4-decisions.md`, its `[00185]` entry on the list rule.
 The script:
 ```python
 """Counts alone: which of D3's four lines binds each month's list. Reads volume, recorded cost, funding presence and
