@@ -613,7 +613,6 @@ def test_the_budgets_and_buckets_are_the_master_plans_literals():
     for bucket, allowed in budget.BUDGET.items():
         caps = sum(cap for family, cap in budget.FAMILY_CAP.items() if budget.BUCKET_OF[family] == bucket)
         assert caps <= allowed, growth
-    # What the caps leave of M: the reserve's three and the three closed family M1 left, assigned to no family.
     assert budget.BUDGET["M"] - sum(budget.FAMILY_CAP.values()) == 6, growth
 
 
