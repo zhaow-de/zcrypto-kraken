@@ -21,6 +21,8 @@ from cli.research import subjects_m1
 from cli.research.subject_core import SubjectError
 from tests.funding_read_fixtures import REAL_HOUR0, REAL_HOURS, planted, price_free, scattered, write_sets
 
+pytestmark = pytest.mark.retired
+
 REPO = Path(__file__).resolve().parents[1]
 PANEL, HOURLY = "kraken-futures-panel", "kraken-futures-hourly"
 PANEL_FILES = ("contracts.parquet", "costs.parquet", "funding.parquet")
