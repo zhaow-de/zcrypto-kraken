@@ -496,8 +496,8 @@ def _attempt_findings(
                 f"family-{family}",
                 "x",
                 f"family {family} spends {len(own) + len(unlanded)} of its {cap} trials: {len(own)} records and "
-                f"{len(unlanded)} listed attempts no record or reading lands; a try from the reserve is the owner's ruling, "
-                "written into cli/registry/budget.py by a pull request that quotes it",
+                f"{len(unlanded)} listed attempts no record or reading lands; a cap is raised on the owner's ruling, written "
+                "into cli/registry/budget.py by a pull request that quotes it",
             )
     unbucketed: dict[str, str] = {}
     for label, _, entry in records:
@@ -613,7 +613,6 @@ def test_the_budgets_and_buckets_are_the_master_plans_literals():
     for bucket, allowed in budget.BUDGET.items():
         caps = sum(cap for family, cap in budget.FAMILY_CAP.items() if budget.BUCKET_OF[family] == bucket)
         assert caps <= allowed, growth
-    assert budget.BUDGET["M"] - sum(budget.FAMILY_CAP.values()) == 6, growth
 
 
 def test_the_allowlist_rows_are_ids_and_hosts_each_id_once():
@@ -1015,6 +1014,13 @@ def test_an_entry_landing_past_the_floors_leaves_the_clean_row_clean(monkeypatch
             id="a-listed-orphan-swapped-for-another-begin",
         ),
         pytest.param([_trial6(49)], [], {"family_cap": {"B2": 1}}, None, id="a-family-at-its-cap"),
+        pytest.param(
+            [_trial6(49)],
+            [],
+            {"family_cap": {"B2": 0}},
+            "family-B2 (x): family B2 spends 1 of its 0 trials: 1 records and 0 listed attempts",
+            id="a-record-of-a-family-whose-cap-is-zero",
+        ),
         pytest.param(
             [_trial6(49), _trial6(50, subject=_FOLLOW, n=2, attempt_id=2)],
             [],

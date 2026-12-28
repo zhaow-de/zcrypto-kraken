@@ -155,8 +155,8 @@ def _over_cap(family: str, count: attempts.Count) -> str:
     orphans = sum(1 for orphan in count.orphans if orphan.family == family)
     return (
         f"family {family} has spent {count.required_n(family) - 1} of its {budget.FAMILY_CAP[family]} trials ({records} "
-        f"records, {orphans} attempts that never landed), so this trial would exceed it: a try from the reserve is the owner's "
-        "word, written into cli/registry/budget.py by a pull request that quotes it"
+        f"records, {orphans} attempts that never landed), so this trial would exceed it: a cap is raised on the owner's word, "
+        "written into cli/registry/budget.py by a pull request that quotes it"
     )
 
 

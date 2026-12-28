@@ -343,7 +343,7 @@ def test_a_family_at_its_cap_is_refused_before_its_fit(tmp_path, monkeypatch, _a
 
     assert (
         "family STUB has spent 2 of its 2 trials (2 records, 0 attempts that never landed), so this trial would exceed it: a "
-        "try from the reserve is the owner's word, written into cli/registry/budget.py by a pull request that quotes it"
+        "cap is raised on the owner's word, written into cli/registry/budget.py by a pull request that quotes it"
     ) in output
     assert len(registry.read_text().splitlines()) == 2
 
@@ -355,7 +355,10 @@ def test_a_family_whose_cap_is_zero_is_refused_its_first_try_before_its_fit(tmp_
 
     output = _refused_before_the_fit(tmp_path, monkeypatch, registry=registry, no_verdict=None)
 
-    assert "family STUB has spent 0 of its 0 trials (0 records, 0 attempts that never landed)" in output
+    assert (
+        "family STUB has spent 0 of its 0 trials (0 records, 0 attempts that never landed), so this trial would exceed it: a "
+        "cap is raised on the owner's word, written into cli/registry/budget.py by a pull request that quotes it"
+    ) in output
     assert not registry.exists()
 
 
