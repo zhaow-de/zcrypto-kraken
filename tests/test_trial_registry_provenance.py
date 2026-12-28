@@ -604,7 +604,7 @@ def test_the_budgets_and_buckets_are_the_master_plans_literals():
         A1="A", B1="B", B2="B", B3="B", B4="B", C3="C", P1=None, S1="S", R1="R", M1="M", M2="M", M3="M"
     ), growth
     assert {bucket for bucket in budget.BUCKET_OF.values() if bucket is not None} <= set(budget.BUDGET), growth
-    assert budget.FAMILY_CAP == {"M1": 3, "M2": 3, "M3": 1}, growth
+    assert budget.FAMILY_CAP == {"M1": 0, "M2": 3, "M3": 1}, growth
     assert all(budget.BUCKET_OF.get(family) is not None for family in budget.FAMILY_CAP), growth
     assert _uncapped({"M1": "M", "M4": "M", "A1": "A"}, {"M1": 3}) == ["M4"]
     assert _uncapped(budget.BUCKET_OF, budget.FAMILY_CAP) == [], (
@@ -613,7 +613,8 @@ def test_the_budgets_and_buckets_are_the_master_plans_literals():
     for bucket, allowed in budget.BUDGET.items():
         caps = sum(cap for family, cap in budget.FAMILY_CAP.items() if budget.BUCKET_OF[family] == bucket)
         assert caps <= allowed, growth
-    assert budget.BUDGET["M"] - sum(budget.FAMILY_CAP.values()) == 3, growth
+    # What the caps leave of M: the reserve's three and the three closed family M1 left, assigned to no family.
+    assert budget.BUDGET["M"] - sum(budget.FAMILY_CAP.values()) == 6, growth
 
 
 def test_the_allowlist_rows_are_ids_and_hosts_each_id_once():
