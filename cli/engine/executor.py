@@ -5378,8 +5378,8 @@ class ProbeExecutor:
             # record `_on_order_event` writes for the one in flight.
             payload["venue_order_id"] = str(event.venue_order_id)
         if type(event).__name__ in _VENUE_HOLDS and self._left_unanswered(event):
-            # An acceptance or a fill behind a cancel nobody answered takes the order out of flight with no timeout to
-            # follow, and the pass the `cancelling` deadline armed may have run on it in flight and closed its arm.
+            # An acceptance or a fill can take the order out of flight, its cancel unanswered, with no timeout to follow,
+            # and the pass the `cancelling` deadline armed may have run on it in flight and closed its arm.
             self._arm_reread_after_mint()
         update_submitted_row(self._journal_dir, boundary, row["client_order_id"], event=payload, add_filled_qty=qty)
         if qty:
