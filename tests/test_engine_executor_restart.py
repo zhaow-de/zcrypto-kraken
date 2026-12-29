@@ -12,7 +12,7 @@ import logging
 from datetime import timedelta
 
 import pytest
-from nautilus_trader.model import OrderCancelRejected, OrderPendingCancel, OrderStatus, Quantity, VenueOrderId
+from nautilus_trader.model import OrderAccepted, OrderCancelRejected, OrderPendingCancel, OrderStatus, Quantity, VenueOrderId
 from test_engine_executor import (
     NOW,
     RecordingMetrics,
@@ -35,6 +35,7 @@ from tests.engine_executor_builders import (
     _accepted,
     _advance_with_quotes,
     _boundary,
+    _cache_config,
     _canceled,
     _deliver_external_event,
     _deliver_fill,
@@ -947,3 +948,64 @@ def test_a_ledgered_reducer_whose_cancel_went_unanswered_is_cancelled_where_one_
             "and every open order the Cache holds is classified without it"
         ]
     )
+
+
+def _restored_reducer_whose_cancel_met(history):
+    """The Cache's copy of a reducer a previous process placed, 0.001 under this engine's own id and `_TXID`, whose
+    one cancel met `history`: a late acceptance of a submission cancelled unacknowledged, with or without the
+    venue's refusal ahead of it, or a rejection, the timeout's flagged one or the venue's own, with or without a
+    0.0004 fill landing first."""
+    cid = "O-reducer"
+    if history in ("a-late-acceptance", "the-venues-refusal-then-a-late-acceptance"):
+        order = _unaccepted_order(cid)
+        order.apply(_event(OrderPendingCancel, client_order_id=cid))
+        if history != "a-late-acceptance":
+            order.apply(_event(OrderCancelRejected, client_order_id=cid, reason="EOrder:Unknown order"))
+        order.apply(_event(OrderAccepted, client_order_id=cid, venue_order_id=VenueOrderId(_TXID)))
+        return order
+    order = _resting_limit_order(cid, quantity="0.001", venue_order_id=_TXID)
+    order.apply(_event(OrderPendingCancel, client_order_id=cid))
+    if history.startswith("a-fill-then"):
+        order.apply(_fill(cid, 0.0004, venue_order_id=VenueOrderId(_TXID)))
+    timed_out = history.endswith("the-timeout")
+    reason = "INFLIGHT_TIMEOUT" if timed_out else "EOrder:Unknown order"
+    order.apply(_event(OrderCancelRejected, client_order_id=cid, reason=reason, reconciliation=timed_out))
+    return order
+
+
+@pytest.mark.parametrize(
+    "history, filled, kept",
+    [
+        ("a-fill-then-the-timeout", "0.0004", False),
+        ("a-late-acceptance", "0", False),
+        ("the-venues-refusal-then-a-late-acceptance", "0", False),
+        ("the-venues-refusal", "0", True),
+        ("a-fill-then-the-venues-refusal", "0.0004", True),
+    ],
+)
+def test_a_restored_reducer_is_cancelled_for_a_cancel_nobody_answered_whatever_landed_behind_it_and_kept_for_one_the_venue_refused(
+    tmp_path, history, filled, kept
+):
+    """The cache restores a reducer's history with its copy, so the classification reads what followed its cancel."""
+    earlier = NOW - timedelta(hours=4)
+    _pending_plan_entry(tmp_path, earlier, n_intents=1)
+    _submitted_row(tmp_path, "O-reducer", reduce_only=True, when=earlier, venue_order_id=_TXID)
+    order = _restored_reducer_whose_cancel_met(history)
+    assert (order.is_open, order.is_inflight, str(order.venue_order_id)) == (True, False, _TXID)
+    client = StubClient(StubCache(open_orders=[order]))
+    venue = _VenueOrders(_report(_TXID, order.status, filled_qty=filled))
+    ex = _executor(
+        tmp_path, client=client, gate=_gate(tmp_path, GateLevel.REDUCE_ONLY), venue_orders=venue, config=_cache_config(tmp_path)
+    )
+
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_timer(NOW)
+
+    assert [str(cid) for cid in client.canceled] == ([] if kept else ["O-reducer"])
+    assert [r.getMessage() for r in records if r.getMessage().startswith(("canceling", "adopted resting order"))] == [
+        "adopted resting order O-reducer is a ledgered reducer -- left resting and re-attached"
+        if kept
+        else f"canceling restored order O-reducer, {'open' if filled == '0' else 'partial'} -- a cancel this engine sent it "
+        "went unanswered"
+    ]
+    assert _intent_entry(tmp_path, 0, earlier)["outcome"] == ("pending" if kept else "revoked")

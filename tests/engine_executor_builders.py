@@ -44,6 +44,7 @@ from nautilus_trader.model import (
     OrderStatusReport,
     OrderSubmitted,
     OrderType,
+    OrderUpdated,
     Price,
     Quantity,
     QuoteTick,
@@ -411,6 +412,7 @@ _EVENT_DEFAULTS = {
     OrderRejected: {"account_id": _ACCOUNT_ID, "reason": "the venue said no", "reconciliation": False},
     OrderCancelRejected: {"reason": "the venue said no", "reconciliation": False},
     OrderModifyRejected: {"reason": "the venue said no", "reconciliation": False},
+    OrderUpdated: {"quantity": Quantity.from_str("0.001"), "reconciliation": False},
     OrderCancelDenied: {"reason": "NoExecutionClient"},
     OrderFilled: {
         "account_id": _ACCOUNT_ID,

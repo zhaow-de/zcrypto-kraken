@@ -2018,6 +2018,191 @@ def test_a_cancel_kraken_never_got_times_out_strands_the_intent_and_is_re_cancel
     assert not _lines(record["log"], "was REJECTED by the venue"), record["log"][-3000:]
 
 
+# Past the acknowledgement wait, the `cancelling` deadline after it, and the pass after that.
+LATE_ACCEPTANCE_WINDOW = 95
+
+
+def _script_evidence_behind_a_lost_cancel(venue: lb.KrakenLoopback, exec_: lb.WsPeer, wire: dict, *, evidence: str) -> None:
+    """AddOrder rests the order at the venue under its `cl_ord_id`. The first cancel is lost: its REST call is
+    answered, the order stays open and no frame follows. A second later the venue shows it holds the order:
+    `trade`, a 0.4 fill of an order whose `new` frame went out at the submission, or `new`, that acknowledgement
+    held back until then. A later cancel is executed and answered with the `canceled` frame at the order's fill."""
+    seen: list[dict] = []
+
+    def acknowledge() -> None:
+        exec_.send_execution(
+            lb.exec_new(wire["txid"], wire["cl_ord_id"], symbol=SYMBOL, qty=float(wire["volume"]), price=float(wire["price"]))
+        )
+
+    def on_add_order(form: dict, txid: str) -> None:
+        wire.update(txid=txid, cl_ord_id=form.get("cl_ord_id"), price=form["price"], volume=form["volume"], opened_at=time.time())
+        venue.open_orders[txid] = dict(
+            lb.open_order(PAIR, price=form["price"], volume=form["volume"], cl_ord_id=wire["cl_ord_id"], opentm=wire["opened_at"]),
+            oflags="fciq",
+        )
+
+        def frame() -> None:
+            time.sleep(0.3)
+            if exec_.subscribed.wait(30):
+                acknowledge()
+
+        if evidence == "trade":
+            _script(exec_, frame)
+
+    def fill() -> None:
+        txid, price = wire["txid"], float(wire["price"])
+        wire["filled_at"] = time.time()
+        venue.open_orders[txid].update(vol_exec="0.40000000", price=f"{price:.5f}", cost=f"{0.4 * price:.5f}")
+        venue.trades["TLOOP1-AAAAA-AAAAAA"] = lb.spot_trade_row(
+            txid, PAIR, vol="0.40000000", price=wire["price"], trade_id=1001, time=wire["filled_at"]
+        )
+        venue.balances = {"ZEUR": lb.balance(f"{1000.0 - 0.4 * price:.8f}"), "SOL": lb.balance("0.40000000")}
+        exec_.send_execution(
+            lb.exec_trade(
+                txid, wire["cl_ord_id"], symbol=SYMBOL, qty=float(wire["volume"]), price=price, last_qty=0.4, cum_qty=0.4,
+                exec_id="TLOOP1-AAAAA-AAAAAA", trade_id=1001,
+            )
+        )  # fmt: skip
+
+    def on_cancel_order(form: dict) -> None:
+        seen.append(form)
+        if len(seen) == 1:
+
+            def later() -> None:
+                time.sleep(1.0)
+                (fill if evidence == "trade" else acknowledge)()
+
+            _script(exec_, later)
+            return
+        row = venue.open_orders.pop(wire["txid"], None)
+        if row is None:
+            return
+        venue.closed_orders[wire["txid"]] = dict(
+            lb.closed_order(
+                PAIR,
+                price=wire["price"],
+                volume=wire["volume"],
+                status="canceled",
+                vol_exec=row["vol_exec"],
+                cl_ord_id=wire["cl_ord_id"],
+                opentm=wire["opened_at"],
+                closetm=time.time(),
+            ),
+            oflags="fciq",
+        )
+
+        def frame() -> None:
+            time.sleep(0.3)
+            exec_.send_execution(
+                lb.exec_canceled(
+                    wire["txid"],
+                    wire["cl_ord_id"],
+                    symbol=SYMBOL,
+                    qty=float(wire["volume"]),
+                    price=float(wire["price"]),
+                    cum_qty=float(row["vol_exec"]),
+                )
+            )
+
+        _script(exec_, frame)
+
+    venue.on_add_order = on_add_order
+    venue.on_cancel_order = on_cancel_order
+
+
+def _evidence_behind_a_lost_cancel(tmp_path: Path, plan_id: str, mode: str, *, evidence: str, window: int) -> tuple:
+    """One node whose plan's order meets `_script_evidence_behind_a_lost_cancel`. Returns the node, the venue's
+    stamps, the run's record, the cancels the venue got and its open and closed orders at the stop."""
+    valkey = _Valkey(tmp_path / "valkey")
+    try:
+        valkey.start()
+        node = _Node(tmp_path / "node", valkey.port)
+        _one_plan(node, plan_id, mode)
+        wire: dict = {}
+        with _venue() as (venue, data, exec_):
+            venue.balances = {"ZEUR": lb.balance("1000.00000000")}
+            _script_evidence_behind_a_lost_cancel(venue, exec_, wire, evidence=evidence)
+            record = node.run(1, venue, data, exec_, window=window)
+            cancels = list(venue.cancel_forms)
+            held = (dict(venue.open_orders), dict(venue.closed_orders))
+    finally:
+        valkey.stop()
+    print("own events:", _own(record, "reconciliation", "last_qty", "reason"))
+    return node, wire, record, cancels, held
+
+
+def _re_cancelled_line(record: dict, row: dict, wire: dict) -> None:
+    """The pass's one line for `row`; Kraken's `open` reads ACCEPTED in the adapter's report whatever has filled."""
+    [line] = _lines(record["log"], "re-cancelled")
+    said = f"re-cancelled {row['client_order_id']} (Kraken {wire['txid']}) -- it rested at Kraken (ACCEPTED) after a cancel "
+    assert said in line and "this engine could not get answered; its row reads canceled" in line, line
+
+
+def test_a_fill_behind_a_cancel_kraken_never_got_leaves_the_remainder_to_the_pass_which_re_cancels_it(tmp_path):
+    """The plan's own order rests, its cancel is lost, and a second later 0.4 of it fills. The library keeps the copy
+    PENDING_CANCEL through the fill and its ladder then refuses the cancel, flagged, leaving the copy part filled
+    and open; the pass reads the order open at Kraken and cancels the remainder by its Kraken id."""
+    node, wire, record, cancels, (open_, closed) = _evidence_behind_a_lost_cancel(
+        tmp_path, "p-fill-behind", "rest-cancel", evidence="trade", window=UNANSWERED_WINDOW
+    )
+
+    assert record["errors"] == [], record["errors"]
+    assert _own(record, "reconciliation", "last_qty", "reason")[2:] == [
+        {"type": "OrderAccepted", "reconciliation": False},
+        {"type": "OrderPendingCancel", "reconciliation": False},
+        {"type": "OrderFilled", "reconciliation": False, "last_qty": "0.40000000"},
+        _TIMED_OUT,
+        {"type": "OrderCanceled", "reconciliation": False, "reason": "User requested"},
+    ], record["own"]
+    assert [form.get("txid") for form in cancels] == [wire["txid"], wire["txid"]], cancels  # the lost one, then the pass's
+    assert open_ == {} and [(txid, row["vol_exec"]) for txid, row in closed.items()] == [(wire["txid"], "0.40000000")], (
+        open_,
+        closed,
+    )
+    [row] = node.rows()
+    [intent] = node.intents()
+    assert (row["state"], row["filled_qty"], intent["outcome"], intent["filled_qty"]) == ("canceled", 0.4, "ambiguous", 0.4), (
+        row,
+        intent,
+    )
+    _re_cancelled_line(record, row, wire)
+    [copy] = record["at_end"]["orders"]
+    assert (copy["status"], copy["is_open"], copy["filled_qty"]) == ("CANCELED", False, "0.40000000"), copy
+    assert not _lines(record["log"], "was REJECTED by the venue"), record["log"][-3000:]
+
+
+def test_a_late_acknowledgement_behind_a_lost_cancel_of_an_unacknowledged_submission_is_re_cancelled_by_the_pass(tmp_path):
+    """Kraken takes the order and acknowledges nothing, the executor cancels it by its client order id, and that cancel
+    is lost. The acknowledgement then arrives: the copy reads ACCEPTED and out of flight, so the library times nothing
+    out and publishes no more. The `cancelling` deadline strands the intent and arms the pass, which reads the order
+    open at Kraken and cancels it by the Kraken id the acknowledgement gave."""
+    node, wire, record, cancels, (open_, closed) = _evidence_behind_a_lost_cancel(
+        tmp_path, "p-late-ack", "execute", evidence="new", window=LATE_ACCEPTANCE_WINDOW
+    )
+
+    assert record["errors"] == [], record["errors"]
+    assert _own(record, "reconciliation", "reason") == [
+        {"type": "OrderInitialized", "reconciliation": False},
+        {"type": "OrderSubmitted", "reconciliation": None},
+        {"type": "OrderPendingCancel", "reconciliation": False},
+        {"type": "OrderAccepted", "reconciliation": False},
+        {"type": "OrderCanceled", "reconciliation": False, "reason": "User requested"},
+    ], record["own"]
+    # The revoke by client order id, lost, then the pass's by the Kraken id.
+    assert [(form.get("cl_ord_id"), form.get("txid")) for form in cancels] == [(wire["cl_ord_id"], None), (None, wire["txid"])], (
+        cancels
+    )
+    assert open_ == {} and list(closed) == [wire["txid"]], (open_, closed)
+    [row] = node.rows()
+    [intent] = node.intents()
+    assert (row["state"], intent["outcome"]) == ("canceled", "ambiguous"), (row, intent)
+    assert intent["reasons"] == ["no venue answer within 30s of the cancelling"], intent
+    _re_cancelled_line(record, row, wire)
+    [copy] = record["at_end"]["orders"]
+    assert (copy["status"], copy["is_open"]) == ("CANCELED", False), copy
+    assert not _lines(record["log"], "was REJECTED by the venue"), record["log"][-3000:]
+
+
 def test_a_cancel_kraken_executed_in_silence_settles_the_row_and_the_next_start_closes_the_stale_copy(tmp_path):
     """The store a stop leaves behind an unacknowledged cancel holds the order open; a start inside the
     reconciliation lookback reads Kraken's closed row and closes the copy, and the executor sends nothing."""
