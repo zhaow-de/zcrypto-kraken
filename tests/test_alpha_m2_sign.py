@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Mapping
 
 import numpy as np
 import pytest
 
-from cli.alpha import m2_sign
+from cli.alpha import m2_sign, perp_book, perp_list
 from cli.alpha.perp_list import Panel, Refusal
 from tests.funding_read_fixtures import REAL_HOUR0
-from tests.m2_sign_fixtures import hand
+from tests.m2_sign_fixtures import hand, redrawn, walks
 from tests.perp_fixtures import flat_panel
 
 _HOURLY = ("trade_open", "trade_close", "usd", "mark_open", "mark_close", "cost", "cost10", "funding")
@@ -72,6 +73,7 @@ def test_the_decisions_are_days_1_8_15_22_at_midnight():
     cut = _cut(hand(), 3817)
     assert len(cut.usd) - 1 == _DECISIONS[-1]
     assert m2_sign.decisions(cut).tolist() == _DECISIONS[:17]
+    assert m2_sign.decisions(_cut(hand(), 3818)).tolist() == _DECISIONS
 
     real = m2_sign.decisions(flat_panel(days=914, hour0=REAL_HOUR0))
     assert (len(real), int(real[0]), int(real[-1])) == (116, 768, 21_696)
@@ -156,3 +158,73 @@ def test_the_yardsticks_closes_are_read_off_the_list():
     weights = _weights(panel, given)
     for row in (1488, 1656, 1824, 1992):
         assert weights[row] == [0.0, (0.05 * 2) / 6, (0.05 * 2) / 6, (0.05 * 2) / 6, (0.05 * 2) / 6, (0.05 * 2) / 6, -(0.05 * 2) / 2, -(0.05 * 2) / 2, 0.0, 0.0, 0.0, (0.05 * 2) / 6], row  # fmt: skip
+
+
+def _a_row_later(plain: perp_book.Rule, name: str) -> perp_book.Rule:
+    """`plain` on arrays whose `name` is laid a row early, so that it reads that array at row `a` where `plain` reads `a - 1`."""
+
+    def copy(given: Mapping[str, np.ndarray], at: np.ndarray) -> np.ndarray:
+        x = given[name]
+        return plain({**given, name: np.vstack([x[1:], x[-1:]])}, at)
+
+    return copy
+
+
+def test_the_rule_passes_the_gate_with_every_decision_probed():
+    panel = walks(0, coins=11)
+    plain = m2_sign.rule(m2_sign.column(panel))
+    got = m2_sign.book(panel, plain)
+    at, given = m2_sign.decisions(panel), m2_sign.inputs(panel)
+    assert len(at) == 116
+    assert got.at.tolist() == at.tolist()
+    assert got.weights.shape == (116, 12)
+    assert np.array_equal(got.weights, plain(given, at))
+    assert np.array_equal(got.listed, given["listed"][at - 1])
+    assert isinstance(got.result, perp_book.Result)
+
+
+@pytest.mark.parametrize("name", ["close", "listed", "standing"])
+def test_a_copy_that_reads_a_row_too_far_is_caught(name):
+    panel = walks(0, coins=11)
+    copy = _a_row_later(m2_sign.rule(m2_sign.column(panel)), name)
+    with pytest.raises(perp_book.LookAhead, match="the rule reads row"):
+        m2_sign.book(panel, copy)
+
+
+def test_a_copy_that_reads_ahead_at_one_decision_is_caught_by_the_entry():
+    panel = walks(0, coins=11)
+    plain = m2_sign.rule(m2_sign.column(panel))
+    ahead = _a_row_later(plain, "close")
+
+    def copy(given: Mapping[str, np.ndarray], at: np.ndarray) -> np.ndarray:
+        weights = plain(given, at)
+        weights[6] = ahead(given, at)[6]
+        return weights
+
+    at, given = m2_sign.decisions(panel), m2_sign.inputs(panel)
+    assert 6 not in np.unique(np.linspace(115, 0, 24).round().astype(int))
+    assert plain(given, at)[6].any()
+    perp_book.simulate(panel, copy, given, at)
+    with pytest.raises(perp_book.LookAhead, match=f"to decide at row {int(at[6])}:"):
+        m2_sign.book(panel, copy)
+
+
+@pytest.mark.parametrize("cut", [2928, 3096, 3647])
+def test_nothing_at_or_after_a_cut_moves_what_was_set_before_it(cut):
+    p = hand()
+    q = redrawn(p, cut, 7)
+    at = m2_sign.decisions(p)
+
+    moved = q.closed != p.closed
+    assert moved.any()
+    assert (p.closed[moved] > cut).all()
+    late = at[at >= cut]
+    assert not np.array_equal(perp_list.listed(q, late), perp_list.listed(p, late))
+
+    before, after = m2_sign.inputs(p), m2_sign.inputs(q)
+    for name in ("close", "listed", "standing"):
+        assert np.array_equal(before[name][:cut], after[name][:cut], equal_nan=True), name
+    weights = m2_sign.rule(m2_sign.column(p))
+    early = at <= cut
+    assert np.array_equal(weights(before, at)[early], weights(after, at)[early], equal_nan=True)
+    assert weights(before, at).tolist() == HAND_WEIGHTS

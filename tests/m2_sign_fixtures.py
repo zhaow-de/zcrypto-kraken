@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from cli.alpha.perp_list import NEVER, Panel
-from tests.funding_read_fixtures import BY_HAND_HOUR0, names
+from tests.funding_read_fixtures import BY_HAND_HOUR0, REAL_HOUR0, REAL_HOURS, names
 
 HAND_HOURS = 3984
 HAND_NAMES = (*names(10), "PF_XBTUSD", "PF_ZZZUSD")
@@ -59,4 +59,70 @@ def hand() -> Panel:
         cost=cost,
         cost10=cost10,
         funding=funding,
+    )
+
+
+YEAR_HOURS = 8760
+BTC_VOL, COMMON_VOL, OWN_VOL, OWN_SPREAD = 0.50, 0.30, 0.60, (0.6, 2.0)
+
+
+def walks(seed: int, drift: float = 0.0, run_days: int = 90, *, coins: int = 25) -> Panel:
+    """`coins` made-up contracts and PF_XBTUSD on the real calendar's hours: a walk a contract, BTC's move and a common move
+    in each coin, and `drift` a year of each coin against BTC in a direction drawn afresh every `run_days` days."""
+    noise, plant = (np.random.default_rng(child) for child in np.random.SeedSequence([20261229, seed]).spawn(2))
+    hours = REAL_HOURS
+    step = 1.0 / np.sqrt(YEAR_HOURS)
+    btc = noise.normal(0.0, BTC_VOL * step, hours)
+    common = noise.normal(0.0, COMMON_VOL * step, hours)
+    own = noise.normal(0.0, step, (hours, coins)) * OWN_VOL * np.linspace(*OWN_SPREAD, coins)
+    run = (np.arange(hours)[:, None] + plant.integers(0, run_days * 24, coins)) // (run_days * 24)
+    direction = plant.choice((-1.0, 1.0), (int(run.max()) + 1, coins))
+    planted = drift / YEAR_HOURS * np.take_along_axis(direction, run, axis=0)
+    moves = np.column_stack([btc[:, None] + common[:, None] + own + planted, btc])
+    level = np.vstack([np.zeros((1, coins + 1)), np.cumsum(moves, axis=0)])
+    opens, closes = 100.0 * np.exp(level[:-1]), 100.0 * np.exp(level[1:])
+    shape = (hours, coins + 1)
+    return Panel(
+        hour0=REAL_HOUR0,
+        contracts=(*names(coins), "PF_XBTUSD"),
+        opened=np.full(coins + 1, -2400, dtype=np.int64),
+        closed=np.full(coins + 1, NEVER, dtype=np.int64),
+        trade_open=opens,
+        trade_close=closes,
+        usd=np.full(shape, 5_000_000.0),
+        mark_open=opens,
+        mark_close=closes,
+        cost=np.full(shape, 5.0),
+        cost10=np.full(shape, 6.96),
+        funding=np.zeros(shape),
+    )
+
+
+def redrawn(panel: Panel, cut: int, seed: int) -> Panel:
+    """`panel` with every hourly value at or after row `cut` drawn afresh and every closing row after it moved 48 rows on."""
+    rng = np.random.default_rng(seed)
+    shape = panel.usd[cut:].shape
+
+    def fresh(array: np.ndarray, values: np.ndarray, holes: float) -> np.ndarray:
+        out = array.copy()
+        out[cut:] = np.where(rng.random(shape) < holes, np.nan, values)
+        return out
+
+    def price() -> np.ndarray:
+        return 100.0 * np.exp(rng.normal(0.0, 0.5, shape))
+
+    usd = panel.usd.copy()
+    usd[cut:] = rng.lognormal(np.log(20_000.0), 0.5, shape)
+    closed = panel.closed.copy()
+    closed[(panel.closed > cut) & (panel.closed != NEVER)] += 48
+    return panel._replace(
+        closed=closed,
+        trade_open=fresh(panel.trade_open, price(), 0.1),
+        trade_close=fresh(panel.trade_close, price(), 0.1),
+        usd=usd,
+        mark_open=fresh(panel.mark_open, price(), 0.02),
+        mark_close=fresh(panel.mark_close, price(), 0.02),
+        cost=fresh(panel.cost, rng.uniform(1.0, 30.0, shape), 0.05),
+        cost10=fresh(panel.cost10, rng.uniform(2.0, 60.0, shape), 0.1),
+        funding=fresh(panel.funding, rng.normal(0.0, 3e-5, shape), 0.2),
     )

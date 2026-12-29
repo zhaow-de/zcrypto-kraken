@@ -1,5 +1,5 @@
 """The first try of family M2 (docs/specs/00187-m2-first-try-design.md D1 to D5): its decisions, the three hourly arrays
-its rule reads and the rule, over a `perp_list.Panel`'s arrays alone.
+its rule reads, the rule and the entry that books it, over a `perp_list.Panel`'s arrays alone.
 
 Row `r` of an hourly array is the hour that starts `r` hours after the panel's `hour0`; a weight is a share of a constant
 book."""
@@ -7,6 +7,7 @@ book."""
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import NamedTuple
 
 import numpy as np
 
@@ -89,3 +90,19 @@ def rule(btc: int) -> perp_book.Rule:
         return np.where(long, up[:, None], 0.0) - np.where(short, down[:, None], 0.0)
 
     return weights
+
+
+class Book(NamedTuple):
+    at: np.ndarray  # the decisions' rows
+    listed: np.ndarray  # (decisions, contracts) bool: row a - 1 of the listed array, the list each decision faces
+    weights: np.ndarray  # (decisions, contracts): the rule's weights, as it returned them
+    result: perp_book.Result
+
+
+def book(panel: perp_list.Panel, weights: perp_book.Rule) -> Book:
+    """The try's one entry: the book of the rule `weights` over `panel`, at `decisions(panel)` on `inputs(panel)`. The gate
+    probes every decision, where the substrate's default probes 24 of them, so a rule that reads ahead at one decision
+    alone is refused as `perp_book.LookAhead`."""
+    at, given = decisions(panel), inputs(panel)
+    result = perp_book.simulate(panel, weights, given, at, probes=len(at))
+    return Book(at, given["listed"][at - 1], np.asarray(weights(given, at)), result)
