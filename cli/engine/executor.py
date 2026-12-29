@@ -530,27 +530,32 @@ def _minted_terminal(order) -> bool:
     )
 
 
-_PENDING_COMMANDS = frozenset({"OrderPendingCancel", "OrderPendingUpdate"})
-# The venue's own word on a cancel or a modify that leaves the order open, each read unflagged; a terminal closes it.
-_COMMAND_ANSWERS = frozenset({"OrderCancelRejected", "OrderModifyRejected", "OrderUpdated"})
+_COMMAND_ANSWERS = {
+    "OrderPendingCancel": frozenset({"OrderCancelRejected"}),
+    "OrderPendingUpdate": frozenset({"OrderModifyRejected", "OrderUpdated"}),
+}
 
 
 def _cancel_unanswered(order) -> bool:
-    """Whether `order` rests on a cancel or a modify nobody answered: it is open, not in flight, its history holds an
-    `OrderPendingCancel` or `OrderPendingUpdate`, and no event after the last of them is the venue's own answer to it
-    (`_COMMAND_ANSWERS`, unflagged). Nothing else answers: a fill or an acceptance says the venue holds the order and
-    nothing of the command, and an event carrying the `reconciliation` flag -- the timeout's own rejection, the
-    library's re-read acceptance -- is this engine's word, not the venue's. An order whose command is out again reads
-    in flight, and one the venue has since closed is not open. The history is read because a restart restores it."""
+    """Whether `order` rests on a cancel or a modify nobody answered: it is open, not in flight, and after its last
+    `OrderPendingCancel` or `OrderPendingUpdate` no unflagged answer to that command (`_COMMAND_ANSWERS`) comes before
+    an event carrying the `reconciliation` flag. The flag -- the timeout's own rejection, the library's re-read
+    acceptance -- is this engine's word, and a refusal landing after it finds the intent ended. A fill or an acceptance
+    says nothing of the command. The history is read because a restart restores it."""
     if order is None or not bool(getattr(order, "is_open", False)) or bool(getattr(order, "is_inflight", False)):
         return False
     events = getattr(order, "events", None)
-    for event in reversed(list(events()) if callable(events) else []):
-        name = type(event).__name__
-        if name in _PENDING_COMMANDS:
-            return True
-        if name in _COMMAND_ANSWERS and not bool(getattr(event, "reconciliation", False)):
-            return False
+    history = list(events()) if callable(events) else []
+    for at in range(len(history) - 1, -1, -1):
+        answers = _COMMAND_ANSWERS.get(type(history[at]).__name__)
+        if answers is None:
+            continue
+        for event in history[at + 1 :]:
+            if bool(getattr(event, "reconciliation", False)):
+                return True
+            if type(event).__name__ in answers:
+                return False
+        return True
     return False
 
 
@@ -5065,6 +5070,9 @@ class ProbeExecutor:
         if name in _UNANSWERED and getattr(event, "reconciliation", False):
             payload["reconciliation"] = True  # the flag a minted terminal or refusal carries: the ledger's own evidence of the mint
             self._answered.discard(row["client_order_id"])  # a mint answers nothing: the intent waits for a report
+        if name == "OrderAccepted" and self._left_unanswered(event):
+            # No `cancelling` deadline runs for an adopted order: the acceptance that takes it out of flight is the arm.
+            self._arm_reread_after_mint()
         terminal_state = self._venue_terminal_state(event)
         if row.get("state") == "filled":
             # A completed row is never demoted by a later or replayed terminal ack: the fills that

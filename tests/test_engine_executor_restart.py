@@ -982,9 +982,7 @@ def _restored_reducer_whose_cancel_met(history):
 def test_a_restored_reducer_is_cancelled_for_a_cancel_nobody_answered_whatever_landed_behind_it_and_kept_for_one_the_venue_refused(
     tmp_path, history, filled, kept
 ):
-    """The cache restores a reducer's history with its copy. A cancel nobody answered is owed whether the timeout's
-    rejection followed it at once, a fill landed between the two, or the venue's late acceptance is all that
-    followed; a cancel the venue itself refused is answered, and the reducer rests on its row's word."""
+    """The cache restores a reducer's history with its copy, so the classification reads what followed its cancel."""
     earlier = NOW - timedelta(hours=4)
     _pending_plan_entry(tmp_path, earlier, n_intents=1)
     _submitted_row(tmp_path, "O-reducer", reduce_only=True, when=earlier, venue_order_id=_TXID)

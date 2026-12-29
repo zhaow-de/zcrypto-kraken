@@ -177,7 +177,7 @@ def _order_after(*kinds, in_flight=False):
             extra = {"venue_order_id": VenueOrderId(_TXID)} if kind is OrderAccepted else {}
             event = _event(kind, client_order_id="O-1", reconciliation=flagged, **extra)
         order.apply(event)
-    assert order.is_inflight is in_flight
+    assert in_flight is None or order.is_inflight is in_flight
     return order
 
 
@@ -204,6 +204,14 @@ _FILL_THEN_TIMEOUT = [(OrderPendingCancel, False), (OrderFilled, False), (OrderC
         ),  # a fill after the refusal
         ([(OrderPendingUpdate, False), (OrderModifyRejected, False)], False, False),  # a modify the venue refused
         ([(OrderPendingUpdate, False), (OrderUpdated, False)], False, False),  # the venue's own update
+        ([(OrderPendingCancel, False), (OrderCancelRejected, True), (OrderCancelRejected, False)], False, True),  # refused late
+        ([(OrderPendingCancel, False), (OrderCancelRejected, True), (OrderUpdated, False)], False, True),
+        ([(OrderPendingCancel, False), (OrderAccepted, True), (OrderUpdated, False)], False, True),
+        ([(OrderPendingCancel, False), (OrderUpdated, False), (OrderCancelRejected, True)], False, True),  # no word on a cancel
+        ([(OrderPendingCancel, False), (OrderModifyRejected, False), (OrderCancelRejected, True)], False, True),
+        ([(OrderPendingUpdate, False), (OrderCancelRejected, False)], True, False),  # the library keeps the modify out
+        ([(OrderPendingUpdate, False), (OrderCancelRejected, False), (OrderAccepted, False)], False, True),  # nor on a modify
+        ([(OrderPendingUpdate, False), (OrderCancelRejected, False), (OrderModifyRejected, True)], False, True),
         ([*_FILL_THEN_TIMEOUT, (OrderPendingCancel, False)], True, False),  # out again
         ([(OrderPendingCancel, False), (OrderCancelRejected, True), (OrderPendingCancel, False)], True, False),
         ([(OrderPendingCancel, False)], True, False),  # still waiting
@@ -214,6 +222,49 @@ _FILL_THEN_TIMEOUT = [(OrderPendingCancel, False), (OrderFilled, False), (OrderC
 )
 def test_an_order_rests_on_an_unanswered_cancel_until_the_venue_itself_answers_its_last_pending_command(kinds, in_flight, expected):
     assert executor_module._cancel_unanswered(_order_after(*kinds, in_flight=in_flight)) is expected
+
+
+_TABLE_KINDS = [
+    OrderPendingCancel,
+    OrderPendingUpdate,
+    OrderCancelRejected,
+    OrderModifyRejected,
+    OrderAccepted,
+    OrderFilled,
+    OrderUpdated,
+    OrderCanceled,
+]
+
+
+def _unanswered_by_the_next_event_alone(order):
+    """The rule `_cancel_unanswered` held before: the event after the last pending command carries the flag."""
+    history = list(order.events())
+    for at in range(len(history) - 1, -1, -1):
+        if type(history[at]).__name__ in ("OrderPendingCancel", "OrderPendingUpdate"):
+            return at + 1 < len(history) and bool(getattr(history[at + 1], "reconciliation", False))
+    return False
+
+
+def test_every_history_the_next_event_rule_read_unanswered_still_reads_unanswered():
+    """Every history of up to four events behind a pending cancel that the library's state machine applies, each kind
+    of the table flagged and unflagged."""
+    steps = [(kind, flagged) for kind in _TABLE_KINDS for flagged in (False, True)]
+    applied, held, lost = [((OrderPendingCancel, False),)], 0, []
+    for _ in range(4):
+        longer = []
+        for history in applied:
+            for step in steps:
+                try:
+                    order = _order_after(*history, step, in_flight=None)
+                except RuntimeError:  # a transition the state machine refuses
+                    continue
+                longer.append((*history, step))
+                if order.is_open and not order.is_inflight and _unanswered_by_the_next_event_alone(order):
+                    held += 1
+                    if not executor_module._cancel_unanswered(order):
+                        lost.append([(kind.__name__, flagged) for kind, flagged in (*history, step)])
+        applied = longer
+    assert held > 1000 and lost == [], (held, lost[:5])
 
 
 def test_a_cancel_sent_ahead_of_the_acceptance_is_unanswered_once_the_late_acceptance_takes_the_order_out_of_flight():
@@ -1310,10 +1361,7 @@ _ENDED_BY = ["the-timeout", "the-deadline", "the-deadline-ahead-of-the-fill"]
 @pytest.mark.parametrize("first", _ENDED_BY)
 @pytest.mark.parametrize("mode", _LADDER_MODES)
 def test_a_fill_between_the_cancel_and_its_timeout_leaves_the_remainder_to_the_pass_which_re_cancels_it(tmp_path, mode, first):
-    """A partial fill lands while the cancel is out and the library's timeout then refuses the cancel, flagged: the
-    order reads PARTIALLY_FILLED and out of flight with the fill, not the rejection, behind its pending cancel. The
-    next tick reads Kraken once for the row and re-cancels the remainder by txid, whichever of the timeout and the
-    `cancelling` deadline ended the intent and wherever the fill landed."""
+    """The fill, not the flagged rejection, is the event behind the pending cancel."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.PARTIALLY_FILLED, filled_qty="0.0004"))
     cancel = _VenueCancel()
     ex, client, clock = _a_fill_while_the_cancel_is_out(tmp_path, mode=mode, first=first, venue_orders=venue, venue_cancel=cancel)
@@ -1571,3 +1619,80 @@ def test_a_restored_openers_startup_cancel_that_times_out_behind_a_fill_is_re_ca
         "not get answered; its row reads canceled"
     ]
     assert ex._restored_fills == set() and _intent_outcome(tmp_path, 0, earlier) == "revoked"
+
+
+@pytest.mark.parametrize("late", [OrderCancelRejected, OrderUpdated])
+def test_the_venues_word_landing_after_the_timeout_ended_the_intent_leaves_the_order_to_the_pass_which_re_cancels_it(
+    tmp_path, late
+):
+    """The timeout has ended the intent, so the venue's later word lands detached and no arm reads Kraken's record
+    for it."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    cancel = _VenueCancel()
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=cancel)
+    order = client.cache.order(ClientOrderId("O-1"))
+    assert (ex._active, ex._reread_tries) == (None, executor_module._REREAD_ATTEMPTS)
+    said = {"reason": "EOrder:Unknown order"} if late is OrderCancelRejected else {"quantity": order.quantity}
+    _take(ex, order, _event(late, client_order_id="O-1", **said))
+    assert (order.status, order.is_inflight) == (OrderStatus.ACCEPTED, False)
+    assert [(type(e).__name__, e.reconciliation) for e in list(order.events())[-3:]] == [
+        ("OrderPendingCancel", False),
+        ("OrderCancelRejected", True),
+        (late.__name__, False),
+    ]
+    assert venue.calls == [] and cancel.calls == []
+
+    clock.now += timedelta(seconds=5)
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_timer(clock.now)
+
+    assert venue.calls == [_boundary(NOW) - timedelta(hours=1)]
+    assert cancel.calls == [(_TXID, "BTC/EUR.KRAKEN")] and [str(cid) for cid in client.canceled] == ["O-1"]
+    row = _record(tmp_path)["submitted"][0]
+    assert (row["state"], row["events"][-1]["event"]) == ("canceled", "recancelled")
+    assert [r.getMessage() for r in records if r.getMessage().startswith("re-cancelled")] == [_PASSES_LINE % "ACCEPTED"]
+
+
+@pytest.mark.parametrize("flagged", [True, False])
+def test_an_acceptance_on_the_external_topic_behind_an_adopted_orders_unanswered_cancel_arms_the_pass_which_re_cancels_it(
+    tmp_path, flagged
+):
+    """No `cancelling` deadline runs for an adopted order, so the acceptance that takes it out of flight is the arm."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    cancel = _VenueCancel()
+    order = _resting_limit_order(_TXID, quantity="0.001", venue_order_id=_TXID)
+    ex, client, earlier = _opener_cancelled_at_the_start(tmp_path, order, venue=venue, cancel=cancel)
+    _deliver_external_event(ex, client, _event(OrderPendingCancel, client_order_id=_TXID))
+    assert (order.status, order.is_inflight, ex._reread_tries) == (OrderStatus.PENDING_CANCEL, True, 0)
+
+    _deliver_external_event(
+        ex, client, _event(OrderAccepted, client_order_id=_TXID, venue_order_id=VenueOrderId(_TXID), reconciliation=flagged)
+    )
+    assert (order.status, order.is_inflight) == (OrderStatus.ACCEPTED, False)
+    assert ex._reread_tries == executor_module._REREAD_ATTEMPTS and venue.calls == []
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_timer(NOW + timedelta(seconds=5))
+
+    assert venue.calls == [_boundary(earlier) - timedelta(hours=1)]
+    assert cancel.calls == [(_TXID, "BTC/EUR.KRAKEN")] and [str(c) for c in client.canceled] == [_TXID]
+    row = _record(tmp_path, earlier)["submitted"][0]
+    assert (row["state"], row["events"][-1]["event"]) == ("canceled", "recancelled")
+    assert [r.getMessage() for r in records if r.getMessage().startswith("re-cancelled")] == [
+        f"re-cancelled O-opener (Kraken {_TXID}) -- it rested at Kraken (ACCEPTED) after a cancel this engine could not get "
+        "answered; its row reads canceled"
+    ]
+    assert _intent_outcome(tmp_path, 0, earlier) == "revoked"
+
+
+def test_an_acceptance_on_the_external_topic_of_an_adopted_order_with_no_cancel_out_arms_nothing(tmp_path):
+    """The negative: the same acceptance on an order whose history holds no pending cancel."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    order = _resting_limit_order(_TXID, quantity="0.001", venue_order_id=_TXID)
+    ex, client, earlier = _opener_cancelled_at_the_start(tmp_path, order, venue=venue, cancel=_VenueCancel())
+
+    _deliver_external_event(
+        ex, client, _event(OrderAccepted, client_order_id=_TXID, venue_order_id=VenueOrderId(_TXID), reconciliation=True)
+    )
+
+    assert (order.status, order.is_inflight, ex._reread_tries) == (OrderStatus.ACCEPTED, False, 0)
+    assert _record(tmp_path, earlier)["submitted"][0]["events"][-1]["type"] == "OrderAccepted"
