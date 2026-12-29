@@ -510,4 +510,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #1039 | 2026-12-25 | fix(engine): iter-236 — an order is priced at the quote's own tick | iter-236 | — | — |
 | #1041 | 2026-12-26 | feat(research): 00185 — the perpetuals programme's substrate | — | 00185 | — |
 | #1042 | 2026-12-27 | feat(research): iter-237 — the funding read that gates family M1 | iter-237 | 00186 | — |
-| #1045 | 2026-12-28 | feat(registry): 00185 — M1's cap at 0, the list's line of 15 ruled | — | 00185 | — |
+| #1045 | 2026-12-29 | feat(registry): 00185 — M1's cap at 0, the list's line of 15 ruled | — | 00185 | — |
