@@ -1,5 +1,5 @@
 # Family M2's first two tries — the counts on the frozen sets and each rule on made-up series
-The three as-run scripts behind the figures `docs/specs/00187-m2-first-try-design.md` and `docs/specs/00188-m2-second-try-design.md` quote in their measured bases, each with what it printed. None of the three outputs holds a value of the account, a price or a return of a real series: the first script counts on the two frozen design-window sets for both specs, the second, the first try's, and the third, the second try's, open no data set and draw every price they use. So the three outputs stand on the page, as `perp-list-counts.md`'s does.
+The four as-run scripts behind the figures `docs/specs/00187-m2-first-try-design.md` and `docs/specs/00188-m2-second-try-design.md` quote in their measured bases, each with what it printed. None of the four outputs holds a value of the account, a price or a return of a real series: the first script counts on the two frozen design-window sets for both specs and the second takes one further count on them for the second spec, the third, the first try's, and the fourth, the second try's, open no data set and draw every price they use. So the four outputs stand on the page, as `perp-list-counts.md`'s does.
 ## The counts on the frozen sets
 `counts.py`, sha256 `d007b46bfd0fc35dd1bf75a307d2b99a9fe1912f6e0ac2cebd769a006ad87f41`, run by the coordinator over `kraken-futures-panel` and `kraken-futures-hourly`, the data root its one argument, on the owner's word of 2026-12-29 (each spec's "The owner's ruling"). It was run from the root of the main checkout, which holds the two sets, at code `695918a10e67fb27fe90a128113f52b2f0346b81` and a clean tree, as `uv run python .tmp/m2-counts/counts.py data`; that directory is disposable and this page is the kept copy. It reads listing dates, volume times close, recorded cost, funding presence and whether a close is present; it computes no return and prints no price. It counts for the family's first two rules: `# A` is the first try's block, `# B` the second's.
 This page's author was handed the script and its output on 2026-12-29 in the branch worktree's `.tmp/m2/`, which is disposable, and did not run the script, which opens the real sets. The text below hashes to the sha256 above. The coordinator ran it twice on 2026-12-29, once before either spec was written and again at 2026-12-29T02:58:24Z: both runs exited 0 and printed one output, sha256 `5aa28c5cc82e8966d298acea4674819808aa39bcf3ea1fb052c372119115b28b`, pasted whole below as handed, and stderr held one numpy DeprecationWarning and nothing else.
@@ -58,7 +58,7 @@ held decisions by count of such coins: {9: 4, 10: 5, 11: 4, 15: 4, 18: 5, 21: 4,
 listed contract-decisions at or after the contract's closing row: 7
 ```
 A's label reads "61 daily closes" and the first try's rule reads two, the newest and the oldest of the 61. The script counts a close as present once a contract has had one at or before the row, so a contract with a close at the oldest row has one at each later row, and A's count of listed coins with every close is the count for the two.
-Each block's `may not trade` holds every cell of its last line: `perp_book.may_trade` refuses a contract at or past its closing row (`cli/alpha/perp_book.py:67`, its last term `panel.closed > at`), so the 5 are among A's 10 and the 7 among B's 12, and the live contracts refused are 5 on each grid. That follows from the code and the two printed counts; the script did not print the split, nor how many of the `cost unrecorded` cells or of those under a cap are contracts at or past their closing row, nor at how many decisions `PF_XBTUSD` itself may not trade.
+Each block's `may not trade` holds every cell of its last line: `perp_book.may_trade` refuses a contract at or past its closing row (`cli/alpha/perp_book.py:67`, its last term `panel.closed > at`), so the 5 are among A's 10 and the 7 among B's 12, and the live contracts refused are 5 on each grid. That follows from the code and the two printed counts; the script did not print the split, nor how many of the `cost unrecorded` cells or of those under a cap are contracts at or past their closing row. At how many decisions `PF_XBTUSD` itself may not trade is "The further count on the frozen sets", below.
 The script:
 ```python
 """Counts alone for family M2's two specs: BTC's place on the list, listed contracts removed inside a month, position caps,
@@ -142,6 +142,45 @@ def report(label, at, back_rows):
 
 report("A, days 1, 8, 15, 22 at 00:00 UTC, 61 daily closes", grid_a(), [24 * k for k in range(61)])
 report("B, every 168 hours from the first month start, closes 720 hours apart", grid_b(), [0, 720])
+```
+## The further count on the frozen sets
+`btc-count.py`, sha256 `e221082f2cf57c288cd4546620cdb4c8f4de845bc15cc2bd2ef017bd39b5a4d9`, run by the coordinator over the same two sets on the owner's word of 2026-12-29 for this one count (spec 00188's "The owner's ruling"), from the root of the main checkout at code `695918a10e67fb27fe90a128113f52b2f0346b81` and a clean tree, as `uv run python .tmp/m2-counts/btc-count.py data`, once; its output file's time is 2026-12-29T13:12:41Z, it exited 0 and stderr was empty. It reads what `counts.py` reads, on `# B`'s grid, and prints at how many of the second try's decisions `perp_book.may_trade` refuses `PF_XBTUSD`; it computes no return and prints no price. The text of the script below hashes to the sha256 above.
+Its output, sha256 `629b1ef54f8fac656c23f39f45503c5726a65d892072bce1e8b891b66c2fd2c7`, whole:
+```
+B, every 168 hours from the first month start: decisions 126 | in a month of 10 or more: 121 | PF_XBTUSD listed at: 126
+PF_XBTUSD may not trade: at 0 of all decisions | 0 of those in a month of 10 or more | its cost unrecorded at: 0 | its cost above 40 bp at: 0 | at or past its closing row at: 0
+```
+The script:
+```python
+"""One count for family M2's second spec: at how many of its weekly decisions `perp_book.may_trade` refuses PF_XBTUSD itself.
+Reads what `counts.py` beside it reads, on the same grid; it computes no return and prints no price."""
+import sys
+from pathlib import Path
+
+import numpy as np
+
+from cli.alpha import perp_book as pb
+from cli.alpha import perp_list as pl
+from cli.derivatives import hourly_set, perp_panel
+from cli.derivatives.command import _PANEL_SET, _reading
+from cli.registry.observed import ObservedReader
+
+root = Path(sys.argv[1])
+with _reading(root, _PANEL_SET, hourly_set.SET):
+    panel = perp_panel.load(ObservedReader(root))
+hours, names = len(panel.usd), list(panel.contracts)
+months = pl.month_rows(panel)
+B = names.index("PF_XBTUSD")
+at = np.arange(months[0], hours - 1, 168)
+on = pl.listed(panel, at)
+held = on.sum(axis=1) >= 10
+may = pb.may_trade(panel, at)[:, B]
+cost = panel.cost10[at, B]
+print("B, every 168 hours from the first month start: decisions", len(at), "| in a month of 10 or more:", int(held.sum()),
+      "| PF_XBTUSD listed at:", int(on[:, B].sum()))
+print("PF_XBTUSD may not trade: at", int((~may).sum()), "of all decisions |", int((~may & held).sum()), "of those in a month of 10 or more",
+      "| its cost unrecorded at:", int(np.isnan(cost).sum()), "| its cost above 40 bp at:", int((cost > pb.NO_TRADE_BP).sum()),
+      "| at or past its closing row at:", int((panel.closed[B] <= at).sum()))
 ```
 ## The rule on made-up series
 `m2_basis.py`, sha256 `b57382ef2dad519d598132d2d39597203290ff1ee03d97d2012bb4377e7a0774`, run on 2026-12-29 at code `695918a10e67fb27fe90a128113f52b2f0346b81` as `uv run python .tmp/m2/author-a/m2_basis.py` from the branch's worktree, which is where it stood; that directory is disposable and this page is the kept copy. It was run twice and printed the output below byte for byte both times, sha256 `b644958e286821b8c64a2e5876a7d0f662db4344063a40df3a5bedd60868d60f`.
