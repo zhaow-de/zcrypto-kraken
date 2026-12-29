@@ -1,8 +1,9 @@
-"""The first try of family M2 (docs/specs/00187-m2-first-try-design.md D1 to D5): its decisions, the three hourly arrays
-its rule reads, the rule and the entry that books it, over a `perp_list.Panel`'s arrays alone.
+"""The first try of family M2 (docs/specs/00187-m2-first-try-design.md D1 to D5, D7 and D10): its decisions, the three
+hourly arrays its rule reads, the rule, the entry that books it, the lines the book is read against, the figures reported
+beside them and the rule of two arms, over a `perp_list.Panel`'s arrays alone.
 
-Row `r` of an hourly array is the hour that starts `r` hours after the panel's `hour0`; a weight is a share of a constant
-book."""
+Row `r` of an hourly array is the hour that starts `r` hours after the panel's `hour0`; a weight and a result are shares of
+a constant book."""
 
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from cli.alpha import perp_book, perp_list
+from cli.alpha import perp_book, perp_lines, perp_list
 from cli.alpha.coin_ranking import carried
 
 BTC = "PF_XBTUSD"
@@ -19,6 +20,10 @@ DAYS_OF_MONTH = (1, 8, 15, 22)
 LOOKBACK = 1440
 WEIGHT = 0.05
 FEWEST = 10
+FEE = 5e-4
+STRESS = 1.5
+YEARS = ("2023", "2024", "2025", "2026")
+KEYS = frozenset({*perp_lines.Lines._fields, "under_stress", "parts", "traded", "decisions"})
 
 
 def decisions(panel: perp_list.Panel) -> np.ndarray:
@@ -102,7 +107,87 @@ class Book(NamedTuple):
 def book(panel: perp_list.Panel, weights: perp_book.Rule) -> Book:
     """The try's one entry: the book of the rule `weights` over `panel`, at `decisions(panel)` on `inputs(panel)`. The gate
     probes every decision, where the substrate's default probes 24 of them, so a rule that reads ahead at one decision
-    alone is refused as `perp_book.LookAhead`."""
+    alone is refused as `perp_book.LookAhead`. `Book.weights` is a further call of the rule on the same arrays, the array
+    the simulator booked for a rule that is a function of its arguments alone."""
     at, given = decisions(panel), inputs(panel)
     result = perp_book.simulate(panel, weights, given, at, probes=len(at))
     return Book(at, given["listed"][at - 1], np.asarray(weights(given, at)), result)
+
+
+def _first_day(panel: perp_list.Panel) -> int:
+    """The day of the panel's first month start, counted from the panel's first: the day the lines and the figures start."""
+    return perp_list.month_rows(panel)[0] // 24
+
+
+def lines(panel: perp_list.Panel, result: perp_book.Result) -> tuple[perp_lines.Lines, perp_lines.Lines]:
+    """The lines of the book `result` over `panel`, and the same lines of the book under stress: per UTC day from the
+    first month start's on, the net at a fee of `FEE`, the same with the fee and the crossing cost times `STRESS`, and
+    `BTC`'s return at the price the book fills at. The second reads the stressed net where the first reads the net."""
+    net = perp_book.daily(perp_book.net(result, fee=FEE), panel.hour0)
+    stressed = perp_book.daily(perp_book.net(result, fee=FEE, stress=STRESS), panel.hour0)
+    days = np.datetime64(panel.hour0 // 24, "D") + np.arange(len(net))
+    market = perp_lines.market_days(perp_book.fills(panel)[:, column(panel)], panel.hour0)
+    cut = _first_day(panel)
+    net, stressed, days, market = net[cut:], stressed[cut:], days[cut:], market[cut:]
+    return perp_lines.read(net, stressed, days, market), perp_lines.read(stressed, stressed, days, market)
+
+
+def parts(panel: perp_list.Panel, result: perp_book.Result) -> dict[str, dict[str, float]]:
+    """What the net is made of, over `window`, the days from the first month start's on, and over each year of `YEARS`:
+    `price` as earned, and `fee`, `crossing` and `funding` as paid, the fee at `FEE` and never the stressed one. A day of
+    another year stands in `window` alone."""
+    cut = _first_day(panel)
+    hourly = {"price": result.price, "fee": FEE * result.traded, "crossing": result.crossing, "funding": result.funding}
+    daily = {name: perp_book.daily(x, panel.hour0)[cut:].sum(axis=1) for name, x in hourly.items()}
+    days = np.datetime64(panel.hour0 // 24 + cut, "D") + np.arange(len(daily["price"]))
+    years = days.astype("datetime64[Y]")
+    spans = {"window": np.ones(len(days), dtype=bool), **{year: years == np.datetime64(year) for year in YEARS}}
+    return {span: {name: float(x[rows].sum()) for name, x in daily.items()} for span, rows in spans.items()}
+
+
+def traded(panel: perp_list.Panel, result: perp_book.Result) -> dict[str, float]:
+    """`per_year`: what the book traded, times the book a year, over the days from the first month start's to the panel's
+    last. `unrecorded_share`: the share of it traded in an hour whose cost of a 10,000 USD order is not recorded."""
+    days = len(perp_book.daily(result.traded, panel.hour0)) - _first_day(panel)
+    return {
+        "per_year": float(result.traded.sum() / (days / 365)),
+        "unrecorded_share": float(result.traded[~np.isfinite(panel.cost10)].sum() / result.traded.sum()),
+    }
+
+
+def counts(listed: np.ndarray, weights: np.ndarray) -> dict[str, int | float]:
+    """Over a `Book`'s decisions, from its `listed` and its `weights`: `count` of them; `short_list`, those whose list
+    holds fewer than `FEWEST`; `one_sided`, those of the others that weigh nothing; and over the decisions that are
+    neither, the mean count of longs and of shorts and the mean of the absolute weights' sum."""
+    short = listed.sum(axis=1) < FEWEST
+    idle = ~short & ~weights.any(axis=1)
+    held = weights[~short & ~idle]
+    return {
+        "count": len(weights),
+        "short_list": int(short.sum()),
+        "one_sided": int(idle.sum()),
+        "n_long_mean": float((held > 0.0).sum(axis=1).mean()),
+        "n_short_mean": float((held < 0.0).sum(axis=1).mean()),
+        "gross_mean": float(np.abs(held).sum(axis=1).mean()),
+    }
+
+
+def read(panel: perp_list.Panel) -> dict:
+    """The try's metrics over `panel`, their keys `KEYS`: the lines' twelve fields, the same under stress in
+    `under_stress`, then `parts`, `traded` and `decisions`, every leaf a builtin `int` or `float`. The lines are read
+    before the figures, so a book that never held anything is refused there and no figure divides by 0."""
+    made = book(panel, rule(column(panel)))
+    plain, under = lines(panel, made.result)
+    return {
+        **plain._asdict(),
+        "ahead": int(plain.ahead),
+        "under_stress": {**under._asdict(), "ahead": int(under.ahead)},
+        "parts": parts(panel, made.result),
+        "traded": traded(panel, made.result),
+        "decisions": counts(made.listed, made.weights),
+    }
+
+
+def verdict(metrics: Mapping) -> str:
+    """The rule of two arms: AHEAD parks the try and anything else rejects it, a near miss among it."""
+    return "park" if metrics["ahead"] else "reject"

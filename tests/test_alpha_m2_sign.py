@@ -6,8 +6,9 @@ from collections.abc import Mapping
 import numpy as np
 import pytest
 
-from cli.alpha import m2_sign, perp_book, perp_list
+from cli.alpha import m2_sign, perp_book, perp_lines, perp_list
 from cli.alpha.perp_list import Panel, Refusal
+from cli.registry.record import validate_metrics
 from tests.funding_read_fixtures import REAL_HOUR0
 from tests.m2_sign_fixtures import hand, redrawn, walks
 from tests.perp_fixtures import flat_panel
@@ -228,3 +229,171 @@ def test_nothing_at_or_after_a_cut_moves_what_was_set_before_it(cut):
     early = at <= cut
     assert np.array_equal(weights(before, at)[early], weights(after, at)[early], equal_nan=True)
     assert weights(before, at).tolist() == HAND_WEIGHTS
+
+
+def _made(panel: Panel) -> m2_sign.Book:
+    return m2_sign.book(panel, m2_sign.rule(m2_sign.column(panel)))
+
+
+def _near(got: float, want: float) -> bool:
+    return abs(got - want) <= 1e-12
+
+
+def _leaves(value):
+    if isinstance(value, dict):
+        for inner in value.values():
+            yield from _leaves(inner)
+    else:
+        yield value
+
+
+def test_the_lines_are_the_recipes():
+    panel = walks(0, coins=11)
+    result = _made(panel).result
+    net = perp_book.daily(perp_book.net(result, fee=5e-4), panel.hour0)
+    stressed = perp_book.daily(perp_book.net(result, fee=5e-4, stress=1.5), panel.hour0)
+    days = np.datetime64(panel.hour0 // 24, "D") + np.arange(len(net))
+    market = perp_lines.market_days(perp_book.fills(panel)[:, panel.contracts.index("PF_XBTUSD")], panel.hour0)
+    cut = 768 // 24
+    net, stressed, days, market = net[cut:], stressed[cut:], days[cut:], market[cut:]
+    plain = perp_lines.read(net, stressed, days, market)
+    under = perp_lines.read(stressed, stressed, days, market)
+
+    got = m2_sign.lines(panel, result)
+    assert got == (plain, under)
+    assert got[0].t != got[1].t
+
+    metrics = m2_sign.read(panel)
+    assert {name: metrics[name] for name in perp_lines.Lines._fields} == {**plain._asdict(), "ahead": int(plain.ahead)}
+    assert metrics["under_stress"] == {**under._asdict(), "ahead": int(under.ahead)}
+
+
+def test_a_planted_pattern_is_found():
+    metrics = m2_sign.read(walks(0, 3.0))
+    assert metrics["t"] > perp_lines.T_MARK
+    assert metrics["ahead"] == 1
+    assert m2_sign.verdict(metrics) == "park"
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_a_null_reads_near_zero(seed):
+    panel = walks(seed)
+    made = _made(panel)
+    assert abs(perp_lines.t_stats(perp_book.daily(made.result.price, panel.hour0).sum(axis=1))[1]) < 3
+    metrics = m2_sign.read(panel)
+    assert metrics["net"] < metrics["parts"]["window"]["price"]
+    assert metrics["under_stress"]["net"] < metrics["net"]
+
+
+def test_the_figures_by_hand():
+    panel = hand()
+    made = _made(panel)
+    assert made.weights.tolist() == HAND_WEIGHTS
+    assert made.listed.sum(axis=1).tolist() == [10] * 8 + [9] * 4 + [10] * 4 + [7] * 2
+
+    result = made.result
+    hourly = result.traded.sum(axis=1)
+    rows = [1488, 2184, 2928, 3096, 3192, 3264, 3432]
+    assert np.flatnonzero(hourly).tolist() == rows
+    for row, typed in zip(rows, [0.2, 0.168, 0.3, 0.1, 0.02, 0.02, 0.225], strict=True):
+        assert _near(hourly[row], typed), row
+    assert np.isnan(panel.cost10[2184]).all()
+    assert np.isfinite(np.delete(panel.cost10, 2184, axis=0)).all()
+    assert _near(result.traded[3096, 1], 0.05)
+    assert np.flatnonzero(result.traded[3192]).tolist() == [2]
+    assert _near(hourly.sum(), 1.033)
+
+    paid = {"price": -0.017, "fee": 5e-4 * 1.033, "crossing": 0.001588, "funding": 0.0004548}
+    nothing = dict.fromkeys(paid, 0.0)
+    parts = m2_sign.parts(panel, result)
+    typed_parts = {"window": paid, "2023": nothing, "2024": paid, "2025": nothing, "2026": nothing}
+    assert set(parts) == set(typed_parts)
+    for span, typed in typed_parts.items():
+        assert set(parts[span]) == {"price", "fee", "crossing", "funding"}, span
+        for name, value in typed.items():
+            assert _near(parts[span][name], value), (span, name)
+
+    traded = m2_sign.traded(panel, result)
+    assert set(traded) == {"per_year", "unrecorded_share"}
+    assert _near(traded["per_year"], 1.033 / (135 / 365))  # the 166 days less the first 31
+    assert _near(traded["unrecorded_share"], 0.168 / 1.033)
+
+    counts = m2_sign.counts(made.listed, made.weights)
+    assert set(counts) == {"count", "short_list", "one_sided", "n_long_mean", "n_short_mean", "gross_mean"}
+    assert (counts["count"], counts["short_list"], counts["one_sided"]) == (18, 6, 5)
+    assert [type(counts[name]) for name in ("count", "short_list", "one_sided")] == [int, int, int]
+    assert _near(counts["n_long_mean"], 27 / 7)
+    assert _near(counts["n_short_mean"], 22 / 7)
+    assert _near(counts["gross_mean"], 1.5 / 7)
+
+
+def test_the_parts_sum_to_the_net_and_fall_in_their_years():
+    panel = walks(0)
+    made = _made(panel)
+    metrics = m2_sign.read(panel)
+    parts = metrics["parts"]
+    window = parts["window"]
+    assert _near(window["price"] - window["fee"] - window["crossing"] - window["funding"], metrics["net"])
+    stressed = window["price"] - 1.5 * (window["fee"] + window["crossing"]) - window["funding"]
+    assert _near(stressed, metrics["under_stress"]["net"])
+    for name in ("price", "fee", "crossing", "funding"):
+        assert _near(sum(parts[year][name] for year in ("2023", "2024", "2025", "2026")), window[name]), name
+    assert _near(parts["2024"]["price"], made.result.price[2232:11016].sum())
+
+
+def test_each_arm_from_typed_metrics():
+    assert m2_sign.verdict({"ahead": 1}) == "park"
+    assert m2_sign.verdict({"ahead": 0}) == "reject"
+
+
+@pytest.mark.parametrize("drift", [3.0, 0.0])
+def test_every_leaf_is_a_finite_builtin_number(drift):
+    panel = walks(0, drift)
+    metrics = m2_sign.read(panel)
+    assert len(m2_sign.KEYS) == 16
+    assert set(metrics) == m2_sign.KEYS
+    validate_metrics(metrics, "metrics")
+    assert {type(leaf) for leaf in _leaves(metrics)} <= {int, float}
+    assert m2_sign.read(panel) == metrics
+
+
+def _five(held: Mapping) -> int:
+    return int(
+        held["t"] >= 2.0
+        and held["stressed"] > 0.0
+        and held["worst_year"] > 0.0
+        and held["without_best"] > 0.0
+        and held["without_market"] > 0.0
+    )
+
+
+def test_ahead_is_one_exactly_where_the_five_conditions_hold(monkeypatch):
+    planted, null = m2_sign.read(walks(0, 3.0)), m2_sign.read(walks(0))
+    for metrics in (planted, null):
+        for held in (metrics, metrics["under_stress"]):
+            assert type(held["ahead"]) is int
+            assert held["ahead"] == _five(held)
+    assert (planted["ahead"], null["ahead"]) == (1, 0)
+    assert m2_sign.verdict(planted) == "park"
+    assert m2_sign.verdict(null) == "reject"
+
+    # In both the two `Lines` agree on `ahead`; a typed pair that does not parts the top level's from `under_stress`'s.
+    up = perp_lines.Lines(3.0, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18, 0.19, 0.2, True)
+    down = perp_lines.Lines(1.0, 0.21, 0.22, 0.23, 0.24, 0.25, 0.26, 0.27, 0.28, 0.29, 0.3, False)
+    assert all(one != other for one, other in zip(up, down, strict=True))
+    panel = walks(0)
+    for first, second, ahead, arm in ((up, down, (1, 0), "park"), (down, up, (0, 1), "reject")):
+        monkeypatch.setattr(m2_sign, "lines", lambda panel, result, pair=(first, second): pair)
+        metrics = m2_sign.read(panel)
+        assert set(metrics) == m2_sign.KEYS
+        assert {name: metrics[name] for name in perp_lines.Lines._fields} == {**first._asdict(), "ahead": ahead[0]}
+        assert metrics["under_stress"] == {**second._asdict(), "ahead": ahead[1]}
+        assert (type(metrics["ahead"]), type(metrics["under_stress"]["ahead"])) == (int, int)
+        assert m2_sign.verdict(metrics) == arm
+
+
+def test_a_book_that_never_holds_is_refused():
+    panel = walks(0, coins=8)
+    assert m2_sign.inputs(panel)["listed"][m2_sign.decisions(panel) - 1].sum(axis=1).tolist() == [9] * 116
+    with pytest.raises(Refusal, match="a series that varies"):
+        m2_sign.read(panel)
