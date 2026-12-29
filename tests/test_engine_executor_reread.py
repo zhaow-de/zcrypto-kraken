@@ -237,7 +237,7 @@ _TABLE_KINDS = [
 
 
 def _unanswered_by_the_next_event_alone(order):
-    """The rule `_cancel_unanswered` held before: the event after the last pending command carries the flag."""
+    """Whether the event after the last pending command carries the flag."""
     history = list(order.events())
     for at in range(len(history) - 1, -1, -1):
         if type(history[at]).__name__ in ("OrderPendingCancel", "OrderPendingUpdate"):
@@ -1657,7 +1657,6 @@ def test_the_venues_word_landing_after_the_timeout_ended_the_intent_leaves_the_o
 def test_an_acceptance_on_the_external_topic_behind_an_adopted_orders_unanswered_cancel_arms_the_pass_which_re_cancels_it(
     tmp_path, flagged
 ):
-    """No `cancelling` deadline runs for an adopted order, so the acceptance that takes it out of flight is the arm."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     cancel = _VenueCancel()
     order = _resting_limit_order(_TXID, quantity="0.001", venue_order_id=_TXID)
