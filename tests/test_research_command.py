@@ -1100,7 +1100,7 @@ def test_a_dataset_named_by_a_paths_spelling_is_refused_before_any_read(
     assert (registry.read_bytes(), _attempts_log.read_bytes()) == before
 
 
-_NO_DAY = "is not a YYYY-MM-DD day: pass the year in four digits and the month and the day in two each, as in 2026-10-03"
+_NO_DAY = "is not a YYYY-MM-DD day: pass it as in 2026-10-03"
 
 
 @pytest.mark.parametrize("register", [True, False], ids=["register", "plain"])
@@ -1119,7 +1119,6 @@ _NO_DAY = "is not a YYYY-MM-DD day: pass the year in four digits and the month a
 def test_an_argument_the_store_refuses_is_refused_before_any_read(
     tmp_path, monkeypatch, _attempts_log, rolling, typed, refusal, register
 ):
-    """The registry and the log each end in a torn line, which the first read of either truncates."""
     root = _rolling_set(tmp_path) if rolling else _stub_dataset(tmp_path)
     registry = tmp_path / "registry.jsonl"
     registry.write_bytes(_TORN)

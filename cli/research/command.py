@@ -77,10 +77,7 @@ def _refuse_a_path_spelling(dataset: str) -> None:
 
 def _refuse_an_unstorable_argument(as_of: str | None, iteration: str | None, variant: str | None) -> None:
     if as_of is not None and not _DAY.fullmatch(as_of):
-        raise _abort(
-            f"--as-of {as_of!r} is not a YYYY-MM-DD day: pass the year in four digits and the month and the day in two each, "
-            "as in 2026-10-03"
-        )
+        raise _abort(f"--as-of {as_of!r} is not a YYYY-MM-DD day: pass it as in 2026-10-03")
     if iteration == "":
         raise _abort(f"--iteration {iteration!r} is empty: pass the iteration's label")
     if variant == "":
