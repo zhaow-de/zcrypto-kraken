@@ -281,7 +281,12 @@ _OF_ANOTHER_FORM = (
     _under_a_decorator_that_changes_nothing,
 )
 
-_CAPPED_SUBJECTS = tuple(n for n, s in sorted(subjects.SUBJECTS.items()) if s.verdict is not None and s.family in budget.FAMILY_CAP)
+
+def _capped(registry) -> tuple[str, ...]:
+    return tuple(n for n, s in sorted(registry.items()) if s.verdict is not None and s.family in budget.FAMILY_CAP)
+
+
+_CAPPED_SUBJECTS = _capped(subjects.SUBJECTS)
 
 
 @pytest.mark.parametrize("name", _CAPPED_SUBJECTS)
@@ -306,16 +311,20 @@ def test_a_rule_of_another_form_is_told_from_the_two_armed_one(monkeypatch):
     monkeypatch.setitem(budget.FAMILY_CAP, "STUB", 1)
     _stub_subject(monkeypatch, verdict=_plain, no_verdict=None)
     test_a_capped_familys_rule_is_one_conditional_of_park_and_reject("stub")
+    plain = subjects.SUBJECTS["stub"]
 
     _stub_subject(monkeypatch, verdict=_nested, no_verdict=None)
     with pytest.raises(
         AssertionError, match='stub\'s rule, of a family with a cap of tries, is not one plain def whose body is `return "park" if '
     ):
         test_a_capped_familys_rule_is_one_conditional_of_park_and_reject("stub")
+    registry = {"stub-b": plain, "stub-a": subjects.SUBJECTS["stub"], "stub-c": replace(plain, verdict=None)}
+    assert _capped(registry) == ("stub-a", "stub-b")
 
     monkeypatch.delitem(budget.FAMILY_CAP, "STUB")
     _stub_subject(monkeypatch)
     test_a_capped_familys_rule_is_one_conditional_of_park_and_reject("stub")
+    assert _capped(registry | {"stub": subjects.SUBJECTS["stub"]}) == ()
 
 
 def test_each_subject_declares_the_metric_keys_its_build_returns():
