@@ -208,7 +208,7 @@ def eval_subject(
         ...,
         "--dataset",
         help=f"Dataset directory name under the repo's data root: a frozen dataset, or the rolling one, {rolling.ROLLING_SET}, "
-        "read with --as-of. The name alone: a path's spelling of the directory is refused.",
+        "read with --as-of. A path's spelling of the directory is refused.",
     ),
     window: Optional[tuple[str, str]] = typer.Option(
         None,
