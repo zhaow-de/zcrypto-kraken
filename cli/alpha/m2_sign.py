@@ -1,9 +1,5 @@
-"""The first try of family M2 (docs/specs/00187-m2-first-try-design.md D1 to D5, D7 and D10): its decisions, the three
-hourly arrays its rule reads, the rule, the entry that books it, the lines the book is read against, the figures reported
-beside them and the rule of two arms, over a `perp_list.Panel`'s arrays alone.
-
-Row `r` of an hourly array is the hour that starts `r` hours after the panel's `hour0`; a weight and a result are shares of
-a constant book."""
+"""The first try of family M2 (docs/specs/00187-m2-first-try-design.md), over a `perp_list.Panel`'s arrays alone; a weight
+and a result are shares of a constant book."""
 
 from __future__ import annotations
 
@@ -69,12 +65,8 @@ def rule(btc: int) -> perp_book.Rule:
     """The rule of a panel whose `BTC` stands at column `btc`, a function of `inputs`' arrays and the decisions' rows `at`:
     per decision and contract, the weight.
 
-    A decision at row `a` reads rows `a - 1` and `a - 1 - LOOKBACK` and no other. A contract's move is the log of its newer
-    close over its older, and its side the sign of that move less BTC's. It is held where it is listed and standing at row
-    `a - 1`, is not BTC, and its two closes and BTC's two are there. With `m` the smaller of the two sides' counts, each
-    held long weighs `WEIGHT * m` over the longs' count and each held short as much over the shorts', negative; every
-    weight is 0.0 where a side is empty or the list of row `a - 1` holds fewer than `FEWEST` contracts, BTC and a listed
-    contract that is not held counted among them."""
+    A decision at row `a` reads rows `a - 1` and `a - 1 - LOOKBACK` and no other. `FEWEST` is held to the list as it was drawn,
+    BTC and a listed contract that is not held counted among them."""
 
     def weights(given: Mapping[str, np.ndarray], at: np.ndarray) -> np.ndarray:
         close, listed, standing = given["close"], given["listed"], given["standing"]
@@ -120,9 +112,8 @@ def _first_day(panel: perp_list.Panel) -> int:
 
 
 def lines(panel: perp_list.Panel, result: perp_book.Result) -> tuple[perp_lines.Lines, perp_lines.Lines]:
-    """The lines of the book `result` over `panel`, and the same lines of the book under stress: per UTC day from the
-    first month start's on, the net at a fee of `FEE`, the same with the fee and the crossing cost times `STRESS`, and
-    `BTC`'s return at the price the book fills at. The second reads the stressed net where the first reads the net."""
+    """The five lines of the book `result` over `panel`, and the same lines of the book under stress, each over the UTC days
+    from the first month start's on."""
     net = perp_book.daily(perp_book.net(result, fee=FEE), panel.hour0)
     stressed = perp_book.daily(perp_book.net(result, fee=FEE, stress=STRESS), panel.hour0)
     days = np.datetime64(panel.hour0 // 24, "D") + np.arange(len(net))
@@ -173,9 +164,8 @@ def counts(listed: np.ndarray, weights: np.ndarray) -> dict[str, int | float]:
 
 
 def read(panel: perp_list.Panel) -> dict:
-    """The try's metrics over `panel`, their keys `KEYS`: the lines' twelve fields, the same under stress in
-    `under_stress`, then `parts`, `traded` and `decisions`, every leaf a builtin `int` or `float`. The lines are read
-    before the figures, so a book that never held anything is refused there and no figure divides by 0."""
+    """The try's metrics over `panel`, their keys `KEYS`. The lines are read before the figures, so a book that never held
+    anything is refused there and no figure divides by 0."""
     made = book(panel, rule(column(panel)))
     plain, under = lines(panel, made.result)
     return {
@@ -189,5 +179,4 @@ def read(panel: perp_list.Panel) -> dict:
 
 
 def verdict(metrics: Mapping) -> str:
-    """The rule of two arms: AHEAD parks the try and anything else rejects it, a near miss among it."""
     return "park" if metrics["ahead"] else "reject"

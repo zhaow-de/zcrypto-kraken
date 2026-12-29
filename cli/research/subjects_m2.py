@@ -1,8 +1,6 @@
 """The subject of family M2's first try beside the frozen `cli/research/subjects.py`, which merges `M2_SUBJECTS` into its
-registry (docs/specs/00187-m2-first-try-design.md): `m2-sign-60d` lays out the frozen panel set's contracts, recorded cost
-and funding and the hourly set's trade candles, mark candles and recorded cost of a 10,000 USD order as `perp_list.Panel`,
-through `perp_panel.load`, and returns `m2_sign.read`'s metrics of it. Its rule is `m2_sign.verdict`, and every run of it
-is a trial of its family.
+registry (docs/specs/00187-m2-first-try-design.md): `m2-sign-60d` returns `m2_sign.read`'s metrics of the panel that
+`perp_panel.load` makes of the two frozen sets. Every run of it is a trial of its family.
 
 The module's import reads no file and imports no test module, since each container's start-up imports this module through
 the subjects registry in an image with neither `docs/` nor `tests/`.
@@ -27,8 +25,7 @@ _START, _END = datetime(2023, 9, 30, tzinfo=UTC), datetime(2026, 4, 1, tzinfo=UT
 
 
 class _Named:
-    """`reader` for `perp_panel.load`: a polars error or a `TypeError` of one file's read is raised as `SubjectError`
-    naming the file."""
+    """`reader` for `perp_panel.load`, naming a file at fault; a polars error or a `TypeError` left bare spends the try."""
 
     def __init__(self, reader: ObservedReader) -> None:
         self._reader = reader

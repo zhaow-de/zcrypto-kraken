@@ -132,10 +132,8 @@ def redrawn(panel: Panel, cut: int, seed: int) -> Panel:
 
 
 def write_six(root: Path, panel: Panel, panel_set: str = "ohlc-test") -> Path:
-    """`panel` as the six files `perp_panel.load` reads under the data root `root`: `write_sets`' four, and beside its
-    `cost10.parquet` the hourly set's `trade.parquet` and `mark.parquet`, a row for each hour and contract whose open and
-    close are both finite, its high and low the larger and the smaller of the two, a trade row's volume the hour's traded
-    USD over its close; `root`."""
+    """`panel` as the six files `perp_panel.load` reads under the data root `root`, which it returns: the hourly set's
+    `trade.parquet` and `mark.parquet` hold a row for each hour and contract whose open and close are both finite."""
     write_sets(root, panel, panel_set)
 
     def candles(opens: np.ndarray, closes: np.ndarray, usd: np.ndarray | None = None) -> pl.DataFrame:
