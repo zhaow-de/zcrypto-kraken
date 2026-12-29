@@ -531,21 +531,26 @@ def _minted_terminal(order) -> bool:
 
 
 _PENDING_COMMANDS = frozenset({"OrderPendingCancel", "OrderPendingUpdate"})
+# The venue's own word on a cancel or a modify that leaves the order open, each read unflagged; a terminal closes it.
+_COMMAND_ANSWERS = frozenset({"OrderCancelRejected", "OrderModifyRejected", "OrderUpdated"})
 
 
 def _cancel_unanswered(order) -> bool:
-    """Whether `order` rests on a cancel or a modify nobody answered: it is open, not in flight, and the event after
-    its last `OrderPendingCancel` or `OrderPendingUpdate` carries the `reconciliation` flag -- the timeout's own
-    rejection or the library's re-read acceptance, either of which undoes the pending status with no word from the
-    venue. An order whose cancel is out again reads in flight, and one the venue has since closed is not open. The
-    history is read because a restart restores it."""
+    """Whether `order` rests on a cancel or a modify nobody answered: it is open, not in flight, its history holds an
+    `OrderPendingCancel` or `OrderPendingUpdate`, and no event after the last of them is the venue's own answer to it
+    (`_COMMAND_ANSWERS`, unflagged). Nothing else answers: a fill or an acceptance says the venue holds the order and
+    nothing of the command, and an event carrying the `reconciliation` flag -- the timeout's own rejection, the
+    library's re-read acceptance -- is this engine's word, not the venue's. An order whose command is out again reads
+    in flight, and one the venue has since closed is not open. The history is read because a restart restores it."""
     if order is None or not bool(getattr(order, "is_open", False)) or bool(getattr(order, "is_inflight", False)):
         return False
     events = getattr(order, "events", None)
-    history = list(events()) if callable(events) else []
-    for at in range(len(history) - 1, -1, -1):
-        if type(history[at]).__name__ in _PENDING_COMMANDS:
-            return at + 1 < len(history) and bool(getattr(history[at + 1], "reconciliation", False))
+    for event in reversed(list(events()) if callable(events) else []):
+        name = type(event).__name__
+        if name in _PENDING_COMMANDS:
+            return True
+        if name in _COMMAND_ANSWERS and not bool(getattr(event, "reconciliation", False)):
+            return False
     return False
 
 
@@ -3196,8 +3201,9 @@ class ProbeExecutor:
             # unknown outcome, and the intent takes the same ambiguity exit as any other.
             if active.phase_deadline is not None and now > active.phase_deadline:
                 if active.phase == "cancelling":
-                    # The order may rest with no timeout event left to arm the pass: after the library's flagged
-                    # re-acceptance it reads ACCEPTED and out of flight.
+                    # The order may rest with no timeout event left to arm the pass: an acceptance landing while the
+                    # cancel is out, the library's flagged re-read or the venue's own late one, leaves it ACCEPTED and
+                    # out of flight.
                     self._arm_reread_after_mint()
                 self._strand_ambiguous(active, f"no venue answer within {int(_ACK_WAIT.total_seconds())}s of the {active.phase}")
             return
@@ -5363,6 +5369,10 @@ class ProbeExecutor:
             # A superseded order's acceptance can land after the order it was replaced by: the same
             # record `_on_order_event` writes for the one in flight.
             payload["venue_order_id"] = str(event.venue_order_id)
+            if self._left_unanswered(event):
+                # An acceptance behind a cancel nobody answered takes the order out of flight with no timeout to
+                # follow, and the pass the `cancelling` deadline armed may have run on it in flight and closed its arm.
+                self._arm_reread_after_mint()
         update_submitted_row(self._journal_dir, boundary, row["client_order_id"], event=payload, add_filled_qty=qty)
         if qty:
             # The mirror `_mirror_row_fill` makes, on the row already in hand: the event's own id
@@ -5388,6 +5398,14 @@ class ProbeExecutor:
                     self._settle_restored_intent(boundary, row)
         if is_fill:
             self._publish_fill(event)
+
+    def _left_unanswered(self, event) -> bool:
+        """Whether the Cache's order for `event`, which carries it by now, rests on a cancel nobody answered
+        (`_cancel_unanswered`). A Cache that cannot be read answers no."""
+        try:
+            return _cancel_unanswered(self._cache.order(event.client_order_id))
+        except Exception:
+            return False
 
     def _on_fill(self, active: _ActiveIntent, event) -> None:
         qty = float(event.last_qty)
