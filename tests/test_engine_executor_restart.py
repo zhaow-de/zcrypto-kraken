@@ -952,12 +952,15 @@ def test_a_ledgered_reducer_whose_cancel_went_unanswered_is_cancelled_where_one_
 
 def _restored_reducer_whose_cancel_met(history):
     """The Cache's copy of a reducer a previous process placed, 0.001 under this engine's own id and `_TXID`, whose
-    one cancel met `history`: a late acceptance of a submission cancelled unacknowledged, or a rejection, the
-    timeout's flagged one or the venue's own, with or without a 0.0004 fill landing first."""
+    one cancel met `history`: a late acceptance of a submission cancelled unacknowledged, with or without the
+    venue's refusal ahead of it, or a rejection, the timeout's flagged one or the venue's own, with or without a
+    0.0004 fill landing first."""
     cid = "O-reducer"
-    if history == "a-late-acceptance":
+    if history in ("a-late-acceptance", "the-venues-refusal-then-a-late-acceptance"):
         order = _unaccepted_order(cid)
         order.apply(_event(OrderPendingCancel, client_order_id=cid))
+        if history != "a-late-acceptance":
+            order.apply(_event(OrderCancelRejected, client_order_id=cid, reason="EOrder:Unknown order"))
         order.apply(_event(OrderAccepted, client_order_id=cid, venue_order_id=VenueOrderId(_TXID)))
         return order
     order = _resting_limit_order(cid, quantity="0.001", venue_order_id=_TXID)
@@ -975,6 +978,7 @@ def _restored_reducer_whose_cancel_met(history):
     [
         ("a-fill-then-the-timeout", "0.0004", False),
         ("a-late-acceptance", "0", False),
+        ("the-venues-refusal-then-a-late-acceptance", "0", False),
         ("the-venues-refusal", "0", True),
         ("a-fill-then-the-venues-refusal", "0.0004", True),
     ],

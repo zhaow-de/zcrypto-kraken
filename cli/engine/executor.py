@@ -534,10 +534,12 @@ _COMMAND_ANSWERS = {
     "OrderPendingCancel": frozenset({"OrderCancelRejected"}),
     "OrderPendingUpdate": frozenset({"OrderModifyRejected", "OrderUpdated"}),
 }
+_VENUE_HOLDS = frozenset({"OrderAccepted", "OrderFilled"})
 
 
 def _cancel_unanswered(order) -> bool:
-    """Whether `order` is open, out of flight and its last cancel or modify got no unflagged answer ahead of a flagged event."""
+    """Whether `order` is open, out of flight and its last cancel or modify got no unflagged answer that an acceptance
+    or a fill precedes, ahead of a flagged event."""
     if order is None or not bool(getattr(order, "is_open", False)) or bool(getattr(order, "is_inflight", False)):
         return False
     events = getattr(order, "events", None)
@@ -546,11 +548,13 @@ def _cancel_unanswered(order) -> bool:
         answers = _COMMAND_ANSWERS.get(type(history[at]).__name__)
         if answers is None:
             continue
+        held = any(type(event).__name__ in _VENUE_HOLDS for event in history[:at])
         for event in history[at + 1 :]:
             if bool(getattr(event, "reconciliation", False)):
                 return True
-            if type(event).__name__ in answers:
+            if held and type(event).__name__ in answers:
                 return False
+            held = held or type(event).__name__ in _VENUE_HOLDS
         return True
     return False
 
@@ -5373,10 +5377,10 @@ class ProbeExecutor:
             # A superseded order's acceptance can land after the order it was replaced by: the same
             # record `_on_order_event` writes for the one in flight.
             payload["venue_order_id"] = str(event.venue_order_id)
-            if self._left_unanswered(event):
-                # An acceptance behind a cancel nobody answered takes the order out of flight with no timeout to
-                # follow, and the pass the `cancelling` deadline armed may have run on it in flight and closed its arm.
-                self._arm_reread_after_mint()
+        if type(event).__name__ in _VENUE_HOLDS and self._left_unanswered(event):
+            # An acceptance or a fill behind a cancel nobody answered takes the order out of flight with no timeout to
+            # follow, and the pass the `cancelling` deadline armed may have run on it in flight and closed its arm.
+            self._arm_reread_after_mint()
         update_submitted_row(self._journal_dir, boundary, row["client_order_id"], event=payload, add_filled_qty=qty)
         if qty:
             # The mirror `_mirror_row_fill` makes, on the row already in hand: the event's own id
