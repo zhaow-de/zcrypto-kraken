@@ -15,10 +15,14 @@ maps it to this file."""
 
 from __future__ import annotations
 
+import ast
+import functools
+import inspect
 import json
 import math
 import subprocess
 import sys
+import textwrap
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -167,6 +171,131 @@ def test_a_capped_familys_subject_declares_no_stop(monkeypatch):
 
     with pytest.raises(AssertionError, match=r"\"the stub's stop\" is None\) == "):
         test_every_subject_declares_a_tracked_spec_its_keys_seeds_rule_and_incumbent("stub")
+
+
+def _two_armed(rule) -> bool:
+    """Whether `rule` is one plain `def` whose body, a docstring aside, is `return "park" if <condition> else "reject"`."""
+    try:
+        nodes = ast.parse(textwrap.dedent(inspect.getsource(rule))).body
+    except OSError, TypeError, SyntaxError:
+        return False
+    if len(nodes) != 1 or type(nodes[0]) is not ast.FunctionDef or nodes[0].decorator_list:
+        return False
+    body = nodes[0].body[1:] if ast.get_docstring(nodes[0]) is not None else nodes[0].body
+    if len(body) != 1:
+        return False
+    if type(body[0]) is not ast.Return or type(body[0].value) is not ast.IfExp:
+        return False
+    arms = (body[0].value.body, body[0].value.orelse)
+    return [type(arm) is ast.Constant and arm.value for arm in arms] == ["park", "reject"]
+
+
+def _plain(metrics):
+    return "park" if metrics["ahead"] else "reject"
+
+
+def _below_a_docstring(metrics):
+    """The rule of two arms."""
+    return "park" if metrics["ahead"] else "reject"
+
+
+def _nested(metrics):
+    return "park" if metrics["ahead"] else ("reject" if metrics["t"] < 2.0 else "adopt")
+
+
+def _adopting(metrics):
+    return "adopt" if metrics["ahead"] else "reject"
+
+
+def _exchanged(metrics):
+    return "reject" if metrics["ahead"] else "park"
+
+
+def _in_a_statement(metrics):
+    if metrics["ahead"]:
+        return "park"
+    else:
+        return "reject"
+
+
+def _else_none(metrics):
+    return "park" if metrics["ahead"] else None
+
+
+def _after_an_assignment(metrics):
+    ahead = metrics["ahead"]
+    return "park" if ahead else "reject"
+
+
+def _before_a_second_statement(metrics):
+    return "park" if metrics["ahead"] else "reject"
+    return "adopt"
+
+
+def _park_alone(metrics):
+    return "park"
+
+
+def _adopting_above_three(rule):
+    @functools.wraps(rule)
+    def wrapped(metrics):
+        return "adopt" if metrics["t"] > 3.0 else rule(metrics)
+
+    return wrapped
+
+
+@_adopting_above_three
+def _decorated(metrics):
+    return "park" if metrics["ahead"] else "reject"
+
+
+_a_lambda = lambda metrics: "park" if metrics["ahead"] else "reject"
+
+_OF_ANOTHER_FORM = (
+    _nested,
+    _adopting,
+    _exchanged,
+    _in_a_statement,
+    _else_none,
+    _after_an_assignment,
+    _before_a_second_statement,
+    _park_alone,
+    _decorated,
+    _a_lambda,
+    len,
+)
+
+
+@pytest.mark.parametrize("name", sorted(subjects.SUBJECTS))
+def test_a_capped_familys_rule_is_one_conditional_of_park_and_reject(name):
+    subject = subjects.SUBJECTS[name]
+    if subject.verdict is not None and subject.family in budget.FAMILY_CAP:
+        form = 'one plain def whose body is `return "park" if <condition> else "reject"`'
+        assert _two_armed(subject.verdict), f"{name}'s rule, of a family with a cap of tries, is not {form}"
+
+
+def test_a_rule_of_another_form_is_told_from_the_two_armed_one(monkeypatch):
+    assert _two_armed(_plain)
+    assert _two_armed(_below_a_docstring)
+    assert _decorated({"ahead": 0, "t": 4.0}) == "adopt"
+    assert inspect.getsource(_decorated).startswith("@_adopting_above_three\ndef _decorated(")
+    for rule in _OF_ANOTHER_FORM:
+        assert not _two_armed(rule), f"{rule!r} is read as the rule of two arms"
+
+    monkeypatch.setitem(budget.BUCKET_OF, "STUB", "B")
+    monkeypatch.setitem(budget.FAMILY_CAP, "STUB", 1)
+    _stub_subject(monkeypatch, verdict=_plain, no_verdict=None)
+    test_a_capped_familys_rule_is_one_conditional_of_park_and_reject("stub")
+
+    _stub_subject(monkeypatch, verdict=_nested, no_verdict=None)
+    with pytest.raises(
+        AssertionError, match='stub\'s rule, of a family with a cap of tries, is not one plain def whose body is `return "park" if '
+    ):
+        test_a_capped_familys_rule_is_one_conditional_of_park_and_reject("stub")
+
+    monkeypatch.delitem(budget.FAMILY_CAP, "STUB")
+    _stub_subject(monkeypatch)
+    test_a_capped_familys_rule_is_one_conditional_of_park_and_reject("stub")
 
 
 def test_each_subject_declares_the_metric_keys_its_build_returns():
