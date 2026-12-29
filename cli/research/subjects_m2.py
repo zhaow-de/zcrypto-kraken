@@ -9,6 +9,7 @@ the subjects registry in an image with neither `docs/` nor `tests/`.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import PurePath
 
 import polars as pl
 
@@ -47,6 +48,14 @@ def _build(
     if window is not None or as_of is not None:
         raise SubjectError(
             f"{_b2_over(_NAME, window)}: it reads two frozen sets whole, never a window or an as-of: drop --window and --as-of"
+        )
+    # The block's key is `dataset` as spelt, and the store refuses a key with a `..` segment after the attempt's end line.
+    bare = PurePath(dataset).name
+    if dataset != bare or bare in ("", ".."):
+        hint = "the directory's name alone" if bare in ("", "..") else bare
+        raise SubjectError(
+            f"{_b2_over(_NAME, None)}: --dataset {dataset!r} is not the bare name of a set's directory under the data root: "
+            f"pass {hint}"
         )
     try:
         panel = perp_panel.load(_Named(reader), start=_START, end=_END, panel_set=dataset, hourly_set=_HOURLY)

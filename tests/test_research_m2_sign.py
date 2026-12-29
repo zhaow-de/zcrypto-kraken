@@ -87,6 +87,27 @@ def test_a_window_and_an_as_of_are_refused(tmp_path, window, as_of, over):
         reader.block()
 
 
+@pytest.mark.parametrize(
+    ("spelling", "hint"),
+    [
+        pytest.param("ohlc-test/", "ohlc-test", id="a-trailing-slash"),
+        pytest.param("./ohlc-test", "ohlc-test", id="a-leading-dot"),
+        pytest.param("ohlc-test/../ohlc-test", "ohlc-test", id="through-its-parent"),
+        pytest.param("..", "the directory's name alone", id="the-parent"),
+    ],
+)
+def test_a_set_named_by_a_paths_spelling_is_refused(tmp_path, spelling, hint):
+    reader = ObservedReader(write_six(tmp_path / "data", walks(0, coins=11)))
+    reason = f"--dataset {spelling!r} is not the bare name of a set's directory under the data root"
+
+    with pytest.raises(SubjectError, match=re.escape(reason)) as refusal:
+        subjects_m2._build(reader, spelling, None)
+
+    assert str(refusal.value) == f"m2-sign-60d over the full history: {reason}: pass {hint}"
+    with pytest.raises(RegistryError, match="accumulated nothing"):
+        reader.block()
+
+
 def test_a_panel_without_the_yardstick_is_refused(tmp_path):
     panel = walks(0, coins=11)
     renamed = tuple("PF_XBUUSD" if name == "PF_XBTUSD" else name for name in panel.contracts)
