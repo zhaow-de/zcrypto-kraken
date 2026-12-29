@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
+import polars as pl
 
 from cli.alpha.perp_list import NEVER, Panel
-from tests.funding_read_fixtures import BY_HAND_HOUR0, REAL_HOUR0, REAL_HOURS, names
+from tests.funding_read_fixtures import BY_HAND_HOUR0, REAL_HOUR0, REAL_HOURS, names, write_sets
 
 HAND_HOURS = 3984
 HAND_NAMES = (*names(10), "PF_XBTUSD", "PF_ZZZUSD")
@@ -126,3 +129,30 @@ def redrawn(panel: Panel, cut: int, seed: int) -> Panel:
         cost10=fresh(panel.cost10, rng.uniform(2.0, 60.0, shape), 0.1),
         funding=fresh(panel.funding, rng.normal(0.0, 3e-5, shape), 0.2),
     )
+
+
+def write_six(root: Path, panel: Panel, panel_set: str = "ohlc-test") -> Path:
+    """`panel` as the six files `perp_panel.load` reads under the data root `root`: `write_sets`' four, and beside its
+    `cost10.parquet` the hourly set's `trade.parquet` and `mark.parquet`, a row for each hour and contract whose open and
+    close are both finite, its high and low the larger and the smaller of the two, a trade row's volume the hour's traded
+    USD over its close; `root`."""
+    write_sets(root, panel, panel_set)
+
+    def candles(opens: np.ndarray, closes: np.ndarray, usd: np.ndarray | None = None) -> pl.DataFrame:
+        rows, columns = np.nonzero(np.isfinite(opens) & np.isfinite(closes))
+        first, last = opens[rows, columns], closes[rows, columns]
+        frame = pl.DataFrame(
+            {
+                "ts": pl.Series((panel.hour0 + rows) * 3_600_000_000, dtype=pl.Int64).cast(pl.Datetime("us", "UTC")),
+                "contract": pl.Series(panel.contracts, dtype=pl.String).gather(columns),
+                "open": first,
+                "high": np.maximum(first, last),
+                "low": np.minimum(first, last),
+                "close": last,
+            }
+        )
+        return frame if usd is None else frame.with_columns(volume=pl.Series(usd[rows, columns] / last))
+
+    candles(panel.trade_open, panel.trade_close, panel.usd).write_parquet(root / "kraken-futures-hourly" / "trade.parquet")
+    candles(panel.mark_open, panel.mark_close).write_parquet(root / "kraken-futures-hourly" / "mark.parquet")
+    return root

@@ -3,12 +3,12 @@ spec, keys and rule, its window honoured down to the reads, its kill bar deflate
 held when the shared defaults move, and the errors a build raises.
 
 Its tests reach `cli/alpha/__init__.py`, `cli/alpha/b1.py`, `cli/alpha/b1_exit.py`, `cli/alpha/b1_volume.py`,
-`cli/alpha/b2.py`, `cli/alpha/b3.py`, `cli/alpha/b4.py`, `cli/alpha/errors.py`, `cli/backtest/errors.py`,
+`cli/alpha/b2.py`, `cli/alpha/b3.py`, `cli/alpha/b4.py`, `cli/alpha/errors.py`, `cli/alpha/m2_sign.py`, `cli/backtest/errors.py`,
 `cli/benchmark/errors.py`, `cli/data/__init__.py`, `cli/derivatives/funding.py`, `cli/features/__init__.py`,
 `cli/features/errors.py`, `cli/ohlc/dataset.py`, `cli/portfolio/errors.py`, `cli/registry/attempts.py`,
 `cli/research/command.py`, `cli/research/subject_core.py`, `cli/research/subjects_b1.py`, `cli/research/subjects_b2.py`,
 `cli/research/subjects_b3.py`, `cli/research/subjects_b4.py`, `cli/research/subjects_c3.py`,
-`cli/research/subjects_m1.py`, `cli/research/subjects_p1.py`, `cli/research/subjects_r1.py`,
+`cli/research/subjects_m1.py`, `cli/research/subjects_m2.py`, `cli/research/subjects_p1.py`, `cli/research/subjects_r1.py`,
 `cli/research/subjects_s1.py`, `cli/research/subjects_tier6.py`, `cli/risk/errors.py`, `cli/validation/dsr.py` and
 `tests/rolling_fixtures.py` through the research fixtures modules; each is named here so `infra/scripts/consumers.sh --direct`
 maps it to this file."""
@@ -42,6 +42,7 @@ from cli.validation import ValidationError
 from tests.funding_read_fixtures import planted, write_sets
 from tests.l2_fills_fixtures import write_l2_fills_set
 from tests.l2_ladder_fixtures import write_l2_ladder_set
+from tests.m2_sign_fixtures import walks, write_six
 from tests.ranking_fixtures import ranking_dataset
 from tests.research_b2_fixtures import (
     _B1_START,
@@ -256,7 +257,7 @@ _DECLARED_COUNT = {
     "s1-hold-futures": "_S1_HOLD_N_TRIALS",
 }
 # A ruled subject whose rule reads no kill bar, so no count deflates anything in it.
-_WITHOUT_A_KILL_BAR = {"r1-coin-ranking"}
+_WITHOUT_A_KILL_BAR = {"r1-coin-ranking", "m2-sign-60d"}
 
 
 def test_the_ruled_subjects_declare_their_families_and_trial_counts():
@@ -285,6 +286,7 @@ def test_the_ruled_subjects_declare_their_families_and_trial_counts():
         "s1-short-futures": ("S1", 1),
         "s1-hold-futures": ("S1", 2),
         "r1-coin-ranking": ("R1", 1),
+        "m2-sign-60d": ("M2", 1),
     }
     assert set(_RULED_FIXTURES) == set(_DECLARED_COUNT) == set(declared) - _WITHOUT_A_KILL_BAR
 
@@ -410,6 +412,7 @@ _CONTRACT_DATASETS = {
     "r1-coin-ranking-checks": lambda tmp_path, subject: (ranking_dataset(tmp_path), datetime(2020, 10, 1, tzinfo=UTC)),
     "r1-coin-ranking": lambda tmp_path, subject: (ranking_dataset(tmp_path), datetime(2020, 10, 1, tzinfo=UTC)),
     "m1-funding-read": lambda tmp_path, subject: (write_sets(tmp_path / "data", planted("lasting")), perp_panel.START),
+    "m2-sign-60d": lambda tmp_path, subject: (write_six(tmp_path / "data", walks(0, coins=11)), perp_panel.START),
 }
 _CONTRACT_DATASETS |= {
     **{f"tier6-{record_id}": _CONTRACT_DATASETS.get(name, _declared_series) for record_id, name in RECORD_SUBJECTS.items()},
