@@ -20,6 +20,7 @@ BUCKET_OF: dict[str, str | None] = {
     "M3": "M",
 }
 BUDGET: dict[str, int] = {"A": 40, "B": 25, "C": 10, "S": 3, "R": 1, "M": 10}
-# A family's own count inside its bucket. What the caps leave of a bucket is its reserve: a try from it raises a cap here,
-# or adds a family with its own, in a pull request that quotes the owner's word.
-FAMILY_CAP: dict[str, int] = {"M1": 3, "M2": 3, "M3": 1}
+# A family's own count inside its bucket. What the caps leave of a bucket is assigned on the owner's word alone: a try from
+# it raises a cap here, or adds a family with its own, in a pull request that quotes that word. M1 is closed
+# (docs/research/10.phase4-decisions.md, [iter-237] and the [00185] entry on its three tries).
+FAMILY_CAP: dict[str, int] = {"M1": 0, "M2": 3, "M3": 1}
