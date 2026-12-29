@@ -5410,11 +5410,10 @@ class ProbeExecutor:
             # refusal takes the adopted order's line above (`_venue_terminal_state`).
             resting = self._resting_order(event)
             if resting is not None:
-                venue_order_id = self._read_id(row) or (None if resting.venue_order_id is None else str(resting.venue_order_id))
                 logger.critical(
                     "cancel of %s was REJECTED by the venue (%s) on an order no running intent holds -- it reads open and "
                     "may still rest at Kraken: cancel it by hand on Kraken's open-orders page",
-                    _row_label(row, venue_order_id),
+                    _row_label(row, _venue_order_id_of(resting)),
                     getattr(event, "reason", None),
                 )
         if is_fill:
