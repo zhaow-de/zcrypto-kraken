@@ -1057,6 +1057,49 @@ def test_eval_on_an_absent_dataset_names_it_and_the_fetch(tmp_path, monkeypatch)
     assert calls == []
 
 
+_TORN = b'{"seq": 2, "kind": "beg'
+
+
+@pytest.mark.parametrize("register", [True, False], ids=["register", "plain"])
+@pytest.mark.parametrize(
+    ("spelling", "last"),
+    [
+        pytest.param("ohlc-test/", "ohlc-test", id="trailing-slash"),
+        pytest.param("./ohlc-test", "ohlc-test", id="dot-slash"),
+        pytest.param("ohlc-test/../ohlc-test", "ohlc-test", id="dot-dot-segment"),
+        pytest.param("{root}/ohlc-test", "ohlc-test", id="absolute"),
+        pytest.param("data\\ohlc-test", "ohlc-test", id="backslash"),
+        pytest.param("..", None, id="dot-dot"),
+        pytest.param(".", None, id="dot"),
+        pytest.param("", None, id="empty"),
+    ],
+)
+def test_a_dataset_named_by_a_paths_spelling_is_refused_before_any_read(
+    tmp_path, monkeypatch, _attempts_log, spelling, last, register
+):
+    """The registry and the log each end in a torn line, which the first read of either truncates."""
+    root = _stub_dataset(tmp_path)
+    registry = tmp_path / "registry.jsonl"
+    registry.write_bytes(_TORN)
+    with open(_attempts_log, "ab") as log:
+        log.write(_TORN)
+    before = (registry.read_bytes(), _attempts_log.read_bytes())
+    _anchor(monkeypatch, root, registry)
+    calls = _stub_subject(monkeypatch) if register else _stub_subject(monkeypatch, verdict=None, no_verdict=None)
+    dataset = spelling.format(root=root)
+    flags = _register_args(registry, n_trials=1) if register else []
+
+    result = runner.invoke(app, ["research", "eval", "--subject", "stub", "--dataset", dataset, *flags])
+
+    assert result.exit_code == 1, result.output
+    assert isinstance(result.exception, SystemExit)
+    hint = last or "the directory's name alone"
+    refusal = f"--dataset {dataset!r} is not the bare name of a dataset's directory under the data root: pass {hint}\n"
+    assert refusal in result.output
+    assert calls == []
+    assert (registry.read_bytes(), _attempts_log.read_bytes()) == before
+
+
 def test_the_window_reaches_the_rolling_reads(tmp_path, monkeypatch):
     _anchor(monkeypatch, _rolling_set(tmp_path))
     _rolling_subject(monkeypatch, verdict=None, no_verdict=None)

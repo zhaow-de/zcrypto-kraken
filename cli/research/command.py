@@ -8,7 +8,7 @@ import hashlib
 import json
 import subprocess
 import traceback
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Optional
 
 import typer
@@ -66,6 +66,13 @@ def _no_file_there(flag: str, path: Path) -> typer.Exit | None:
     if not path.parent.is_dir():
         return _abort(f"{flag} {path}: {path.parent} is no directory: create it, or pass a path whose directory exists")
     return None
+
+
+def _refuse_a_path_spelling(dataset: str) -> None:
+    if dataset in ("", ".", "..") or "/" in dataset or "\\" in dataset:
+        last = PurePosixPath(dataset.replace("\\", "/")).name
+        hint = "the directory's name alone" if last in ("", "..") else last
+        raise _abort(f"--dataset {dataset!r} is not the bare name of a dataset's directory under the data root: pass {hint}")
 
 
 def _tree_state(root: Path) -> tuple[str, str]:
@@ -201,7 +208,7 @@ def eval_subject(
         ...,
         "--dataset",
         help=f"Dataset directory name under the repo's data root: a frozen dataset, or the rolling one, {rolling.ROLLING_SET}, "
-        "read with --as-of.",
+        "read with --as-of. The name alone: a path's spelling of the directory is refused.",
     ),
     window: Optional[tuple[str, str]] = typer.Option(
         None,
@@ -295,6 +302,7 @@ def eval_subject(
         )
 
     # Every refusal that needs no data comes before any read: a refusal must not cost a full evaluation.
+    _refuse_a_path_spelling(dataset)
     target = registry or _REGISTRY
     ledger_target = ledger or _LEDGER
     records = register or reading
