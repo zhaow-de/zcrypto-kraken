@@ -537,11 +537,7 @@ _COMMAND_ANSWERS = {
 
 
 def _cancel_unanswered(order) -> bool:
-    """Whether `order` rests on a cancel or a modify nobody answered: it is open, not in flight, and after its last
-    `OrderPendingCancel` or `OrderPendingUpdate` no unflagged answer to that command (`_COMMAND_ANSWERS`) comes before
-    an event carrying the `reconciliation` flag. The flag -- the timeout's own rejection, the library's re-read
-    acceptance -- is this engine's word, and a refusal landing after it finds the intent ended. A fill or an acceptance
-    says nothing of the command. The history is read because a restart restores it."""
+    """Whether `order` is open, out of flight and its last cancel or modify got no unflagged answer ahead of a flagged event."""
     if order is None or not bool(getattr(order, "is_open", False)) or bool(getattr(order, "is_inflight", False)):
         return False
     events = getattr(order, "events", None)
