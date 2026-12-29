@@ -396,9 +396,12 @@ def test_ahead_is_one_exactly_where_the_five_conditions_hold(monkeypatch):
         assert m2_sign.verdict(metrics) == arm
 
 
-def test_a_book_that_never_holds_is_refused():
+def test_a_book_that_never_holds_is_refused(monkeypatch):
     panel = walks(0, coins=8)
     assert m2_sign.inputs(panel)["listed"][m2_sign.decisions(panel) - 1].sum(axis=1).tolist() == [9] * 116
+    for figure in ("parts", "traded", "counts"):
+        reason = f"read computed `{figure}` before the lines refused the book"
+        monkeypatch.setattr(m2_sign, figure, lambda *args, reason=reason: pytest.fail(reason))
     with pytest.raises(Refusal, match="a series that varies"), warnings.catch_warnings():
         warnings.simplefilter("error")
         m2_sign.read(panel)
