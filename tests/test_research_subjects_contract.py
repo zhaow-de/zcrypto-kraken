@@ -175,6 +175,8 @@ def test_a_capped_familys_subject_declares_no_stop(monkeypatch):
 
 def _two_armed(rule) -> bool:
     """Whether `rule` is one plain `def` whose body, a docstring aside, is `return "park" if <condition> else "reject"`."""
+    if inspect.unwrap(rule) is not rule:
+        return False
     try:
         nodes = ast.parse(textwrap.dedent(inspect.getsource(rule))).body
     except OSError, TypeError, SyntaxError:
@@ -251,6 +253,18 @@ def _decorated(metrics):
 
 _a_lambda = lambda metrics: "park" if metrics["ahead"] else "reject"
 
+_wrapped_by_a_call = _adopting_above_three(_plain)
+
+
+def _unchanged(rule):
+    return rule
+
+
+@_unchanged
+def _under_a_decorator_that_changes_nothing(metrics):
+    return "park" if metrics["ahead"] else "reject"
+
+
 _OF_ANOTHER_FORM = (
     _nested,
     _adopting,
@@ -263,10 +277,14 @@ _OF_ANOTHER_FORM = (
     _decorated,
     _a_lambda,
     len,
+    _wrapped_by_a_call,
+    _under_a_decorator_that_changes_nothing,
 )
 
+_CAPPED_SUBJECTS = tuple(n for n, s in sorted(subjects.SUBJECTS.items()) if s.verdict is not None and s.family in budget.FAMILY_CAP)
 
-@pytest.mark.parametrize("name", sorted(subjects.SUBJECTS))
+
+@pytest.mark.parametrize("name", _CAPPED_SUBJECTS)
 def test_a_capped_familys_rule_is_one_conditional_of_park_and_reject(name):
     subject = subjects.SUBJECTS[name]
     if subject.verdict is not None and subject.family in budget.FAMILY_CAP:
@@ -275,10 +293,12 @@ def test_a_capped_familys_rule_is_one_conditional_of_park_and_reject(name):
 
 
 def test_a_rule_of_another_form_is_told_from_the_two_armed_one(monkeypatch):
+    assert "m2-sign-60d" in _CAPPED_SUBJECTS
     assert _two_armed(_plain)
     assert _two_armed(_below_a_docstring)
     assert _decorated({"ahead": 0, "t": 4.0}) == "adopt"
     assert inspect.getsource(_decorated).startswith("@_adopting_above_three\ndef _decorated(")
+    assert _wrapped_by_a_call({"ahead": 0, "t": 4.0}) == "adopt"
     for rule in _OF_ANOTHER_FORM:
         assert not _two_armed(rule), f"{rule!r} is read as the rule of two arms"
 
