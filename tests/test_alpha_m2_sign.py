@@ -399,5 +399,6 @@ def test_ahead_is_one_exactly_where_the_five_conditions_hold(monkeypatch):
 def test_a_book_that_never_holds_is_refused():
     panel = walks(0, coins=8)
     assert m2_sign.inputs(panel)["listed"][m2_sign.decisions(panel) - 1].sum(axis=1).tolist() == [9] * 116
-    with pytest.raises(Refusal, match="a series that varies"):
+    with pytest.raises(Refusal, match="a series that varies"), warnings.catch_warnings():
+        warnings.simplefilter("error")
         m2_sign.read(panel)
