@@ -1060,34 +1060,58 @@ def test_eval_on_an_absent_dataset_names_it_and_the_fetch(tmp_path, monkeypatch)
 _TORN = b'{"seq": 2, "kind": "beg'
 
 
-@pytest.mark.parametrize("register", [True, False], ids=["register", "plain"])
+def _refused_run(mode: str, tmp_path: Path, log: Path) -> tuple[dict, list[str], tuple[Path, ...]]:
+    """What the stub declares and the flags of a run in `mode`, over a registry, a ledger and the log that each end in a
+    torn line, which the first read of any of them truncates."""
+    registry, ledger = tmp_path / "registry.jsonl", tmp_path / "ledger.jsonl"
+    if mode == "comparator":
+        _committed_copy(tmp_path)
+    kept = (registry, ledger, log)
+    for path in kept:
+        with open(path, "ab") as tail:
+            tail.write(_TORN)
+    ruleless = {"verdict": None, "no_verdict": None}
+    registering = _register_args(registry, n_trials=1, ledger=ledger)
+    declared, flags = {
+        "plain": (ruleless, []),
+        "reading": (ruleless, _reading_args(ledger)),
+        "register": ({}, registering),
+        "comparator": ({"incumbent": "record44-crossfreq"}, [*registering, "--comparator-trial", "44"]),
+    }[mode]
+    return declared, flags, kept
+
+
+_SPELLINGS = [
+    ("trailing-slash", "ohlc-test/", "ohlc-test"),
+    ("dot-slash", "./ohlc-test", "ohlc-test"),
+    ("dot-dot-segment", "ohlc-test/../ohlc-test", "ohlc-test"),
+    ("absolute", "{root}/ohlc-test", "ohlc-test"),
+    ("backslash", "data\\ohlc-test", "ohlc-test"),
+    ("dot-dot", "..", None),
+    ("dot", ".", None),
+    ("empty", "", None),
+]
+
+
 @pytest.mark.parametrize(
-    ("spelling", "last"),
+    ("spelling", "last", "mode"),
     [
-        pytest.param("ohlc-test/", "ohlc-test", id="trailing-slash"),
-        pytest.param("./ohlc-test", "ohlc-test", id="dot-slash"),
-        pytest.param("ohlc-test/../ohlc-test", "ohlc-test", id="dot-dot-segment"),
-        pytest.param("{root}/ohlc-test", "ohlc-test", id="absolute"),
-        pytest.param("data\\ohlc-test", "ohlc-test", id="backslash"),
-        pytest.param("..", None, id="dot-dot"),
-        pytest.param(".", None, id="dot"),
-        pytest.param("", None, id="empty"),
+        *(
+            pytest.param(spelling, last, mode, id=f"{row}-{mode}")
+            for row, spelling, last in _SPELLINGS
+            for mode in ("register", "plain")
+        ),
+        pytest.param("ohlc-test/../ohlc-test", "ohlc-test", "comparator", id="dot-dot-segment-comparator"),
+        pytest.param("./ohlc-test", "ohlc-test", "reading", id="dot-slash-reading"),
     ],
 )
-def test_a_dataset_named_by_a_paths_spelling_is_refused_before_any_read(
-    tmp_path, monkeypatch, _attempts_log, spelling, last, register
-):
-    """The registry and the log each end in a torn line, which the first read of either truncates."""
+def test_a_dataset_named_by_a_paths_spelling_is_refused_before_any_read(tmp_path, monkeypatch, _attempts_log, spelling, last, mode):
     root = _stub_dataset(tmp_path)
-    registry = tmp_path / "registry.jsonl"
-    registry.write_bytes(_TORN)
-    with open(_attempts_log, "ab") as log:
-        log.write(_TORN)
-    before = (registry.read_bytes(), _attempts_log.read_bytes())
-    _anchor(monkeypatch, root, registry)
-    calls = _stub_subject(monkeypatch) if register else _stub_subject(monkeypatch, verdict=None, no_verdict=None)
+    declared, flags, kept = _refused_run(mode, tmp_path, _attempts_log)
+    before = [path.read_bytes() for path in kept]
+    _anchor(monkeypatch, root, kept[0])
+    calls = _stub_subject(monkeypatch, **declared)
     dataset = spelling.format(root=root)
-    flags = _register_args(registry, n_trials=1) if register else []
 
     result = runner.invoke(app, ["research", "eval", "--subject", "stub", "--dataset", dataset, *flags])
 
@@ -1097,38 +1121,36 @@ def test_a_dataset_named_by_a_paths_spelling_is_refused_before_any_read(
     refusal = f"--dataset {dataset!r} is not the bare name of a dataset's directory under the data root: pass {hint}\n"
     assert refusal in result.output
     assert calls == []
-    assert (registry.read_bytes(), _attempts_log.read_bytes()) == before
+    assert [path.read_bytes() for path in kept] == before
 
 
 _NO_DAY = "is not a YYYY-MM-DD day: pass it as in 2026-10-03"
+_UNSTORABLE = [
+    ("as-of-short-day", True, ["--as-of", "2026-10-2"], f"--as-of '2026-10-2' {_NO_DAY}"),
+    ("as-of-short-month", True, ["--as-of", "2026-1-02"], f"--as-of '2026-1-02' {_NO_DAY}"),
+    ("as-of-long-day", True, ["--as-of", "2026-10-021"], f"--as-of '2026-10-021' {_NO_DAY}"),
+    ("as-of-empty", True, ["--as-of", ""], f"--as-of '' {_NO_DAY}"),
+    ("iteration-empty", False, ["--iteration", ""], "--iteration '' is empty: pass the iteration's label"),
+    ("variant-empty", False, ["--variant", ""], "--variant '' is empty: pass the variant's label, or drop --variant"),
+]
 
 
-@pytest.mark.parametrize("register", [True, False], ids=["register", "plain"])
 @pytest.mark.parametrize(
-    ("rolling", "typed", "refusal"),
+    ("rolling", "typed", "refusal", "mode"),
     [
-        pytest.param(True, ["--as-of", "2026-10-2"], f"--as-of '2026-10-2' {_NO_DAY}", id="as-of-short-day"),
-        pytest.param(True, ["--as-of", "2026-1-02"], f"--as-of '2026-1-02' {_NO_DAY}", id="as-of-short-month"),
-        pytest.param(True, ["--as-of", "2026-10-021"], f"--as-of '2026-10-021' {_NO_DAY}", id="as-of-long-day"),
-        pytest.param(False, ["--iteration", ""], "--iteration '' is empty: pass the iteration's label", id="iteration-empty"),
-        pytest.param(
-            False, ["--variant", ""], "--variant '' is empty: pass the variant's label, or drop --variant", id="variant-empty"
-        ),
+        *(pytest.param(*row, mode, id=f"{name}-{mode}") for name, *row in _UNSTORABLE for mode in ("register", "plain")),
+        pytest.param(*_UNSTORABLE[0][1:], "comparator", id="as-of-short-day-comparator"),
+        pytest.param(*_UNSTORABLE[0][1:], "reading", id="as-of-short-day-reading"),
     ],
 )
 def test_an_argument_the_store_refuses_is_refused_before_any_read(
-    tmp_path, monkeypatch, _attempts_log, rolling, typed, refusal, register
+    tmp_path, monkeypatch, _attempts_log, rolling, typed, refusal, mode
 ):
     root = _rolling_set(tmp_path) if rolling else _stub_dataset(tmp_path)
-    registry = tmp_path / "registry.jsonl"
-    registry.write_bytes(_TORN)
-    with open(_attempts_log, "ab") as log:
-        log.write(_TORN)
-    before = (registry.read_bytes(), _attempts_log.read_bytes())
-    _anchor(monkeypatch, root, registry)
-    declared = {} if register else {"verdict": None, "no_verdict": None}
+    declared, flags, kept = _refused_run(mode, tmp_path, _attempts_log)
+    before = [path.read_bytes() for path in kept]
+    _anchor(monkeypatch, root, kept[0])
     calls = _rolling_subject(monkeypatch, **declared) if rolling else _stub_subject(monkeypatch, **declared)
-    flags = _register_args(registry, n_trials=1) if register else []
 
     result = runner.invoke(app, [*(_rolling_eval() if rolling else _stub_eval()), *flags, *typed])
 
@@ -1136,7 +1158,7 @@ def test_an_argument_the_store_refuses_is_refused_before_any_read(
     assert isinstance(result.exception, SystemExit)
     assert f"{refusal}\n" in result.output
     assert calls == []
-    assert (registry.read_bytes(), _attempts_log.read_bytes()) == before
+    assert [path.read_bytes() for path in kept] == before
 
 
 def test_the_window_reaches_the_rolling_reads(tmp_path, monkeypatch):
