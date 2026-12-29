@@ -167,9 +167,10 @@ def test_a_reconnect_after_a_minted_terminal_re_cancels_the_order_still_resting_
     ]
 
 
-def _order_after(*kinds, in_flight=False):
-    """A real order driven from ACCEPTED through `kinds`, each `(event class, flagged)`; a fill is 0.0002 of its 0.001."""
-    order = _resting_limit_order("O-1", quantity="0.001", venue_order_id=_TXID)
+def _order_after(*kinds, in_flight=False, acknowledged=True):
+    """A real order driven from ACCEPTED, or from SUBMITTED where not `acknowledged`, through `kinds`, each
+    `(event class, flagged)`; a fill is 0.0002 of its 0.001."""
+    order = _resting_limit_order("O-1", quantity="0.001", venue_order_id=_TXID) if acknowledged else _unaccepted_order("O-1")
     for at, (kind, flagged) in enumerate(kinds):
         if kind is OrderFilled:
             event = _fill("O-1", 0.0002, venue_order_id=VenueOrderId(_TXID), trade_id=f"T-{at}", reconciliation=flagged)
@@ -214,6 +215,37 @@ _FILL_THEN_TIMEOUT = [(OrderPendingCancel, False), (OrderFilled, False), (OrderC
         ([(OrderPendingUpdate, False), (OrderCancelRejected, False), (OrderModifyRejected, True)], False, True),
         ([*_FILL_THEN_TIMEOUT, (OrderPendingCancel, False)], True, False),  # out again
         ([(OrderPendingCancel, False), (OrderCancelRejected, True), (OrderPendingCancel, False)], True, False),
+        # Two commands, out of flight: the last one decides, whatever met the one before it.
+        (
+            [(OrderPendingCancel, False), (OrderCancelRejected, True), (OrderPendingCancel, False), (OrderCancelRejected, False)],
+            False,
+            False,
+        ),
+        (
+            [(OrderPendingUpdate, False), (OrderModifyRejected, True), (OrderPendingCancel, False), (OrderCancelRejected, False)],
+            False,
+            False,
+        ),
+        (
+            [(OrderPendingCancel, False), (OrderCancelRejected, True), (OrderPendingUpdate, False), (OrderModifyRejected, False)],
+            False,
+            False,
+        ),
+        (
+            [(OrderPendingCancel, False), (OrderCancelRejected, False), (OrderPendingCancel, False), (OrderCancelRejected, True)],
+            False,
+            True,
+        ),
+        (
+            [(OrderPendingUpdate, False), (OrderModifyRejected, False), (OrderPendingCancel, False), (OrderCancelRejected, True)],
+            False,
+            True,
+        ),
+        (
+            [(OrderPendingCancel, False), (OrderCancelRejected, False), (OrderPendingUpdate, False), (OrderModifyRejected, True)],
+            False,
+            True,
+        ),
         ([(OrderPendingCancel, False)], True, False),  # still waiting
         ([(OrderPendingCancel, False), (OrderFilled, False)], True, False),  # a fill leaves the cancel out
         ([(OrderPendingCancel, False), (OrderCanceled, True)], False, False),  # closed: `_minted_terminal`'s
@@ -245,18 +277,21 @@ def _unanswered_by_the_next_event_alone(order):
     return False
 
 
-def test_every_history_the_next_event_rule_read_unanswered_still_reads_unanswered():
+@pytest.mark.parametrize("acknowledged, applied_floor, held_floor", [(True, 27000, 5800), (False, 28500, 5200)])
+def test_every_history_the_next_event_rule_read_unanswered_still_reads_unanswered(acknowledged, applied_floor, held_floor):
     """Every history of up to four events behind a pending cancel that the library's state machine applies, each kind
-    of the table flagged and unflagged."""
+    of the table flagged and unflagged, on an order Kraken had acknowledged and on one it had not. Each floor sits
+    above the count the enumeration reaches with any one kind missing."""
     steps = [(kind, flagged) for kind in _TABLE_KINDS for flagged in (False, True)]
-    applied, held, lost = [((OrderPendingCancel, False),)], 0, []
+    applied, count, held, lost = [((OrderPendingCancel, False),)], 0, 0, []
     for _ in range(4):
         longer = []
         for history in applied:
             for step in steps:
                 try:
-                    order = _order_after(*history, step, in_flight=None)
-                except RuntimeError:  # a transition the state machine refuses
+                    order = _order_after(*history, step, in_flight=None, acknowledged=acknowledged)
+                except RuntimeError as refused:
+                    assert "Invalid order state transition" in str(refused), refused
                     continue
                 longer.append((*history, step))
                 if order.is_open and not order.is_inflight and _unanswered_by_the_next_event_alone(order):
@@ -264,7 +299,8 @@ def test_every_history_the_next_event_rule_read_unanswered_still_reads_unanswere
                     if not executor_module._cancel_unanswered(order):
                         lost.append([(kind.__name__, flagged) for kind, flagged in (*history, step)])
         applied = longer
-    assert held > 1000 and lost == [], (held, lost[:5])
+        count += len(longer)
+    assert count > applied_floor and held > held_floor and lost == [], (count, held, lost[:5])
 
 
 def test_a_cancel_sent_ahead_of_the_acceptance_is_unanswered_once_the_late_acceptance_takes_the_order_out_of_flight():
