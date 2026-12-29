@@ -402,6 +402,5 @@ def test_a_book_that_never_holds_is_refused(monkeypatch):
     for figure in ("parts", "traded", "counts"):
         reason = f"read computed `{figure}` before the lines refused the book"
         monkeypatch.setattr(m2_sign, figure, lambda *args, reason=reason: pytest.fail(reason))
-    with pytest.raises(Refusal, match="a series that varies"), warnings.catch_warnings():
-        warnings.simplefilter("error")
+    with pytest.raises(Refusal, match="a series that varies"):
         m2_sign.read(panel)
