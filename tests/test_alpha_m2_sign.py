@@ -249,7 +249,8 @@ def _leaves(value):
 
 def test_the_lines_are_the_recipes():
     panel = walks(0, coins=11)
-    result = _made(panel).result
+    made = _made(panel)
+    result = made.result
     net = perp_book.daily(perp_book.net(result, fee=5e-4), panel.hour0)
     stressed = perp_book.daily(perp_book.net(result, fee=5e-4, stress=1.5), panel.hour0)
     days = np.datetime64(panel.hour0 // 24, "D") + np.arange(len(net))
@@ -266,6 +267,9 @@ def test_the_lines_are_the_recipes():
     metrics = m2_sign.read(panel)
     assert {name: metrics[name] for name in perp_lines.Lines._fields} == {**plain._asdict(), "ahead": int(plain.ahead)}
     assert metrics["under_stress"] == {**under._asdict(), "ahead": int(under.ahead)}
+    assert metrics["parts"] == m2_sign.parts(panel, made.result)
+    assert metrics["traded"] == m2_sign.traded(panel, made.result)
+    assert metrics["decisions"] == m2_sign.counts(made.listed, made.weights)
 
 
 def test_a_planted_pattern_is_found():
