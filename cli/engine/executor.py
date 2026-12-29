@@ -5404,8 +5404,32 @@ class ProbeExecutor:
                     update_submitted_row(self._journal_dir, boundary, row["client_order_id"], state=terminal_state)
                     row["state"] = terminal_state
                     self._settle_restored_intent(boundary, row)
+        elif type(event).__name__ == "OrderCancelRejected" and not getattr(event, "reconciliation", False):
+            # The venue's own refusal of a cancel no running intent waits on can read as that cancel's answer, and no
+            # pass then reads the order again: where it still rests, the hand cancel is the operator's. A restored row's
+            # refusal takes the adopted order's line above (`_venue_terminal_state`).
+            resting = self._resting_order(event)
+            if resting is not None:
+                venue_order_id = self._read_id(row) or (None if resting.venue_order_id is None else str(resting.venue_order_id))
+                logger.critical(
+                    "cancel of %s was REJECTED by the venue (%s) on an order no running intent holds -- it reads open and "
+                    "may still rest at Kraken: cancel it by hand on Kraken's open-orders page",
+                    _row_label(row, venue_order_id),
+                    getattr(event, "reason", None),
+                )
         if is_fill:
             self._publish_fill(event)
+
+    def _resting_order(self, event):
+        """The Cache's order for `event`, which carries it by now, where it reads open and out of flight, else None.
+        A Cache that cannot be read answers None."""
+        try:
+            order = self._cache.order(event.client_order_id)
+        except Exception:
+            return None
+        if order is None or not bool(order.is_open) or bool(order.is_inflight):
+            return None
+        return order
 
     def _left_unanswered(self, event) -> bool:
         """Whether the Cache's order for `event`, which carries it by now, rests on a cancel nobody answered

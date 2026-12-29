@@ -1918,3 +1918,235 @@ def test_an_acceptance_on_the_external_topic_of_an_adopted_order_with_no_cancel_
 
     assert (order.status, order.is_inflight, ex._reread_tries) == (OrderStatus.ACCEPTED, False, 0)
     assert _record(tmp_path, earlier)["submitted"][0]["events"][-1]["type"] == "OrderAccepted"
+
+
+_REFUSED_ADOPTED = (
+    "cancel of adopted order %s was REJECTED by the venue -- the order may still rest, and the cancel is not re-sent: cancel it "
+    "by hand on Kraken's open-orders page"
+)
+_REFUSED_UNHELD = (
+    f"cancel of O-1 (Kraken {_TXID}) was REJECTED by the venue (EOrder:Unknown order) on an order no running intent holds "
+    "-- it reads open and may still rest at Kraken: cancel it by hand on Kraken's open-orders page"
+)
+
+
+def _stranded_by_the_deadline(tmp_path, *, venue, cancel):
+    """The order cancelled unacknowledged, its intent stranded by the deadline and the deadline's pass run on nothing."""
+    ex, client, clock, order = _cancelled_before_its_acceptance(tmp_path, mode="execute", venue_orders=venue, venue_cancel=cancel)
+    for _ in range(12):  # the deadline 30 s after the cancel, and `_INFLIGHT_SETTLED` 60 s after it
+        clock.now += timedelta(seconds=5)
+        ex.on_timer(clock.now)
+    assert (_intent_outcome(tmp_path), ex._active, ex._reread_tries, venue.calls) == ("ambiguous", None, 0, [])
+    clock.now += timedelta(seconds=2)
+    return ex, client, clock, order
+
+
+def _refused(clock, **overrides):
+    return _stamped(OrderCancelRejected, "O-1", clock.now, **{"reason": "EOrder:Unknown order", **overrides})
+
+
+def _ticks(ex, clock, count):
+    for _ in range(count):
+        clock.now += timedelta(seconds=5)
+        ex.on_timer(clock.now)
+
+
+def test_a_refusal_behind_the_acknowledgement_of_an_order_no_intent_holds_pages_the_hand_cancel_once(tmp_path):
+    """The refusal lands inside the tick between the acknowledgement's arm and the pass: it reads as the cancel's
+    answer, so the pass finds no row, and the one line is the page."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    cancel = _VenueCancel()
+    ex, client, clock, order = _stranded_by_the_deadline(tmp_path, venue=venue, cancel=cancel)
+    with _executor_errors(level=logging.WARNING) as records:
+        _take(ex, order, _stamped(OrderAccepted, "O-1", clock.now, venue_order_id=VenueOrderId(_TXID)))
+        assert (ex._reread_tries, records) == (executor_module._REREAD_ATTEMPTS, [])
+
+        _take(ex, order, _refused(clock))
+        _ticks(ex, clock, 6)
+
+    assert [(r.levelname, r.getMessage()) for r in records] == [("CRITICAL", _REFUSED_UNHELD)]
+    assert (order.status, order.is_inflight, ex._reread_tries) == (OrderStatus.ACCEPTED, False, 0)
+    assert venue.calls == [] and cancel.calls == [] and [str(cid) for cid in client.canceled] == ["O-1"]
+    row = _record(tmp_path)["submitted"][0]
+    assert (row["state"], [e["type"] for e in row["events"]][-2:]) == ("submitting", ["OrderAccepted", "OrderCancelRejected"])
+    assert not _kill_file(tmp_path).exists()
+
+
+def test_a_refusal_behind_a_fill_with_no_acknowledgement_of_an_order_no_intent_holds_pages_the_hand_cancel_once(tmp_path):
+    """The fill leaves the cancel out and the order in flight, so nothing arms; the refusal then takes the order out
+    of flight, part-filled."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.PARTIALLY_FILLED, filled_qty="0.0004"))
+    cancel = _VenueCancel()
+    ex, client, clock, order = _stranded_by_the_deadline(tmp_path, venue=venue, cancel=cancel)
+    with _executor_errors(level=logging.WARNING) as records:
+        fill = _fill("O-1", 0.0004, venue_order_id=VenueOrderId(_TXID))
+        client.cache.apply_fill("BTC/EUR", fill)
+        _take(ex, order, fill)
+        assert (order.status, order.is_inflight, ex._reread_tries, records) == (OrderStatus.PENDING_CANCEL, True, 0, [])
+
+        _take(ex, order, _refused(clock))
+        _ticks(ex, clock, 6)
+
+    assert [(r.levelname, r.getMessage()) for r in records] == [("CRITICAL", _REFUSED_UNHELD)]
+    assert (order.status, order.is_inflight, ex._reread_tries) == (OrderStatus.PARTIALLY_FILLED, False, 0)
+    assert venue.calls == [] and cancel.calls == [] and [str(cid) for cid in client.canceled] == ["O-1"]
+    row = _record(tmp_path)["submitted"][0]
+    assert (row["state"], row["filled_qty"], row["events"][-1]["type"]) == ("submitting", 0.0004, "OrderCancelRejected")
+    assert not _kill_file(tmp_path).exists()
+
+
+def test_a_flagged_refusal_of_an_order_no_intent_holds_arms_the_pass_and_pages_nothing(tmp_path):
+    """The timeout's refusal behind the same acknowledgement: the cancel stays unanswered and the pass re-cancels."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    cancel = _VenueCancel()
+    ex, client, clock, order = _stranded_by_the_deadline(tmp_path, venue=venue, cancel=cancel)
+    with _executor_errors(level=logging.ERROR) as pages:
+        _take(ex, order, _stamped(OrderAccepted, "O-1", clock.now, venue_order_id=VenueOrderId(_TXID)))
+        _take(ex, order, _refused(clock, reason="INFLIGHT_TIMEOUT", reconciliation=True))
+        assert (order.status, order.is_inflight) == (OrderStatus.ACCEPTED, False)
+        _ticks(ex, clock, 1)
+
+    assert pages == [] and cancel.calls == [(_TXID, "BTC/EUR.KRAKEN")]
+    assert _record(tmp_path)["submitted"][0]["state"] == "canceled"
+
+
+def test_a_refusal_that_leaves_an_order_no_intent_holds_open_and_in_flight_pages_nothing(tmp_path):
+    """The one history the library reads open and in flight behind an unflagged refusal: a modify out when the
+    cancel's refusal lands, applied here by hand."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    ex, client, clock, order = _stranded_by_the_deadline(tmp_path, venue=venue, cancel=_VenueCancel())
+    _take(ex, order, _stamped(OrderAccepted, "O-1", clock.now, venue_order_id=VenueOrderId(_TXID)))
+    order.apply(_event(OrderPendingUpdate, client_order_id="O-1"))
+    with _executor_errors(level=logging.WARNING) as records:
+        _take(ex, order, _refused(clock))
+
+    assert (order.status, order.is_open, order.is_inflight) == (OrderStatus.PENDING_UPDATE, True, True)
+    assert records == [] and _record(tmp_path)["submitted"][0]["events"][-1]["type"] == "OrderCancelRejected"
+
+
+def test_a_refusal_that_puts_an_unacknowledged_order_no_intent_holds_back_in_flight_pages_nothing(tmp_path):
+    """The refusal ahead of the acknowledgement: the order is back in flight, and the acknowledgement's arm follows."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    ex, client, clock, order = _stranded_by_the_deadline(tmp_path, venue=venue, cancel=_VenueCancel())
+    with _executor_errors(level=logging.WARNING) as records:
+        _take(ex, order, _refused(clock))
+
+    assert (order.status, order.is_open, order.is_inflight) == (OrderStatus.SUBMITTED, False, True)
+    assert records == [] and _record(tmp_path)["submitted"][0]["events"][-1]["type"] == "OrderCancelRejected"
+
+
+def test_a_refusal_landing_on_an_order_the_venue_has_closed_pages_nothing(tmp_path):
+    """Kraken's cancellation is on the order when a refusal of the earlier cancel arrives: the library refuses the
+    transition, the event is dispatched all the same, and the order reads closed."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    ex, client, clock, order = _stranded_by_the_deadline(tmp_path, venue=venue, cancel=_VenueCancel())
+    _take(ex, order, _stamped(OrderAccepted, "O-1", clock.now, venue_order_id=VenueOrderId(_TXID)))
+    _take(ex, order, _stamped(OrderCanceled, "O-1", clock.now, venue_order_id=VenueOrderId(_TXID)))
+    assert (order.status, order.is_open, order.is_inflight) == (OrderStatus.CANCELED, False, False)
+    refused = _refused(clock)
+    with pytest.raises(RuntimeError, match="Invalid order state transition"):
+        order.apply(refused)
+    with _executor_errors(level=logging.WARNING) as records:
+        ex.on_order_event(refused)
+
+    assert records == [] and _record(tmp_path)["submitted"][0]["events"][-1]["type"] == "OrderCancelRejected"
+
+
+def test_a_refusal_of_the_running_intents_cancel_that_leaves_its_order_resting_takes_that_intents_page_alone(tmp_path):
+    """The order is acknowledged and its intent live when Kraken refuses the cancel: the order reads open and out of
+    flight, and the line is the running intent's, with Kraken's record of the order in it."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    ex, client, clock = _resting_executor(
+        tmp_path,
+        intents=[_intent(mode="rest-hold", offset_pct=5.0, hold_minutes=45)],
+        venue_orders=venue,
+        venue_cancel=_VenueCancel(),
+    )
+    order = _resting_limit_order("O-1", venue_order_id=_TXID)
+    _hold_in_cache(client, order)
+    ex.on_order_event(_event(OrderAccepted, client_order_id="O-1", venue_order_id=VenueOrderId(_TXID)))
+    clock.now = NOW + timedelta(seconds=31)
+    ex.on_timer(clock.now)
+    order.apply(_event(OrderPendingCancel, client_order_id="O-1"))
+    with _executor_errors(level=logging.CRITICAL) as pages:
+        _take(ex, order, _event(OrderCancelRejected, client_order_id="O-1", reason="EOrder:Unknown order"))
+
+    assert (order.status, order.is_inflight, ex._active) == (OrderStatus.ACCEPTED, False, None)
+    assert [r.getMessage() for r in pages if r.getMessage().startswith("cancel of")] == [
+        f"cancel of O-1 was REJECTED by the venue (EOrder:Unknown order), and Kraken reports order {_TXID} ACCEPTED, 0 of 0.001 "
+        "filled, against the 0 this engine recorded -- its intent ends ambiguous and the plan stops here"
+    ]
+
+
+def test_a_refusal_of_an_adopted_orders_cancel_on_the_external_topic_takes_the_adopted_orders_page_alone(tmp_path):
+    order = _resting_limit_order(_TXID, quantity="0.001", venue_order_id=_TXID)
+    ex, client, earlier = _opener_cancelled_at_the_start(
+        tmp_path, order, venue=_VenueOrders(_report(_TXID, OrderStatus.ACCEPTED)), cancel=_VenueCancel()
+    )
+    _deliver_external_event(ex, client, _event(OrderPendingCancel, client_order_id=_TXID))
+    with _executor_errors(level=logging.WARNING) as records:
+        _deliver_external_event(ex, client, _event(OrderCancelRejected, client_order_id=_TXID, reason="EOrder:Unknown order"))
+
+    assert (order.status, order.is_inflight) == (OrderStatus.ACCEPTED, False)
+    assert [(r.levelname, r.getMessage()) for r in records] == [("CRITICAL", _REFUSED_ADOPTED % _TXID)]
+
+
+def test_a_refusal_of_a_restored_orders_cancel_on_its_own_topic_takes_the_adopted_orders_page_alone(tmp_path):
+    """A restored order's events reach the own topic under its own id, where no intent of this process holds it."""
+    order = _restored_order("O-opener")
+    ex, client, earlier = _opener_cancelled_at_the_start(
+        tmp_path,
+        order,
+        venue=_VenueOrders(_report(_TXID, OrderStatus.ACCEPTED)),
+        cancel=_VenueCancel(),
+        config=_cache_config(tmp_path),
+    )
+    order.apply(_event(OrderPendingCancel, client_order_id="O-opener"))
+    with _executor_errors(level=logging.WARNING) as records:
+        _take(ex, order, _event(OrderCancelRejected, client_order_id="O-opener", reason="EOrder:Unknown order"))
+
+    assert (order.status, order.is_inflight) == (OrderStatus.ACCEPTED, False)
+    assert [(r.levelname, r.getMessage()) for r in records] == [("CRITICAL", _REFUSED_ADOPTED % "O-opener")]
+
+
+def test_a_refusal_landing_after_the_pass_re_cancelled_the_order_pages_once_and_the_row_stays_canceled(tmp_path):
+    """The pass's cancel goes out by the txid past the library, so the Cache's order still reads open when the old
+    cancel's refusal lands: the page fires on an order Kraken is closing, and Kraken's cancellation behind it adds
+    nothing."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    cancel = _VenueCancel()
+    ex, client, clock, order = _stranded_by_the_deadline(tmp_path, venue=venue, cancel=cancel)
+    _take(ex, order, _stamped(OrderAccepted, "O-1", clock.now, venue_order_id=VenueOrderId(_TXID)))
+    _the_pass_re_cancels_on_the_next_tick(tmp_path, ex, client, clock, venue, cancel, rested="ACCEPTED")
+    assert (order.status, order.is_inflight) == (OrderStatus.ACCEPTED, False)
+    with _executor_errors(level=logging.WARNING) as records:
+        _take(ex, order, _refused(clock))
+        assert [(r.levelname, r.getMessage()) for r in records] == [("CRITICAL", _REFUSED_UNHELD)]
+
+        _take(ex, order, _stamped(OrderCanceled, "O-1", clock.now, venue_order_id=VenueOrderId(_TXID)))
+        _ticks(ex, clock, 3)
+
+    assert len(records) == 1 and (order.status, ex._reread_tries) == (OrderStatus.CANCELED, 0)
+    assert len(venue.calls) == 1 and cancel.calls == [(_TXID, "BTC/EUR.KRAKEN")] and [str(c) for c in client.canceled] == ["O-1"]
+    row = _record(tmp_path)["submitted"][0]
+    assert (row["state"], [e.get("event") or e["type"] for e in row["events"]][-3:]) == (
+        "canceled",
+        ["recancelled", "OrderCancelRejected", "OrderCanceled"],
+    )
+
+
+def test_a_refusal_behind_the_timeouts_flagged_one_pages_once_and_the_pass_still_re_cancels_the_order(tmp_path):
+    """The flagged refusal stands ahead of the venue's own, so the cancel stays unanswered and the armed pass
+    re-cancels on the next tick: the page is on an order the engine then cancels itself."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    cancel = _VenueCancel()
+    ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=cancel)
+    order = client.cache.order(ClientOrderId("O-1"))
+    assert (ex._active, ex._reread_tries) == (None, executor_module._REREAD_ATTEMPTS)
+    with _executor_errors(level=logging.ERROR) as pages:
+        _take(ex, order, _event(OrderCancelRejected, client_order_id="O-1", reason="EOrder:Unknown order"))
+        assert (order.status, order.is_inflight) == (OrderStatus.ACCEPTED, False)
+        _ticks(ex, clock, 1)
+
+    assert [(r.levelname, r.getMessage()) for r in pages] == [("CRITICAL", _REFUSED_UNHELD)]
+    assert cancel.calls == [(_TXID, "BTC/EUR.KRAKEN")] and _record(tmp_path)["submitted"][0]["state"] == "canceled"
