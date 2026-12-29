@@ -27,7 +27,8 @@ _START, _END = datetime(2023, 9, 30, tzinfo=UTC), datetime(2026, 4, 1, tzinfo=UT
 
 
 class _Named:
-    """`reader` for `perp_panel.load`: a polars error of one file's read is raised as `SubjectError` naming the file."""
+    """`reader` for `perp_panel.load`: a polars error or a `TypeError` of one file's read is raised as `SubjectError`
+    naming the file."""
 
     def __init__(self, reader: ObservedReader) -> None:
         self._reader = reader
@@ -35,7 +36,7 @@ class _Named:
     def read_series(self, dataset: str, relpath: str, window: tuple[str, str] | None = None) -> pl.DataFrame:
         try:
             return self._reader.read_series(dataset, relpath, window)
-        except pl.exceptions.PolarsError as exc:
+        except (pl.exceptions.PolarsError, TypeError) as exc:
             raise SubjectError(f"{dataset}/{relpath}: {exc}") from exc
 
 
@@ -54,7 +55,7 @@ def _build(
         panel = perp_panel.load(_Named(reader), start=_START, end=_END, panel_set=dataset, hourly_set=_HOURLY)
     except AlphaError:
         raise
-    except (pl.exceptions.PolarsError, ValueError) as exc:
+    except (pl.exceptions.PolarsError, TypeError, ValueError) as exc:
         reason = str(exc).partition("\n")[0]
         raise SubjectError(f"{dataset}'s three files and {_HOURLY}'s three do not lay out as a panel: {reason}") from exc
     return m2_sign.read(panel)

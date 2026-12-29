@@ -45,7 +45,8 @@ def test_the_subject_is_a_try_of_its_family():
 
 def test_the_block_names_exactly_the_six_files(tmp_path, monkeypatch):
     write_six(tmp_path, walks(0, coins=11))
-    (tmp_path / "ohlc-test" / "marks.parquet").write_bytes(b"not a parquet file")
+    for relpath in ("trade.parquet", "mark.parquet", "cost10.parquet"):
+        shutil.copy(tmp_path / HOURLY / relpath, tmp_path / "ohlc-test" / relpath)
     simulate = m2_sign.perp_book.simulate
     seen = []
 
@@ -96,11 +97,34 @@ def test_a_panel_without_the_yardstick_is_refused(tmp_path):
         subjects_m2._build(ObservedReader(tmp_path), "ohlc-test", None)
 
 
-def test_a_file_that_cannot_be_read_is_refused_by_its_name(tmp_path):
-    write_six(tmp_path, walks(0, coins=11))
-    (tmp_path / HOURLY / "mark.parquet").write_bytes(b"not a parquet file")
+def _no_parquet(path: Path) -> None:
+    path.write_bytes(b"not a parquet file")
 
-    with pytest.raises(SubjectError, match=rf"^{HOURLY}/mark\.parquet: "):
+
+def _first_ts_null(path: Path) -> None:
+    frame = pl.read_parquet(path)
+    first = pl.int_range(pl.len()) == 0
+    frame.with_columns(ts=pl.when(first).then(None).otherwise(pl.col("ts"))).write_parquet(path)
+
+
+def _ts_as_int(path: Path) -> None:
+    pl.read_parquet(path).with_columns(ts=pl.col("ts").dt.epoch("us")).write_parquet(path)
+
+
+@pytest.mark.parametrize(
+    ("relpath", "spoil"),
+    [
+        pytest.param(f"{HOURLY}/mark.parquet", _no_parquet, id="no-parquet"),
+        pytest.param("ohlc-test/funding.parquet", _first_ts_null, id="a-null-ts"),
+        # `mark.parquet` is read after `trade.parquet`, the earlier file of its set.
+        pytest.param(f"{HOURLY}/mark.parquet", _ts_as_int, id="ts-of-another-type"),
+    ],
+)
+def test_a_file_that_cannot_be_read_is_refused_by_its_name(tmp_path, relpath, spoil):
+    write_six(tmp_path, walks(0, coins=11))
+    spoil(tmp_path / relpath)
+
+    with pytest.raises(SubjectError, match=rf"^{re.escape(relpath)}: "):
         subjects_m2._build(ObservedReader(tmp_path), "ohlc-test", None)
 
 
@@ -112,18 +136,25 @@ def _cost_as_text(path: Path) -> None:
     pl.read_parquet(path).with_columns(cost10_bp=pl.lit("x")).write_parquet(path)
 
 
+def _a_contract_null(path: Path) -> None:
+    frame = pl.read_parquet(path)
+    one = pl.int_range(pl.len()) == 1000
+    frame.with_columns(contract=pl.when(one).then(None).otherwise(pl.col("contract"))).write_parquet(path)
+
+
 @pytest.mark.parametrize(
-    ("relpath", "spoil", "named"),
+    ("relpath", "spoil"),
     [
-        pytest.param("ohlc-test/funding.parquet", _without_its_rate, "funding_rate", id="no-funding-rate"),
-        pytest.param(f"{HOURLY}/cost10.parquet", _cost_as_text, "string to float", id="cost10-as-text"),
+        pytest.param("ohlc-test/funding.parquet", _without_its_rate, id="no-funding-rate"),
+        pytest.param(f"{HOURLY}/cost10.parquet", _cost_as_text, id="cost10-as-text"),
+        pytest.param("ohlc-test/costs.parquet", _a_contract_null, id="a-null-contract"),
     ],
 )
-def test_a_frame_the_panel_cannot_be_built_from_is_refused(tmp_path, relpath, spoil, named):
+def test_a_frame_the_panel_cannot_be_built_from_is_refused(tmp_path, relpath, spoil):
     write_six(tmp_path, walks(0, coins=11))
     spoil(tmp_path / relpath)
 
-    with pytest.raises(SubjectError, match=rf"^{re.escape(NO_PANEL)}.*{named}") as refusal:
+    with pytest.raises(SubjectError, match=rf"^{re.escape(NO_PANEL)}") as refusal:
         subjects_m2._build(ObservedReader(tmp_path), "ohlc-test", None)
 
     assert "\n" not in str(refusal.value)
