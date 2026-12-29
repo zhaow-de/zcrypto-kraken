@@ -314,8 +314,8 @@ def _unanswered_by_the_next_event_alone(order):
 @pytest.mark.parametrize("acknowledged, applied_floor, held_floor", [(True, 27000, 5800), (False, 28500, 5200)])
 def test_every_history_the_next_event_rule_read_unanswered_still_reads_unanswered(acknowledged, applied_floor, held_floor):
     """Every history of up to four events behind a pending cancel that the library's state machine applies, each kind
-    of the table flagged and unflagged, on an order Kraken had acknowledged and on one it had not. Each floor sits
-    above the count the enumeration reaches with any one kind missing."""
+    of the table flagged and unflagged, on an order Kraken had acknowledged and on one it had not. `applied_floor`
+    sits above the count reached with any one kind missing."""
     steps = [(kind, flagged) for kind in _TABLE_KINDS for flagged in (False, True)]
     applied, count, held, lost = [((OrderPendingCancel, False),)], 0, 0, []
     for _ in range(4):
@@ -1643,9 +1643,6 @@ def _the_pass_re_cancels_on_the_next_tick(tmp_path, ex, client, clock, venue, ca
 def test_a_refusal_ahead_of_the_acknowledgement_leaves_the_order_the_late_acknowledgement_brings_to_the_pass_which_re_cancels_it(
     tmp_path, mode
 ):
-    """Kraken refuses the cancel by client order id of an order it has not acknowledged, which ends the intent, and
-    acknowledges the order afterwards. The refusal said only that the cancel arrived first, so the acknowledgement,
-    landing on an order no intent holds, arms the pass."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     cancel = _VenueCancel()
     ex, client, clock, order = _cancelled_before_its_acceptance(tmp_path, mode=mode, venue_orders=venue, venue_cancel=cancel)
@@ -1672,8 +1669,6 @@ def test_a_refusal_ahead_of_the_acknowledgement_leaves_the_order_the_late_acknow
 def test_a_refusal_and_the_acknowledgement_behind_it_both_landing_after_the_deadlines_pass_arm_the_pass_which_re_cancels_the_order(
     tmp_path, mode
 ):
-    """The deadline strands the intent first and its pass runs on nothing; the refusal then lands detached and
-    leaves the order in flight, and the acknowledgement behind it takes the order out of flight and arms the pass."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     cancel = _VenueCancel()
     ex, client, clock, order = _cancelled_before_its_acceptance(tmp_path, mode=mode, venue_orders=venue, venue_cancel=cancel)
@@ -1695,8 +1690,8 @@ def test_a_refusal_and_the_acknowledgement_behind_it_both_landing_after_the_dead
 
 
 def _filled_detached_with_no_acknowledgement(tmp_path, *, mode, venue, cancel):
-    """The cancel by client order id times out on an order nobody acknowledged, which ends the intent and puts the
-    order back in flight; the timeout's pass runs on nothing; then a 0.0004 fill of the 0.001 carries the txid."""
+    """The cancel by client order id times out on an order nobody acknowledged, which ends the intent and leaves the
+    order in flight; the timeout's pass runs on nothing; then a 0.0004 fill of the 0.001 carries the txid."""
     ex, client, clock, order = _cancelled_before_its_acceptance(tmp_path, mode=mode, venue_orders=venue, venue_cancel=cancel)
     clock.now += timedelta(seconds=5)
     _take(ex, order, _stamped(OrderCancelRejected, "O-1", clock.now, reason="INFLIGHT_TIMEOUT", reconciliation=True))
@@ -1715,7 +1710,6 @@ def _filled_detached_with_no_acknowledgement(tmp_path, *, mode, venue, cancel):
 
 @pytest.mark.parametrize("mode", ["execute", "rest-hold"])
 def test_a_fill_landing_detached_with_no_acknowledgement_ahead_arms_the_pass_which_re_cancels_the_remainder(tmp_path, mode):
-    """A fill takes an unacknowledged order out of flight as an acknowledgement does, on the same unanswered cancel."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.PARTIALLY_FILLED, filled_qty="0.0004"))
     cancel = _VenueCancel()
     ex, client, clock, order = _filled_detached_with_no_acknowledgement(tmp_path, mode=mode, venue=venue, cancel=cancel)
@@ -1730,8 +1724,7 @@ def test_a_fill_landing_detached_with_no_acknowledgement_ahead_arms_the_pass_whi
 
 @pytest.mark.parametrize("mode", ["execute", "rest-hold"])
 def test_a_second_fill_between_the_passs_cancel_and_the_venues_canceled_is_booked_once_and_sends_no_second_cancel(tmp_path, mode):
-    """The pass has re-cancelled the remainder and Kraken's `OrderCanceled` is still out when a second fill lands:
-    the order still reads resting on the unanswered cancel, so the fill arms the pass again, whose population the
+    """The order still reads resting on the unanswered cancel, so the fill arms the pass again, whose population the
     row, `canceled`, has left."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.PARTIALLY_FILLED, filled_qty="0.0004"))
     cancel = _VenueCancel()
