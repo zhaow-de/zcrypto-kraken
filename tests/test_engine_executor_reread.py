@@ -2150,3 +2150,33 @@ def test_a_refusal_behind_the_timeouts_flagged_one_pages_once_and_the_pass_still
 
     assert [(r.levelname, r.getMessage()) for r in pages] == [("CRITICAL", _REFUSED_UNHELD)]
     assert cancel.calls == [(_TXID, "BTC/EUR.KRAKEN")] and _record(tmp_path)["submitted"][0]["state"] == "canceled"
+
+
+def test_a_fill_on_the_external_topic_of_an_adopted_order_resting_on_an_unanswered_cancel_arms_the_pass_which_retries_the_cancel(
+    tmp_path,
+):
+    """The startup pass's cancel of an adopted opener timed out and the pass's re-cancel raised, so the order still
+    rests when a fill lands on the external topic: the detached arm reads it there too."""
+    venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
+    cancel = _VenueCancel(raises=RuntimeError("EService:Unavailable"))
+    order = _resting_limit_order(_TXID, quantity="0.001", venue_order_id=_TXID)
+    ex, client, earlier = _opener_cancelled_at_the_start(tmp_path, order, venue=venue, cancel=cancel)
+    _deliver_external_event(ex, client, _event(OrderPendingCancel, client_order_id=_TXID))
+    _deliver_external_event(
+        ex, client, _event(OrderCancelRejected, client_order_id=_TXID, reason="INFLIGHT_TIMEOUT", reconciliation=True)
+    )
+    ex.on_timer(NOW + timedelta(seconds=5))
+    row = _record(tmp_path, earlier)["submitted"][0]
+    assert (len(venue.calls), len(cancel.calls), ex._reread_tries, row["state"]) == (1, 1, 0, "ambiguous")
+
+    venue.reports[:] = [_report(_TXID, OrderStatus.PARTIALLY_FILLED, filled_qty="0.0004")]
+    _deliver_external_event(ex, client, _fill(_TXID, 0.0004, side="sell", venue_order_id=VenueOrderId(_TXID)))
+    assert (order.status, order.is_inflight) == (OrderStatus.PARTIALLY_FILLED, False)
+    assert (ex._reread_tries, len(venue.calls)) == (executor_module._REREAD_ATTEMPTS, 1)
+    ex.on_timer(NOW + timedelta(seconds=10))
+
+    assert (len(venue.calls), cancel.calls, ex._reread_tries) == (2, [(_TXID, "BTC/EUR.KRAKEN")] * 2, 0)
+    row = _record(tmp_path, earlier)["submitted"][0]
+    assert (row["state"], row["filled_qty"]) == ("ambiguous", 0.0004)
+    assert [(e["qty"], e.get("credited")) for e in row["events"] if e.get("event") == "fill"] == [(0.0004, None)]
+    assert not _kill_file(tmp_path).exists()
