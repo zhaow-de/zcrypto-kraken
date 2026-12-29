@@ -1100,6 +1100,46 @@ def test_a_dataset_named_by_a_paths_spelling_is_refused_before_any_read(
     assert (registry.read_bytes(), _attempts_log.read_bytes()) == before
 
 
+_NO_DAY = "is not a YYYY-MM-DD day: pass the year in four digits and the month and the day in two each, as in 2026-10-03"
+
+
+@pytest.mark.parametrize("register", [True, False], ids=["register", "plain"])
+@pytest.mark.parametrize(
+    ("rolling", "typed", "refusal"),
+    [
+        pytest.param(True, ["--as-of", "2026-10-2"], f"--as-of '2026-10-2' {_NO_DAY}", id="as-of-short-day"),
+        pytest.param(True, ["--as-of", "2026-1-02"], f"--as-of '2026-1-02' {_NO_DAY}", id="as-of-short-month"),
+        pytest.param(True, ["--as-of", "2026-10-021"], f"--as-of '2026-10-021' {_NO_DAY}", id="as-of-long-day"),
+        pytest.param(False, ["--iteration", ""], "--iteration '' is empty: pass the iteration's label", id="iteration-empty"),
+        pytest.param(
+            False, ["--variant", ""], "--variant '' is empty: pass the variant's label, or drop --variant", id="variant-empty"
+        ),
+    ],
+)
+def test_an_argument_the_store_refuses_is_refused_before_any_read(
+    tmp_path, monkeypatch, _attempts_log, rolling, typed, refusal, register
+):
+    """The registry and the log each end in a torn line, which the first read of either truncates."""
+    root = _rolling_set(tmp_path) if rolling else _stub_dataset(tmp_path)
+    registry = tmp_path / "registry.jsonl"
+    registry.write_bytes(_TORN)
+    with open(_attempts_log, "ab") as log:
+        log.write(_TORN)
+    before = (registry.read_bytes(), _attempts_log.read_bytes())
+    _anchor(monkeypatch, root, registry)
+    declared = {} if register else {"verdict": None, "no_verdict": None}
+    calls = _rolling_subject(monkeypatch, **declared) if rolling else _stub_subject(monkeypatch, **declared)
+    flags = _register_args(registry, n_trials=1) if register else []
+
+    result = runner.invoke(app, [*(_rolling_eval() if rolling else _stub_eval()), *flags, *typed])
+
+    assert result.exit_code == 1, result.output
+    assert isinstance(result.exception, SystemExit)
+    assert f"{refusal}\n" in result.output
+    assert calls == []
+    assert (registry.read_bytes(), _attempts_log.read_bytes()) == before
+
+
 def test_the_window_reaches_the_rolling_reads(tmp_path, monkeypatch):
     _anchor(monkeypatch, _rolling_set(tmp_path))
     _rolling_subject(monkeypatch, verdict=None, no_verdict=None)

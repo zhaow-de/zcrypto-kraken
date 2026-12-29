@@ -17,7 +17,7 @@ from cli.data import rolling
 from cli.registry import VERDICTS, ReadingLedger, TrialRegistry, attempts, budget
 from cli.registry.errors import RegistryError
 from cli.registry.observed import ObservedReader
-from cli.registry.record import validate_metrics
+from cli.registry.record import _DAY, validate_metrics
 from cli.research.subject_core import EVALUATION_ERRORS
 from cli.research.subjects import LEGACY_INCUMBENTS, SUBJECTS, Subject, SubjectError, required_relpaths
 
@@ -73,6 +73,18 @@ def _refuse_a_path_spelling(dataset: str) -> None:
         last = PurePosixPath(dataset.replace("\\", "/")).name
         hint = "the directory's name alone" if last in ("", "..") else last
         raise _abort(f"--dataset {dataset!r} is not the bare name of a dataset's directory under the data root: pass {hint}")
+
+
+def _refuse_an_unstorable_argument(as_of: str | None, iteration: str | None, variant: str | None) -> None:
+    if as_of is not None and not _DAY.fullmatch(as_of):
+        raise _abort(
+            f"--as-of {as_of!r} is not a YYYY-MM-DD day: pass the year in four digits and the month and the day in two each, "
+            "as in 2026-10-03"
+        )
+    if iteration == "":
+        raise _abort(f"--iteration {iteration!r} is empty: pass the iteration's label")
+    if variant == "":
+        raise _abort(f"--variant {variant!r} is empty: pass the variant's label, or drop --variant")
 
 
 def _tree_state(root: Path) -> tuple[str, str]:
@@ -303,6 +315,7 @@ def eval_subject(
 
     # Every refusal that needs no data comes before any read: a refusal must not cost a full evaluation.
     _refuse_a_path_spelling(dataset)
+    _refuse_an_unstorable_argument(as_of, iteration, variant)
     target = registry or _REGISTRY
     ledger_target = ledger or _LEDGER
     records = register or reading
