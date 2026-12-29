@@ -1603,6 +1603,23 @@ def test_a_detached_acceptance_of_an_order_nobody_asked_to_cancel_arms_nothing(t
     assert _record(tmp_path)["submitted"][0]["events"][-1]["venue_order_id"] == _TXID
 
 
+def test_a_detached_fill_of_an_order_nobody_asked_to_cancel_arms_nothing(tmp_path):
+    """The negative: a superseded order's fill lands after its replacement, no cancel in its history."""
+    ex, client, clock = _resting_executor(tmp_path)
+    superseded = _unaccepted_order("O-1")
+    _hold_in_cache(client, superseded)
+    ex.on_order_event(_rejected("O-1", "POST_ONLY_REJECTED: would cross", due_post_only=True))
+    ex.on_quote(_quote())
+    assert client.last_order_id == "O-2"
+
+    fill = _fill("O-1", 0.0004, venue_order_id=VenueOrderId(_TXID))
+    client.cache.apply_fill("BTC/EUR", fill)
+    _take(ex, superseded, fill)
+
+    assert (superseded.status, superseded.is_inflight, ex._reread_tries) == (OrderStatus.PARTIALLY_FILLED, False, 0)
+    assert _record(tmp_path)["submitted"][0]["filled_qty"] == 0.0004
+
+
 _REFUSED_UNREAD = (
     "cancel of O-1 was REJECTED by the venue (EOrder:Unknown order), and no Kraken order id reached this engine for it, "
     "so its record was not read -- its intent ends ambiguous and the plan stops here"
