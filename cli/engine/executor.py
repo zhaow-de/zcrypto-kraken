@@ -5420,8 +5420,7 @@ class ProbeExecutor:
             self._publish_fill(event)
 
     def _resting_order(self, event):
-        """The Cache's order for `event`, which carries it by now, where it reads open and out of flight, else None.
-        A Cache that cannot be read answers None."""
+        """The Cache's order for `event` where it reads open and out of flight, else None, an unreadable Cache included."""
         try:
             order = self._cache.order(event.client_order_id)
         except Exception:

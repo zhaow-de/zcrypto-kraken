@@ -1952,8 +1952,8 @@ def _ticks(ex, clock, count):
 
 
 def test_a_refusal_behind_the_acknowledgement_of_an_order_no_intent_holds_pages_the_hand_cancel_once(tmp_path):
-    """The refusal lands inside the tick between the acknowledgement's arm and the pass: it reads as the cancel's
-    answer, so the pass finds no row, and the one line is the page."""
+    """The refusal lands inside the tick between the acknowledgement's arm and the pass and reads as the cancel's answer,
+    so the pass finds no row."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     cancel = _VenueCancel()
     ex, client, clock, order = _stranded_by_the_deadline(tmp_path, venue=venue, cancel=cancel)
@@ -1973,8 +1973,6 @@ def test_a_refusal_behind_the_acknowledgement_of_an_order_no_intent_holds_pages_
 
 
 def test_a_refusal_behind_a_fill_with_no_acknowledgement_of_an_order_no_intent_holds_pages_the_hand_cancel_once(tmp_path):
-    """The fill leaves the cancel out and the order in flight, so nothing arms; the refusal then takes the order out
-    of flight, part-filled."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.PARTIALLY_FILLED, filled_qty="0.0004"))
     cancel = _VenueCancel()
     ex, client, clock, order = _stranded_by_the_deadline(tmp_path, venue=venue, cancel=cancel)
@@ -1996,7 +1994,6 @@ def test_a_refusal_behind_a_fill_with_no_acknowledgement_of_an_order_no_intent_h
 
 
 def test_a_flagged_refusal_of_an_order_no_intent_holds_arms_the_pass_and_pages_nothing(tmp_path):
-    """The timeout's refusal behind the same acknowledgement: the cancel stays unanswered and the pass re-cancels."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     cancel = _VenueCancel()
     ex, client, clock, order = _stranded_by_the_deadline(tmp_path, venue=venue, cancel=cancel)
@@ -2025,7 +2022,6 @@ def test_a_refusal_that_leaves_an_order_no_intent_holds_open_and_in_flight_pages
 
 
 def test_a_refusal_that_puts_an_unacknowledged_order_no_intent_holds_back_in_flight_pages_nothing(tmp_path):
-    """The refusal ahead of the acknowledgement: the order is back in flight, and the acknowledgement's arm follows."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     ex, client, clock, order = _stranded_by_the_deadline(tmp_path, venue=venue, cancel=_VenueCancel())
     with _executor_errors(level=logging.WARNING) as records:
@@ -2053,8 +2049,6 @@ def test_a_refusal_landing_on_an_order_the_venue_has_closed_pages_nothing(tmp_pa
 
 
 def test_a_refusal_of_the_running_intents_cancel_that_leaves_its_order_resting_takes_that_intents_page_alone(tmp_path):
-    """The order is acknowledged and its intent live when Kraken refuses the cancel: the order reads open and out of
-    flight, and the line is the running intent's, with Kraken's record of the order in it."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     ex, client, clock = _resting_executor(
         tmp_path,
@@ -2092,7 +2086,6 @@ def test_a_refusal_of_an_adopted_orders_cancel_on_the_external_topic_takes_the_a
 
 
 def test_a_refusal_of_a_restored_orders_cancel_on_its_own_topic_takes_the_adopted_orders_page_alone(tmp_path):
-    """A restored order's events reach the own topic under its own id, where no intent of this process holds it."""
     order = _restored_order("O-opener")
     ex, client, earlier = _opener_cancelled_at_the_start(
         tmp_path,
@@ -2111,8 +2104,7 @@ def test_a_refusal_of_a_restored_orders_cancel_on_its_own_topic_takes_the_adopte
 
 def test_a_refusal_landing_after_the_pass_re_cancelled_the_order_pages_once_and_the_row_stays_canceled(tmp_path):
     """The pass's cancel goes out by the txid past the library, so the Cache's order still reads open when the old
-    cancel's refusal lands: the page fires on an order Kraken is closing, and Kraken's cancellation behind it adds
-    nothing."""
+    cancel's refusal lands."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     cancel = _VenueCancel()
     ex, client, clock, order = _stranded_by_the_deadline(tmp_path, venue=venue, cancel=cancel)
@@ -2136,8 +2128,7 @@ def test_a_refusal_landing_after_the_pass_re_cancelled_the_order_pages_once_and_
 
 
 def test_a_refusal_behind_the_timeouts_flagged_one_pages_once_and_the_pass_still_re_cancels_the_order(tmp_path):
-    """The flagged refusal stands ahead of the venue's own, so the cancel stays unanswered and the armed pass
-    re-cancels on the next tick: the page is on an order the engine then cancels itself."""
+    """The flagged refusal stands ahead of the venue's own, so the cancel still reads unanswered."""
     venue = _VenueOrders(_report(_TXID, OrderStatus.ACCEPTED))
     cancel = _VenueCancel()
     ex, client, clock = _unanswered_after_a_cut(tmp_path, venue_orders=venue, venue_cancel=cancel)

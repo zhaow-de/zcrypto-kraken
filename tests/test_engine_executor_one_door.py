@@ -600,7 +600,7 @@ _ONE_DOOR_CALLERS = {
     ("_venue_terminal_state", "copy.status"): "the event path: the status the venue's event put on the order",
     ("_fill_credit", "_cache.order"): "the event path: the replay cap on a row outside the restored set",
     ("_fill_credit", "copy.filled_qty"): "the event path: what the Cache's order holds beyond a row the pass repaired",
-    ("_left_unanswered", "_cache.order"): "the event path: whether a late acceptance left its order on an unanswered cancel",
+    ("_left_unanswered", "_cache.order"): "the event path: whether a late event left its order on an unanswered cancel",
     ("_resting_order", "_cache.order"): "the event path: whether a refused cancel's order still rests, deciding a page alone",
     (
         "_net_foreign_fill",
