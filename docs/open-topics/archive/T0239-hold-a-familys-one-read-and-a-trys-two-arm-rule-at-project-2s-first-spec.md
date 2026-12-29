@@ -1,6 +1,5 @@
 ---
-status: open
-ripe_when: 'a milestone: the first spec that specifies a try of bucket M is being written, project 2 of spec 00185 — check: `grep -l -E "\bM[123]\b" docs/specs/*.md` prints a spec above serial 00185 that specifies a try; the funding read''s own spec names `M1` and is a read, not a try, so it does not count'
+status: resolved
 ---
 # Hold a family's one read and a try's two-arm rule at project 2's first spec
 ## Context — what
@@ -12,9 +11,9 @@ The count of tries is the programme's only multiple-testing control, and D7's pa
 - `R1`'s subject is the nearest model for the rule's form and not for its stop: `cli/research/subjects_r1.py` returns `"park" if … else "reject"` and declares a `no_verdict`, which a capped family's subject may not.
 - What each family's one read is, as the tree stands: `M1`'s funding read was run once, as reading 63 of `docs/reference/reading-ledger.jsonl` under spec 00186's sha256 `a14650633c7190f17f5c51a80221dbe98797331e72dfa2f467684be5b1bd084e`, and its word is NO TRY, which closes `M1` with its three tries unspent (spec 00185 D6; `docs/research/10.phase4-decisions.md`, `[iter-237]`); `M3`'s planted-pattern check and any read of `M2` do not exist.
 - A third rule stands beside these two and has no holder in code either: every try's spec states the fewest contracts its book needs and holds nothing in a month whose list is shorter (spec 00185's D3; `docs/research/10.phase4-decisions.md`, the `[00185]` entry on the list rule).
-## Suggested next steps
-- In project 2's first spec, name for the try's family the read it has had that is not a try, with its spec hash and its reading, or say it has had none, and state that the family takes no second; read `docs/reference/reading-ledger.jsonl` and `docs/reference/trial-registry.jsonl` for the family's key before writing that sentence.
-- Write the subject's rule in that spec as the one expression `"park" if lines.ahead else "reject"`, any line the spec adds joined into the condition, and declare no `no_verdict`.
-- State in that spec the fewest contracts the try's book needs, and that the book holds nothing in a month whose list is shorter than that.
-- Decide in that spec, with the owner, whether code should hold any of the three from then on — a case in `tests/test_research_subjects_contract.py` that reads the form of a capped family's rule, or a count of a family's runs of a ruleless subject — and land the holder with that spec's plan or record the drop and why here.
-- Close this topic in the pull request that lands that spec.
+## Resolution
+- Spec `docs/specs/00187-m2-first-try-design.md`, the first spec of a try of bucket M, states the three: the family's read, of which `M2` has had none and takes none (D9); the rule of two arms, `park` where the result is ahead on all five lines and `reject` otherwise (D7); and the fewest contracts the try's book needs, 10, with nothing held in a month whose list is shorter (D4).
+- Code holds the rule of two arms from that try on. `tests/test_research_subjects_contract.py`'s `test_a_capped_familys_rule_is_one_conditional_of_park_and_reject` reads the form of the rule of every subject of a family with a cap of tries, and `test_a_rule_of_another_form_is_told_from_the_two_armed_one` holds the reader to refuse the other forms; both were added in `06251b70d` and widened in `a8857f659` and `425731acb`, in the pull request that landed the spec.
+- The owner's answers of 2026-12-29: to "Do you approve specs 00187 and 00188 as written, with the T0239 proposal, and may I take the one further return-free count of how often BTC itself may not trade at try 2's decisions?", "Specs approved."; and to "Do you confirm the T0239 proposal as written (code holds rule 2 only), and may I take the BTC count?", "Follow your recommendations for T0239. Yes to BTC count."
+- Dropped, a holder in code for a family's one read: a count on the frozen sets is no subject and a ruleless subject's run is counted nowhere, so no code path sees a family's second read. It stays a rule every try's spec states.
+- Dropped, a holder in code for the fewest contracts: it is a number of each try's own, of which code could hold only that a sentence exists. It stays a statement of each try's spec.
