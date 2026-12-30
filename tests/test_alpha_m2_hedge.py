@@ -467,6 +467,11 @@ def test_the_parts_and_the_traded_of_a_typed_result():
     assert _near(got["btc_per_year"], 0.7 / (882 / 365))
     assert _near(got["unrecorded_share"], 0.2 / 1.0)
 
+    doubled = m2_hedge.traded(panel, result._replace(traded=2 * traded))
+    assert _near(doubled["coins_per_year"], 2 * 0.3 / (882 / 365))
+    assert _near(doubled["btc_per_year"], 2 * 0.7 / (882 / 365))
+    assert _near(doubled["unrecorded_share"], 0.2 / 1.0)
+
 
 def test_the_counts_by_hand():
     given, at, btc = m2_hedge.inputs(hand()), m2_hedge.decisions(hand()), 11
