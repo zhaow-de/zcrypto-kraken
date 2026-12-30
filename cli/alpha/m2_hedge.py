@@ -3,13 +3,17 @@ and a result are shares of a constant book."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import NamedTuple
+
 import numpy as np
 
-from cli.alpha import perp_list
+from cli.alpha import perp_book, perp_list
 from cli.alpha.coin_ranking import carried
 
 BTC = "PF_XBTUSD"
 STEP = 168
+LOOKBACK = 720
 FEWEST = 10
 
 
@@ -44,3 +48,56 @@ def column(panel: perp_list.Panel) -> int:
     if BTC not in panel.contracts:
         raise perp_list.Refusal(f"the panel holds no {BTC}, the contract every move is measured against")
     return panel.contracts.index(BTC)
+
+
+class Faced(NamedTuple):
+    stands: np.ndarray  # (decisions,) bool: whether the book stands at the decision
+    sided: np.ndarray  # (decisions, contracts) bool: the coins that have a side, PF_XBTUSD's column never true
+    side: np.ndarray  # (decisions, contracts) float: +1.0, -1.0 or 0.0, and 0.0 wherever sided is false
+
+
+def _closes(close: np.ndarray, rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Per row of `rows` and contract, the close and whether it is there: its row 0 or more, its value finite and above 0."""
+    value = close[rows]
+    return value, (rows >= 0)[:, None] & np.isfinite(value) & (value > 0.0)
+
+
+def faced(given: Mapping[str, np.ndarray], at: np.ndarray, btc: int) -> Faced:
+    """What each decision of `at` faces on `inputs`' arrays, `BTC` at column `btc`.
+
+    A decision at row `a` reads rows `a - 1` and `a - 1 - LOOKBACK` and no other. `FEWEST` is held to the list as it was
+    drawn, BTC and a listed contract without a side counted among them. A move is the logarithm of the two closes' quotient,
+    so that two contracts whose quotients are one float are level. A coin whose closes are there has a side even where its
+    move against BTC is no number, and that side is 0.0."""
+    close, listed, standing = given["close"], given["listed"], given["standing"]
+    last = at - 1
+    new, new_there = _closes(close, last)
+    old, old_there = _closes(close, last - LOOKBACK)
+    with np.errstate(all="ignore"):
+        move = np.log(new / old)
+        against = move - move[:, [btc]]
+    there = new_there & old_there
+    on, up = listed[last], standing[last]
+    stands = (on.sum(axis=1) >= FEWEST) & on[:, btc] & up[:, btc] & there[:, btc]
+    sided = stands[:, None] & on & up & there
+    sided[:, btc] = False
+    side = np.where(sided & (against > 0.0), 1.0, 0.0) - np.where(sided & (against < 0.0), 1.0, 0.0)
+    return Faced(stands, sided, side)
+
+
+def rule(btc: int) -> perp_book.Rule:
+    """The rule of a panel whose `BTC` stands at column `btc`, a function of `inputs`' arrays and the decisions' rows `at`:
+    per decision and contract, the weight. A coin's is its side over the count of the coins that have one. BTC's is the count
+    of the short coins less the count of the long ones, over the same count: one quotient of counts and never a sum of the
+    coins' weights, whose float turns on the columns the coins stand in."""
+
+    def weights(given: Mapping[str, np.ndarray], at: np.ndarray) -> np.ndarray:
+        seen = faced(given, at, btc)
+        n = seen.sided.sum(axis=1)
+        n_long, n_short = (seen.side > 0.0).sum(axis=1), (seen.side < 0.0).sum(axis=1)
+        over = np.where(n > 0, n, 1)  # 1 where no coin has a side: every side is 0.0 there, and so is every weight
+        out = seen.side / over[:, None]
+        out[:, btc] = (n_short - n_long) / over
+        return out
+
+    return weights

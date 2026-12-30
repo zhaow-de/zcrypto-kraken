@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import warnings
+from collections.abc import Mapping
+
 import numpy as np
 import pytest
 
@@ -14,6 +17,66 @@ _DECISIONS = [
     720, 888, 1056, 1224, 1392, 1560, 1728, 1896, 2064, 2232, 2400, 2568, 2736, 2904, 3072, 3240, 3408, 3576, 3648, 3744,
     3912, 4080, 4248, 4416, 4584, 4752, 4920, 5088,
 ]  # fmt: skip
+HAND_WEIGHTS = [  # a row a decision of `_DECISIONS`; a column a contract of `HAND_NAMES`
+    [0.0] * 13,  # 720
+    [1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, -1 / 9, -1 / 9, 0.0, 0.0, 0.0, (2 - 6) / 9, 0.0],  # 888
+    [1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, -1 / 9, -1 / 9, 0.0, 0.0, 0.0, (2 - 6) / 9, 0.0],  # 1056
+    [1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, -1 / 9, -1 / 9, 0.0, 0.0, 0.0, (2 - 6) / 9, 0.0],  # 1224
+    [1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, -1 / 9, -1 / 9, 0.0, 0.0, 0.0, (2 - 6) / 9, 0.0],  # 1392
+    [0.0] * 13,  # 1560
+    [0.0] * 13,  # 1728
+    [0.0] * 13,  # 1896
+    [0.0] * 13,  # 2064
+    [0.0, 1 / 8, 1 / 8, 1 / 8, 1 / 8, 0.0, 1 / 8, 1 / 8, 1 / 8, 1 / 8, 0.0, (0 - 8) / 8, 0.0],  # 2232
+    [0.0, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 0.0, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, (0 - 9) / 9, 0.0],  # 2400
+    [0.0, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 0.0, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, (0 - 9) / 9, 0.0],  # 2568
+    [0.0, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 0.0, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, (0 - 9) / 9, 0.0],  # 2736
+    [0.0, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 0.0, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, (0 - 9) / 9, 0.0],  # 2904
+    [0.0, 0.0, -1 / 8, 1 / 8, 1 / 8, 0.0, -1 / 8, -1 / 8, -1 / 8, -1 / 8, 0.0, (5 - 2) / 8, 0.0],  # 3072
+    [0.0, 0.0, 0.0, 1 / 7, 1 / 7, 0.0, -1 / 7, -1 / 7, -1 / 7, -1 / 7, 0.0, (4 - 2) / 7, 0.0],  # 3240
+    [0.0, 0.0, 0.0, 1 / 7, 1 / 7, 0.0, -1 / 7, -1 / 7, -1 / 7, -1 / 7, 0.0, (4 - 2) / 7, 0.0],  # 3408
+    [0.0, 0.0, 0.0, 1 / 7, 1 / 7, 0.0, -1 / 7, -1 / 7, -1 / 7, -1 / 7, 0.0, (4 - 2) / 7, 0.0],  # 3576
+    [0.0] * 13,  # 3648
+    [0.0] * 13,  # 3744
+    [0.0] * 13,  # 3912
+    [0.0] * 13,  # 4080
+    [0.0] * 13,  # 4248
+    [1 / 9, 0.0, 0.0, 0.0, -1 / 9, -1 / 9, 1 / 9, -1 / 9, 1 / 9, -1 / 9, 1 / 9, (5 - 4) / 9, -1 / 9],  # 4416
+    [0.0] * 13,  # 4584
+    [1 / 8, 0.0, 0.0, 0.0, -1 / 8, -1 / 8, 1 / 8, 0.0, 1 / 8, -1 / 8, 1 / 8, (4 - 4) / 8, -1 / 8],  # 4752
+    [0.0] * 13,  # 4920
+    [0.0] * 13,  # 5088
+]  # fmt: skip
+HAND_COUNTS = [  # a decision's: whether the book stands, N, n_long, n_short
+    (False, 0, 0, 0),  # 720
+    (True, 9, 6, 2),  # 888
+    (True, 9, 6, 2),  # 1056
+    (True, 9, 6, 2),  # 1224
+    (True, 9, 6, 2),  # 1392
+    (False, 0, 0, 0),  # 1560
+    (False, 0, 0, 0),  # 1728
+    (False, 0, 0, 0),  # 1896
+    (False, 0, 0, 0),  # 2064
+    (True, 8, 8, 0),  # 2232
+    (True, 9, 9, 0),  # 2400
+    (True, 9, 9, 0),  # 2568
+    (True, 9, 9, 0),  # 2736
+    (True, 9, 9, 0),  # 2904
+    (True, 8, 2, 5),  # 3072
+    (True, 7, 2, 4),  # 3240
+    (True, 7, 2, 4),  # 3408
+    (True, 7, 2, 4),  # 3576
+    (False, 0, 0, 0),  # 3648
+    (False, 0, 0, 0),  # 3744
+    (False, 0, 0, 0),  # 3912
+    (False, 0, 0, 0),  # 4080
+    (False, 0, 0, 0),  # 4248
+    (True, 9, 4, 5),  # 4416
+    (False, 0, 0, 0),  # 4584
+    (True, 8, 4, 4),  # 4752
+    (False, 0, 0, 0),  # 4920
+    (False, 0, 0, 0),  # 5088
+]
 
 
 def _cut(panel: Panel, hours: int) -> Panel:
@@ -98,3 +161,93 @@ def test_a_panel_without_the_yardstick_is_refused():
     assert "PF_XBUUSD" in renamed
     with pytest.raises(Refusal, match="^the panel holds no PF_XBTUSD"):
         m2_hedge.column(panel._replace(contracts=renamed))
+
+
+def _read(given: Mapping[str, np.ndarray], at: np.ndarray, btc: int) -> tuple[np.ndarray, m2_hedge.Faced]:
+    """The rule's rows at `at` and what each of those decisions faces, every warning an error."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        return m2_hedge.rule(btc)(given, at), m2_hedge.faced(given, at, btc)
+
+
+def test_the_weights_by_hand():
+    panel = hand()
+    given, at, btc = m2_hedge.inputs(panel), m2_hedge.decisions(panel), m2_hedge.column(panel)
+    weights, seen = _read(given, at, btc)
+    assert weights.shape == (28, 13)
+    assert np.isfinite(weights).all()
+    assert len(HAND_WEIGHTS) == len(HAND_COUNTS) == 28
+    assert {len(typed) for typed in HAND_WEIGHTS} == {13}
+    for row, got, typed in zip(at.tolist(), weights.tolist(), HAND_WEIGHTS, strict=True):
+        assert got == typed, row
+    counts = [
+        (bool(stands), int(sided.sum()), int((side > 0.0).sum()), int((side < 0.0).sum()))
+        for stands, sided, side in zip(seen.stands, seen.sided, seen.side, strict=True)
+    ]
+    assert counts == HAND_COUNTS
+
+
+def test_a_move_that_is_not_finite_and_a_close_that_is_not_there():
+    given, at = m2_hedge.inputs(hand()), np.array([888])
+    close = given["close"].copy()
+    close[887, [0, 11]] = 1e308
+    close[167, [0, 11]] = 1e-300
+    close[887, 1] = np.inf
+    close[167, 2] = 0.0
+    weights, seen = _read({**given, "close": close}, at, 11)
+    assert np.isfinite(weights).all()
+    assert weights.tolist() == [[0.0, 0.0, 0.0, -1 / 7, -1 / 7, -1 / 7, -1 / 7, -1 / 7, -1 / 7, 0.0, 0.0, (6 - 0) / 7, 0.0]]
+    assert seen.stands.tolist() == [True]
+    assert np.flatnonzero(seen.sided[0]).tolist() == [0, 3, 4, 5, 6, 7, 8]
+    assert seen.side[0, 0] == 0.0
+
+    close = given["close"].copy()
+    close[887, [column for column in range(13) if column != 11]] = np.nan
+    weights, seen = _read({**given, "close": close}, at, 11)
+    assert weights.tolist() == [[0.0] * 13]
+    assert seen.stands.tolist() == [True]
+    assert not seen.sided.any()
+    assert all(n > 0 for stands, n, _, _ in HAND_COUNTS if stands)
+
+
+def test_a_coin_level_with_btc_by_other_closes():
+    close = np.full((722, 12), 100.0)
+    close[720] = 110.0
+    close[[0, 720], 0] = 3.0, 2.0
+    close[[0, 720], 11] = 9.0, 6.0
+    listed = np.zeros((722, 12), dtype=bool)
+    listed[720] = True
+    given = {"close": close, "listed": listed, "standing": np.ones((722, 12), dtype=bool)}
+    weights, seen = _read(given, np.array([721]), 11)
+    assert weights.tolist() == [[0.0, *[1 / 11] * 10, (0 - 10) / 11]]
+    assert seen.stands.tolist() == [True]
+    assert np.flatnonzero(seen.sided[0]).tolist() == list(range(11))
+    assert seen.side[0, 0] == 0.0
+
+
+def test_blanked_rows_give_nothing():
+    shape = (5112, 13)
+    given = {"close": np.full(shape, np.nan), "listed": np.zeros(shape, dtype=bool), "standing": np.zeros(shape, dtype=bool)}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        weights = m2_hedge.rule(11)(given, m2_hedge.decisions(hand()))
+    assert weights.shape == (28, 13)
+    assert weights.tolist() == [[0.0] * 13] * 28
+
+
+@pytest.mark.parametrize("coins", [9, 26, 39])
+def test_a_row_at_the_panels_width(coins: int):
+    shape = (722, 345)
+    columns = np.arange(coins) * 8 + 3
+    close = np.full(shape, 100.0)
+    close[720, columns] = 110.0
+    listed = np.zeros(shape, dtype=bool)
+    listed[720, [*columns, 200]] = True
+    given = {"close": close, "listed": listed, "standing": np.ones(shape, dtype=bool)}
+
+    def row(coin: float, btc: float) -> list[float]:
+        return [coin if column in columns else btc if column == 200 else 0.0 for column in range(345)]
+
+    assert m2_hedge.rule(200)(given, np.array([721]))[0].tolist() == row(1 / coins, -1.0)
+    close[720, columns] = 90.0
+    assert m2_hedge.rule(200)(given, np.array([721]))[0].tolist() == row(-1 / coins, 1.0)
