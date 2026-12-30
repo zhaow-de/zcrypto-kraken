@@ -67,8 +67,8 @@ def faced(given: Mapping[str, np.ndarray], at: np.ndarray, btc: int) -> Faced:
 
     A decision at row `a` reads rows `a - 1` and `a - 1 - LOOKBACK` and no other. `FEWEST` is held to the list as it was
     drawn, BTC and a listed contract without a side counted among them. A move is the logarithm of the two closes' quotient,
-    so that two contracts whose quotients are one float are level. A coin whose closes are there has a side even where its
-    move against BTC is no number, and that side is 0.0."""
+    so that two contracts whose quotients are one float are level. A coin that has a side keeps it where its move against
+    BTC is no number, and that side is 0.0."""
     close, listed, standing = given["close"], given["listed"], given["standing"]
     last = at - 1
     new, new_there = _closes(close, last)
@@ -101,3 +101,20 @@ def rule(btc: int) -> perp_book.Rule:
         return out
 
     return weights
+
+
+class Book(NamedTuple):
+    at: np.ndarray  # the decisions' rows
+    seen: Faced  # what each decision faces, of the arrays whole
+    weights: np.ndarray  # (decisions, contracts): the rule's weights, as it returned them
+    result: perp_book.Result
+
+
+def book(panel: perp_list.Panel, weights: perp_book.Rule) -> Book:
+    """The try's one entry: the book of the rule `weights` over `panel`, at `decisions(panel)` on `inputs(panel)`. The gate
+    probes every decision, where the substrate's default probes 24 of them, so a rule that reads ahead at one decision
+    alone is refused as `perp_book.LookAhead`. `Book.weights` is a further call of the rule on the same arrays, its rows
+    as it returned them and not the holdings the simulator booked; `Book.seen` is `faced` on those arrays, outside the gate."""
+    at, given = decisions(panel), inputs(panel)
+    result = perp_book.simulate(panel, weights, given, at, probes=len(at))
+    return Book(at, faced(given, at, column(panel)), np.asarray(weights(given, at)), result)

@@ -6,10 +6,11 @@ from collections.abc import Mapping
 import numpy as np
 import pytest
 
-from cli.alpha import m2_hedge, perp_list
+from cli.alpha import m2_hedge, perp_book, perp_list
 from cli.alpha.perp_list import Panel, Refusal
 from tests.funding_read_fixtures import REAL_HOUR0, names
 from tests.m2_hedge_fixtures import hand
+from tests.m2_sign_fixtures import redrawn, walks
 from tests.perp_fixtures import flat_panel
 
 _HOURLY = ("trade_open", "trade_close", "usd", "mark_open", "mark_close", "cost", "cost10", "funding")
@@ -251,3 +252,106 @@ def test_a_row_at_the_panels_width(coins: int):
     assert m2_hedge.rule(200)(given, np.array([721]))[0].tolist() == row(1 / coins, -1.0)
     close[720, columns] = 90.0
     assert m2_hedge.rule(200)(given, np.array([721]))[0].tolist() == row(-1 / coins, 1.0)
+
+
+def test_the_rule_passes_the_gate_with_every_decision_probed():
+    panel = walks(0, coins=11)
+    btc = m2_hedge.column(panel)
+    given, at = m2_hedge.inputs(panel), m2_hedge.decisions(panel)
+    made = m2_hedge.book(panel, m2_hedge.rule(btc))
+    assert made.at.shape == (126,)
+    assert np.array_equal(made.at, at)
+    assert made.weights.shape == (126, 12)
+    assert np.array_equal(made.weights, m2_hedge.rule(btc)(given, at))
+    assert isinstance(made.seen, m2_hedge.Faced)
+    for got, want in zip(made.seen, m2_hedge.faced(given, at, btc), strict=True):
+        assert got.dtype == want.dtype
+        assert np.array_equal(got, want)
+    assert made.seen.stands.tolist() == [True] * 126
+    assert made.seen.sided.sum(axis=1).tolist() == [11] * 126
+    assert [array.shape for array in made.result] == [(21_936, 12)] * 4
+
+
+def _a_row_late(plain: perp_book.Rule, name: str) -> perp_book.Rule:
+    """A copy of the rule `plain` that reads the array `name` at row `a` where `plain` reads it at row `a - 1`."""
+
+    def copy(given: Mapping[str, np.ndarray], at: np.ndarray) -> np.ndarray:
+        x = given[name]
+        return plain({**given, name: np.vstack([x[1:], x[-1:]])}, at)
+
+    return copy
+
+
+@pytest.mark.parametrize("name", ["close", "listed", "standing"])
+def test_a_copy_that_reads_a_row_too_far_is_caught(name: str):
+    panel = walks(0, coins=11)
+    copy = _a_row_late(m2_hedge.rule(m2_hedge.column(panel)), name)
+    with pytest.raises(perp_book.LookAhead, match="^the rule reads row 768 or a later one to decide at row 768: "):
+        m2_hedge.book(panel, copy)
+
+
+def test_a_copy_that_reads_ahead_at_one_decision_is_caught_by_the_entry():
+    panel = walks(0, coins=11)
+    given, at = m2_hedge.inputs(panel), m2_hedge.decisions(panel)
+    plain = m2_hedge.rule(m2_hedge.column(panel))
+    late = _a_row_late(plain, "close")
+
+    def copy(arrays: Mapping[str, np.ndarray], rows: np.ndarray) -> np.ndarray:
+        out = plain(arrays, rows)
+        out[6] = late(arrays, rows)[6]
+        return out
+
+    assert len(at) == 126
+    assert 6 not in np.unique(np.linspace(125, 0, 24).round().astype(int)).tolist()
+    assert plain(given, at)[6].any()
+    perp_book.simulate(panel, copy, given, at)
+    with pytest.raises(perp_book.LookAhead, match="^the rule reads row 1776 or a later one to decide at row 1776: "):
+        m2_hedge.book(panel, copy)
+
+
+@pytest.mark.parametrize("cut", [2904, 3240, 3647, 3648])
+def test_nothing_at_or_after_a_cut_moves_what_was_set_before_it(cut: int):
+    p = hand()
+    q = redrawn(p, cut, 7)
+    d_p, d_q = m2_hedge.decisions(p), m2_hedge.decisions(q)
+
+    moved = q.closed != p.closed
+    assert moved.any()
+    assert (p.closed[moved] > cut).all()
+    late = d_p[d_p >= cut]
+    assert not np.array_equal(perp_list.listed(q, late), perp_list.listed(p, late))
+    assert perp_list.month_list(p, 4368).sum() == 10
+    assert perp_list.month_list(q, 4368).sum() < 10
+    assert 4368 in d_q.tolist()
+    assert 4368 not in d_p.tolist()
+
+    given_p, given_q = m2_hedge.inputs(p), m2_hedge.inputs(q)
+    for name in ("close", "listed", "standing"):
+        assert np.array_equal(given_p[name][:cut], given_q[name][:cut], equal_nan=True), name
+    before = d_p[d_p <= cut]
+    assert np.array_equal(before, d_q[d_q <= cut], equal_nan=True)
+    weigh = m2_hedge.rule(m2_hedge.column(p))
+    assert np.array_equal(weigh(given_p, before), weigh(given_q, before), equal_nan=True)
+    assert weigh(given_p, d_p).tolist() == HAND_WEIGHTS
+
+
+def test_the_short_month_and_the_month_without_the_yardstick_through_the_book():
+    panel = hand()
+    made = m2_hedge.book(panel, m2_hedge.rule(m2_hedge.column(panel)))
+    traded, funding = made.result.traded, made.result.funding
+    assert made.weights.tolist() == HAND_WEIGHTS
+    assert np.flatnonzero((traded != 0.0).any(axis=1)).tolist() == [
+        888, 1560, 2232, 2400, 3072, 3168, 3240, 3648, 4416, 4584, 4752, 4920,
+    ]  # fmt: skip
+
+    assert np.flatnonzero(traded[3648] > 0.0).tolist() == [3, 4, 6, 7, 8, 9, 11]
+    assert np.flatnonzero(funding[3647] != 0.0).tolist() == [3, 4, 6, 7, 8, 9, 11]
+    assert not (traded[3649:4416] != 0.0).any()
+    assert not (funding[3649:4416] != 0.0).any()
+
+    assert not (traded[1464] != 0.0).any()
+    assert np.flatnonzero(funding[1559] != 0.0).tolist() == [0, 1, 2, 3, 4, 5, 6, 7, 11]
+    assert np.flatnonzero(traded[1560] > 0.0).tolist() == [0, 1, 2, 3, 4, 5, 6, 7, 11]
+    assert not (funding[1561:2232] != 0.0).any()
+
+    assert np.flatnonzero(traded[3168] > 0.0).tolist() == [2]
