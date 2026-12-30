@@ -512,3 +512,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #1042 | 2026-12-27 | feat(research): iter-237 — the funding read that gates family M1 | iter-237 | 00186 | — |
 | #1045 | 2026-12-29 | feat(registry): 00185 — M1's cap at 0, the list's line of 15 ruled | — | 00185 | — |
 | #1046 | 2026-12-29 | fix(engine): iter-238 — only Kraken's own answer answers a cancel | iter-238 | — | — |
+| #1048 | 2026-12-29 | feat(research): iter-239 — the first try of family M2, run once | iter-239 | 00187, 00188 | T0239 |
