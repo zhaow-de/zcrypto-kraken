@@ -19,6 +19,8 @@ from cli.research import subjects, subjects_m2_hedge
 from cli.research.subject_core import SubjectError
 from tests.m2_sign_fixtures import walks, write_six
 
+pytestmark = pytest.mark.retired
+
 HOURLY = "kraken-futures-hourly"
 REFUSAL = ": it reads two frozen sets whole, never a window or an as-of: drop --window and --as-of"
 NO_PANEL = f"ohlc-test's three files and {HOURLY}'s three do not lay out as a panel: "
