@@ -3,22 +3,26 @@ spec, keys and rule, its window honoured down to the reads, its kill bar deflate
 held when the shared defaults move, and the errors a build raises.
 
 Its tests reach `cli/alpha/__init__.py`, `cli/alpha/b1.py`, `cli/alpha/b1_exit.py`, `cli/alpha/b1_volume.py`,
-`cli/alpha/b2.py`, `cli/alpha/b3.py`, `cli/alpha/b4.py`, `cli/alpha/errors.py`, `cli/backtest/errors.py`,
+`cli/alpha/b2.py`, `cli/alpha/b3.py`, `cli/alpha/b4.py`, `cli/alpha/errors.py`, `cli/alpha/m2_sign.py`, `cli/backtest/errors.py`,
 `cli/benchmark/errors.py`, `cli/data/__init__.py`, `cli/derivatives/funding.py`, `cli/features/__init__.py`,
 `cli/features/errors.py`, `cli/ohlc/dataset.py`, `cli/portfolio/errors.py`, `cli/registry/attempts.py`,
 `cli/research/command.py`, `cli/research/subject_core.py`, `cli/research/subjects_b1.py`, `cli/research/subjects_b2.py`,
 `cli/research/subjects_b3.py`, `cli/research/subjects_b4.py`, `cli/research/subjects_c3.py`,
-`cli/research/subjects_m1.py`, `cli/research/subjects_p1.py`, `cli/research/subjects_r1.py`,
+`cli/research/subjects_m1.py`, `cli/research/subjects_m2.py`, `cli/research/subjects_p1.py`, `cli/research/subjects_r1.py`,
 `cli/research/subjects_s1.py`, `cli/research/subjects_tier6.py`, `cli/risk/errors.py`, `cli/validation/dsr.py` and
 `tests/rolling_fixtures.py` through the research fixtures modules; each is named here so `infra/scripts/consumers.sh --direct`
 maps it to this file."""
 
 from __future__ import annotations
 
+import ast
+import functools
+import inspect
 import json
 import math
 import subprocess
 import sys
+import textwrap
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -42,6 +46,7 @@ from cli.validation import ValidationError
 from tests.funding_read_fixtures import planted, write_sets
 from tests.l2_fills_fixtures import write_l2_fills_set
 from tests.l2_ladder_fixtures import write_l2_ladder_set
+from tests.m2_sign_fixtures import walks, write_six
 from tests.ranking_fixtures import ranking_dataset
 from tests.research_b2_fixtures import (
     _B1_START,
@@ -168,6 +173,160 @@ def test_a_capped_familys_subject_declares_no_stop(monkeypatch):
         test_every_subject_declares_a_tracked_spec_its_keys_seeds_rule_and_incumbent("stub")
 
 
+def _two_armed(rule) -> bool:
+    """Whether `rule` is one plain `def` whose body, a docstring aside, is `return "park" if <condition> else "reject"`."""
+    if inspect.unwrap(rule) is not rule:
+        return False
+    try:
+        nodes = ast.parse(textwrap.dedent(inspect.getsource(rule))).body
+    except OSError, TypeError, SyntaxError:
+        return False
+    if len(nodes) != 1 or type(nodes[0]) is not ast.FunctionDef or nodes[0].decorator_list:
+        return False
+    body = nodes[0].body[1:] if ast.get_docstring(nodes[0]) is not None else nodes[0].body
+    if len(body) != 1:
+        return False
+    if type(body[0]) is not ast.Return or type(body[0].value) is not ast.IfExp:
+        return False
+    arms = (body[0].value.body, body[0].value.orelse)
+    return [type(arm) is ast.Constant and arm.value for arm in arms] == ["park", "reject"]
+
+
+def _plain(metrics):
+    return "park" if metrics["ahead"] else "reject"
+
+
+def _below_a_docstring(metrics):
+    """The rule of two arms."""
+    return "park" if metrics["ahead"] else "reject"
+
+
+def _nested(metrics):
+    return "park" if metrics["ahead"] else ("reject" if metrics["t"] < 2.0 else "adopt")
+
+
+def _adopting(metrics):
+    return "adopt" if metrics["ahead"] else "reject"
+
+
+def _exchanged(metrics):
+    return "reject" if metrics["ahead"] else "park"
+
+
+def _in_a_statement(metrics):
+    if metrics["ahead"]:
+        return "park"
+    else:
+        return "reject"
+
+
+def _else_none(metrics):
+    return "park" if metrics["ahead"] else None
+
+
+def _after_an_assignment(metrics):
+    ahead = metrics["ahead"]
+    return "park" if ahead else "reject"
+
+
+def _before_a_second_statement(metrics):
+    return "park" if metrics["ahead"] else "reject"
+    return "adopt"
+
+
+def _park_alone(metrics):
+    return "park"
+
+
+def _adopting_above_three(rule):
+    @functools.wraps(rule)
+    def wrapped(metrics):
+        return "adopt" if metrics["t"] > 3.0 else rule(metrics)
+
+    return wrapped
+
+
+@_adopting_above_three
+def _decorated(metrics):
+    return "park" if metrics["ahead"] else "reject"
+
+
+_a_lambda = lambda metrics: "park" if metrics["ahead"] else "reject"
+
+_wrapped_by_a_call = _adopting_above_three(_plain)
+
+
+def _unchanged(rule):
+    return rule
+
+
+@_unchanged
+def _under_a_decorator_that_changes_nothing(metrics):
+    return "park" if metrics["ahead"] else "reject"
+
+
+_OF_ANOTHER_FORM = (
+    _nested,
+    _adopting,
+    _exchanged,
+    _in_a_statement,
+    _else_none,
+    _after_an_assignment,
+    _before_a_second_statement,
+    _park_alone,
+    _decorated,
+    _a_lambda,
+    len,
+    _wrapped_by_a_call,
+    _under_a_decorator_that_changes_nothing,
+)
+
+
+def _capped(registry) -> tuple[str, ...]:
+    return tuple(n for n, s in sorted(registry.items()) if s.verdict is not None and s.family in budget.FAMILY_CAP)
+
+
+_CAPPED_SUBJECTS = _capped(subjects.SUBJECTS)
+
+
+@pytest.mark.parametrize("name", _CAPPED_SUBJECTS)
+def test_a_capped_familys_rule_is_one_conditional_of_park_and_reject(name):
+    subject = subjects.SUBJECTS[name]
+    if subject.verdict is not None and subject.family in budget.FAMILY_CAP:
+        form = 'one plain def whose body is `return "park" if <condition> else "reject"`'
+        assert _two_armed(subject.verdict), f"{name}'s rule, of a family with a cap of tries, is not {form}"
+
+
+def test_a_rule_of_another_form_is_told_from_the_two_armed_one(monkeypatch):
+    assert "m2-sign-60d" in _CAPPED_SUBJECTS
+    assert _two_armed(_plain)
+    assert _two_armed(_below_a_docstring)
+    assert _decorated({"ahead": 0, "t": 4.0}) == "adopt"
+    assert inspect.getsource(_decorated).startswith("@_adopting_above_three\ndef _decorated(")
+    assert _wrapped_by_a_call({"ahead": 0, "t": 4.0}) == "adopt"
+    for rule in _OF_ANOTHER_FORM:
+        assert not _two_armed(rule), f"{rule!r} is read as the rule of two arms"
+
+    monkeypatch.setitem(budget.BUCKET_OF, "STUB", "B")
+    monkeypatch.setitem(budget.FAMILY_CAP, "STUB", 1)
+    _stub_subject(monkeypatch, verdict=_plain, no_verdict=None)
+    test_a_capped_familys_rule_is_one_conditional_of_park_and_reject("stub")
+    plain = subjects.SUBJECTS["stub"]
+
+    _stub_subject(monkeypatch, verdict=_nested, no_verdict=None)
+    with pytest.raises(
+        AssertionError, match='stub\'s rule, of a family with a cap of tries, is not one plain def whose body is `return "park" if '
+    ):
+        test_a_capped_familys_rule_is_one_conditional_of_park_and_reject("stub")
+    registry = {"stub-b": plain, "stub-a": subjects.SUBJECTS["stub"], "stub-c": replace(plain, verdict=None)}
+    assert _capped(registry) == ("stub-a", "stub-b")
+
+    monkeypatch.delitem(budget.FAMILY_CAP, "STUB")
+    _stub_subject(monkeypatch)
+    test_a_capped_familys_rule_is_one_conditional_of_park_and_reject("stub")
+    assert _capped(registry | {"stub": subjects.SUBJECTS["stub"]}) == ()
+
+
 def test_each_subject_declares_the_metric_keys_its_build_returns():
     assert subjects.SUBJECTS["b2-funding-derisk"].metric_keys == _B2_METRIC_KEYS
     assert subjects.SUBJECTS["record33-combined"].metric_keys == _COMBINED_METRIC_KEYS
@@ -256,7 +415,7 @@ _DECLARED_COUNT = {
     "s1-hold-futures": "_S1_HOLD_N_TRIALS",
 }
 # A ruled subject whose rule reads no kill bar, so no count deflates anything in it.
-_WITHOUT_A_KILL_BAR = {"r1-coin-ranking"}
+_WITHOUT_A_KILL_BAR = {"r1-coin-ranking", "m2-sign-60d"}
 
 
 def test_the_ruled_subjects_declare_their_families_and_trial_counts():
@@ -285,6 +444,7 @@ def test_the_ruled_subjects_declare_their_families_and_trial_counts():
         "s1-short-futures": ("S1", 1),
         "s1-hold-futures": ("S1", 2),
         "r1-coin-ranking": ("R1", 1),
+        "m2-sign-60d": ("M2", 1),
     }
     assert set(_RULED_FIXTURES) == set(_DECLARED_COUNT) == set(declared) - _WITHOUT_A_KILL_BAR
 
@@ -410,6 +570,7 @@ _CONTRACT_DATASETS = {
     "r1-coin-ranking-checks": lambda tmp_path, subject: (ranking_dataset(tmp_path), datetime(2020, 10, 1, tzinfo=UTC)),
     "r1-coin-ranking": lambda tmp_path, subject: (ranking_dataset(tmp_path), datetime(2020, 10, 1, tzinfo=UTC)),
     "m1-funding-read": lambda tmp_path, subject: (write_sets(tmp_path / "data", planted("lasting")), perp_panel.START),
+    "m2-sign-60d": lambda tmp_path, subject: (write_six(tmp_path / "data", walks(0, coins=11)), perp_panel.START),
 }
 _CONTRACT_DATASETS |= {
     **{f"tier6-{record_id}": _CONTRACT_DATASETS.get(name, _declared_series) for record_id, name in RECORD_SUBJECTS.items()},
