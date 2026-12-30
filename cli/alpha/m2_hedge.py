@@ -117,8 +117,8 @@ class Book(NamedTuple):
 def book(panel: perp_list.Panel, weights: perp_book.Rule) -> Book:
     """The try's one entry: the book of the rule `weights` over `panel`, at `decisions(panel)` on `inputs(panel)`. The gate
     probes every decision, where the substrate's default probes 24 of them, so a rule that reads ahead at one decision
-    alone is refused as `perp_book.LookAhead`. `Book.weights` is a further call of the rule on the same arrays, its rows
-    as it returned them and not the holdings the simulator booked; `Book.seen` is `faced` on those arrays, outside the gate."""
+    alone is refused as `perp_book.LookAhead`. `Book.seen` and `Book.weights` are further calls on those arrays, outside
+    the gate."""
     at, given = decisions(panel), inputs(panel)
     result = perp_book.simulate(panel, weights, given, at, probes=len(at))
     return Book(at, faced(given, at, column(panel)), np.asarray(weights(given, at)), result)
@@ -132,8 +132,7 @@ class Tables(NamedTuple):
 
 
 def tables(panel: perp_list.Panel, result: perp_book.Result) -> Tables:
-    """The four arrays the lines are read from, of the book `result` over `panel`: each over the UTC days from the first
-    month start's on, before which no list stands and the book holds nothing."""
+    """The arrays the lines are read from, of the book `result` over `panel`, each from the first month start's day on."""
     net = perp_book.daily(perp_book.net(result, fee=FEE), panel.hour0)
     stressed = perp_book.daily(perp_book.net(result, fee=FEE, stress=STRESS), panel.hour0)
     days = np.datetime64(panel.hour0 // 24, "D") + np.arange(len(net))
@@ -211,9 +210,8 @@ def counts(seen: Faced, weights: np.ndarray, btc: int) -> dict[str, int | float]
 
 
 def read(panel: perp_list.Panel) -> dict:
-    """The try's metrics over `panel`, their keys `KEYS`, each leaf a builtin number. `column` refuses a panel without `BTC`
-    before anything else, and `book` one with no month start before `tables` takes the first. The lines are read before
-    the figures, so a book that never held anything is refused there and no figure divides by 0."""
+    """The try's metrics over `panel`, their keys `KEYS`, each leaf a builtin number. The lines are read before the figures,
+    so a book that never held anything is refused there and no figure divides by 0."""
     btc = column(panel)
     made = book(panel, rule(btc))
     cut = tables(panel, made.result)
@@ -230,5 +228,4 @@ def read(panel: perp_list.Panel) -> dict:
 
 
 def verdict(metrics: Mapping) -> str:
-    """The rule of two arms: ahead parks and anything else, a near miss included, rejects. A try gives no third value."""
     return "park" if metrics["ahead"] else "reject"

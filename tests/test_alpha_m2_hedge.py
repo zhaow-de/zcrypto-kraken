@@ -581,7 +581,6 @@ def _five(held: Mapping) -> int:
 
 
 def _flags_by_the_five(planted: Mapping, null: Mapping) -> None:
-    """Each stored `ahead` of the two unpatched results is an `int` and the five conditions of the figures beside it."""
     for metrics in (planted, null):
         for held in (metrics, metrics["under_stress"]):
             assert type(held["ahead"]) is int

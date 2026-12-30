@@ -1,5 +1,3 @@
-"""What the test files of family M2's second try share."""
-
 from __future__ import annotations
 
 import numpy as np
