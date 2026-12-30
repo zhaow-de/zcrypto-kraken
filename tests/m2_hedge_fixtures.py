@@ -6,6 +6,7 @@ import numpy as np
 
 from cli.alpha.perp_list import NEVER, Panel
 from tests.funding_read_fixtures import BY_HAND_HOUR0, names
+from tests.m2_sign_fixtures import YEAR_HOURS, walks
 
 HAND_HOUR0 = BY_HAND_HOUR0 - 720  # 2023-11-01T00:00Z: the first month start is row 720
 HAND_HOURS = 5112
@@ -23,13 +24,6 @@ HAND_LEVELS = (  # a stretch's price of each contract, in HAND_NAMES' order
 
 
 def hand() -> Panel:
-    """The by-hand panel: `HAND_HOURS` hours from `HAND_HOUR0`, its month starts rows 720, 1464, 2208, 2904, 3648 and 4368,
-    of `HAND_NAMES`, c0 to c10 below for the first eleven. Every price is its stretch's level, but single cells of the
-    closes.
-
-    The lists turn on three arrays: c9 trades nothing before row 744, c10 nothing before row 1600 and `PF_ZZZUSD` nothing
-    before row 3648; `PF_XBTUSD` costs 15.0 in rows 744 to 1463, and c0 and c5 in rows 1488 to 2927; c1, c2, c3 and
-    `PF_XBTUSD` close at rows 3072, 3168, 3648 and 4920."""
     width = len(HAND_NAMES)
     shape = (HAND_HOURS, width)
     level = np.repeat(np.array(HAND_LEVELS), np.diff([*HAND_STARTS, HAND_HOURS]), axis=0)
@@ -66,3 +60,18 @@ def hand() -> Panel:
         cost10=np.full(shape, 8.0),
         funding=np.full(shape, 1e-5),
     )
+
+
+def together(seed: int, drift: float, run_days: int = 90, *, coins: int = 25) -> Panel:
+    """`walks(seed, 0.0, coins=coins)` with `drift` a year added to every coin against BTC, its direction drawn afresh every
+    `run_days` days for all coins at once."""
+    base = walks(seed, 0.0, coins=coins)
+    plant = np.random.default_rng([20261230, seed])
+    hours = len(base.usd)
+    run = (np.arange(hours) + plant.integers(0, run_days * 24)) // (run_days * 24)
+    direction = plant.choice((-1.0, 1.0), int(run.max()) + 1)
+    planted = np.concatenate([[0.0], np.cumsum(drift / YEAR_HOURS * direction[run])])
+    lift = np.ones((hours + 1, coins + 1))
+    lift[:, :coins] = np.exp(planted)[:, None]
+    opens, closes = base.trade_open * lift[:-1], base.trade_close * lift[1:]
+    return base._replace(trade_open=opens, trade_close=closes, mark_open=opens, mark_close=closes)

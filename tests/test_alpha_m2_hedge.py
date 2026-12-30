@@ -6,10 +6,10 @@ from collections.abc import Mapping
 import numpy as np
 import pytest
 
-from cli.alpha import m2_hedge, perp_book, perp_list
+from cli.alpha import m2_hedge, perp_book, perp_lines, perp_list
 from cli.alpha.perp_list import Panel, Refusal
 from tests.funding_read_fixtures import REAL_HOUR0, names
-from tests.m2_hedge_fixtures import hand
+from tests.m2_hedge_fixtures import hand, together
 from tests.m2_sign_fixtures import redrawn, walks
 from tests.perp_fixtures import flat_panel
 
@@ -355,3 +355,53 @@ def test_the_short_month_and_the_month_without_the_yardstick_through_the_book():
     assert not (funding[1561:2232] != 0.0).any()
 
     assert np.flatnonzero(traded[3168] > 0.0).tolist() == [2]
+
+
+def test_the_lines_are_the_recipes():
+    panel = walks(0, coins=11)
+    made = m2_hedge.book(panel, m2_hedge.rule(m2_hedge.column(panel)))
+    cut = m2_hedge.tables(panel, made.result)
+    assert isinstance(cut, m2_hedge.Tables)
+    assert [len(array) for array in cut] == [882] * 4
+    assert cut.net.shape == cut.stressed.shape == (882, 12)
+    assert cut.days[0] == np.datetime64("2023-11-01")
+    assert cut.days[-1] == np.datetime64("2026-03-31")
+
+    result = made.result
+    net = perp_book.daily(perp_book.net(result, fee=5e-4), panel.hour0)
+    stressed = perp_book.daily(perp_book.net(result, fee=5e-4, stress=1.5), panel.hour0)
+    days = np.datetime64(panel.hour0 // 24, "D") + np.arange(len(net))
+    market = perp_lines.market_days(perp_book.fills(panel)[:, panel.contracts.index("PF_XBTUSD")], panel.hour0)
+    first = 768 // 24
+    net, stressed, days, market = net[first:], stressed[first:], days[first:], market[first:]
+    plain = perp_lines.read(net, stressed, days, market)
+    under = perp_lines.read(stressed, stressed, days, market)
+
+    got = m2_hedge.lines(cut)
+    assert got == (plain, under)
+    assert got[0].t != got[1].t
+
+
+@pytest.mark.parametrize("build", [walks, together])
+def test_a_planted_pattern_is_found(build):
+    panel = build(0, 3.0)
+    made = m2_hedge.book(panel, m2_hedge.rule(m2_hedge.column(panel)))
+    plain, _ = m2_hedge.lines(m2_hedge.tables(panel, made.result))
+    assert plain.t > perp_lines.T_MARK
+    assert plain.ahead is True
+    assert m2_hedge.verdict({"ahead": int(plain.ahead)}) == "park"
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_a_null_reads_near_zero(seed: int):
+    panel = walks(seed)
+    made = m2_hedge.book(panel, m2_hedge.rule(m2_hedge.column(panel)))
+    assert abs(perp_lines.t_stats(perp_book.daily(made.result.price, panel.hour0).sum(axis=1))[1]) < 3
+    plain, under = m2_hedge.lines(m2_hedge.tables(panel, made.result))
+    assert plain.net < made.result.price.sum()
+    assert under.net < plain.net
+
+
+def test_each_arm_from_typed_metrics():
+    assert m2_hedge.verdict({"ahead": 1}) == "park"
+    assert m2_hedge.verdict({"ahead": 0}) == "reject"

@@ -8,13 +8,15 @@ from typing import NamedTuple
 
 import numpy as np
 
-from cli.alpha import perp_book, perp_list
+from cli.alpha import perp_book, perp_lines, perp_list
 from cli.alpha.coin_ranking import carried
 
 BTC = "PF_XBTUSD"
 STEP = 168
 LOOKBACK = 720
 FEWEST = 10
+FEE = 5e-4
+STRESS = 1.5
 
 
 def decisions(panel: perp_list.Panel) -> np.ndarray:
@@ -118,3 +120,34 @@ def book(panel: perp_list.Panel, weights: perp_book.Rule) -> Book:
     at, given = decisions(panel), inputs(panel)
     result = perp_book.simulate(panel, weights, given, at, probes=len(at))
     return Book(at, faced(given, at, column(panel)), np.asarray(weights(given, at)), result)
+
+
+class Tables(NamedTuple):
+    net: np.ndarray  # (days, contracts): each contract's daily net, the array line 4 reads
+    stressed: np.ndarray  # (days, contracts): the same under the stress
+    days: np.ndarray  # (days,) datetime64[D]
+    market: np.ndarray  # (days,): PF_XBTUSD's daily return
+
+
+def tables(panel: perp_list.Panel, result: perp_book.Result) -> Tables:
+    """The four arrays the lines are read from, of the book `result` over `panel`: each over the UTC days from the first
+    month start's on, before which no list stands and the book holds nothing."""
+    net = perp_book.daily(perp_book.net(result, fee=FEE), panel.hour0)
+    stressed = perp_book.daily(perp_book.net(result, fee=FEE, stress=STRESS), panel.hour0)
+    days = np.datetime64(panel.hour0 // 24, "D") + np.arange(len(net))
+    market = perp_lines.market_days(perp_book.fills(panel)[:, column(panel)], panel.hour0)
+    first = perp_list.month_rows(panel)[0] // 24
+    return Tables(net[first:], stressed[first:], days[first:], market[first:])
+
+
+def lines(cut: Tables) -> tuple[perp_lines.Lines, perp_lines.Lines]:
+    """The five lines of the book whose tables `cut` holds, and the same lines of that book under stress. `BTC`'s column
+    stays in the table line 4 reads, as it stands."""
+    plain = perp_lines.read(cut.net, cut.stressed, cut.days, cut.market)
+    under = perp_lines.read(cut.stressed, cut.stressed, cut.days, cut.market)
+    return plain, under
+
+
+def verdict(metrics: Mapping) -> str:
+    """The rule of two arms: ahead parks and anything else, a near miss included, rejects. A try gives no third value."""
+    return "park" if metrics["ahead"] else "reject"
