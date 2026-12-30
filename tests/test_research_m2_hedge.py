@@ -11,7 +11,7 @@ import polars as pl
 import pytest
 
 from cli.alpha import m2_hedge
-from cli.alpha.perp_list import Refusal
+from cli.alpha.perp_list import Panel, Refusal
 from cli.derivatives import perp_panel
 from cli.registry.errors import RegistryError
 from cli.registry.observed import ObservedReader
@@ -173,6 +173,32 @@ def test_a_refusal_of_the_substrate_is_not_wrapped(tmp_path):
 
     with pytest.raises(Refusal, match="the costs rows name PF_QQQUSD, which the contracts lack"):
         subjects_m2_hedge._build(ObservedReader(tmp_path), "ohlc-test", None)
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        pytest.param(ValueError, id="a-value-error"),
+        pytest.param(TypeError, id="a-type-error"),
+        pytest.param(pl.exceptions.ComputeError, id="a-polars-error"),
+    ],
+)
+def test_what_the_reading_raises_after_the_panel_is_not_wrapped(tmp_path, monkeypatch, kind):
+    write_six(tmp_path, walks(0, coins=11))
+    fault = kind("a fault of the reading")
+    handed = []
+
+    def read(panel):
+        handed.append(panel)
+        raise fault
+
+    monkeypatch.setattr(subjects_m2_hedge.m2_hedge, "read", read)
+    with pytest.raises((kind, SubjectError)) as raised:
+        subjects_m2_hedge._build(ObservedReader(tmp_path), "ohlc-test", None)
+
+    assert raised.value is fault
+    assert not isinstance(raised.value, SubjectError)
+    assert [type(panel) for panel in handed] == [Panel]
 
 
 def test_the_calendar_is_the_subjects_own(tmp_path, monkeypatch):
