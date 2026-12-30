@@ -192,8 +192,8 @@ def traded(panel: perp_list.Panel, result: perp_book.Result) -> dict[str, float]
 def counts(seen: Faced, weights: np.ndarray, btc: int) -> dict[str, int | float]:
     """Over a `Book`'s decisions, from its `seen` and its `weights`, `BTC` at column `btc`: `count` of them; `not_standing`,
     those at which the book does not stand; `no_coin`, those of the others at which no coin has a side; and over the
-    decisions that are neither, the means of the coins that have a side, of the long and of the short ones, the mean of
-    BTC's weight and of its absolute value, and the share of them at which it is below 0."""
+    decisions that are neither, the mean counts of the coins that have a side, of the long and of the short ones, the mean
+    of BTC's weight and of its absolute value, and the share of them at which it is below 0."""
     n = seen.sided.sum(axis=1)
     held = seen.stands & (n > 0)
     own = weights[held, btc]

@@ -25,7 +25,8 @@ _START, _END = datetime(2023, 9, 30, tzinfo=UTC), datetime(2026, 4, 1, tzinfo=UT
 
 
 class _Named:
-    """`reader` for `perp_panel.load`, naming a file at fault; a polars error or a `TypeError` left bare spends the try."""
+    """`reader` for `perp_panel.load`, which raises a polars error or a `TypeError` of a file's read as a `SubjectError`
+    naming the set and the file."""
 
     def __init__(self, reader: ObservedReader) -> None:
         self._reader = reader
