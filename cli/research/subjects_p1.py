@@ -226,6 +226,25 @@ def _build_p1_revalidation_2(
         raise SubjectError(f"{_b2_over('p1-revalidation-2', None)} of {dataset}: {exc}") from exc
 
 
+def _revalidate_record47(
+    name: str,
+    n_trials: int,
+    reader: ObservedReader,
+    dataset: str,
+    window: tuple[str, str] | None,
+    as_of: str | None,
+    accept_holes: bool,
+) -> dict:
+    if window is not None:
+        raise SubjectError(f"{_b2_over(name, window)}: it scores a slice of the full build, so it reads no window; drop --window")
+    *_, h4_ts, h4_prices, result = _crossfreq_book(reader, dataset, None, as_of, accept_holes)
+    bench = benchmark_4h_net_of_cost(h4_prices, cost_per_side=BENCH_COST_PER_SIDE)
+    try:
+        return revalidation_metrics(result.governed_net, result.ungoverned_net, bench, h4_ts, n_trials=n_trials)
+    except RevalidationError as exc:
+        raise SubjectError(f"{_b2_over(name, None)} of {dataset}: {exc}") from exc
+
+
 # docs/specs/00190 D3: P1's true count with this record.
 _P1_REVALIDATION_3_N_TRIALS = 9
 
@@ -237,16 +256,7 @@ def _build_p1_revalidation_3(
     as_of: str | None = None,
     accept_holes: bool = False,
 ) -> dict:
-    if window is not None:
-        raise SubjectError(
-            f"{_b2_over('p1-revalidation-3', window)}: it scores a slice of the full build, so it reads no window; drop --window"
-        )
-    *_, h4_ts, h4_prices, result = _crossfreq_book(reader, dataset, None, as_of, accept_holes)
-    bench = benchmark_4h_net_of_cost(h4_prices, cost_per_side=BENCH_COST_PER_SIDE)
-    try:
-        return revalidation_metrics(result.governed_net, result.ungoverned_net, bench, h4_ts, n_trials=_P1_REVALIDATION_3_N_TRIALS)
-    except RevalidationError as exc:
-        raise SubjectError(f"{_b2_over('p1-revalidation-3', None)} of {dataset}: {exc}") from exc
+    return _revalidate_record47("p1-revalidation-3", _P1_REVALIDATION_3_N_TRIALS, reader, dataset, window, as_of, accept_holes)
 
 
 P1_SUBJECTS: dict[str, Subject] = {
