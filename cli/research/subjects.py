@@ -54,6 +54,7 @@ from cli.research.subjects_b4 import B4_SUBJECTS
 from cli.research.subjects_c3 import C3_SUBJECTS
 from cli.research.subjects_m1 import M1_SUBJECTS
 from cli.research.subjects_m2 import M2_SUBJECTS
+from cli.research.subjects_m2_band import M2_BAND_SUBJECTS
 from cli.research.subjects_m2_hedge import M2_HEDGE_SUBJECTS
 from cli.research.subjects_p1 import P1_SUBJECTS
 from cli.research.subjects_r1 import R1_SUBJECTS
@@ -458,6 +459,7 @@ SUBJECTS: dict[str, Subject] = {
     **M1_SUBJECTS,
     **M2_SUBJECTS,
     **M2_HEDGE_SUBJECTS,
+    **M2_BAND_SUBJECTS,
 }
 
 # docs/specs/00129 D3: the records at or below 47 a --comparator-trial may name, each mapped to the subject that reproduces
