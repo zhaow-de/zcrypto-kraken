@@ -18,6 +18,8 @@ BAND = 1.0
 FEWEST = 10
 FEE = 5e-4
 STRESS = 1.5
+YEARS = ("2023", "2024", "2025", "2026")
+KEYS = frozenset({*perp_lines.Lines._fields, "under_stress", "parts", "btc_column", "traded", "decisions"})
 
 
 def first_row(panel: perp_list.Panel) -> int:
@@ -218,6 +220,93 @@ def lines(cut: Tables) -> tuple[perp_lines.Lines, perp_lines.Lines]:
     plain = perp_lines.read(cut.net, cut.stressed, cut.days, cut.market)
     under = perp_lines.read(cut.stressed, cut.stressed, cut.days, cut.market)
     return plain, under
+
+
+def parts(panel: perp_list.Panel, result: perp_book.Result) -> dict[str, dict[str, dict[str, float]]]:
+    """What the net is made of, for `coins`, every column but `BTC`'s together, and for `btc`, its column apart: over
+    `window`, the days from the first month start's on, and over each year of `YEARS`, `price` as earned, and `fee`,
+    `crossing` and `funding` as paid, the fee at `FEE` and never the stressed one. A day of another year stands in `window`
+    alone."""
+    cut = first_row(panel) // 24
+    hourly = {"price": result.price, "fee": FEE * result.traded, "crossing": result.crossing, "funding": result.funding}
+    daily = {name: perp_book.daily(x, panel.hour0)[cut:] for name, x in hourly.items()}
+    days = np.datetime64(panel.hour0 // 24 + cut, "D") + np.arange(len(daily["price"]))
+    years = days.astype("datetime64[Y]")
+    spans = {"window": np.ones(len(days), dtype=bool), **{year: years == np.datetime64(year) for year in YEARS}}
+    btc = np.arange(len(panel.contracts)) == column(panel)
+    groups = {"coins": ~btc, "btc": btc}
+    return {
+        group: {span: {name: float(x[rows][:, columns].sum()) for name, x in daily.items()} for span, rows in spans.items()}
+        for group, columns in groups.items()
+    }
+
+
+def btc_column(net: np.ndarray, btc: int) -> dict[str, int | float]:
+    """Of a daily table per contract, `BTC` at column `btc`: `net`, its column's sum, and `largest`, 1 where no column's sum
+    is above it, which is where line 4 took out an amount equal to it, and 0 where line 4 took out a coin's."""
+    each = net.sum(axis=0)
+    return {"net": float(each[btc]), "largest": int(each[btc] == each.max())}
+
+
+def traded(panel: perp_list.Panel, result: perp_book.Result) -> dict[str, float]:
+    """What the book traded, in times the book a year over the days from the first month start's to the panel's last, the
+    coins together and `BTC` apart; and `unrecorded_share`, the share of all of it traded in an hour whose cost of a 10,000
+    USD order is not recorded."""
+    days = len(perp_book.daily(result.traded, panel.hour0)) - first_row(panel) // 24
+    btc = column(panel)
+    return {
+        "coins_per_year": float(np.delete(result.traded, btc, axis=1).sum() / (days / 365)),
+        "btc_per_year": float(result.traded[:, btc].sum() / (days / 365)),
+        "unrecorded_share": float(result.traded[~np.isfinite(panel.cost10)].sum() / result.traded.sum()),
+    }
+
+
+def counts(seen: Faced, weights: np.ndarray, btc: int, years: float) -> dict[str, int | float]:
+    """Over a `Book`'s decisions, from its `seen` and its `weights`, `BTC` at column `btc`, the window `years` long: `count`
+    of them; `not_standing`, those at which the book does not stand; `no_side`, those of the others at which no counted
+    coin has a side, a state other than 0. The ten others are over the decisions at which the book stands, with a side or
+    without: the mean of `N` and of the counts of the counted coins with a side, long, short and with an undefined measure;
+    the mean of `BTC`'s weight as the rule returned it and of its absolute value, and the shares of them at which it is
+    below 0 and at which it is 0.0; and `state_changes_per_year`, the count a year of the counted coins whose state differs
+    from the one after the weekly row before, whether or not the book stood at that row."""
+    held = np.where(seen.counted, seen.state, 0)
+    sided = (held != 0).sum(axis=1)
+    stood = seen.stands
+    own = weights[stood, btc]
+    changed = (seen.counted & (seen.state != seen.before)).sum(axis=1)
+    return {
+        "count": len(weights),
+        "not_standing": int((~seen.stands).sum()),
+        "no_side": int((seen.stands & (sided == 0)).sum()),
+        "n_mean": float(seen.n[stood].mean()),
+        "sided_mean": float(sided[stood].mean()),
+        "n_long_mean": float((held[stood] == 1).sum(axis=1).mean()),
+        "n_short_mean": float((held[stood] == -1).sum(axis=1).mean()),
+        "undefined_mean": float((seen.counted & ~seen.measured)[stood].sum(axis=1).mean()),
+        "btc_weight_mean": float(own.mean()),
+        "btc_size_mean": float(np.abs(own).mean()),
+        "btc_short_share": float((own < 0.0).mean()),
+        "btc_zero_share": float((own == 0.0).mean()),
+        "state_changes_per_year": float(changed[stood].sum() / years),
+    }
+
+
+def read(panel: perp_list.Panel) -> dict:
+    """The try's metrics over `panel`, their keys `KEYS`, each leaf a finite builtin number. The lines are read before the
+    figures, so a book that never held anything is refused there and no figure divides by 0."""
+    btc = column(panel)
+    made = book(panel, rule(btc, first_row(panel)))
+    cut = tables(panel, made.result)
+    plain, under = lines(cut)
+    return {
+        **plain._asdict(),
+        "ahead": int(plain.ahead),
+        "under_stress": {**under._asdict(), "ahead": int(under.ahead)},
+        "parts": parts(panel, made.result),
+        "btc_column": btc_column(cut.net, btc),
+        "traded": traded(panel, made.result),
+        "decisions": counts(made.seen, made.weights, btc, len(cut.days) / 365),
+    }
 
 
 def verdict(metrics: Mapping) -> str:

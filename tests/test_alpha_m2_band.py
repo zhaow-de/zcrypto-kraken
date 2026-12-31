@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 import warnings
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from functools import partial
 
 import numpy as np
@@ -10,6 +10,7 @@ import pytest
 
 from cli.alpha import m2_band, perp_book, perp_lines, perp_list
 from cli.alpha.perp_list import Panel, Refusal
+from cli.registry.record import validate_metrics
 from tests.funding_read_fixtures import REAL_HOUR0, names
 from tests.m2_band_fixtures import hand, late
 from tests.m2_hedge_fixtures import together
@@ -886,3 +887,241 @@ def test_a_null_reads_near_zero(seed: int):
 def test_each_arm_from_typed_metrics():
     assert m2_band.verdict({"ahead": 1}) == "park"
     assert m2_band.verdict({"ahead": 0}) == "reject"
+
+
+_SPANS = ("window", "2023", "2024", "2025", "2026")
+_PARTS = ("price", "fee", "crossing", "funding")
+_TRADED = ("coins_per_year", "btc_per_year", "unrecorded_share")
+_WHOLE = ("count", "not_standing", "no_side")
+_MEANS = (
+    "n_mean", "sided_mean", "n_long_mean", "n_short_mean", "undefined_mean", "btc_weight_mean", "btc_size_mean",
+    "btc_short_share", "btc_zero_share", "state_changes_per_year",
+)  # fmt: skip
+
+
+def _near(got: float, typed: float) -> bool:
+    return abs(got - typed) <= 1e-12
+
+
+def test_the_parts_and_the_traded_of_a_typed_result():
+    panel = flat_panel(days=914, names=(*names(2), "PF_XBTUSD"), hour0=REAL_HOUR0)
+    panel.cost10[3000, 1] = np.nan
+    assert m2_band.first_row(panel) == 768
+    assert 914 - 768 // 24 == 882
+    days = np.datetime64(REAL_HOUR0 // 24, "D") + np.array([800, 3000, 12000, 20000]) // 24
+    assert days.astype("datetime64[Y]").astype(str).tolist() == ["2023", "2024", "2025", "2026"]
+
+    price, funding, traded, crossing = (np.zeros((21_936, 3)) for _ in range(4))
+    price[800, 0], price[800, 2] = 0.01, -0.004
+    price[3000, 1], price[3000, 2] = 0.02, 0.006
+    price[12000, 0], price[20000, 2] = -0.03, 0.05
+    traded[800, 0], traded[800, 2], traded[3000, 1], traded[12000, 2] = 0.2, 0.6, 0.4, 0.8
+    crossing[800, 0], crossing[3000, 2] = 0.0002, 0.0001
+    funding[3000, 0], funding[12000, 2], funding[20000, 1] = 0.0003, -0.0002, 0.0004
+    price[100, 0], crossing[100, 1], funding[100, 2] = 9.0, 7.0, 5.0  # before the cut: in no span
+    result = perp_book.Result(price=price, funding=funding, traded=traded, crossing=crossing)
+
+    typed = {  # a cell not named is 0.0
+        "coins": {
+            "2023": {"price": 0.01, "fee": 5e-4 * 0.2, "crossing": 0.0002},
+            "2024": {"price": 0.02, "fee": 5e-4 * 0.4, "funding": 0.0003},
+            "2025": {"price": -0.03},
+            "2026": {"funding": 0.0004},
+            "window": {"price": 0.0, "fee": 5e-4 * 0.6, "crossing": 0.0002, "funding": 0.0007},
+        },
+        "btc": {
+            "2023": {"price": -0.004, "fee": 5e-4 * 0.6},
+            "2024": {"price": 0.006, "crossing": 0.0001},
+            "2025": {"fee": 5e-4 * 0.8, "funding": -0.0002},
+            "2026": {"price": 0.05},
+            "window": {"price": 0.052, "fee": 5e-4 * 1.4, "crossing": 0.0001, "funding": -0.0002},
+        },
+    }
+    parts = m2_band.parts(panel, result)
+    assert set(parts) == {"coins", "btc"}
+    for group, spans in typed.items():
+        assert set(parts[group]) == set(_SPANS) == set(spans), group
+        for span, cells in spans.items():
+            assert set(parts[group][span]) == set(_PARTS), (group, span)
+            for name in _PARTS:
+                assert _near(parts[group][span][name], cells.get(name, 0.0)), (group, span, name)
+
+    got = m2_band.traded(panel, result)
+    assert set(got) == set(_TRADED)
+    assert _near(got["coins_per_year"], 0.6 / (882 / 365))
+    assert _near(got["btc_per_year"], 1.4 / (882 / 365))
+    assert _near(got["unrecorded_share"], 0.4 / 2.0)
+
+
+def test_the_counts_by_hand():
+    given, at = m2_band.inputs(hand()), m2_band.decisions(hand())
+    seen = m2_band.faced(given, at, 11, 720)
+    weights = m2_band.rule(11, 720)(given, at)
+    stood = [(n, n_long, n_short) for stands, n, n_long, n_short in HAND_COUNTS if stands]
+    assert (len(stood), *np.sum(stood, axis=0).tolist()) == (24, 217, 60, 19)
+    assert [(n_long, n_short) for _, n_long, n_short in stood].count((0, 0)) == 12
+    rows = [row for row, (stands, *_) in zip(_DECISIONS, HAND_COUNTS, strict=True) if stands]
+    undefined = {720: 9, 888: 9, 1056: 9, 1224: 9, 1392: 2, 2232: 2, 2400: 3, 2568: 3, 2736: 0, 2904: 1, 3072: 1, 3240: 1}
+    undefined |= {3408: 1, 3576: 2, 4416: 2, **dict.fromkeys(range(4584, 5761, 168), 9), 5928: 5}
+    changes = {1392: 6, 2232: 1, 2568: 1, 2736: 6, 2904: 1, 3072: 1, 3240: 1, 3576: 1, 4416: 2, 4584: 5, 5928: 3}
+    assert (sorted(undefined), sum(undefined.values()), sum(changes.values())) == (rows, 131, 28)
+    assert (seen.counted & ~seen.measured).sum(axis=1)[seen.stands].tolist() == [undefined[row] for row in rows]
+    changed = (seen.counted & (seen.state != seen.before)).sum(axis=1)[seen.stands]
+    assert changed.tolist() == [changes.get(row, 0) for row in rows]
+
+    got = m2_band.counts(seen, weights, 11, 233 / 365)
+    assert [got[name] for name in _WHOLE] == [35, 11, 12]
+    assert [type(got[name]) for name in _WHOLE] == [int] * 3
+    typed = {
+        "n_mean": 217 / 24,
+        "sided_mean": 79 / 24,
+        "n_long_mean": 60 / 24,
+        "n_short_mean": 19 / 24,
+        "undefined_mean": 131 / 24,
+        "btc_weight_mean": (-2 / 9 - 2 / 11 - 2 / 11 - 3 / 11 - 1.0 - 8 / 9 - 6 / 8 - 4 / 7 - 4 / 7 - 3 / 7 + 3 / 9 + 1 / 9) / 24,
+        "btc_size_mean": (2 / 9 + 2 / 11 + 2 / 11 + 3 / 11 + 1.0 + 8 / 9 + 6 / 8 + 4 / 7 + 4 / 7 + 3 / 7 + 3 / 9 + 1 / 9) / 24,
+        "btc_short_share": 10 / 24,
+        "btc_zero_share": 12 / 24,
+        "state_changes_per_year": 28 / (233 / 365),
+    }
+    assert set(typed) == set(_MEANS)
+    for name, value in typed.items():
+        assert _near(got[name], value), name
+
+    # A decision the by-hand panel does not hold: the book stands with a side and as many longs as shorts. On `hand()` the
+    # twelve standing decisions without a side are the twelve at which PF_XBTUSD's weight is 0.0.
+    one = m2_band.Faced(
+        stands=np.array([True]),
+        counted=np.array([[True, True, False]]),
+        n=np.array([2]),
+        state=np.array([[1, -1, 0]]),
+        before=np.zeros((1, 3), dtype=np.int64),
+        measured=np.array([[True, True, False]]),
+    )
+    assert m2_band.asked(one, 2).tolist() == [[1 / 2, -1 / 2, 0.0]]
+    got = m2_band.counts(one, m2_band.asked(one, 2), 2, 1.0)
+    assert (got["no_side"], got["btc_zero_share"], got["btc_short_share"]) == (0, 1.0, 0.0)
+
+
+def test_the_parts_sum_to_the_net_and_fall_in_their_years():
+    panel = walks(0, coins=11)
+    made = m2_band.book(panel, m2_band.rule(11, 768))
+    out = m2_band.read(panel)
+    parts = out["parts"]
+    whole = {name: parts["coins"]["window"][name] + parts["btc"]["window"][name] for name in _PARTS}
+    assert _near(whole["price"] - whole["fee"] - whole["crossing"] - whole["funding"], out["net"])
+    stressed = whole["price"] - 1.5 * (whole["fee"] + whole["crossing"]) - whole["funding"]
+    assert _near(stressed, out["under_stress"]["net"])
+    for group in ("coins", "btc"):
+        for name in _PARTS:
+            years = sum(parts[group][year][name] for year in ("2023", "2024", "2025", "2026"))
+            assert _near(years, parts[group]["window"][name]), (group, name)
+    assert _near(parts["coins"]["2024"]["price"], np.delete(made.result.price, 11, axis=1)[2232:11016].sum())
+    assert _near(parts["btc"]["2024"]["price"], made.result.price[2232:11016, 11].sum())
+
+    assert out["btc_column"]["net"] == float(m2_band.tables(panel, made.result).net.sum(axis=0)[11])
+    assert out["traded"] == m2_band.traded(panel, made.result)
+    assert out["decisions"] == m2_band.counts(made.seen, made.weights, 11, 882 / 365)
+
+
+def test_the_yardsticks_column_against_line_4():
+    days = np.datetime64("2024-01-01", "D") + np.arange(366)
+    market = np.where(np.arange(366) % 2 == 0, 0.01, -0.01)
+    net = np.tile([0.0002, -0.0001, 0.0003], (366, 1))
+    net[5, 2] = 0.0103
+
+    def both(table: np.ndarray) -> tuple[dict[str, int | float], perp_lines.Lines]:
+        return m2_band.btc_column(table, 2), perp_lines.read(table, table, days, market)
+
+    got, lines = both(net)
+    assert _near(got["net"], 365 * 0.0003 + 0.0103)
+    assert got["largest"] == 1
+    assert type(got["largest"]) is int
+    assert lines.without_best == lines.net - got["net"]
+
+    got, lines = both(net[:, [2, 1, 0]])  # a coin's column the largest
+    assert got["largest"] == 0
+    assert lines.without_best != lines.net - got["net"]
+
+    got, lines = both(net[:, [2, 1, 2]])  # a coin's column ties the yardstick's and stands before it
+    assert got["largest"] == 1
+    assert lines.without_best == lines.net - got["net"]
+
+
+def _leaves(value: object) -> Iterator[object]:
+    if isinstance(value, Mapping):
+        for inner in value.values():
+            yield from _leaves(inner)
+    else:
+        yield value
+
+
+def _five(held: Mapping) -> int:
+    return int(
+        held["t"] >= 2.0
+        and held["stressed"] > 0.0
+        and held["worst_year"] > 0.0
+        and held["without_best"] > 0.0
+        and held["without_market"] > 0.0
+    )
+
+
+def test_every_leaf_is_a_finite_builtin_number():
+    panels = walks(0, 3.0), walks(0)
+    planted, null = (m2_band.read(panel) for panel in panels)
+    for panel, metrics in zip(panels, (planted, null), strict=True):
+        assert set(metrics) == m2_band.KEYS
+        validate_metrics(metrics, "metrics")
+        assert {type(leaf) for leaf in _leaves(metrics)} <= {int, float}
+        assert set(metrics["parts"]) == {"coins", "btc"}
+        for group in metrics["parts"].values():
+            assert set(group) == set(_SPANS)
+            assert all(set(span) == set(_PARTS) for span in group.values())
+        assert set(metrics["btc_column"]) == {"net", "largest"}
+        assert set(metrics["traded"]) == set(_TRADED)
+        assert set(metrics["decisions"]) == {*_WHOLE, *_MEANS}
+        assert metrics["decisions"]["count"] == 126
+        for held in (metrics, metrics["under_stress"]):
+            assert type(held["ahead"]) is int
+            assert m2_band.verdict(held) == {1: "park", 0: "reject"}[held["ahead"]]
+        assert m2_band.read(panel) == metrics
+    assert (planted["ahead"], null["ahead"]) == (1, 0)
+
+
+def test_ahead_is_one_exactly_where_the_five_conditions_hold(monkeypatch):
+    for metrics in (m2_band.read(walks(0, 3.0)), m2_band.read(walks(0))):
+        for held in (metrics, metrics["under_stress"]):
+            assert held["ahead"] == _five(held)
+
+    # In both the two `Lines` agree on `ahead`, and each flag is what the figures beside it give. In the typed pair neither
+    # holds: a stored `ahead` worked out again from the figures beside it fails one of the two orders.
+    up = perp_lines.Lines(1.0, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18, 0.19, 0.2, True)
+    down = perp_lines.Lines(3.0, 0.21, 0.22, 0.23, 0.24, 0.25, 0.26, 0.27, 0.28, 0.29, 0.3, False)
+    assert all(one != other for one, other in zip(up, down, strict=True))
+    assert (_five(up._asdict()), _five(down._asdict())) == (0, 1)
+    panel = walks(0, coins=11)
+    for first, second, ahead, arm in ((up, down, (1, 0), "park"), (down, up, (0, 1), "reject")):
+        monkeypatch.setattr(m2_band, "lines", lambda cut, pair=(first, second): pair)
+        metrics = m2_band.read(panel)
+        assert {name: metrics[name] for name in perp_lines.Lines._fields} == {**first._asdict(), "ahead": ahead[0]}
+        assert metrics["under_stress"] == {**second._asdict(), "ahead": ahead[1]}
+        assert (type(metrics["ahead"]), type(metrics["under_stress"]["ahead"])) == (int, int)
+        assert m2_band.verdict(metrics) == arm
+
+
+def _refused(panel: Panel, reason: str) -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(Refusal, match=reason):
+            m2_band.read(panel)
+
+
+def test_the_faults_after_the_load_are_refusals():
+    _refused(flat_panel(days=10), "the panel holds no PF_XBTUSD")
+    _refused(flat_panel(days=10, names=(*names(2), "PF_XBTUSD")), "no month start")
+    never = walks(0, coins=8)
+    given, at = m2_band.inputs(never), m2_band.decisions(never)
+    assert set(given["listed"][at - 1].sum(axis=1).tolist()) == {9}
+    assert not m2_band.faced(given, at, 8, 768).stands.any()
+    _refused(never, "a series that varies")
+    _refused(hand(), "no whole calendar year")
