@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 import numpy as np
 
 from cli.alpha import perp_list
@@ -9,6 +11,9 @@ from cli.alpha.coin_ranking import carried
 
 BTC = "PF_XBTUSD"
 STEP = 168
+DAY = 24
+MOVES = 56
+BAND = 1.0
 FEWEST = 10
 
 
@@ -56,3 +61,56 @@ def column(panel: perp_list.Panel) -> int:
     if BTC not in panel.contracts:
         raise perp_list.Refusal(f"the panel holds no {BTC}, the contract every move is measured against")
     return panel.contracts.index(BTC)
+
+
+class Measure(NamedTuple):
+    q: np.ndarray  # (rows, 57, contracts): the log of each contract's close less the log of BTC's, the newest first
+    d: np.ndarray  # (rows, 56, contracts): the daily changes, d[:, j - 1] = q[:, j - 1] - q[:, j]
+    s: np.ndarray  # (rows, contracts): the sample deviation of the 56 changes
+    z: np.ndarray  # (rows, contracts): the measure, NaN wherever defined is false
+    defined: np.ndarray  # (rows, contracts) bool
+
+
+def measure(close: np.ndarray, rows: np.ndarray, btc: int) -> Measure:
+    """The measure of every contract at each row of `rows`, on `inputs`' `close`, `BTC` at column `btc`.
+
+    A row `a` reads the `MOVES + 1` closes `DAY` hours apart whose newest is at row `a - 1`. `q` is the difference of two
+    logarithms, never the logarithm of the quotient: the two forms part where a coin's closes are a fixed multiple of
+    BTC's. `s` is numpy's `std(axis=1, ddof=1)` over the 56 changes, and `z` is `(q_0 - q_56) / (s * sqrt(56))`, the
+    numerator one difference and the denominator one product. A measure is defined where each of the coin's closes and of
+    BTC's is there, its row 0 or more and its value finite and above 0, and `s` is not 0.0, compared exactly; a row below 0
+    is no close, never a row counted from the array's end. No numpy warning is raised on a close that is not there."""
+    ladder = (rows - 1)[:, None] - DAY * np.arange(MOVES + 1)
+    value = close[ladder]
+    there = (ladder >= 0)[:, :, None] & np.isfinite(value) & (value > 0.0)
+    with np.errstate(all="ignore"):
+        q = np.log(value) - np.log(value[:, :, [btc]])
+        d = q[:, :-1] - q[:, 1:]
+        s = d.std(axis=1, ddof=1)
+        z = (q[:, 0] - q[:, -1]) / (s * np.sqrt(MOVES))
+    whole = there.all(axis=1)
+    defined = whole & whole[:, [btc]] & (s != 0.0)
+    z[~defined] = np.nan
+    return Measure(q, d, s, z, defined)
+
+
+def step(state: np.ndarray, z: np.ndarray, defined: np.ndarray) -> np.ndarray:
+    """The states after one weekly row, int64, from the states before it, each +1, 0 or -1, and the row's measure. The first
+    that applies: an undefined measure gives 0; `z` above `BAND` +1; `z` below `-BAND` -1; a +1 with `z` below 0, or a -1
+    with `z` above 0, gives 0; otherwise the state stays. Every inequality is strict, and `defined` alone says which
+    measure is undefined, never a NaN of `z`."""
+    long, short = state == 1, state == -1
+    cases = [~defined, z > BAND, z < -BAND, (long & (z < 0.0)) | (short & (z > 0.0))]
+    return np.select(cases, [0, 1, -1, 0], default=state).astype(np.int64)
+
+
+def states(close: np.ndarray, rows: np.ndarray, btc: int) -> np.ndarray:
+    """The state of every contract after each row of `rows`, int64: `step` run from 0 through the rows in order, each row's
+    measure `measure`'s. It is of `close` alone and keeps nothing between calls."""
+    taken = measure(close, rows, btc)
+    state = np.zeros(close.shape[1], dtype=np.int64)
+    after = np.empty(taken.z.shape, dtype=np.int64)
+    for row in range(len(rows)):
+        state = step(state, taken.z[row], taken.defined[row])
+        after[row] = state
+    return after
