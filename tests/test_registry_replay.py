@@ -8,6 +8,7 @@ A replay builds through `cli.research.subjects`' registry, which reaches the mod
 `cli/research/subjects_tier6.py`, `cli/research/subjects_tier6_batch2.py`, `cli/research/tier6_batch2_control.py`,
 `cli/research/subjects_tier6_record35.py`, `cli/research/subjects_m1.py`, `cli/alpha/funding_read.py`,
 `cli/research/subjects_m2.py`, `cli/alpha/m2_sign.py`, `cli/research/subjects_m2_hedge.py`, `cli/alpha/m2_hedge.py`,
+`cli/research/subjects_m2_band.py`, `cli/alpha/m2_band.py`,
 `cli/alpha/perp_book.py`, `cli/alpha/perp_lines.py`, `cli/alpha/perp_list.py`, `cli/derivatives/perp_panel.py`,
 `cli/alpha/coin_ranking.py` and `cli/validation/dsr.py`."""
 
