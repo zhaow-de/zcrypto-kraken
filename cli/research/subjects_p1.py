@@ -1,7 +1,4 @@
-"""P1's subjects beside the frozen `cli/research/subjects.py`, which merges `P1_SUBJECTS` into its registry: record 44's
-cross-frequency book (`record44-crossfreq`), record 33's one-sleeve combined system (`record33-combined`), and record
-47's book revalidated as of a day (`p1-revalidation`, `p1-revalidation-2`, `p1-revalidation-3`) and re-priced
-(`p1-reprice`)."""
+"""P1's subjects beside the frozen `cli/research/subjects.py`, which merges `P1_SUBJECTS` into its registry."""
 
 from __future__ import annotations
 
