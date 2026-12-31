@@ -10,6 +10,7 @@ from cli.alpha import m2_band, perp_list
 from cli.alpha.perp_list import Panel, Refusal
 from tests.funding_read_fixtures import REAL_HOUR0, names
 from tests.m2_band_fixtures import hand, late
+from tests.m2_sign_fixtures import redrawn, walks
 from tests.perp_fixtures import flat_panel
 
 _HOURLY = ("trade_open", "trade_close", "usd", "mark_open", "mark_close", "cost", "cost10", "funding")
@@ -179,11 +180,98 @@ HAND_STATES = (
     "+-0000-000000",  # 6096
     "+00000-000000",  # 6264
 )
+HAND_COUNTS = (
+    (True, 9, 0, 0),  # 720
+    (True, 9, 0, 0),  # 888
+    (True, 9, 0, 0),  # 1056
+    (True, 9, 0, 0),  # 1224
+    (True, 9, 4, 2),  # 1392
+    (False, 10, 4, 2),  # 1560
+    (False, 10, 3, 2),  # 1728
+    (False, 10, 4, 1),  # 1896
+    (False, 10, 3, 3),  # 2064
+    (True, 11, 5, 3),  # 2232
+    (True, 11, 5, 3),  # 2400
+    (True, 11, 5, 2),  # 2568
+    (True, 11, 11, 0),  # 2736
+    (True, 9, 8, 0),  # 2904
+    (True, 8, 6, 0),  # 3072
+    (True, 7, 5, 1),  # 3240
+    (True, 7, 5, 1),  # 3408
+    (True, 7, 4, 1),  # 3576
+    (False, 8, 4, 2),  # 3648
+    (False, 8, 4, 2),  # 3744
+    (False, 8, 4, 2),  # 3912
+    (False, 8, 0, 2),  # 4080
+    (False, 8, 0, 2),  # 4248
+    (True, 9, 1, 4),  # 4416
+    (True, 9, 0, 0),  # 4584
+    (True, 9, 0, 0),  # 4752
+    (True, 9, 0, 0),  # 4920
+    (True, 9, 0, 0),  # 5088
+    (True, 9, 0, 0),  # 5256
+    (True, 9, 0, 0),  # 5424
+    (True, 9, 0, 0),  # 5592
+    (True, 9, 0, 0),  # 5760
+    (True, 9, 1, 2),  # 5928
+    (False, 9, 1, 2),  # 6096
+    (False, 9, 1, 1),  # 6264
+)
+HAND_WEIGHTS = (
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, (0 - 0) / 9, 0.0),  # 720
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, (0 - 0) / 9, 0.0),  # 888
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, (0 - 0) / 9, 0.0),  # 1056
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, (0 - 0) / 9, 0.0),  # 1224
+    (1 / 9, -1 / 9, 0.0, 0.0, 1 / 9, 1 / 9, 0.0, 1 / 9, -1 / 9, 0.0, 0.0, (2 - 4) / 9, 0.0),  # 1392
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),  # 1560
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),  # 1728
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),  # 1896
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),  # 2064
+    (-1 / 11, 1 / 11, 0.0, 0.0, -1 / 11, 1 / 11, 1 / 11, 1 / 11, -1 / 11, 0.0, 1 / 11, (3 - 5) / 11, 0.0),  # 2232
+    (-1 / 11, 1 / 11, 0.0, 0.0, -1 / 11, 1 / 11, 1 / 11, 1 / 11, -1 / 11, 0.0, 1 / 11, (3 - 5) / 11, 0.0),  # 2400
+    (0.0, 1 / 11, 0.0, 0.0, -1 / 11, 1 / 11, 1 / 11, 1 / 11, -1 / 11, 0.0, 1 / 11, (2 - 5) / 11, 0.0),  # 2568
+    (1 / 11, 1 / 11, 1 / 11, 1 / 11, 1 / 11, 1 / 11, 1 / 11, 1 / 11, 1 / 11, 1 / 11, 1 / 11, (0 - 11) / 11, 0.0),  # 2736
+    (1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 0.0, 1 / 9, 0.0, 1 / 9, 0.0, 1 / 9, (0 - 8) / 9, 0.0),  # 2904
+    (1 / 8, 1 / 8, 0.0, 1 / 8, 1 / 8, 0.0, 1 / 8, 0.0, 0.0, 0.0, 1 / 8, (0 - 6) / 8, 0.0),  # 3072
+    (1 / 7, 1 / 7, 0.0, 0.0, 1 / 7, 0.0, 1 / 7, 0.0, -1 / 7, 0.0, 1 / 7, (1 - 5) / 7, 0.0),  # 3240
+    (1 / 7, 1 / 7, 0.0, 0.0, 1 / 7, 0.0, 1 / 7, 0.0, -1 / 7, 0.0, 1 / 7, (1 - 5) / 7, 0.0),  # 3408
+    (1 / 7, 1 / 7, 0.0, 0.0, 1 / 7, 0.0, 0.0, 0.0, -1 / 7, 0.0, 1 / 7, (1 - 4) / 7, 0.0),  # 3576
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),  # 3648
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),  # 3744
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),  # 3912
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),  # 4080
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),  # 4248
+    (1 / 9, 0.0, 0.0, 0.0, 0.0, -1 / 9, 0.0, -1 / 9, -1 / 9, 0.0, 0.0, (4 - 1) / 9, -1 / 9),  # 4416
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, (0 - 0) / 9, 0.0),  # 4584
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, (0 - 0) / 9, 0.0),  # 4752
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, (0 - 0) / 9, 0.0),  # 4920
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, (0 - 0) / 9, 0.0),  # 5088
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, (0 - 0) / 9, 0.0),  # 5256
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, (0 - 0) / 9, 0.0),  # 5424
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, (0 - 0) / 9, 0.0),  # 5592
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, (0 - 0) / 9, 0.0),  # 5760
+    (1 / 9, -1 / 9, 0.0, 0.0, 0.0, 0.0, -1 / 9, 0.0, 0.0, 0.0, 0.0, (2 - 1) / 9, 0.0),  # 5928
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),  # 6096
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),  # 6264
+)
+
+
+_AT_WEEK = [*range(18), 17, *range(18, 34)]  # a decision's row of HAND_STATES: 3648 has the states 3576 left
 
 
 def _cut(panel: Panel, hours: int) -> Panel:
     """`panel` with every hourly array cut to its first `hours` rows."""
     return panel._replace(**{name: getattr(panel, name)[:hours] for name in _HOURLY})
+
+
+def _typed(week: int) -> list[int]:
+    """Row `week` of `HAND_STATES` as numbers."""
+    return [{"+": 1, "0": 0, "-": -1}[state] for state in HAND_STATES[week]]
+
+
+def _marks(state: np.ndarray) -> str:
+    """A row of states as a string of `+`, `-` and `0`."""
+    return "".join({1: "+", 0: "0", -1: "-"}[value] for value in state.tolist())
 
 
 def test_the_decisions_are_weekly_and_a_short_months_first_hour():
@@ -381,3 +469,179 @@ def test_blanked_closes_give_no_measure():
     assert not got.defined.any()
     assert after.shape == (34, 13)
     assert not after.any()
+
+
+def test_the_weights_by_hand():
+    given, at = m2_band.inputs(hand()), m2_band.decisions(hand())
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = m2_band.rule(11, 720)(given, at)
+        seen = m2_band.faced(given, at, 11, 720)
+    assert (len(HAND_WEIGHTS), len(HAND_COUNTS)) == (35, 35)
+    assert got.shape == (35, 13)
+    assert got.dtype == np.float64
+    assert np.isfinite(got).all()
+    assert got.tolist() == [list(row) for row in HAND_WEIGHTS]
+
+    assert (seen.stands.dtype, seen.counted.dtype, seen.measured.dtype) == (np.bool_, np.bool_, np.bool_)
+    assert (seen.n.dtype, seen.state.dtype, seen.before.dtype) == (np.int64, np.int64, np.int64)
+    n_long = (seen.counted & (seen.state > 0)).sum(axis=1)
+    n_short = (seen.counted & (seen.state < 0)).sum(axis=1)
+    counts = zip(seen.stands.tolist(), seen.n.tolist(), n_long.tolist(), n_short.tolist(), strict=True)
+    assert list(counts) == list(HAND_COUNTS)
+    assert seen.n.tolist() == seen.counted.sum(axis=1).tolist()
+    assert not seen.counted[:, 11].any()
+    assert len(_AT_WEEK) == 35
+    assert seen.state.tolist() == [_typed(week) for week in _AT_WEEK]
+    assert seen.before.tolist() == [_typed(week - 1) if week else [0] * 13 for week in _AT_WEEK]
+    assert seen.measured.tolist() == [[value is not None for value in HAND_Z[week]] for week in _AT_WEEK]
+
+
+def test_the_state_is_rebuilt_inside_every_call():
+    plain = m2_band.rule(11, 720)
+    given, at = m2_band.inputs(hand()), m2_band.decisions(hand())
+    other = m2_band.inputs(redrawn(hand(), 2904, 7))
+    typed = [list(row) for row in HAND_WEIGHTS]
+
+    there = plain(other, at).tolist()
+    assert there != typed
+    first = plain(given, at).tolist()
+    assert first == typed
+    assert plain(given, at).tolist() == first
+    assert plain(other, at).tolist() == there
+
+    for i in range(35):
+        assert plain(given, at[i : i + 1]).tolist() == [typed[i]]
+        assert m2_band.faced(given, at[i : i + 1], 11, 720).state.tolist() == [_typed(_AT_WEEK[i])]
+    assert plain(given, at[10:]).tolist() == typed[10:]
+    gap = [3, 9, 12, 20, 22]
+    assert plain(given, at[gap]).tolist() == [typed[i] for i in gap]
+
+    lp = late()
+    assert m2_band.column(lp) == 11
+    assert m2_band.first_row(lp) == 1416
+    late_given, late_at = m2_band.inputs(lp), m2_band.decisions(lp)
+    assert (len(late_at), int(late_at[0])) == (29, 1416)
+    c0 = m2_band.measure(late_given["close"], late_at[:1], 11)
+    assert c0.defined[0, 0]
+    assert 0.0 < c0.z[0, 0] < 1.0
+    assert HAND_STATES[-1][0] == "+"
+    for _ in range(2):
+        seen = m2_band.faced(late_given, late_at, 11, 1416)
+        assert _marks(seen.state[0]) == "0-00++0+-0000"
+        assert _marks(seen.state[-1]) == "+-0000-000000"
+
+
+def test_the_cold_start():
+    given, at = m2_band.inputs(hand()), m2_band.decisions(hand())
+    rows = m2_band.grid(720, 6312)
+    got = m2_band.measure(given["close"], rows, 11)
+    after = m2_band.states(given["close"], rows, 11)
+    weights = m2_band.rule(11, 720)(given, at)
+    seen = m2_band.faced(given, at, 11, 720)
+    assert rows[:5].tolist() == at[:5].tolist() == [720, 888, 1056, 1224, 1392]
+    assert (rows[:5] - 1 - 1344).tolist() == [-625, -457, -289, -121, 47]
+    assert not got.defined[:4].any()
+    assert not after[:4].any()
+    assert not seen.state[:4].any()
+    assert (weights[:4] == 0.0).all()
+    assert [stands for stands, *_ in HAND_COUNTS[:4]] == [True] * 4
+
+    above = [column for column, z in enumerate(HAND_Z[4]) if z is not None and z > 1.0]
+    below = [column for column, z in enumerate(HAND_Z[4]) if z is not None and z < -1.0]
+    assert (above, below) == ([0, 4, 5, 7], [1, 8])
+    for state in (after[4], seen.state[4]):
+        assert np.flatnonzero(state == 1).tolist() == above
+        assert np.flatnonzero(state == -1).tolist() == below
+    assert got.defined[4, 2]
+    assert HAND_Z[4][2] == -0.44533342464415004
+    assert after[4, 2] == 0
+
+    panel = walks(0, coins=11)
+    drawn = m2_band.inputs(panel)
+    assert drawn["close"].shape == (21_936, 12)
+    assert m2_band.first_row(panel) == 768
+    rows = m2_band.grid(768, 21_936)
+    assert rows[:5].tolist() == m2_band.decisions(panel)[:5].tolist() == [768, 936, 1104, 1272, 1440]
+    got = m2_band.measure(drawn["close"], rows, 11)
+    after = m2_band.states(drawn["close"], rows, 11)
+    assert not got.defined[:4].any()
+    assert not after[:4].any()
+    assert got.defined[4, :11].all()
+    banded = np.where(got.z[4] > 1.0, 1, np.where(got.z[4] < -1.0, -1, 0))
+    assert not got.defined[4, 11]
+    assert banded[11] == 0
+    assert after[4].tolist() == banded.tolist()
+    assert after[4].tolist() == [0, 1, 0, 0, 0, 0, -1, 0, 1, -1, 1, 0]
+    weights = m2_band.rule(11, 768)(drawn, m2_band.decisions(panel))
+    assert (weights[:4] == 0.0).all()
+    assert weights[4].any()
+
+
+def test_blanked_rows_give_nothing():
+    shape = (6312, 13)
+    given = {"close": np.full(shape, np.nan), "listed": np.zeros(shape, dtype=bool), "standing": np.zeros(shape, dtype=bool)}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = m2_band.rule(11, 720)(given, m2_band.decisions(hand()))
+    assert got.shape == (35, 13)
+    assert (got == 0.0).all()
+
+
+@pytest.mark.parametrize("n", [9, 26, 39])
+def test_a_row_at_the_panels_width(n):
+    shape = (1370, 345)
+    coins = np.arange(n) * 8 + 3
+    assert 200 not in coins
+    assert coins[-1] < 345
+    listed = np.zeros(shape, dtype=bool)
+    listed[1367, [*coins, 200]] = True
+    plain = m2_band.rule(200, 1368)
+    for (sooner, later), side in (((101.0, 103.0), 1), ((99.0, 97.0), -1)):
+        close = np.full(shape, 100.0)
+        close[1200:, coins] = sooner
+        close[1296:, coins] = later
+        given = {"close": close, "listed": listed, "standing": np.ones(shape, dtype=bool)}
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            got = plain(given, np.array([1368]))
+        assert got.shape == (1, 345)
+        typed = [0.0] * 345
+        for column in coins:
+            typed[column] = side / n
+        typed[200] = float(-side)
+        assert got[0].tolist() == typed
+
+
+def test_a_book_with_no_counted_coin_does_not_stand():
+    shape = (1370, 12)
+    close = np.full(shape, 100.0)
+    close[1200:, :11] = 101.0
+    close[1296:, :11] = 103.0
+    listed = np.zeros(shape, dtype=bool)
+    listed[1367] = True
+    gone = np.ones(shape, dtype=bool)
+    gone[1367, :11] = False
+    at = np.array([1368])
+    plain = m2_band.rule(11, 1368)
+
+    given = {"close": close, "listed": listed, "standing": gone}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        seen = m2_band.faced(given, at, 11, 1368)
+        got = plain(given, at)
+    assert seen.stands.tolist() == [False]
+    assert seen.n.tolist() == [0]
+    assert not seen.counted.any()
+    assert seen.state.tolist() == [[*[1] * 11, 0]]
+    assert got.tolist() == [[0.0] * 12]
+
+    given = {"close": close, "listed": listed, "standing": np.ones(shape, dtype=bool)}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        seen = m2_band.faced(given, at, 11, 1368)
+        got = plain(given, at)
+    assert seen.stands.tolist() == [True]
+    assert seen.n.tolist() == [11]
+    assert seen.state.tolist() == [[*[1] * 11, 0]]
+    assert got.tolist() == [[*[1 / 11] * 11, -1.0]]

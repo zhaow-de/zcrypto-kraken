@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import NamedTuple
 
 import numpy as np
 
-from cli.alpha import perp_list
+from cli.alpha import perp_book, perp_list
 from cli.alpha.coin_ranking import carried
 
 BTC = "PF_XBTUSD"
@@ -114,3 +115,61 @@ def states(close: np.ndarray, rows: np.ndarray, btc: int) -> np.ndarray:
         state = step(state, taken.z[row], taken.defined[row])
         after[row] = state
     return after
+
+
+class Faced(NamedTuple):
+    stands: np.ndarray  # (decisions,) bool: whether the book stands at the decision
+    counted: np.ndarray  # (decisions, contracts) bool: the coins counted, PF_XBTUSD's column never true
+    n: np.ndarray  # (decisions,) int64: N, the count of the counted coins, the book standing or not
+    state: np.ndarray  # (decisions, contracts) int64: every contract's state at the decision
+    before: np.ndarray  # (decisions, contracts) int64: its state after the weekly row before that state's own, 0 where none
+    measured: np.ndarray  # (decisions, contracts) bool: whether its measure at that state's weekly row is defined
+
+
+def faced(given: Mapping[str, np.ndarray], at: np.ndarray, btc: int, first: int) -> Faced:
+    """What each decision of `at` faces on `inputs`' arrays, `BTC` at column `btc`, the weekly rows laid from row `first`.
+
+    The states are those of the whole grid, rebuilt from `close` alone whatever rows `at` holds, and a decision takes the
+    state after the last weekly row at or before it, 0 where there is none: a decision off the grid updates nothing. A state
+    is of price alone, kept for every contract, on the list or off it, standing or closed, and where the book does not
+    stand. A decision at row `a` reads the list and the standing of row `a - 1`. `FEWEST` is held to the list as it was
+    drawn, `BTC` and a listed contract that has closed since among them, and the book holds no test of `BTC`'s closes."""
+    close, listed, standing = given["close"], given["listed"], given["standing"]
+    rows = grid(first, len(close))
+    after = states(close, rows, btc)
+    defined = measure(close, rows, btc).defined
+    week = np.searchsorted(rows, at, side="right")
+    none = np.zeros((1, close.shape[1]), dtype=np.int64)
+    state = np.vstack([none, after])[week]
+    before = np.vstack([none, none, after])[week]
+    measured = np.vstack([none.astype(bool), defined])[week]
+    on, up = listed[at - 1], standing[at - 1]
+    counted = on & up
+    counted[:, btc] = False
+    n = counted.sum(axis=1)
+    stands = (on.sum(axis=1) >= FEWEST) & on[:, btc] & up[:, btc] & (n >= 1)
+    return Faced(stands, counted, n, state, before, measured)
+
+
+def asked(seen: Faced, btc: int) -> np.ndarray:
+    """The weights of what the decisions of `seen` face, float, `BTC` at column `btc`: 0.0 everywhere where the book does not
+    stand; where it stands a counted coin's is its state over `N`, and `BTC`'s the count of the short coins less the count
+    of the long ones, over `N`, one quotient of counts and never a sum of the coins' weights, whose float turns on the
+    columns the coins stand in. Every weight is finite."""
+    held = np.where(seen.stands[:, None] & seen.counted, seen.state, 0)
+    over = np.maximum(seen.n, 1)  # 1 where no coin is counted: the book does not stand there, and every weight is 0.0
+    out = held / over[:, None]
+    n_long, n_short = (held > 0).sum(axis=1), (held < 0).sum(axis=1)
+    out[:, btc] = (n_short - n_long) / over
+    return out
+
+
+def rule(btc: int, first: int) -> perp_book.Rule:
+    """The rule of a panel whose `BTC` stands at column `btc` and whose first month start is row `first`: a function of
+    `inputs`' arrays and the decisions' rows `at` alone, which keeps nothing between calls and returns, per decision and
+    contract, the weight `asked` gives what `faced` finds, the reduction behind `s` named in `measure`'s docstring."""
+
+    def weights(given: Mapping[str, np.ndarray], at: np.ndarray) -> np.ndarray:
+        return asked(faced(given, at, btc, first), btc)
+
+    return weights
