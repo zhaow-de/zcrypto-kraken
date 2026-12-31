@@ -31,8 +31,8 @@ HAND_STEPS = {  # a column's price: (first row, level), the level standing until
 
 
 def hand() -> Panel:
-    """The by-hand panel of the third M2 try: thirteen contracts over 6,312 hours whose prices are steps on a day's first
-    hour, with the lists, the closings and the single cells its typed tables walk."""
+    """The by-hand panel of the third M2 try: the price steps of `HAND_STEPS`, with the lists, the closings and the single
+    cells its typed tables walk."""
     width = len(HAND_NAMES)
     shape = (HAND_HOURS, width)
     level = np.empty(shape)

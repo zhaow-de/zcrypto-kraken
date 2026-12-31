@@ -83,8 +83,7 @@ def measure(close: np.ndarray, rows: np.ndarray, btc: int) -> Measure:
     logarithms, never the logarithm of the quotient: the two forms part where a coin's closes are a fixed multiple of
     BTC's. `s` is numpy's `std(axis=1, ddof=1)` over the 56 changes, and `z` is `(q_0 - q_56) / (s * sqrt(56))`, the
     numerator one difference and the denominator one product. A measure is defined where each of the coin's closes and of
-    BTC's is there, its row 0 or more and its value finite and above 0, and `s` is not 0.0, compared exactly; a row below 0
-    is no close, never a row counted from the array's end. No numpy warning is raised on a close that is not there."""
+    BTC's is there, its row 0 or more and its value finite and above 0, and `s` is not 0.0, compared exactly."""
     ladder = (rows - 1)[:, None] - DAY * np.arange(MOVES + 1)
     value = close[ladder]
     there = (ladder >= 0)[:, :, None] & np.isfinite(value) & (value > 0.0)
@@ -100,10 +99,8 @@ def measure(close: np.ndarray, rows: np.ndarray, btc: int) -> Measure:
 
 
 def step(state: np.ndarray, z: np.ndarray, defined: np.ndarray) -> np.ndarray:
-    """The states after one weekly row, int64, from the states before it, each +1, 0 or -1, and the row's measure. The first
-    that applies: an undefined measure gives 0; `z` above `BAND` +1; `z` below `-BAND` -1; a +1 with `z` below 0, or a -1
-    with `z` above 0, gives 0; otherwise the state stays. Every inequality is strict, and `defined` alone says which
-    measure is undefined, never a NaN of `z`."""
+    """The states after one weekly row, int64, from the states before it, each +1, 0 or -1, and the row's measure; the first
+    case that applies wins. `defined` alone says which measure is undefined, never a NaN of `z`."""
     long, short = state == 1, state == -1
     cases = [~defined, z > BAND, z < -BAND, (long & (z < 0.0)) | (short & (z > 0.0))]
     return np.select(cases, [0, 1, -1, 0], default=state).astype(np.int64)
@@ -159,7 +156,7 @@ def asked(seen: Faced, btc: int) -> np.ndarray:
     """The weights of what the decisions of `seen` face, float, `BTC` at column `btc`: 0.0 everywhere where the book does not
     stand; where it stands a counted coin's is its state over `N`, and `BTC`'s the count of the short coins less the count
     of the long ones, over `N`, one quotient of counts and never a sum of the coins' weights, whose float turns on the
-    columns the coins stand in. Every weight is finite."""
+    columns the coins stand in."""
     held = np.where(seen.stands[:, None] & seen.counted, seen.state, 0)
     over = np.maximum(seen.n, 1)  # 1 where no coin is counted: the book does not stand there, and every weight is 0.0
     out = held / over[:, None]
