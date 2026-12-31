@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import math
 import warnings
+from collections.abc import Callable, Mapping
+from functools import partial
 
 import numpy as np
 import pytest
 
-from cli.alpha import m2_band, perp_list
+from cli.alpha import m2_band, perp_book, perp_list
 from cli.alpha.perp_list import Panel, Refusal
 from tests.funding_read_fixtures import REAL_HOUR0, names
 from tests.m2_band_fixtures import hand, late
@@ -645,3 +647,192 @@ def test_a_book_with_no_counted_coin_does_not_stand():
     assert seen.n.tolist() == [11]
     assert seen.state.tolist() == [[*[1] * 11, 0]]
     assert got.tolist() == [[*[1 / 11] * 11, -1.0]]
+
+
+def test_the_rule_passes_the_gate_with_every_decision_probed():
+    panel = walks(0, coins=11)
+    assert (m2_band.column(panel), m2_band.first_row(panel)) == (11, 768)
+    given, at = m2_band.inputs(panel), m2_band.decisions(panel)
+    made = m2_band.book(panel, m2_band.rule(m2_band.column(panel), m2_band.first_row(panel)))
+    assert made.at.shape == (126,)
+    assert np.array_equal(made.at, at)
+    assert made.weights.shape == (126, 12)
+    assert np.array_equal(made.weights, m2_band.rule(11, 768)(given, at))
+    assert isinstance(made.seen, m2_band.Faced)
+    for got, want in zip(made.seen, m2_band.faced(given, at, 11, 768), strict=True):
+        assert got.dtype == want.dtype
+        assert np.array_equal(got, want)
+    assert made.seen.stands.tolist() == [True] * 126
+    assert made.seen.n.tolist() == [11] * 126
+    assert [array.shape for array in made.result] == [(21_936, 12)] * 4
+
+    made = m2_band.book(hand(), m2_band.rule(11, 720))
+    assert made.weights.tolist() == [list(row) for row in HAND_WEIGHTS]
+
+    probed = []
+
+    def watched(arrays: Mapping[str, np.ndarray], rows: np.ndarray) -> np.ndarray:
+        probed.extend(np.flatnonzero(np.isnan(arrays["close"]).all(axis=1))[:1].tolist())
+        return m2_band.rule(11, 720)(arrays, rows)
+
+    m2_band.book(hand(), watched)
+    assert probed == _DECISIONS
+
+
+def _a_row_late(plain: perp_book.Rule, name: str) -> perp_book.Rule:
+    """A copy of the rule `plain` that reads the array `name` at row `a` where `plain` reads it at row `a - 1`."""
+
+    def copy(given: Mapping[str, np.ndarray], at: np.ndarray) -> np.ndarray:
+        x = given[name]
+        return plain({**given, name: np.vstack([x[1:], x[-1:]])}, at)
+
+    return copy
+
+
+@pytest.mark.parametrize(("build", "row"), [(partial(walks, 0, coins=11), 1440), (hand, 1392)], ids=["walks", "hand"])
+@pytest.mark.parametrize("name", ["close", "listed", "standing"])
+def test_a_copy_that_reads_a_row_too_far_is_caught(name: str, build: Callable[[], Panel], row: int):
+    panel = build()
+    copy = _a_row_late(m2_band.rule(m2_band.column(panel), m2_band.first_row(panel)), name)
+    with pytest.raises(perp_book.LookAhead, match=f"^the rule reads row {row} or a later one to decide at row {row}: "):
+        m2_band.book(panel, copy)
+
+
+def test_a_copy_that_reads_ahead_at_one_decision_is_caught_by_the_entry():
+    panel = walks(0, coins=11)
+    given, at = m2_band.inputs(panel), m2_band.decisions(panel)
+    plain = m2_band.rule(m2_band.column(panel), m2_band.first_row(panel))
+    ahead = _a_row_late(plain, "close")
+
+    def copy(arrays: Mapping[str, np.ndarray], rows: np.ndarray) -> np.ndarray:
+        out = plain(arrays, rows)
+        out[6] = ahead(arrays, rows)[6]
+        return out
+
+    assert len(at) == 126
+    assert 6 not in np.unique(np.linspace(125, 0, 24).round().astype(int)).tolist()
+    assert (plain(given, at)[6] != 0.0).any()
+    perp_book.simulate(panel, copy, given, at)
+    with pytest.raises(perp_book.LookAhead, match="^the rule reads row 1776 or a later one to decide at row 1776: "):
+        m2_band.book(panel, copy)
+
+
+def moved(
+    states_of: Callable[[Mapping[str, np.ndarray]], np.ndarray], given: Mapping[str, np.ndarray], rows: np.ndarray
+) -> list[int]:
+    """The rows of `rows`, the weekly rows in order, at which `states_of` gives a state after the row, of any contract, on a
+    copy of `given` blanked from that row on, `close` NaN and `listed` and `standing` false, other than the one it gives
+    on `given`."""
+    whole = states_of(given)
+    out = []
+    for week, row in enumerate(rows.tolist()):
+        blanked = {name: array.copy() for name, array in given.items()}
+        blanked["close"][row:] = np.nan
+        blanked["listed"][row:] = False
+        blanked["standing"][row:] = False
+        if not np.array_equal(states_of(blanked)[week], whole[week]):
+            out.append(row)
+    return out
+
+
+def _own(g: Mapping[str, np.ndarray], first: int, btc: int) -> np.ndarray:
+    """The module's `states` after each weekly row of the arrays `g`."""
+    return m2_band.states(g["close"], m2_band.grid(first, len(g["close"])), btc)
+
+
+def _ruled(g: Mapping[str, np.ndarray], first: int, btc: int) -> np.ndarray:
+    """The states the rule returns on the arrays `g`, a decision at every weekly row."""
+    return m2_band.faced(g, m2_band.grid(first, len(g["close"])), btc, first).state
+
+
+def test_the_state_is_held_where_the_gate_is_blind():
+    for panel, first, idle in ((hand(), 720, 10), (redrawn(hand(), 2904, 7), 720, 20), (walks(0, coins=11), 768, 0)):
+        assert (m2_band.column(panel), m2_band.first_row(panel)) == (11, first)
+        given, rows = m2_band.inputs(panel), m2_band.grid(first, len(panel.usd))
+        assert int((~m2_band.faced(given, rows, 11, first).stands).sum()) == idle
+        assert moved(partial(_own, first=first, btc=11), given, rows) == []
+        assert moved(partial(_ruled, first=first, btc=11), given, rows) == []
+
+    def blind(g: Mapping[str, np.ndarray]) -> np.ndarray:
+        rows = m2_band.grid(720, len(g["close"]))
+        true = m2_band.measure(g["close"], rows, 11)
+        ahead = m2_band.measure(np.vstack([g["close"][1:], g["close"][-1:]]), rows, 11)
+        stands = m2_band.faced(g, rows, 11, 720).stands[:, None]
+        z, defined = np.where(stands, true.z, ahead.z), np.where(stands, true.defined, ahead.defined)
+        state = np.zeros(g["close"].shape[1], dtype=np.int64)
+        after = np.empty(z.shape, dtype=np.int64)
+        for week in range(len(rows)):
+            state = m2_band.step(state, z[week], defined[week])
+            after[week] = state
+        return after
+
+    def copy(g: Mapping[str, np.ndarray], at: np.ndarray) -> np.ndarray:
+        rows = m2_band.grid(720, len(g["close"]))
+        after = blind(g)
+        state = np.vstack([np.zeros_like(after[:1]), after])[np.searchsorted(rows, at, side="right")]
+        return m2_band.asked(m2_band.faced(g, at, 11, 720)._replace(state=state), 11)
+
+    m2_band.book(hand(), copy)
+    unseen = [row for row, (stands, *_) in zip(_DECISIONS, HAND_COUNTS, strict=True) if not stands and row != 3648]
+    assert unseen == [1560, 1728, 1896, 2064, 3744, 3912, 4080, 4248, 6096, 6264]
+    assert moved(blind, m2_band.inputs(hand()), m2_band.grid(720, 6312)) == unseen
+
+
+@pytest.mark.parametrize("cut", [2904, 3240, 3647, 3648, 3744])
+def test_nothing_at_or_after_a_cut_moves_what_was_set_before_it(cut: int):
+    p = hand()
+    q = redrawn(p, cut, 7)
+    d_p, d_q = m2_band.decisions(p), m2_band.decisions(q)
+    rows = m2_band.grid(720, 6312)
+    given_p, given_q = m2_band.inputs(p), m2_band.inputs(q)
+    s_p, s_q = m2_band.states(given_p["close"], rows, 11), m2_band.states(given_q["close"], rows, 11)
+    f_p, f_q = m2_band.faced(given_p, rows, 11, 720).state, m2_band.faced(given_q, rows, 11, 720).state
+
+    redrew = q.closed != p.closed
+    assert redrew.any()
+    assert (p.closed[redrew] > cut).all()
+    assert int(q.closed[4]) == (3648 if cut >= 3648 else 3696)
+    after = d_p[d_p >= cut]
+    assert not np.array_equal(perp_list.listed(q, after), perp_list.listed(p, after))
+    assert perp_list.month_list(p, 4368).sum() == 10
+    assert perp_list.month_list(q, 4368).sum() < 10
+    assert 4368 in d_q.tolist()
+    assert 4368 not in d_p.tolist()
+    assert not np.array_equal(s_p[rows > cut], s_q[rows > cut])
+    assert not np.array_equal(f_p[rows > cut], f_q[rows > cut])
+
+    for name in ("close", "listed", "standing"):
+        assert np.array_equal(given_p[name][:cut], given_q[name][:cut], equal_nan=True), name
+    assert np.array_equal(d_p[d_p <= cut], d_q[d_q <= cut], equal_nan=True)
+    assert m2_band.first_row(p) == m2_band.first_row(q) == 720
+    assert np.array_equal(s_p[rows <= cut], s_q[rows <= cut], equal_nan=True)
+    assert np.array_equal(f_p[rows <= cut], f_q[rows <= cut], equal_nan=True)
+    weigh = m2_band.rule(11, 720)
+    before = weigh(given_p, d_p)[d_p <= cut]
+    assert np.array_equal(before, weigh(given_q, d_q)[d_q <= cut], equal_nan=True)
+    assert (before != 0.0).any()
+
+
+def test_the_short_month_and_the_month_without_the_yardstick_through_the_book():
+    made = m2_band.book(hand(), m2_band.rule(11, 720))
+    traded, funding = made.result.traded, made.result.funding
+    assert made.weights.tolist() == [list(row) for row in HAND_WEIGHTS]
+    assert np.flatnonzero((traded != 0.0).any(axis=1)).tolist() == [
+        1392, 1560, 2232, 2400, 2568, 2736, 2904, 3072, 3168, 3240, 3576, 3648, 4416, 4584, 5928, 6096,
+    ]  # fmt: skip
+
+    assert np.flatnonzero(traded[3648] > 0.0).tolist() == [0, 1, 4, 8, 10, 11]
+    assert np.flatnonzero(funding[3647] != 0.0).tolist() == [0, 1, 4, 8, 10, 11]
+    assert not (traded[3649:4416] != 0.0).any()
+    assert not (funding[3649:4416] != 0.0).any()
+    assert np.flatnonzero(traded[4416] > 0.0).tolist() == [0, 5, 7, 8, 11, 12]
+
+    assert not (traded[1464] != 0.0).any()
+    assert np.flatnonzero(funding[1559] != 0.0).tolist() == [0, 1, 4, 5, 7, 8, 11]
+    assert np.flatnonzero(traded[1560] > 0.0).tolist() == [0, 1, 4, 5, 7, 8, 11]
+    assert not (funding[1561:2232] != 0.0).any()
+
+    assert np.flatnonzero(traded[3168] > 0.0).tolist() == [3]
+
+    assert np.flatnonzero(traded[6096] > 0.0).tolist() == [0, 1, 6, 11]
+    assert not (traded[6097:] != 0.0).any()

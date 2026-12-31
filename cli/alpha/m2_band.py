@@ -173,3 +173,21 @@ def rule(btc: int, first: int) -> perp_book.Rule:
         return asked(faced(given, at, btc, first), btc)
 
     return weights
+
+
+class Book(NamedTuple):
+    at: np.ndarray  # the decisions' rows
+    seen: Faced  # what each decision faces, of the arrays whole
+    weights: np.ndarray  # (decisions, contracts): the rule's weights, as it returned them
+    result: perp_book.Result
+
+
+def book(panel: perp_list.Panel, weights: perp_book.Rule) -> Book:
+    """The try's one entry: the book of the rule `weights` over `panel`, at `decisions(panel)` on `inputs(panel)`. The gate
+    probes every decision, where the substrate's default probes 24 of them, so a rule that reads ahead at one decision
+    alone is refused as `perp_book.LookAhead`. It compares rows of weights, and so proves nothing of how the arrays and
+    the decisions were built, nor of a state no weight of its row shows: that of a contract not counted, and every state
+    where the book does not stand. `Book.seen` and `Book.weights` are further calls on those arrays, outside the gate."""
+    at, given = decisions(panel), inputs(panel)
+    result = perp_book.simulate(panel, weights, given, at, probes=len(at))
+    return Book(at, faced(given, at, column(panel), first_row(panel)), np.asarray(weights(given, at)), result)
