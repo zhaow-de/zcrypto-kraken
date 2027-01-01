@@ -53,8 +53,11 @@ def _job_disqualifier(job: dict) -> str | None:
         return "it has a `strategy:`, so GitHub appends the matrix values to the reported name"
     if job.get("uses") is not None:
         return "it delegates with `uses:`, so GitHub reports it as `caller / callee`"
-    if job.get("if") is not None:
+    condition = job.get("if")
+    if condition not in (None, "always()"):
         return "it has a job-level `if:`, so it can report `skipped` -- which satisfies a required check without running"
+    if job.get("needs") is not None and condition is None:
+        return "it `needs:` another job with no `if: always()`, so that job's failure reports it `skipped` -- which satisfies a required check"
     return None
 
 
@@ -91,6 +94,24 @@ def _check_names_reported_on_prs_into(branch: str) -> tuple[dict[str, Path], lis
 
 
 PROTECTED = ("develop", "main")
+
+
+@pytest.mark.parametrize(
+    ("job", "reason"),
+    [
+        ({}, None),
+        ({"if": "always()"}, None),
+        ({"if": "always()", "needs": "part"}, None),
+        ({"needs": "part"}, "no `if: always()`"),
+        ({"if": "${{ !cancelled() }}", "needs": "part"}, "a job-level `if:`"),
+        ({"if": False}, "a job-level `if:`"),
+        ({"strategy": {"matrix": {}}}, "a `strategy:`"),
+        ({"uses": "./.github/workflows/x.yml"}, "`uses:`"),
+    ],
+)
+def test_a_job_that_can_report_skipped_or_another_name_is_no_required_check(job, reason):
+    found = _job_disqualifier(job)
+    assert found is None if reason is None else reason in found
 
 
 @pytest.mark.parametrize("branch", PROTECTED)

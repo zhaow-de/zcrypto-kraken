@@ -32,8 +32,9 @@ def _load(path: Path) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
-def _only_job(workflow: dict) -> dict:
-    (job,) = workflow["jobs"].values()
+def _uv_job(workflow: dict) -> dict:
+    """The one job that sets uv up."""
+    (job,) = [job for job in workflow["jobs"].values() if any("setup-uv" in str(step.get("uses")) for step in job["steps"])]
     return job
 
 
@@ -43,13 +44,13 @@ def _setup_uv(job: dict) -> dict:
 
 
 def _setup_uv_env(workflow: dict) -> dict:
-    job = _only_job(workflow)
+    job = _uv_job(workflow)
     return {**(workflow.get("env") or {}), **(job.get("env") or {}), **(_setup_uv(job).get("env") or {})}
 
 
 def test_the_warmer_and_the_suite_compute_the_same_cache_key():
     suite_workflow, warmer_workflow = _load(SUITE), _load(WARMER)
-    suite_job, warmer = _only_job(suite_workflow), _only_job(warmer_workflow)
+    suite_job, warmer = _uv_job(suite_workflow), _uv_job(warmer_workflow)
     assert suite_job["runs-on"] == warmer["runs-on"]
     suite, warm = _setup_uv(suite_job), _setup_uv(warmer)
     assert suite["uses"] == warm["uses"]
@@ -62,7 +63,7 @@ def test_the_warmer_and_the_suite_compute_the_same_cache_key():
 
 
 def _lock_step_output(tmp_path: Path, *, lockfile_changed: bool, has_base: bool = True) -> str:
-    (lock,) = [s for s in _only_job(_load(SUITE))["steps"] if s.get("id") == "lock"]
+    (lock,) = [s for s in _uv_job(_load(SUITE))["steps"] if s.get("id") == "lock"]
     repo = tmp_path / "repo"
     repo.mkdir(parents=True)
 
@@ -89,7 +90,7 @@ def _lock_step_output(tmp_path: Path, *, lockfile_changed: bool, has_base: bool 
 
 
 def test_a_pull_request_saves_the_cache_only_when_it_changes_the_lockfile(tmp_path):
-    job = _only_job(_load(SUITE))
+    job = _uv_job(_load(SUITE))
     step = _setup_uv(job)
     assert step["with"].get("save-cache") == SAVE_WHEN_THE_LOCK_CHANGED
     (lock,) = [s for s in job["steps"] if s.get("id") == "lock"]

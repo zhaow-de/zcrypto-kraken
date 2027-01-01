@@ -26,6 +26,7 @@ from cli.logging.config import _TARGET_LOGGERS
 from cli.registry import attempts
 from cli.sealed import open_sealed_directories
 from tests.retired_subjects import names_a_retired_subject
+from tests.shards import parse_shard, shard_of
 from tests.zcrypto_logger import zcrypto_logger_restored
 
 _REAL_LOG_PATH, _REAL_ALLOWED_LOG_IDS = attempts.log_path, attempts.allowed_log_ids
@@ -571,6 +572,10 @@ def _no_unannounced_kill_trip(request):
         assert tripped == []
 
 
+def pytest_addoption(parser):
+    parser.addoption("--shard", type=parse_shard, metavar="K/N", help="run only the K-th of the suite's N parts (tests/shards.py)")
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_collection_modifyitems(config, items):
     """A `-k` that matches no test exits 5, "no tests ran", which reads green to anything judging a run by its code
@@ -594,6 +599,11 @@ def pytest_collection_modifyitems(config, items):
         if names_a_retired_subject(item):
             item.add_marker(pytest.mark.retired)
     collected = len(items)
+    shard = config.getoption("shard", None)
+    if shard is not None:
+        part, count = shard
+        config.hook.pytest_deselected(items=[item for item in items if shard_of(item.nodeid, count) != part])
+        items[:] = [item for item in items if shard_of(item.nodeid, count) == part]
     result = yield
     # After the yield, so a run whose `-m` or `-k` left no slow case pays for no `git diff` and no consumers.sh call.
     kept = [item for item in items if item.nodeid in listed]
@@ -613,6 +623,8 @@ def pytest_collection_modifyitems(config, items):
             given.append(f"-m '{config.option.markexpr}'")
         for prefix in config.option.deselect or []:
             given.append(f"--deselect '{prefix}'")
+        if shard is not None:
+            given.append(f"--shard {part}/{count}")
         print(
             f"conftest: NO TEST SELECTED -- the selection left 0 of {collected} collected, so nothing ran "
             f"and this run's exit code is not a pass. Selectors this hook reads: {', '.join(given)}.",
