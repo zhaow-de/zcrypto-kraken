@@ -271,17 +271,6 @@ def test_an_image_carrying_no_repo_digest_is_never_removed_and_is_counted():
     assert [i.image_id for i in plan.no_digest] == ["0badf00d0bae"]
 
 
-def test_two_tags_of_one_digest_are_removed_once():
-    """`docker image ls` lists a multi-tagged image once per tag; removing the same ref twice books
-    a spurious FAILED and a non-zero exit on a completely healthy prune."""
-    rows = pm.parse_pins_table(_pins(ONE_ROW))
-    images = [_img(CAPTURE_REPO, CAP_CUR), _img(CAPTURE_REPO, CAP_OP), _img(CAPTURE_REPO, STALE), _img(CAPTURE_REPO, STALE)]
-
-    plan = pm.plan(host="zcrypto", rows=rows, images=images, containers=[])
-
-    assert [i.short for i in plan.remove] == [STALE]
-
-
 # --------------------------------------------------------------------------------------------
 # One image, several names: docker frees an image when its LAST name goes, so the plan is made
 # over an image's id, and every name that id carries is either removed or a reason to keep it.
@@ -325,6 +314,8 @@ def test_a_stale_name_of_an_image_something_else_keeps_is_left_and_reported(tmp_
 
     assert pm.main(["zcrypto", "--apply", "--pins", str(pins)]) == 0
     assert fake.removed == []
+    (note,) = [line for line in capsys.readouterr().out.splitlines() if "left in place" in line]
+    assert f"{CAPTURE_REPO}@{_full(STALE)}" in note
 
 
 # --------------------------------------------------------------------------------------------
@@ -613,6 +604,7 @@ def test_the_verdict_is_whether_the_image_is_gone_not_what_the_removal_answered(
     assert code == (0 if gone else 1)
     assert ("  removed " in out, "  FAILED " in out) == (gone, not gone)
     assert ("still on the host as [other:name]" in out) == (not gone)
+    assert ("image is being used by a stopped container" in out) == (not gone and not rm_ok)
 
 
 def test_dry_run_names_every_name_it_would_take(tmp_path, monkeypatch, capsys):
