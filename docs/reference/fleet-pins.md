@@ -28,7 +28,7 @@ Reading rules:
 | valkey + sentinel | zcrypto-valkey2 | `418652cfb58e` — Valkey 9.1.2, upstream `valkey/valkey` | 2026-09-26 21:24:03 | first pin |
 | alloy | zcrypto-valkey2 | `b209f37fad44` — v1.23.0 | 2027-01-01 16:54:07 | `9acc2529bc1e` — v1.22.0 |
 | valkey + sentinel | zcrypto-valkey3 | `418652cfb58e` — Valkey 9.1.2, upstream `valkey/valkey` | 2026-09-26 21:28:18 | first pin |
-| alloy | zcrypto-valkey3 | `9acc2529bc1e` — v1.22.0 | 2026-11-26 19:53:49 | `89a5a3201683` — v1.21.2 |
+| alloy | zcrypto-valkey3 | `b209f37fad44` — v1.23.0 | 2027-01-01 17:07:29 | `9acc2529bc1e` — v1.22.0 |
 | ops (timers + liquidations) | zcrypto-ops | `d34de5d5804b` — revision `14eaa7ef` | 2027-01-01 14:35:57 | `6c760995ea6c` |
 | bitcoind | zcrypto-ops | `ae8d73838149` — Bitcoin Core v32.2, the local build of `infra/docker/bitcoind/Dockerfile` | 2027-01-01 14:37:19 | `987f63d5e223` — v32.1 |
 | bitview | zcrypto-ops | `2dbc2962c54c` — BRK at `1a19c5e96976`, the local build of its `docker/Dockerfile` | 2027-01-01 14:37:48 | first pin |
