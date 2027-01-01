@@ -20,7 +20,7 @@ Reading rules:
 | engine | zcrypto | `35b61f8979c1` — revision `1db3d6c9` | 2027-01-01 01:26:40 | `dd2215f95aca` |
 | cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2027-01-01 01:26:34 | first pin |
 | alloy | zcrypto | `9acc2529bc1e` — v1.22.0 | 2027-01-01 01:26:20 | `89a5a3201683` — v1.21.2 |
-| alloy | zcrypto-red | `9acc2529bc1e` — v1.22.0 | 2026-12-31 23:06:55 | `89a5a3201683` — v1.21.2 |
+| alloy | zcrypto-red | `b209f37fad44` — v1.23.0 | 2027-01-01 17:29:09 | `9acc2529bc1e` — v1.22.0 |
 | alloy | zcrypto-ops | `b209f37fad44` — v1.23.0 | 2027-01-01 16:18:28 | `9acc2529bc1e` — v1.22.0 |
 | alloy | nas | `b209f37fad44` — v1.23.0, upstream `grafana/alloy`, no `-compat` variant | 2027-01-01 16:43:03 | `9acc2529bc1e` — v1.22.0 |
 | valkey + sentinel | zcrypto-valkey1 | `418652cfb58e` — Valkey 9.1.2, upstream `valkey/valkey` | 2026-09-26 21:20:54 | first pin |
