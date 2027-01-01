@@ -48,8 +48,8 @@ CONTEXT = {
     "ops_image_digest": "sha256:" + "ab" * 32,
 }
 
-NODE_TARBALL = "bitcoin-32.1-x86_64-linux-gnu.tar.gz"
-NODE_SHA256 = "61545c17c3120fb7412f896d248b11993af04ec8817aad3649c55b2afb044963"
+NODE_TARBALL = "bitcoin-32.2-x86_64-linux-gnu.tar.gz"
+NODE_SHA256 = "e0e6c28d2e692fc1ba9f8c2878bf34af58fbbef675c6b5f5eec144ff6b3a1294"
 
 
 def _instructions(path: Path) -> list[tuple[str, str]]:
