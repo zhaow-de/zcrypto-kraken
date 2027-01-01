@@ -6,8 +6,10 @@ permanent data loss.
 is updated is the moment a prune is correct: run this from the pins-update step, strictly AFTER
 the new row is written, or the run takes the digest that row is about.
 Usage:  uv run python infra/scripts/prune-host-images.py <host> [--apply] [--keep D] [--pins PATH]
-Dry-run by default. `--apply` removes one explicit `repo@sha256:<digest>` at a time, never `docker
-image prune -a`, which would take the recorded rollback operands. The second authority is the host
+Dry-run by default. `--apply` removes an image by its names, each one explicit -- its
+`repo@sha256:<digest>` and every tag on it, since docker keeps the image until the last is gone --
+and reports it removed only once docker no longer knows its id. Never `docker image prune -a`, which
+would take the recorded rollback operands. The second authority is the host
 itself: a resident container's digest is kept whatever the file says, and a STOPPED one counts too
 (`ContainerImage`'s docstring says why).
 Neither authority sees a PRE-STAGED digest: an image pulled for a converge that has not happened
@@ -90,7 +92,10 @@ class PinRow:
 
 @dataclasses.dataclass(frozen=True)
 class HostImage:
+    """One row of `docker image ls`: an image with several tags has a row for each, under one id."""
+
     repo: str
+    tag: str  # "" for an image carrying no tag in this repo
     digest: str  # full "sha256:<64 hex>", or "" for an image carrying no repo digest
     image_id: str
     size: str
@@ -102,6 +107,11 @@ class HostImage:
     @property
     def ref(self) -> str:
         return f"{self.repo}@{self.digest}"
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        """The references this row carries, each one a name docker keeps the image for."""
+        return ((self.ref,) if self.digest else ()) + ((f"{self.repo}:{self.tag}",) if self.tag else ())
 
 
 @dataclasses.dataclass(frozen=True)
@@ -121,6 +131,11 @@ class ContainerImage:
     def short(self) -> str:
         return split_ref(self.ref)[1]
 
+    @property
+    def image_id(self) -> str:
+        """First 12 of the id a container was created from, "" when it was created from a name."""
+        return self.ref.removeprefix("sha256:")[:12] if self.ref.startswith("sha256:") else ""
+
 
 @dataclasses.dataclass(frozen=True)
 class PrunePlan:
@@ -129,10 +144,12 @@ class PrunePlan:
     extra_keep: frozenset[str]  # --keep operands: pre-staged digests no authority can see
     containers: tuple[ContainerImage, ...]
     unrecorded: tuple[ContainerImage, ...]  # resident container, digest-pinned, absent from the file
-    unresolved: tuple[ContainerImage, ...]  # container not digest-pinned -> its repo is protected
+    unresolved: tuple[ContainerImage, ...]  # container not digest-pinned -> its repo, or the image it names by id, is protected
     no_digest: tuple[HostImage, ...]  # managed-repo images carrying no repo digest -> unremovable
     managed_repos: frozenset[str]
-    remove: tuple[HostImage, ...]
+    remove: tuple[HostImage, ...]  # one row per image
+    names: dict[str, tuple[str, ...]]  # image id -> every name to remove, for each image in `remove`
+    shared: tuple[HostImage, ...]  # stale by its digest, but the image is kept for another reason
 
 
 def _cells(line: str) -> list[str]:
@@ -280,12 +297,19 @@ def plan(
     managed -= {c.repo for c in unresolved}
 
     keep_all = set(keep) | {c.short for c in containers if c.short} | set(extra_keep)
-    # Two tags of one image list twice under the same digest; removing the ref twice would report a
-    # spurious FAILED for the second.
-    by_ref: dict[str, HostImage] = {}
+    held_ids = {c.image_id for c in unresolved if c.image_id}  # such a container names no repo to protect
+    by_id: dict[str, list[HostImage]] = {}
     for img in images:
-        if img.repo in managed and img.short and img.short not in keep_all:
-            by_ref.setdefault(img.ref, img)
+        by_id.setdefault(img.image_id, []).append(img)
+    remove: list[HostImage] = []
+    shared: list[HostImage] = []
+    for image_id, same_image in by_id.items():
+        stale = [img for img in same_image if img.repo in managed and img.short and img.short not in keep_all]
+        if not stale:
+            continue
+        kept = image_id in held_ids or any(img.repo not in managed or img.short in keep_all for img in same_image)
+        (shared if kept else remove).append(stale[0])
+    names = {img.image_id: tuple(dict.fromkeys(n for row in by_id[img.image_id] for n in row.names)) for img in remove}
     return PrunePlan(
         host=host,
         keep=keep,
@@ -293,9 +317,11 @@ def plan(
         containers=tuple(containers),
         unrecorded=unrecorded,
         unresolved=unresolved,
-        no_digest=tuple(img for img in images if img.repo in managed and not img.short),
+        no_digest=tuple(img for img in images if img.repo in managed and not img.short and img.image_id not in names),
         managed_repos=frozenset(managed),
-        remove=tuple(by_ref.values()),
+        remove=tuple(remove),
+        names=names,
+        shared=tuple(shared),
     )
 
 
@@ -305,10 +331,11 @@ def parse_image_ls(stdout: str) -> list[HostImage]:
         if not line.strip():
             continue
         parts = line.split("\t")
-        if len(parts) != 4:
+        if len(parts) != 5:
             raise PruneError(f"unparsable image line: {line!r}")
-        repo, digest, image_id, size = (p.strip() for p in parts)
-        images.append(HostImage(repo=repo, digest="" if digest == "<none>" else digest, image_id=image_id, size=size))
+        repo, tag, digest, image_id, size = (p.strip() for p in parts)
+        tag, digest = ("" if field == "<none>" else field for field in (tag, digest))
+        images.append(HostImage(repo=repo, tag=tag, digest=digest, image_id=image_id, size=size))
     return images
 
 
@@ -353,7 +380,7 @@ class Docker:
         return [ContainerImage(container=n, ref=r) for n, r in zip(names, refs, strict=True)]
 
     def images(self) -> list[HostImage]:
-        fmt = "{{.Repository}}\t{{.Digest}}\t{{.ID}}\t{{.Size}}"
+        fmt = "{{.Repository}}\t{{.Tag}}\t{{.Digest}}\t{{.ID}}\t{{.Size}}"
         return parse_image_ls(self._docker("image", "ls", "--digests", "--format", fmt)[1])
 
     def free_bytes(self) -> int:
@@ -365,6 +392,17 @@ class Docker:
     def remove_image(self, ref: str) -> tuple[bool, str]:
         code, out, err = self._docker("image", "rm", ref, check=False)
         return code == 0, (err.strip() or out.strip())
+
+    def gone(self, image_id: str) -> tuple[bool, str]:
+        """Whether docker has stopped knowing the image, and what it answered.
+
+        Asked by id: `docker image ls` leaves out an image that has no name. Only docker's own "no
+        such image" is a yes; an ssh or a daemon that failed has answered nothing.
+        """
+        code, out, err = self._docker("image", "inspect", "--format", "{{.RepoTags}} {{.RepoDigests}}", image_id, check=False)
+        if code == 0:
+            return False, f"still on the host as {out.strip()}"
+        return "no such image" in err.lower(), err.strip() or f"docker image inspect exited {code}"
 
 
 def _gib(n: int) -> str:
@@ -411,7 +449,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"resident images: {len(images)}   free before: {_gib(docker.free_bytes())}")
 
     for container in result.unresolved:
-        print(f"WARNING: {container.container} is not pinned by digest ({container.ref}) — its whole repo is protected here")
+        what = "that image" if container.image_id else "its whole repo"
+        print(f"WARNING: {container.container} is not pinned by digest ({container.ref}) — {what} is protected here")
     for container in result.unrecorded:
         print(
             f"UNRECORDED PIN: {container.container} runs {container.ref}, which the pins file does not record — kept; the file is wrong"
@@ -421,12 +460,19 @@ def main(argv: list[str] | None = None) -> int:
             f"NOTE: {len(result.no_digest)} managed-repo image(s) carry no repo digest — skipped, and their space is not reclaimable here"
         )
 
+    if result.shared:
+        refs = ", ".join(img.ref for img in result.shared)
+        print(f"NOTE: left in place, the image itself being kept under another name or held by a container: {refs}")
+
     if not result.remove:
         print("nothing to remove")
     else:
         print(f"removable ({len(result.remove)}):")
         for img in result.remove:
             print(f"  {img.ref}  ({img.size})")
+            for name in result.names[img.image_id]:
+                if name != img.ref:
+                    print(f"    also named {name}")
 
     if not args.apply:
         print("DRY RUN — nothing removed. Re-run with --apply once the pins row is committed.")
@@ -435,9 +481,11 @@ def main(argv: list[str] | None = None) -> int:
     before = docker.free_bytes()
     failed = 0
     for img in result.remove:
-        ok, message = docker.remove_image(img.ref)
-        print(f"  {'removed ' if ok else 'FAILED  '} {img.ref}{'' if ok else f': {message}'}")
-        failed += 0 if ok else 1
+        answers = [docker.remove_image(name) for name in result.names[img.image_id]]
+        gone, state = docker.gone(img.image_id)
+        why = "; ".join([message for ok, message in answers if not ok] + [state])
+        print(f"  {'removed ' if gone else 'FAILED  '} {img.ref}{'' if gone else f': {why}'}")
+        failed += 0 if gone else 1
     after = docker.free_bytes()
     print(f"free after: {_gib(after)}   reclaimed: {_gib(after - before)}")
 
