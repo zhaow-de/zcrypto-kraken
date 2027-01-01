@@ -2,6 +2,6 @@
 # The fleet's one Alloy version: every Alloy of the `observed` group runs it outside a wave or a hold. A bump
 # writes the three together from one reading of the gate, `uv run python infra/scripts/alloy-version.py gate`,
 # and moves `nas_alloy_image` with them; no value is derived from another.
-alloy_version: "1.22.0"
-alloy_image_digest: sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
-alloy_deb_version: "1.22.0-1"
+alloy_version: "1.23.0"
+alloy_image_digest: sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+alloy_deb_version: "1.23.0-1"

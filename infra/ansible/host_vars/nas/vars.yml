@@ -54,7 +54,7 @@ nas_stack_dir: /volume1/docker/zcrypto-archive
 # `vintages verify failed` at ERROR on every pass and leaves the custody copy unverified until the
 # pin moves; the raw rsync keeps landing ticks.
 nas_capture_image: ghcr.io/zhaow-de/zcrypto-capture@sha256:a0423e99206383350c3227c2da2b1e4ed36e4f065e50d5ce479c2df27f2b050d
-nas_alloy_image: grafana/alloy@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
+nas_alloy_image: grafana/alloy@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
 
 # Spec 00102 D7: `full` re-hashes every segment each cycle, `incremental` hashes rsync's transfers
 # plus a rotating 1/24 slice. Flipping it is a config-only converge on the running digest, and so is the
