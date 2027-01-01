@@ -120,6 +120,7 @@ class ContainerImage:
 
     container: str
     ref: str  # verbatim `.Config.Image` -- never `.Image`, which is host-dependent
+    image_id: str  # first 12 of `.Image`, the id `docker image ls` prints, whatever the container was created from
 
     @property
     def repo(self) -> str:
@@ -129,11 +130,6 @@ class ContainerImage:
     def short(self) -> str:
         return split_ref(self.ref)[1]
 
-    @property
-    def image_id(self) -> str:
-        """First 12 of the id a container was created from, "" when it was created from a name."""
-        return self.ref.removeprefix("sha256:")[:12] if self.ref.startswith("sha256:") else ""
-
 
 @dataclasses.dataclass(frozen=True)
 class PrunePlan:
@@ -142,7 +138,7 @@ class PrunePlan:
     extra_keep: frozenset[str]  # --keep operands: pre-staged digests no authority can see
     containers: tuple[ContainerImage, ...]
     unrecorded: tuple[ContainerImage, ...]  # resident container, digest-pinned, absent from the file
-    unresolved: tuple[ContainerImage, ...]  # container not digest-pinned -> its repo, or the image it names by id, is protected
+    unresolved: tuple[ContainerImage, ...]  # container not digest-pinned -> the repo it names, if any, is protected
     no_digest: tuple[HostImage, ...]  # managed-repo images carrying no repo digest -> unremovable
     managed_repos: frozenset[str]
     remove: tuple[HostImage, ...]  # one row per image
@@ -295,7 +291,7 @@ def plan(
     managed -= {c.repo for c in unresolved}
 
     keep_all = set(keep) | {c.short for c in containers if c.short} | set(extra_keep)
-    held_ids = {c.image_id for c in unresolved if c.image_id}  # such a container names no repo to protect
+    held_ids = {c.image_id for c in containers}
     by_id: dict[str, list[HostImage]] = {}
     for img in images:
         by_id.setdefault(img.image_id, []).append(img)
@@ -370,12 +366,14 @@ class Docker:
         names = [n for n in self._docker("ps", "-a", "--format", "{{.Names}}")[1].split() if n]
         if not names:
             return []
-        # `.Config.Image` -- what the container was created from. Never `.Image`, which is a
-        # host-dependent local id under classic storage.
-        refs = self._docker("inspect", "--format", "{{.Config.Image}}", *names)[1].split()
-        if len(refs) != len(names):
-            raise PruneError(f"{self.host}: {len(names)} containers but {len(refs)} image refs — refusing to guess the pairing")
-        return [ContainerImage(container=n, ref=r) for n, r in zip(names, refs, strict=True)]
+        out = self._docker("inspect", "--format", "{{.Config.Image}}\t{{.Image}}", *names)[1]
+        pairs = [line.split("\t") for line in out.splitlines()]
+        if len(pairs) != len(names) or any(len(pair) != 2 for pair in pairs):
+            raise PruneError(f"{self.host}: {len(names)} containers, image refs and ids {pairs} — refusing to guess the pairing")
+        return [
+            ContainerImage(container=n, ref=ref, image_id=image_id.removeprefix("sha256:")[:12])
+            for n, (ref, image_id) in zip(names, pairs, strict=True)
+        ]
 
     def images(self) -> list[HostImage]:
         fmt = "{{.Repository}}\t{{.Tag}}\t{{.Digest}}\t{{.ID}}\t{{.Size}}"
@@ -446,7 +444,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"resident images: {len(images)}   free before: {_gib(docker.free_bytes())}")
 
     for container in result.unresolved:
-        what = "that image" if container.image_id else "its whole repo"
+        what = "its whole repo" if container.repo in {img.repo for img in images} else "that image"
         print(f"WARNING: {container.container} is not pinned by digest ({container.ref}) — {what} is protected here")
     for container in result.unrecorded:
         print(
