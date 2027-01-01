@@ -6,12 +6,10 @@ permanent data loss.
 is updated is the moment a prune is correct: run this from the pins-update step, strictly AFTER
 the new row is written, or the run takes the digest that row is about.
 Usage:  uv run python infra/scripts/prune-host-images.py <host> [--apply] [--keep D] [--pins PATH]
-Dry-run by default. `--apply` removes an image by its names, each one explicit -- its
-`repo@sha256:<digest>` and every tag on it, since docker keeps the image until the last is gone --
-and reports it removed only once docker no longer knows its id. Never `docker image prune -a`, which
-would take the recorded rollback operands. The second authority is the host
-itself: a resident container's digest is kept whatever the file says, and a STOPPED one counts too
-(`ContainerImage`'s docstring says why).
+Dry-run by default. `--apply` removes an image by each of its names, one explicit reference at a
+time, never `docker image prune -a`, which would take the recorded rollback operands. The second
+authority is the host itself: a resident container's digest is kept whatever the file says, and a
+STOPPED one counts too (`ContainerImage`'s docstring says why).
 Neither authority sees a PRE-STAGED digest: an image pulled for a converge that has not happened
 is resident, unrecorded and attached to no container, so it is indistinguishable from a stale one.
 Prune only the host that just converged, and pass `--keep <digest12>` for anything staged for a
@@ -394,11 +392,8 @@ class Docker:
         return code == 0, (err.strip() or out.strip())
 
     def gone(self, image_id: str) -> tuple[bool, str]:
-        """Whether docker has stopped knowing the image, and what it answered.
-
-        Asked by id: `docker image ls` leaves out an image that has no name. Only docker's own "no
-        such image" is a yes; an ssh or a daemon that failed has answered nothing.
-        """
+        """Whether docker has stopped knowing the image, and what it answered. Only its own "no such
+        image" is a yes: an ssh or a daemon that failed has answered nothing."""
         code, out, err = self._docker("image", "inspect", "--format", "{{.RepoTags}} {{.RepoDigests}}", image_id, check=False)
         if code == 0:
             return False, f"still on the host as {out.strip()}"

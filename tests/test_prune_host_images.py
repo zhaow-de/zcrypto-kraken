@@ -289,7 +289,6 @@ def test_two_tags_of_one_digest_are_removed_once():
 
 
 def test_a_removable_image_is_planned_with_every_name_it_carries():
-    """Two tags beside the digest, and a tag in a second managed repo that lists with no digest."""
     rows = pm.parse_pins_table(_pins(DIVERGED_ROWS))
     images = [_img(CAPTURE_REPO, CAP_CUR), _img(ALLOY_REPO, ALLOY_CUR)]
     images += [_img(CAPTURE_REPO, STALE, tag="one"), _img(CAPTURE_REPO, STALE, tag="two")]
@@ -541,8 +540,6 @@ def test_dry_run_is_the_default_and_removes_nothing(tmp_path, monkeypatch, capsy
 
 
 def test_apply_removes_each_planned_image_by_its_full_64_hex_digest_ref(tmp_path, monkeypatch):
-    """The ref the call site passes for an image with no tag — a repo-plus-full-digest, never a short
-    id, never a bare repo (which means its `latest`)."""
     pins, fake = _main_fixture(tmp_path, containers=[_container("zcrypto-capture", CAPTURE_REPO, CAP_CUR)])
     monkeypatch.setattr(pm, "Docker", lambda host: fake)
 
@@ -678,8 +675,6 @@ def test_the_image_listing_asks_for_the_tag_beside_the_digest_and_the_id():
     ids=["no such image", "a tag is left", "resident with no name", "ssh failed", "docker is down"],
 )
 def test_an_image_is_gone_only_when_docker_says_it_has_no_such_image(answer, gone):
-    """By id, since `docker image ls` leaves out an image that has no name, and a question that got
-    no answer is not a deletion."""
     calls = []
     docker = pm.Docker("zcrypto")
     docker._docker = lambda *argv, check=True: (calls.append((argv, check)), answer)[1]
