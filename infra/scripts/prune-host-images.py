@@ -379,7 +379,9 @@ class Docker:
 
     def images(self) -> list[HostImage]:
         fmt = "{{.Repository}}\t{{.Tag}}\t{{.Digest}}\t{{.ID}}\t{{.Size}}"
-        return parse_image_ls(self._docker("image", "ls", "--digests", "--format", fmt)[1])
+        # -a: docker's CLI from v29.1.3 on leaves out an image whose RepoTags is empty, and under classic
+        # storage that is every image pulled by digest.
+        return parse_image_ls(self._docker("image", "ls", "-a", "--digests", "--format", fmt)[1])
 
     def free_bytes(self) -> int:
         root = self._docker("info", "--format", "{{.DockerRootDir}}")[1].strip()

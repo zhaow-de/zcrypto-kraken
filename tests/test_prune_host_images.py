@@ -650,7 +650,7 @@ def test_the_container_listing_includes_stopped_containers():
     assert calls[1] == ("inspect", "--format", "{{.Config.Image}}", "zcrypto-capture")
 
 
-def test_the_image_listing_asks_for_the_tag_beside_the_digest_and_the_id():
+def test_the_image_listing_asks_for_every_image_with_its_tag_digest_and_id():
     calls = []
     docker = pm.Docker("zcrypto")
     docker._docker = lambda *argv, check=True: (calls.append(argv), (0, f"{CAPTURE_REPO}\tv1\t{_full(CAP_CUR)}\tf00d\t1GB\n", ""))[
@@ -659,7 +659,7 @@ def test_the_image_listing_asks_for_the_tag_beside_the_digest_and_the_id():
 
     (image,) = docker.images()
 
-    assert calls == [("image", "ls", "--digests", "--format", "{{.Repository}}\t{{.Tag}}\t{{.Digest}}\t{{.ID}}\t{{.Size}}")]
+    assert calls == [("image", "ls", "-a", "--digests", "--format", "{{.Repository}}\t{{.Tag}}\t{{.Digest}}\t{{.ID}}\t{{.Size}}")]
     assert image.names == (f"{CAPTURE_REPO}@{_full(CAP_CUR)}", f"{CAPTURE_REPO}:v1")
 
 
