@@ -72,7 +72,7 @@ def month_list(panel: Panel, row: int) -> np.ndarray:
 def month_rows(panel: Panel) -> list[int]:
     """The row of each calendar month's first 00:00 that has `WINDOW_HOURS` rows behind it."""
     rows = np.arange(0, len(panel.usd), 24)
-    days = np.datetime64(panel.hour0 // 24, "D") + rows // 24
+    days = np.datetime64(panel.hour0 // 24, "D") + (rows // 24).astype("timedelta64[D]")
     firsts = rows[days == days.astype("datetime64[M]")]
     return [int(row) for row in firsts if row >= WINDOW_HOURS]
 

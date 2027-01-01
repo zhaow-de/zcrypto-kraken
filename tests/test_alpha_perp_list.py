@@ -50,7 +50,7 @@ def test_month_rows_are_the_month_starts_with_720_hours_behind_them():
 def test_a_panel_from_2023_09_30_first_lists_2023_11():
     panel = flat_panel(days=150, hour0=471_120)
     assert pl.month_rows(panel) == [768, 1488, 2232, 2976]
-    assert (np.datetime64(471_120 // 24, "D") + np.arange(150))[768 // 24] == np.datetime64("2023-11-01")
+    assert (np.datetime64(471_120 // 24, "D") + np.arange(150).astype("timedelta64[D]"))[768 // 24] == np.datetime64("2023-11-01")
     assert pl.listed(panel, np.array([24, 764, 768])).tolist() == [[False] * 3, [False] * 3, [True] * 3]
 
 
