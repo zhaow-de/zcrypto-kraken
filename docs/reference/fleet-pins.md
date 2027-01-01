@@ -24,7 +24,7 @@ Reading rules:
 | alloy | zcrypto-ops | `b209f37fad44` — v1.23.0 | 2027-01-01 16:18:28 | `9acc2529bc1e` — v1.22.0 |
 | alloy | nas | `b209f37fad44` — v1.23.0, upstream `grafana/alloy`, no `-compat` variant | 2027-01-01 16:43:03 | `9acc2529bc1e` — v1.22.0 |
 | valkey + sentinel | zcrypto-valkey1 | `418652cfb58e` — Valkey 9.1.2, upstream `valkey/valkey` | 2026-09-26 21:20:54 | first pin |
-| alloy | zcrypto-valkey1 | `9acc2529bc1e` — v1.22.0 | 2026-11-26 18:46:45 | `89a5a3201683` — v1.21.2 |
+| alloy | zcrypto-valkey1 | `b209f37fad44` — v1.23.0 | 2027-01-01 16:47:09 | `9acc2529bc1e` — v1.22.0 |
 | valkey + sentinel | zcrypto-valkey2 | `418652cfb58e` — Valkey 9.1.2, upstream `valkey/valkey` | 2026-09-26 21:24:03 | first pin |
 | alloy | zcrypto-valkey2 | `9acc2529bc1e` — v1.22.0 | 2026-11-26 19:48:16 | `89a5a3201683` — v1.21.2 |
 | valkey + sentinel | zcrypto-valkey3 | `418652cfb58e` — Valkey 9.1.2, upstream `valkey/valkey` | 2026-09-26 21:28:18 | first pin |
