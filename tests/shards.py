@@ -1,7 +1,6 @@
 """The part of the suite one CI machine runs: `--shard K/N` (`tests/conftest.py`) keeps the cases whose part is K.
 
-A case's part follows from its node id and N alone, never from what else was collected, so each case the N machines
-collect runs on exactly one of them."""
+A case's part follows from its node id and N alone, so each case the N machines collect runs on exactly one of them."""
 
 from __future__ import annotations
 

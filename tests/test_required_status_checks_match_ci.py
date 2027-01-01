@@ -48,7 +48,7 @@ def _conditional_trigger_reason(pr: object, branch: str) -> str | None:
 
 
 def _job_disqualifier(job: dict) -> str | None:
-    """Why a job's reported check-run name may not be exactly its `name:`, or None if it is."""
+    """Why a job may report another name than its `name:`, or `skipped`; None if neither."""
     if job.get("strategy") is not None:
         return "it has a `strategy:`, so GitHub appends the matrix values to the reported name"
     if job.get("uses") is not None:

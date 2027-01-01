@@ -25,8 +25,7 @@ jobs:
         with:
           python-version: "3.15"
           cache-dependency-glob: uv.lock
-      # A lockfile with no cache of its own starts from the last one saved: a wheel its index has since deleted, as
-      # nautilus-trader's does its development builds, installs from there alone.
+      # The same fallback as test-suite.yml's, for the wheel deletion its comment names.
       - if: steps.uv.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v6
         with:

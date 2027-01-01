@@ -8,10 +8,10 @@ ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
 SUITE = WORKFLOWS / "test-suite.yml"
 WARMER = WORKFLOWS / "uv-cache.yml"
-# setup-uv folds the first six into its cache key (`computeKeys` in its src/cache/restore-cache.ts),
-# with the runner's OS and its cache-format version; `cache-local-path` decides the path the cache is
-# saved under, which a restore must match too, and `working-directory` the directory the glob is read
-# from: one differing input splits the two workflows onto caches neither ever restores from the other.
+# setup-uv folds the first six into its cache key (`computeKeys` in its src/cache/restore-cache.ts), with
+# the runner's OS and its cache-format version, and reads the glob from `working-directory`; a restore must
+# match `cache-local-path`'s path too. One differing input and neither workflow hits the other's key; a
+# differing path and the fallback finds nothing either.
 KEY_INPUTS = (
     "python-version",
     "python-arch",
@@ -33,7 +33,6 @@ def _load(path: Path) -> dict:
 
 
 def _uv_job(workflow: dict) -> dict:
-    """The one job that sets uv up."""
     (job,) = [job for job in workflow["jobs"].values() if any("setup-uv" in str(step.get("uses")) for step in job["steps"])]
     return job
 
