@@ -65,12 +65,12 @@ def _full(short: str) -> str:
     return "sha256:" + short + "0" * (64 - len(short))
 
 
-def _img(repo: str, short: str, size: str = "3.25GB") -> object:
-    return pm.HostImage(repo=repo, digest=_full(short), image_id=short[:12], size=size)
+def _img(repo: str, short: str, size: str = "3.25GB", *, tag: str = "", image_id: str = "") -> object:
+    return pm.HostImage(repo=repo, tag=tag, digest=_full(short), image_id=image_id or short[:12], size=size)
 
 
 def _container(name: str, repo: str, short: str) -> object:
-    return pm.ContainerImage(container=name, ref=f"{repo}@{_full(short)}")
+    return pm.ContainerImage(container=name, ref=f"{repo}@{_full(short)}", image_id=short[:12])
 
 
 # --------------------------------------------------------------------------------------------
@@ -228,11 +228,9 @@ def test_a_container_digest_absent_from_the_pins_file_is_kept_and_flagged():
 
 
 def test_a_container_pinned_by_tag_rather_than_digest_protects_its_whole_repo():
-    """Its digest cannot be matched against the file at all, so nothing in that repo is safe to
-    judge — protect it rather than guess."""
     rows = pm.parse_pins_table(_pins(ONE_ROW))
     images = [_img(CAPTURE_REPO, d) for d in (CAP_CUR, CAP_OP, STALE)]
-    containers = [pm.ContainerImage(container="zcrypto-capture", ref=f"{CAPTURE_REPO}:latest")]
+    containers = [pm.ContainerImage(container="zcrypto-capture", ref=f"{CAPTURE_REPO}:latest", image_id=CAP_CUR)]
 
     plan = pm.plan(host="zcrypto", rows=rows, images=images, containers=containers)
 
@@ -260,8 +258,8 @@ def test_an_image_carrying_no_repo_digest_is_never_removed_and_is_counted():
     images = [
         _img(CAPTURE_REPO, CAP_CUR),
         _img(CAPTURE_REPO, CAP_OP),
-        pm.HostImage(repo="<none>", digest="", image_id="0badf00d0bad", size="1.1GB"),
-        pm.HostImage(repo=CAPTURE_REPO, digest="", image_id="0badf00d0bae", size="1.1GB"),
+        pm.HostImage(repo="<none>", tag="", digest="", image_id="0badf00d0bad", size="1.1GB"),
+        pm.HostImage(repo=CAPTURE_REPO, tag="", digest="", image_id="0badf00d0bae", size="1.1GB"),
     ]
 
     plan = pm.plan(host="zcrypto", rows=rows, images=images, containers=[])
@@ -271,15 +269,51 @@ def test_an_image_carrying_no_repo_digest_is_never_removed_and_is_counted():
     assert [i.image_id for i in plan.no_digest] == ["0badf00d0bae"]
 
 
-def test_two_tags_of_one_digest_are_removed_once():
-    """`docker image ls` lists a multi-tagged image once per tag; removing the same ref twice books
-    a spurious FAILED and a non-zero exit on a completely healthy prune."""
-    rows = pm.parse_pins_table(_pins(ONE_ROW))
-    images = [_img(CAPTURE_REPO, CAP_CUR), _img(CAPTURE_REPO, CAP_OP), _img(CAPTURE_REPO, STALE), _img(CAPTURE_REPO, STALE)]
+# --------------------------------------------------------------------------------------------
+# One image, several names: docker frees an image when its LAST name goes, so the plan is made
+# over an image's id, and every name that id carries is either removed or a reason to keep it.
+# --------------------------------------------------------------------------------------------
+
+
+def test_a_removable_image_is_planned_with_every_name_it_carries():
+    rows = pm.parse_pins_table(_pins(DIVERGED_ROWS))
+    images = [_img(CAPTURE_REPO, CAP_CUR), _img(ALLOY_REPO, ALLOY_CUR)]
+    images += [_img(CAPTURE_REPO, STALE, tag="one"), _img(CAPTURE_REPO, STALE, tag="two")]
+    images += [pm.HostImage(repo=ALLOY_REPO, tag="stray", digest="", image_id=STALE, size="3.25GB")]
 
     plan = pm.plan(host="zcrypto", rows=rows, images=images, containers=[])
 
     assert [i.short for i in plan.remove] == [STALE]
+    assert sorted(plan.names[STALE]) == sorted(
+        [f"{CAPTURE_REPO}@{_full(STALE)}", f"{CAPTURE_REPO}:one", f"{CAPTURE_REPO}:two", f"{ALLOY_REPO}:stray"]
+    )
+    assert plan.no_digest == ()
+
+
+@pytest.mark.parametrize(
+    ("other", "container_ref"),
+    [
+        (_img(CAPTURE_REPO, CAP_OP, image_id="0c0c0c0c0c0c"), None),
+        (_img(FOREIGN_REPO, "1c1c1c1c1c1c", image_id="0c0c0c0c0c0c"), None),
+        (None, "sha256:0c0c0c0c0c0c" + "0" * 52),
+        (None, "0c0c0c0c0c0c"),
+    ],
+    ids=["a pinned digest of the same image", "an unmanaged repo", "a container by image id", "a container by bare short id"],
+)
+def test_a_stale_name_of_an_image_something_else_keeps_is_left_and_reported(tmp_path, monkeypatch, capsys, other, container_ref):
+    """Taking the stale name would free nothing, and taking every name would take the kept one."""
+    pins = tmp_path / "fleet-pins.md"
+    pins.write_text(_pins(ONE_ROW))
+    images = [_img(CAPTURE_REPO, CAP_CUR), _img(CAPTURE_REPO, STALE, tag="old", image_id="0c0c0c0c0c0c")]
+    images += [other] if other else []
+    containers = [pm.ContainerImage(container="c", ref=container_ref, image_id="0c0c0c0c0c0c")] if container_ref else []
+    fake = FakeDocker(images, containers)
+    monkeypatch.setattr(pm, "Docker", lambda host: fake)
+
+    assert pm.main(["zcrypto", "--apply", "--pins", str(pins)]) == 0
+    assert fake.removed == []
+    (note,) = [line for line in capsys.readouterr().out.splitlines() if "left in place" in line]
+    assert f"{CAPTURE_REPO}@{_full(STALE)}" in note
 
 
 # --------------------------------------------------------------------------------------------
@@ -441,7 +475,8 @@ def test_the_script_never_reaches_for_a_blanket_prune():
 
 
 class FakeDocker:
-    """Stands in for `Docker`. Records every removal so the call SITE is asserted, not just the plan."""
+    """Stands in for `Docker`, and like it frees an image only when its last name goes. Records every
+    removal so the call SITE is asserted, not just the plan."""
 
     def __init__(self, images, containers, *, ok=True):
         self.host = "zcrypto"
@@ -449,6 +484,7 @@ class FakeDocker:
         self._images = images
         self._containers = containers
         self._ok = ok
+        self._names = {i.image_id: {n for j in images if j.image_id == i.image_id for n in j.names} for i in images}
         self.removed: list[str] = []
         self.free_calls = 0
 
@@ -464,13 +500,20 @@ class FakeDocker:
 
     def remove_image(self, ref):
         self.removed.append(ref)
-        return self._ok, "" if self._ok else "image is referenced in multiple repositories"
+        if self._ok:
+            for names in self._names.values():
+                names.discard(ref)
+        return self._ok, "" if self._ok else "image is being used by a stopped container"
+
+    def gone(self, image_id):
+        left = self._names[image_id]
+        return not left, f"still on the host as {sorted(left)}"
 
 
-def _main_fixture(tmp_path, *, containers, ok=True, rows=ONE_ROW):
+def _main_fixture(tmp_path, *, containers, ok=True, rows=ONE_ROW, stale_tag=""):
     pins = tmp_path / "fleet-pins.md"
     pins.write_text(_pins(rows))
-    images = [_img(CAPTURE_REPO, d) for d in (CAP_CUR, CAP_OP, STALE)]
+    images = [_img(CAPTURE_REPO, d) for d in (CAP_CUR, CAP_OP)] + [_img(CAPTURE_REPO, STALE, tag=stale_tag)]
     return pins, FakeDocker(images, containers, ok=ok)
 
 
@@ -488,8 +531,6 @@ def test_dry_run_is_the_default_and_removes_nothing(tmp_path, monkeypatch, capsy
 
 
 def test_apply_removes_each_planned_image_by_its_full_64_hex_digest_ref(tmp_path, monkeypatch):
-    """The ref the call site actually passes — a repo-plus-full-digest, never a tag, never a short
-    id, never a bare repo (which would take every tag in it)."""
     pins, fake = _main_fixture(tmp_path, containers=[_container("zcrypto-capture", CAPTURE_REPO, CAP_CUR)])
     monkeypatch.setattr(pm, "Docker", lambda host: fake)
 
@@ -517,6 +558,61 @@ def test_apply_exits_non_zero_when_a_removal_fails(tmp_path, monkeypatch):
     assert pm.main(["zcrypto", "--apply", "--pins", str(pins)]) == 1
 
 
+@pytest.mark.parametrize(
+    ("ref", "what"),
+    [
+        (f"{CAPTURE_REPO}:latest", "its whole repo is protected"),
+        ("sha256:" + "7e" * 32, "that image is protected"),
+        ("7e" * 6, "that image is protected"),
+    ],
+    ids=["by tag", "by image id", "by bare short id"],
+)
+def test_the_warning_over_an_unpinned_container_says_what_is_protected(tmp_path, monkeypatch, capsys, ref, what):
+    pins, fake = _main_fixture(tmp_path, containers=[pm.ContainerImage(container="c", ref=ref, image_id="7e" * 6)])
+    monkeypatch.setattr(pm, "Docker", lambda host: fake)
+
+    assert pm.main(["zcrypto", "--pins", str(pins)]) == 0
+    assert what in capsys.readouterr().out
+
+
+def test_apply_takes_every_name_of_an_image_so_the_image_itself_goes(tmp_path, monkeypatch, capsys):
+    pins, fake = _main_fixture(tmp_path, containers=[_container("zcrypto-capture", CAPTURE_REPO, CAP_CUR)], stale_tag="1dac-compat")
+    monkeypatch.setattr(pm, "Docker", lambda host: fake)
+
+    code = pm.main(["zcrypto", "--apply", "--pins", str(pins)])
+
+    assert sorted(fake.removed) == sorted([f"{CAPTURE_REPO}@{_full(STALE)}", f"{CAPTURE_REPO}:1dac-compat"])
+    assert fake.gone(STALE)[0]
+    assert code == 0
+    assert f"removed  {CAPTURE_REPO}@{_full(STALE)}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("rm_ok", [True, False], ids=["docker accepted each removal", "docker refused each removal"])
+@pytest.mark.parametrize("gone", [True, False], ids=["the image is gone", "the image is still there"])
+def test_the_verdict_is_whether_the_image_is_gone_not_what_the_removal_answered(tmp_path, monkeypatch, capsys, rm_ok, gone):
+    """A removal docker accepts can leave the image, and one it refuses can name an image an earlier
+    name already took with it."""
+    pins, fake = _main_fixture(tmp_path, containers=[_container("zcrypto-capture", CAPTURE_REPO, CAP_CUR)], ok=rm_ok)
+    fake.gone = lambda image_id: (gone, "still on the host as [other:name]")
+    monkeypatch.setattr(pm, "Docker", lambda host: fake)
+
+    code = pm.main(["zcrypto", "--apply", "--pins", str(pins)])
+
+    out = capsys.readouterr().out
+    assert code == (0 if gone else 1)
+    assert ("  removed " in out, "  FAILED " in out) == (gone, not gone)
+    assert ("still on the host as [other:name]" in out) == (not gone)
+    assert ("image is being used by a stopped container" in out) == (not gone and not rm_ok)
+
+
+def test_dry_run_names_every_name_it_would_take(tmp_path, monkeypatch, capsys):
+    pins, fake = _main_fixture(tmp_path, containers=[], stale_tag="1dac-compat")
+    monkeypatch.setattr(pm, "Docker", lambda host: fake)
+
+    assert pm.main(["zcrypto", "--pins", str(pins)]) == 0
+    assert f"{CAPTURE_REPO}:1dac-compat" in capsys.readouterr().out
+
+
 def test_keep_reaches_the_planner_from_the_command_line(tmp_path, monkeypatch):
     pins, fake = _main_fixture(tmp_path, containers=[_container("zcrypto-capture", CAPTURE_REPO, CAP_CUR)])
     monkeypatch.setattr(pm, "Docker", lambda host: fake)
@@ -533,21 +629,66 @@ def test_keep_reaches_the_planner_from_the_command_line(tmp_path, monkeypatch):
 
 
 def test_the_container_listing_includes_stopped_containers():
-    """A stopped container still holds its image against removal, so omitting it turns a correct
-    docker refusal into a spurious FAILED line and a non-zero exit on a healthy prune."""
     calls = []
     docker = pm.Docker("zcrypto")
 
     def fake_docker(*argv, check=True):
         calls.append(argv)
-        return 0, "zcrypto-capture\n" if argv[0] == "ps" else f"{CAPTURE_REPO}@{_full(CAP_CUR)}\n", ""
+        return 0, "zcrypto-capture\n" if argv[0] == "ps" else f"{CAPTURE_REPO}@{_full(CAP_CUR)}\t{_full(STALE)}\n", ""
 
     docker._docker = fake_docker
     out = docker.containers()
 
     assert calls[0] == ("ps", "-a", "--format", "{{.Names}}")
-    assert [c.container for c in out] == ["zcrypto-capture"]
-    assert calls[1] == ("inspect", "--format", "{{.Config.Image}}", "zcrypto-capture")
+    assert [(c.container, c.short, c.image_id) for c in out] == [("zcrypto-capture", CAP_CUR, STALE)]
+    assert calls[1] == ("inspect", "--format", "{{.Config.Image}}\t{{.Image}}", "zcrypto-capture")
+
+
+@pytest.mark.parametrize(
+    "answer", ["repo:tag\tsha256:0c0c\n", "repo:tag\tsha256:0c0c\nrepo:tag\n"], ids=["a line short", "no image id"]
+)
+def test_a_container_listing_that_does_not_pair_up_is_refused(answer):
+    docker = pm.Docker("zcrypto")
+    docker._docker = lambda *argv, check=True: (0, "one\ntwo\n" if argv[0] == "ps" else answer, "")
+
+    with pytest.raises(pm.PruneError):
+        docker.containers()
+
+
+def test_the_image_listing_asks_for_every_image_with_its_tag_digest_and_id():
+    calls = []
+    docker = pm.Docker("zcrypto")
+    docker._docker = lambda *argv, check=True: (calls.append(argv), (0, f"{CAPTURE_REPO}\tv1\t{_full(CAP_CUR)}\tf00d\t1GB\n", ""))[
+        1
+    ]
+
+    (image,) = docker.images()
+
+    assert calls == [("image", "ls", "-a", "--digests", "--format", "{{.Repository}}\t{{.Tag}}\t{{.Digest}}\t{{.ID}}\t{{.Size}}")]
+    assert image.names == (f"{CAPTURE_REPO}@{_full(CAP_CUR)}", f"{CAPTURE_REPO}:v1")
+
+
+@pytest.mark.parametrize(
+    ("answer", "gone"),
+    [
+        ((1, "\n", "Error response from daemon: No such image: 138187e13e42:latest\n"), True),
+        ((0, "[repo:1dac-compat] []\n", ""), False),
+        ((0, "[] []\n", ""), False),
+        ((255, "", "ssh: connect to host nas port 22: Connection timed out\n"), False),
+        ((1, "", "Cannot connect to the Docker daemon at unix:///var/run/docker.sock.\n"), False),
+    ],
+    ids=["no such image", "a tag is left", "resident with no name", "ssh failed", "docker is down"],
+)
+def test_an_image_is_gone_only_when_docker_says_it_has_no_such_image(answer, gone):
+    calls = []
+    docker = pm.Docker("zcrypto")
+    docker._docker = lambda *argv, check=True: (calls.append((argv, check)), answer)[1]
+
+    verdict, said = docker.gone("138187e13e42")
+
+    assert verdict is gone
+    assert said
+    assert calls == [(("image", "inspect", "--format", "{{.RepoTags}} {{.RepoDigests}}", "138187e13e42"), False)]
 
 
 def test_the_nas_docker_invocation_is_the_absolute_path_under_sudo():
@@ -573,7 +714,7 @@ def test_split_ref_separates_repo_from_digest(ref, expected):
 
 
 def test_parse_image_ls_reads_the_tab_separated_form_and_treats_none_as_no_digest():
-    out = f"{CAPTURE_REPO}\t{_full(CAP_CUR)}\tf00dcafe0001\t3.25GB\n<none>\t<none>\tf00dcafe0002\t1.1GB\n"
+    out = f"{CAPTURE_REPO}\t<none>\t{_full(CAP_CUR)}\tf00dcafe0001\t3.25GB\n<none>\t<none>\t<none>\tf00dcafe0002\t1.1GB\n"
 
     images = pm.parse_image_ls(out)
 
@@ -581,6 +722,7 @@ def test_parse_image_ls_reads_the_tab_separated_form_and_treats_none_as_no_diges
     assert images[0].short == CAP_CUR
     assert images[1].digest == ""
     assert images[0].ref == f"{CAPTURE_REPO}@{_full(CAP_CUR)}"
+    assert images[0].names == (images[0].ref,)
 
 
 def test_parse_df_reads_the_available_column_in_bytes():
