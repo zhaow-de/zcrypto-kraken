@@ -15,12 +15,12 @@ Reading rules:
 
 | service | host | digest (sha256, first 12) | since (UTC) | rollback operand (resident on the host at the re-pin) |
 | --- | --- | --- | --- | --- |
-| capture | zcrypto | `6574bb928f70` — revision `52c1792d` | 2026-12-12 09:45:49 | `d34de5d5804b` |
-| capture | zcrypto-red | `6574bb928f70` — revision `52c1792d` | 2026-12-11 22:41:49 | `d34de5d5804b` |
-| engine | zcrypto | `dd2215f95aca` — revision `a99c30ac` | 2026-12-25 22:08:48 | `4d25508600c5` |
-| cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2026-12-25 22:08:47 | first pin |
-| alloy | zcrypto | `9acc2529bc1e` — v1.22.0 | 2026-12-10 22:15:30 | `89a5a3201683` — v1.21.2 |
-| alloy | zcrypto-red | `9acc2529bc1e` — v1.22.0 | 2026-12-10 17:07:14 | `89a5a3201683` — v1.21.2 |
+| capture | zcrypto | `6574bb928f70` — revision `52c1792d` | 2027-01-01 01:26:34 | `d34de5d5804b` |
+| capture | zcrypto-red | `6574bb928f70` — revision `52c1792d` | 2026-12-31 23:06:58 | `d34de5d5804b` |
+| engine | zcrypto | `35b61f8979c1` — revision `1db3d6c9` | 2027-01-01 01:26:40 | `dd2215f95aca` |
+| cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2027-01-01 01:26:34 | first pin |
+| alloy | zcrypto | `9acc2529bc1e` — v1.22.0 | 2027-01-01 01:26:20 | `89a5a3201683` — v1.21.2 |
+| alloy | zcrypto-red | `9acc2529bc1e` — v1.22.0 | 2026-12-31 23:06:55 | `89a5a3201683` — v1.21.2 |
 | alloy | zcrypto-ops | `9acc2529bc1e` — v1.22.0 | 2026-12-17 17:32:08 | `89a5a3201683` — v1.21.2 |
 | alloy | nas | `9acc2529bc1e` — v1.22.0, upstream `grafana/alloy`, no `-compat` variant | 2026-12-01 22:54:07 | `89a5a3201683` — v1.21.2 |
 | valkey + sentinel | zcrypto-valkey1 | `418652cfb58e` — Valkey 9.1.2, upstream `valkey/valkey` | 2026-09-26 21:20:54 | first pin |
@@ -44,7 +44,7 @@ Every host's Alloy runs the fleet's version outside a wave.
 | alloy | zaccess | `1.22.0-1` | 2026-11-26 | dpkg hold; pinned at 1001 |
 | alloy | zcrypto-mon | `1.22.0-1` | 2026-11-26 | dpkg hold; pinned at 1001 |
 | alloy | zcrypto-hc | `1.22.0-1` | 2026-11-26 | dpkg hold; pinned at 1001 |
-| hc (the healthchecks clone, `ghcr.io/zhaow-de/healthchecks`, by tag) | zcrypto-hc | `v7.0.1` | 2026-12-17 14:29:02 | rollback `v6.3.1`, resident on the node; `v7.0.1` applied no migration, so it takes no restore: `infra/runbooks/hc.md` `hc-patch-pass` step 6 |
+| hc (the healthchecks clone, `ghcr.io/zhaow-de/healthchecks`, by tag) | zcrypto-hc | `v7.0.1` | 2027-01-01 00:22:30 | rollback `v6.3.1`, resident on the node; `v7.0.1` applied no migration, so it takes no restore: `infra/runbooks/hc.md` `hc-patch-pass` step 6 |
 
 ## Standing constraints
 
@@ -59,8 +59,8 @@ A constraint lives where it is enforced or executed: the NAS `-compat` rule, the
 
 The current pins and their operands; older digests are in this file's git log.
 
-- `dd2215f95aca` = `sha256:dd2215f95aca3b5aed5f61330cf6cb86d929bf1fbfe24a48f9381ba8bd838552` — revision `a99c30ac`, AVX; the engine
-- `4d25508600c5` = `sha256:4d25508600c50714edf96ec77e9bc9e58410c0ecd70576fba641f3e4cddeec2b` — revision `b216cf48`, AVX; the engine's operand
+- `35b61f8979c1` = `sha256:35b61f8979c12f8a07ea8a0c4eaa912920664c2242edb30b43a1d060410cfb5f` — revision `1db3d6c9`, AVX; the engine
+- `dd2215f95aca` = `sha256:dd2215f95aca3b5aed5f61330cf6cb86d929bf1fbfe24a48f9381ba8bd838552` — revision `a99c30ac`, AVX; the engine's operand
 - `6574bb928f70` = `sha256:6574bb928f709e8270d0c63611f934e0becf061bda4eaa88365a9aed0b86cceb` — revision `52c1792d`, AVX; capture on both hosts
 - `d34de5d5804b` = `sha256:d34de5d5804bfb24a981a05f2ebd24559866d4b54ce08f3f432658cbc7d4775e` — revision `14eaa7ef`, AVX; ops; the capture pair's operand
 - `6c760995ea6c` = `sha256:6c760995ea6cc062f20b405cdab877ea9101a9341595d19b6339fa6d04acb389` — revision `355c01b0`, AVX; the ops' operand
