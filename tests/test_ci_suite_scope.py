@@ -136,7 +136,9 @@ def test_no_part_passes_with_its_cases_unrun_or_red():
     assert set(part["strategy"]) == {"fail-fast", "matrix"}, part["strategy"]
     assert set(part["strategy"]["matrix"]) == {"include"}, part["strategy"]["matrix"]
     for step in part["steps"]:
-        assert set(step) <= {"id", "name", "run", "uses", "with"}, step
+        # The package cache's fallback alone is conditional: unrun, `uv sync` downloads what it would have restored.
+        conditional = {"if"} if str(step.get("uses")).startswith("actions/cache/restore@") else set()
+        assert set(step) <= {"id", "name", "run", "uses", "with"} | conditional, step
 
 
 def test_the_required_check_passes_only_when_every_part_succeeded():

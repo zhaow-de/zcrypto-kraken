@@ -62,11 +62,20 @@ jobs:
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: astral-sh/setup-uv@v10.4.2
+      - id: uv
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.15"
           cache-dependency-glob: uv.lock
           save-cache: ${{ steps.lock.outputs.changed == 'true' }}
+      # A lockfile with no cache of its own starts from the last one saved: a wheel its index has since deleted, as
+      # nautilus-trader's does its development builds, installs from there alone.
+      - if: steps.uv.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.UV_CACHE_DIR }}
+          key: ${{ steps.uv.outputs.cache-key }}
+          restore-keys: setup-uv-
       # The branch under the name the tooling reads: a pull_request checkout is detached at the
       # merge ref with only `origin/develop`, and `count-list.sh` refuses a checkout with no local
       # `develop`, which left nine of `tests/test_count_list.py`'s cases skipping here.

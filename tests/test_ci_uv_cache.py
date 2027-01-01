@@ -62,6 +62,24 @@ def test_the_warmer_and_the_suite_compute_the_same_cache_key():
     assert suite["with"]["cache-dependency-glob"] == "uv.lock"
 
 
+def test_a_lockfile_with_no_cache_of_its_own_starts_from_the_last_one_in_both_workflows():
+    for path in (SUITE, WARMER):
+        steps = _uv_job(_load(path))["steps"]
+        setup = steps.index(_setup_uv({"steps": steps}))
+        assert steps[setup]["id"] == "uv", path
+        fallback = steps[setup + 1]
+        assert set(fallback) == {"if", "uses", "with"}, path
+        assert fallback["uses"].startswith("actions/cache/restore@"), path
+        assert fallback["if"] == "steps.uv.outputs.cache-hit != 'true'", path
+        # The cache's version is a hash of its path, so a path other than setup-uv's own matches nothing it saved.
+        assert fallback["with"] == {
+            "path": "${{ env.UV_CACHE_DIR }}",
+            "key": "${{ steps.uv.outputs.cache-key }}",
+            "restore-keys": "setup-uv-",
+        }, path
+        assert [step.get("run") for step in steps[setup + 2 :]].count("uv sync") == 1, path
+
+
 def _lock_step_output(tmp_path: Path, *, lockfile_changed: bool, has_base: bool = True) -> str:
     (lock,) = [s for s in _uv_job(_load(SUITE))["steps"] if s.get("id") == "lock"]
     repo = tmp_path / "repo"

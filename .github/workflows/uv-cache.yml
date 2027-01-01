@@ -20,8 +20,17 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
+      - id: uv
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.15"
           cache-dependency-glob: uv.lock
+      # A lockfile with no cache of its own starts from the last one saved: a wheel its index has since deleted, as
+      # nautilus-trader's does its development builds, installs from there alone.
+      - if: steps.uv.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.UV_CACHE_DIR }}
+          key: ${{ steps.uv.outputs.cache-key }}
+          restore-keys: setup-uv-
       - run: uv sync
