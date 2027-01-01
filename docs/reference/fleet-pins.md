@@ -21,7 +21,7 @@ Reading rules:
 | cache-proxy | zcrypto | `76928c0d6b39` — HAProxy 3.4.5, upstream `haproxy` | 2027-01-01 01:26:34 | first pin |
 | alloy | zcrypto | `9acc2529bc1e` — v1.22.0 | 2027-01-01 01:26:20 | `89a5a3201683` — v1.21.2 |
 | alloy | zcrypto-red | `9acc2529bc1e` — v1.22.0 | 2026-12-31 23:06:55 | `89a5a3201683` — v1.21.2 |
-| alloy | zcrypto-ops | `9acc2529bc1e` — v1.22.0 | 2027-01-01 14:35:57 | `89a5a3201683` — v1.21.2 |
+| alloy | zcrypto-ops | `b209f37fad44` — v1.23.0 | 2027-01-01 16:18:28 | `9acc2529bc1e` — v1.22.0 |
 | alloy | nas | `9acc2529bc1e` — v1.22.0, upstream `grafana/alloy`, no `-compat` variant | 2026-12-01 22:54:07 | `89a5a3201683` — v1.21.2 |
 | valkey + sentinel | zcrypto-valkey1 | `418652cfb58e` — Valkey 9.1.2, upstream `valkey/valkey` | 2026-09-26 21:20:54 | first pin |
 | alloy | zcrypto-valkey1 | `9acc2529bc1e` — v1.22.0 | 2026-11-26 18:46:45 | `89a5a3201683` — v1.21.2 |
@@ -73,3 +73,4 @@ The current pins and their operands; older digests are in this file's git log.
 - `76928c0d6b39` = `sha256:76928c0d6b39bdd5f1c15d519cf48c47a6aa18c1dc552f7af1c146d2aa003c14` — HAProxy 3.4.5; the engine host's cache proxy
 - `89a5a3201683` = `sha256:89a5a320168387336b9ac3c850609c3ba7757eadd4ae5f1d819deb35e9854b18` — Alloy v1.21.2; the container Alloy rows' operand
 - `9acc2529bc1e` = `sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189` — Alloy v1.22.0; Alloy's containers
+- `b209f37fad44` = `sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74` — Alloy v1.23.0; Alloy's containers
