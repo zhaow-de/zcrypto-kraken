@@ -228,8 +228,6 @@ def test_a_container_digest_absent_from_the_pins_file_is_kept_and_flagged():
 
 
 def test_a_container_pinned_by_tag_rather_than_digest_protects_its_whole_repo():
-    """Its digest cannot be matched against the file at all, so nothing in that repo is safe to
-    judge — protect it rather than guess."""
     rows = pm.parse_pins_table(_pins(ONE_ROW))
     images = [_img(CAPTURE_REPO, d) for d in (CAP_CUR, CAP_OP, STALE)]
     containers = [pm.ContainerImage(container="zcrypto-capture", ref=f"{CAPTURE_REPO}:latest", image_id=CAP_CUR)]
@@ -631,8 +629,6 @@ def test_keep_reaches_the_planner_from_the_command_line(tmp_path, monkeypatch):
 
 
 def test_the_container_listing_includes_stopped_containers():
-    """A stopped container still holds its image against removal, so omitting it turns a correct
-    docker refusal into a spurious FAILED line and a non-zero exit on a healthy prune."""
     calls = []
     docker = pm.Docker("zcrypto")
 

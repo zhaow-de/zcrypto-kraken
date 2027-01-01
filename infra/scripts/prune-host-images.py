@@ -286,8 +286,7 @@ def plan(
     # image the pins file names. Anything else on the host -- vendor containers on the NAS, a
     # locally built image -- is therefore untouchable by construction.
     managed = {img.repo for img in images if img.short and img.short in keep and img.repo != "<none>"}
-    # A container not pinned by digest cannot be matched against the file at all, so nothing in its
-    # repo can be judged safe: protect the whole repo rather than guess.
+    # A container not pinned by digest names none to look up in the file: protect its whole repo rather than guess.
     managed -= {c.repo for c in unresolved}
 
     keep_all = set(keep) | {c.short for c in containers if c.short} | set(extra_keep)
