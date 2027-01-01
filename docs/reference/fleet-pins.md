@@ -26,7 +26,7 @@ Reading rules:
 | valkey + sentinel | zcrypto-valkey1 | `418652cfb58e` — Valkey 9.1.2, upstream `valkey/valkey` | 2026-09-26 21:20:54 | first pin |
 | alloy | zcrypto-valkey1 | `b209f37fad44` — v1.23.0 | 2027-01-01 16:47:09 | `9acc2529bc1e` — v1.22.0 |
 | valkey + sentinel | zcrypto-valkey2 | `418652cfb58e` — Valkey 9.1.2, upstream `valkey/valkey` | 2026-09-26 21:24:03 | first pin |
-| alloy | zcrypto-valkey2 | `9acc2529bc1e` — v1.22.0 | 2026-11-26 19:48:16 | `89a5a3201683` — v1.21.2 |
+| alloy | zcrypto-valkey2 | `b209f37fad44` — v1.23.0 | 2027-01-01 16:54:07 | `9acc2529bc1e` — v1.22.0 |
 | valkey + sentinel | zcrypto-valkey3 | `418652cfb58e` — Valkey 9.1.2, upstream `valkey/valkey` | 2026-09-26 21:28:18 | first pin |
 | alloy | zcrypto-valkey3 | `9acc2529bc1e` — v1.22.0 | 2026-11-26 19:53:49 | `89a5a3201683` — v1.21.2 |
 | ops (timers + liquidations) | zcrypto-ops | `d34de5d5804b` — revision `14eaa7ef` | 2027-01-01 14:35:57 | `6c760995ea6c` |
