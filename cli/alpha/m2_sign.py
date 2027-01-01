@@ -29,7 +29,7 @@ def decisions(panel: perp_list.Panel) -> np.ndarray:
     if not months:
         raise perp_list.Refusal(f"the panel holds no month start with {perp_list.WINDOW_HOURS} hours behind it, so no decision")
     rows = np.arange(0, len(panel.usd) - 1, 24, dtype=np.int64)
-    days = np.datetime64(panel.hour0 // 24, "D") + rows // 24
+    days = np.datetime64(panel.hour0 // 24, "D") + (rows // 24).astype("timedelta64[D]")
     day_of_month = (days - days.astype("datetime64[M]")).astype(np.int64) + 1
     return rows[(rows >= months[0]) & np.isin(day_of_month, DAYS_OF_MONTH)]
 
@@ -116,7 +116,7 @@ def lines(panel: perp_list.Panel, result: perp_book.Result) -> tuple[perp_lines.
     from the first month start's on."""
     net = perp_book.daily(perp_book.net(result, fee=FEE), panel.hour0)
     stressed = perp_book.daily(perp_book.net(result, fee=FEE, stress=STRESS), panel.hour0)
-    days = np.datetime64(panel.hour0 // 24, "D") + np.arange(len(net))
+    days = np.datetime64(panel.hour0 // 24, "D") + np.arange(len(net)).astype("timedelta64[D]")
     market = perp_lines.market_days(perp_book.fills(panel)[:, column(panel)], panel.hour0)
     cut = _first_day(panel)
     net, stressed, days, market = net[cut:], stressed[cut:], days[cut:], market[cut:]
@@ -130,7 +130,7 @@ def parts(panel: perp_list.Panel, result: perp_book.Result) -> dict[str, dict[st
     cut = _first_day(panel)
     hourly = {"price": result.price, "fee": FEE * result.traded, "crossing": result.crossing, "funding": result.funding}
     daily = {name: perp_book.daily(x, panel.hour0)[cut:].sum(axis=1) for name, x in hourly.items()}
-    days = np.datetime64(panel.hour0 // 24 + cut, "D") + np.arange(len(daily["price"]))
+    days = np.datetime64(panel.hour0 // 24 + cut, "D") + np.arange(len(daily["price"])).astype("timedelta64[D]")
     years = days.astype("datetime64[Y]")
     spans = {"window": np.ones(len(days), dtype=bool), **{year: years == np.datetime64(year) for year in YEARS}}
     return {span: {name: float(x[rows].sum()) for name, x in daily.items()} for span, rows in spans.items()}

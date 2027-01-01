@@ -253,7 +253,7 @@ def test_the_lines_are_the_recipes():
     result = made.result
     net = perp_book.daily(perp_book.net(result, fee=5e-4), panel.hour0)
     stressed = perp_book.daily(perp_book.net(result, fee=5e-4, stress=1.5), panel.hour0)
-    days = np.datetime64(panel.hour0 // 24, "D") + np.arange(len(net))
+    days = np.datetime64(panel.hour0 // 24, "D") + np.arange(len(net)).astype("timedelta64[D]")
     market = perp_lines.market_days(perp_book.fills(panel)[:, panel.contracts.index("PF_XBTUSD")], panel.hour0)
     cut = 768 // 24
     net, stressed, days, market = net[cut:], stressed[cut:], days[cut:], market[cut:]

@@ -371,7 +371,7 @@ def test_the_lines_are_the_recipes():
     result = made.result
     net = perp_book.daily(perp_book.net(result, fee=5e-4), panel.hour0)
     stressed = perp_book.daily(perp_book.net(result, fee=5e-4, stress=1.5), panel.hour0)
-    days = np.datetime64(panel.hour0 // 24, "D") + np.arange(len(net))
+    days = np.datetime64(panel.hour0 // 24, "D") + np.arange(len(net)).astype("timedelta64[D]")
     market = perp_lines.market_days(perp_book.fills(panel)[:, panel.contracts.index("PF_XBTUSD")], panel.hour0)
     first = 768 // 24
     net, stressed, days, market = net[first:], stressed[first:], days[first:], market[first:]
@@ -423,7 +423,7 @@ def test_the_parts_and_the_traded_of_a_typed_result():
     panel = flat_panel(days=914, names=(*names(2), "PF_XBTUSD"), hour0=REAL_HOUR0)
     panel.cost10[3000, 1] = np.nan
     assert perp_list.month_rows(panel)[0] == 768
-    days = np.datetime64(REAL_HOUR0 // 24, "D") + np.array([800, 3000, 12000, 20000]) // 24
+    days = np.datetime64(REAL_HOUR0 // 24, "D") + (np.array([800, 3000, 12000, 20000]) // 24).astype("timedelta64[D]")
     assert days.astype("datetime64[Y]").astype(str).tolist() == ["2023", "2024", "2025", "2026"]
 
     price, funding, traded, crossing = (np.zeros((21_936, 3)) for _ in range(4))
@@ -537,7 +537,7 @@ def test_the_parts_sum_to_the_net_and_fall_in_their_years():
 
 
 def test_the_yardsticks_column_against_line_4():
-    days = np.datetime64("2024-01-01", "D") + np.arange(366)
+    days = np.datetime64("2024-01-01", "D") + np.arange(366).astype("timedelta64[D]")
     market = np.where(np.arange(366) % 2 == 0, 0.01, -0.01)
     net = np.tile([0.0002, -0.0001, 0.0003], (366, 1))
     net[5, 2] = 0.0103

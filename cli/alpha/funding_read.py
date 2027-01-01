@@ -219,7 +219,7 @@ def paid(run: Book) -> np.ndarray:
 
 def _months(panel: Panel, hours: int) -> np.ndarray:
     """Per row of the first `hours`, the calendar month it starts in, in months since 1970-01."""
-    return (np.datetime64(panel.hour0, "h") + np.arange(hours)).astype("datetime64[M]").astype(np.int64)
+    return (np.datetime64(panel.hour0, "h") + np.arange(hours).astype("timedelta64[h]")).astype("datetime64[M]").astype(np.int64)
 
 
 def book_counts(panel: Panel, run: Book) -> dict:

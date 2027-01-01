@@ -205,7 +205,7 @@ def tables(panel: perp_list.Panel, result: perp_book.Result) -> Tables:
     """The arrays the lines are read from, of the book `result` over `panel`, each from the first month start's day on."""
     net = perp_book.daily(perp_book.net(result, fee=FEE), panel.hour0)
     stressed = perp_book.daily(perp_book.net(result, fee=FEE, stress=STRESS), panel.hour0)
-    days = np.datetime64(panel.hour0 // 24, "D") + np.arange(len(net))
+    days = np.datetime64(panel.hour0 // 24, "D") + np.arange(len(net)).astype("timedelta64[D]")
     market = perp_lines.market_days(perp_book.fills(panel)[:, column(panel)], panel.hour0)
     first = first_row(panel) // 24
     return Tables(net[first:], stressed[first:], days[first:], market[first:])
@@ -227,7 +227,7 @@ def parts(panel: perp_list.Panel, result: perp_book.Result) -> dict[str, dict[st
     cut = first_row(panel) // 24
     hourly = {"price": result.price, "fee": FEE * result.traded, "crossing": result.crossing, "funding": result.funding}
     daily = {name: perp_book.daily(x, panel.hour0)[cut:] for name, x in hourly.items()}
-    days = np.datetime64(panel.hour0 // 24 + cut, "D") + np.arange(len(daily["price"]))
+    days = np.datetime64(panel.hour0 // 24 + cut, "D") + np.arange(len(daily["price"])).astype("timedelta64[D]")
     years = days.astype("datetime64[Y]")
     spans = {"window": np.ones(len(days), dtype=bool), **{year: years == np.datetime64(year) for year in YEARS}}
     btc = np.arange(len(panel.contracts)) == column(panel)

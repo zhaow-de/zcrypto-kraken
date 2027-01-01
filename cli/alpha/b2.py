@@ -597,7 +597,7 @@ def event_contrast_blocks(
         for key, (event, other, x) in kept.items():
             running[1:, column[key] : column[key] + 4] = np.column_stack((event, other, x * event, x * other))
         np.cumsum(running, axis=0, out=running)
-        bounds = np.append(blocks.firsts, len(blocks.starts))
+        bounds = np.append(blocks.firsts, [len(blocks.starts)])
         for r in range(n_resamples):
             starts = blocks.starts[bounds[r] : bounds[r + 1]]
             ends = starts + blocks.lengths[bounds[r] : bounds[r + 1]]
