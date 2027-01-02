@@ -1,9 +1,9 @@
 Date (UTC),Integration Name,Label,Outgoing Asset,Outgoing Amount,Incoming Asset,Incoming Amount,Fee Asset (optional),Fee Amount (optional),Comment (optional),Trx. ID (optional)
 03.03.2031 09:00:00,Kraken manual import,Non-Taxable In,,,EUR,1250.0,,,kraken deposit,LFX001-SYNTH-LEDGER
 03.03.2031 09:10:00,Kraken manual import,Deposit,,,ATOM,8.5,,,kraken deposit,LFX002-SYNTH-LEDGER
-03.03.2031 10:00:00,Kraken manual import,Trade,EUR,120.0,ALGO,320.0,EUR,0.48,kraken trade/tradespot ALGO/EUR,TFX001-SYNTH-TRADES
+03.03.2031 10:00:00,Kraken manual import,Trade,EUR,120.0,ALGO,320.00004,EUR,0.48,kraken trade/tradespot ALGO/EUR plus fill TFX003-SYNTH-TRADES,TFX001-SYNTH-TRADES
 03.03.2031 11:00:00,Kraken manual import,Trade,ALGO,160.0,EUR,60.0,EUR,0.24,kraken trade/tradespot ALGO/EUR,TFX002-SYNTH-TRADES
-03.03.2031 11:30:00,Kraken manual import,Trade,EUR,0,XTZ,0.00004,,,kraken trade/tradespot XTZ/EUR one leg booked,TFX003-SYNTH-TRADES
+03.03.2031 11:30:00,Kraken manual import,Staking,,,XTZ,0.00004,,,kraken earn/reward,LFX032-SYNTH-LEDGER
 03.03.2031 12:00:00,Kraken manual import,Trade,EUR,0.075,EURC,0.075,,,kraken collateralconversion ATOM/EUR position TFX004-SYNTH-TRADES,TFX004-SYNTH-TRADES
 03.03.2031 12:00:00,Kraken manual import,Margin Fee,EURC,0.075,,,,,kraken margin ATOM/EUR position TFX004-SYNTH-TRADES,LFX008-SYNTH-LEDGER
 03.03.2031 12:05:00,Kraken manual import,Margin Fee,EUR,0.065,,,,,kraken margin ALGO/EUR position TFX005-SYNTH-TRADES,LFX011-SYNTH-LEDGER

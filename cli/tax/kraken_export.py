@@ -25,7 +25,7 @@ LEDGER_COLUMNS = (
     "amountusd",
     "feecurrency",
 )
-TRADES_COLUMNS = ("txid", "pair", "misc", "ledgers", "posttxid")
+TRADES_COLUMNS = ("txid", "ordertxid", "pair", "misc", "ledgers", "posttxid")
 LEDGER_TIME = "%Y-%m-%d %H:%M:%S"
 
 
@@ -51,6 +51,7 @@ class LedgerRow:
 @dataclass(frozen=True)
 class TradeRow:
     txid: str
+    ordertxid: str
     pair: str
     misc: tuple[str, ...]
     ledgers: tuple[str, ...]
@@ -113,5 +114,5 @@ def read_trades(path: Path, data: bytes | None = None) -> dict[str, TradeRow]:
     for raw in _rows(path, TRADES_COLUMNS, data):
         misc = tuple(word for word in raw["misc"].split(",") if word)
         ledgers = tuple(txid for txid in raw["ledgers"].split(",") if txid)
-        trades[raw["txid"]] = TradeRow(raw["txid"], raw["pair"], misc, ledgers, raw["posttxid"])
+        trades[raw["txid"]] = TradeRow(raw["txid"], raw["ordertxid"], raw["pair"], misc, ledgers, raw["posttxid"])
     return trades

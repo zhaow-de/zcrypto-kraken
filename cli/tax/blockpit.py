@@ -7,7 +7,7 @@ import hashlib
 import io
 import json
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from importlib.metadata import version
@@ -95,6 +95,7 @@ class Mapped:
     rows: list[OutRow] = field(default_factory=list)
     refusals: list[Refusal] = field(default_factory=list)
     positions: dict[str, list[str]] = field(default_factory=dict)
+    single_legs: list[LedgerRow] = field(default_factory=list)
     no_movement: int = 0
 
     def refuse(self, rows: list[LedgerRow], kind: str, reason: str) -> None:
@@ -227,25 +228,41 @@ def _trade(refid: str, rows: list[LedgerRow], trades: dict[str, TradeRow], mappe
     trade = _trade_of(refid, rows, "trade/tradespot", trades, mapped)
     if trade is None:
         return
-    order = mapped.at(rows)
     if len(rows) == 1:
         (leg,) = rows
-        base, _, quote = trade.pair.partition("/")
-        if leg.asset not in (base, quote):
+        absent = [txid for txid in trade.ledgers if txid not in mapped.index]
+        if leg.asset not in trade.pair.split("/"):
             mapped.refuse(rows, "trade/tradespot", f"{leg.asset} is neither side of {trade.pair}")
-            return
-        other = quote if leg.asset == base else base
-        comment = f"kraken trade/tradespot {trade.pair} one leg booked"
-        if leg.dec("amount") > 0:
-            row = OutRow(leg.time, "Trade", other, "0", leg.asset, leg.amount, *_fee(leg), comment, refid, order)
+        elif absent:
+            reason = f"its trades row names {', '.join(absent)}, absent from the ledger export"
+            mapped.refuse(rows, "trade/tradespot", reason)
+        elif leg.dec("fee") != 0:
+            mapped.refuse(rows, "trade/tradespot", "one leg booked, and a fee on it")
+        elif not trade.ordertxid:
+            mapped.refuse(rows, "trade/tradespot", "one leg booked, and its trades row names no order")
         else:
-            row = OutRow(leg.time, "Trade", leg.asset, _unsigned(leg.amount), other, "0", *_fee(leg), comment, refid, order)
-        mapped.rows.append(row)
+            mapped.single_legs.append(leg)
         return
     legs = _legs(rows, "trade/tradespot", mapped)
     if legs is not None:
         comment = f"kraken trade/tradespot {trade.pair}"
-        mapped.rows.append(_pair_trade(legs, comment, refid, order))
+        mapped.rows.append(_pair_trade(legs, comment, refid, mapped.at(rows)))
+
+
+def _carry_single_legs(trades: dict[str, TradeRow], mapped: Mapped) -> None:
+    # Blockpit refuses a Trade with a 0 amount, so a fill whose other leg rounded to nothing in the ledger needs a row to join.
+    for leg in mapped.single_legs:
+        order, amount = trades[leg.refid].ordertxid, leg.dec("amount")
+        asset_side, amount_side = ("in_asset", "in_amount") if amount > 0 else ("out_asset", "out_amount")
+        for at, row in enumerate(mapped.rows):
+            trade = trades.get(row.trx_id)
+            if trade and trade.ordertxid == order and getattr(row, asset_side) == leg.asset:
+                total = _plain(Decimal(getattr(row, amount_side)) + abs(amount))
+                mapped.rows[at] = replace(row, **{amount_side: total}, comment=f"{row.comment} plus fill {leg.refid}")
+                break
+        else:
+            reason = f"one leg booked, no mapped fill of order {order} moves {leg.asset} the same way"
+            mapped.refuse([leg], "trade/tradespot", reason)
 
 
 def _settled(refid: str, rows: list[LedgerRow], trades: dict[str, TradeRow], mapped: Mapped) -> None:
@@ -363,6 +380,7 @@ def map_rows(ledger: list[LedgerRow], trades: dict[str, TradeRow]) -> Mapped:
             mapped.refuse(rows, rows[0].type, f"the rows under {refid} carry different times")
         else:
             mapper(refid, rows, trades, mapped)
+    _carry_single_legs(trades, mapped)
     return mapped
 
 
@@ -462,6 +480,15 @@ def check_order(opening: dict[str, Decimal], rows: list[OutRow]) -> list[Refusal
     return refusals
 
 
+def check_amounts(rows: list[OutRow]) -> list[Refusal]:
+    return [
+        Refusal((row.trx_id,), "amount", f"the {row.label} row moves {asset} by 0, which the import refuses as a missing amount")
+        for row in rows
+        for asset, amount in ((row.out_asset, row.out_amount), (row.in_asset, row.in_amount))
+        if asset and Decimal(amount) == 0
+    ]
+
+
 def check_unique(rows: list[OutRow]) -> list[Refusal]:
     counts = Counter(row.trx_id for row in rows)
     return [
@@ -535,6 +562,7 @@ def transform(ledgers: Path, trades: Path, out: Path, after: Path | None = None)
         *chain,
         *check_conservation(ledger, mapped.rows),
         *check_order(opening, mapped.rows),
+        *check_amounts(mapped.rows),
         *check_unique(mapped.rows),
         *check_continuity(opening, first_time, previous),
     ]
