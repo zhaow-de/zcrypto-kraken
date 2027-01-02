@@ -371,6 +371,14 @@ def test_an_amount_written_at_zero_is_refused(tmp_path):
     assert sorted(path.name for path in tmp_path.iterdir()) == ["window-1-ledgers.csv"]
 
 
+@pytest.mark.parametrize(("out_amount", "in_amount", "named"), [("0.0000", "16", "EUR"), ("6", "0", "ALGO")], ids=["out", "in"])
+def test_a_zero_on_either_side_of_a_row_is_refused(out_amount, in_amount, named):
+    row = blockpit.OutRow("2031-03-03 10:00:00", "Trade", "EUR", out_amount, "ALGO", in_amount, "", "", "", "T1", (0, 0))
+    assert [refusal.line() for refusal in blockpit.check_amounts([row])] == [
+        f"refused T1 [amount]: the Trade row moves {named} by 0, which the import refuses as a missing amount"
+    ]
+
+
 def test_the_mapped_keys_are_the_closed_world():
     assert set(blockpit.SINGLE) | set(blockpit.GROUPED) == {
         ("deposit", ""),
@@ -459,6 +467,12 @@ REFUSALS = [
         TRADES_1,
         [("TFX001-SYNTH-TRADES", "ordertxid", ""), ("TFX003-SYNTH-TRADES", "ordertxid", "")],
         "one leg booked, and its trades row names no order",
+    ),
+    (
+        "one_leg_whose_other_row_is_missing",
+        TRADES_1,
+        [("TFX003-SYNTH-TRADES", "ledgers", "LFX007-SYNTH-LEDGER,LFX999-SYNTH-LEDGER")],
+        "one leg booked, and its trades row names LFX999-SYNTH-LEDGER, absent from the ledger export",
     ),
     (
         "one_leg_with_a_fee",
@@ -665,7 +679,7 @@ def test_two_rows_with_one_trx_id_are_refused():
 
 
 def test_a_run_refuses_a_trades_row_without_its_ledger_rows(tmp_path):
-    trades = _edited(tmp_path, TRADES_1, [("TFX003-SYNTH-TRADES", "ledgers", "LFX999-SYNTH-LEDGER")])
+    trades = _edited(tmp_path, TRADES_1, [("TFX001-SYNTH-TRADES", "ledgers", "LFX999-SYNTH-LEDGER")])
     with pytest.raises(Refused) as caught:
         _run(tmp_path, trades=trades)
     assert [refusal.kind for refusal in caught.value.refusals] == ["trades"]
