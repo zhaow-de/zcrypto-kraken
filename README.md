@@ -549,11 +549,11 @@ zcrypto tax blockpit --ledgers <PATH> --trades <PATH> --out <PATH> [--after <PAT
 | Option | Description |
 | -- | -- |
 | `--ledgers <PATH>` | Kraken's ledger CSV export for the window, read by header name. |
-| `--trades <PATH>` | Kraken's trades CSV export for the same window: a one-leg trade's pair, the position a margin row belongs to, and the cross-check that both files describe the same activity. |
+| `--trades <PATH>` | Kraken's trades CSV export for the same window: the pair and the order of a fill the ledger booked one leg of, the position a margin row belongs to, and the cross-check that both files describe the same activity. |
 | `--out <PATH>` | The import file to write, in the template's columns; its provenance is written beside it as `<PATH>.provenance.json`. Neither file may exist beforehand. |
 | `--after <PATH>` | The window before's provenance file: this window's opening balances must equal its closing ones, and this ledger must start after it. Absent, every opening balance must be zero — the first window. |
 
-A row it cannot map, a balance that does not chain, a movement the output does not carry, or a window that does not follow the one before refuses the run: each refusal is printed, nothing is written, and the exit is `1`, as it is for an input it cannot read. Exit `0` prints the rows per label and the closing balances; a usage error, such as an option missing, exits `2`. The provenance carries the sha256 of both inputs and of the output, the per-label sums, the opening and closing balances, each margin position's ledger rows and the previous window's provenance hash. Read-only on its inputs, offline, and holding no key.
+A row it cannot map, a balance that does not chain, a movement the output does not carry, an amount that would be written as 0, or a window that does not follow the one before refuses the run: each refusal is printed, nothing is written, and the exit is `1`, as it is for an input it cannot read. Exit `0` prints the rows per label and the closing balances; a usage error, such as an option missing, exits `2`. The provenance carries the sha256 of both inputs and of the output, the per-label sums, the opening and closing balances, each margin position's ledger rows and the previous window's provenance hash. Read-only on its inputs, offline, and holding no key.
 
 ### `zcrypto vintage`<a name="zcrypto-vintage"></a>
 

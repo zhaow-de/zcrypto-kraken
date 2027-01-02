@@ -16,7 +16,7 @@ from typer.testing import CliRunner
 from cli.__main__ import app
 from cli.tax import blockpit
 from cli.tax.errors import Refused, TaxExportError
-from cli.tax.kraken_export import read_ledger, read_trades
+from cli.tax.kraken_export import LedgerRow, TradeRow, read_ledger, read_trades
 
 FIXTURES = Path(__file__).parent / "fixtures" / "tax_blockpit"
 LEDGER_1 = FIXTURES / "window-1-ledgers.csv"
@@ -79,7 +79,7 @@ def test_the_labels_are_the_templates_dropdown():
 
 def test_the_ledger_reader_keeps_the_exports_own_strings():
     rows = read_ledger(LEDGER_1)
-    assert len(rows) == 31
+    assert len(rows) == 32
     first = rows[0]
     assert (first.txid, first.type, first.asset, first.amount, first.wallet) == (
         "LFX001-SYNTH-LEDGER",
@@ -96,6 +96,7 @@ def test_the_trades_reader_reads_the_closing_flag_the_position_and_the_ledger_id
     assert len(trades) == 12
     close = trades["TFX006-SYNTH-TRADES"]
     assert close.closing and close.posttxid == "TFX004-SYNTH-TRADES" and close.ledgers == ("LFX012-SYNTH-LEDGER",)
+    assert close.ordertxid == "OFX006-SYNTH-ORDERS"
     opening = trades["TFX004-SYNTH-TRADES"]
     assert not opening.closing
     assert opening.ledgers == ("LFX010-SYNTH-LEDGER", "LFX009-SYNTH-LEDGER", "LFX008-SYNTH-LEDGER")
@@ -145,9 +146,9 @@ def _on_row(txid: str, edit):
             read_ledger,
             LEDGER_1,
             lambda text: text + SHORT_LEDGER_ROW,
-            "data row 32 (LFX099-SYNTH-LEDGER): 4 fields where the header names 16",
+            "data row 33 (LFX099-SYNTH-LEDGER): 4 fields where the header names 16",
         ),
-        (read_ledger, LEDGER_1, lambda text: text + " \n", "data row 32 ( ): 1 field where the header names 16"),
+        (read_ledger, LEDGER_1, lambda text: text + " \n", "data row 33 ( ): 1 field where the header names 16"),
         (
             read_trades,
             TRADES_1,
@@ -158,7 +159,7 @@ def _on_row(txid: str, edit):
             read_ledger,
             LEDGER_1,
             _on_row("LFX031-SYNTH-LEDGER", lambda fields: [*fields, "x"]),
-            "data row 31 (LFX031-SYNTH-LEDGER): 17 fields where the header names 16",
+            "data row 32 (LFX031-SYNTH-LEDGER): 17 fields where the header names 16",
         ),
         (
             read_trades,
@@ -199,7 +200,7 @@ OVER_THE_FIELD_LIMIT_ROW = '"LFX099-SYNTH-LEDGER",' + "x" * 200000 + "\n"
             read_ledger,
             LEDGER_1,
             lambda text: text + OVER_THE_FIELD_LIMIT_ROW,
-            "cannot be parsed at data row 32, line 33: field larger than field limit (131072)",
+            "cannot be parsed at data row 33, line 34: field larger than field limit (131072)",
         ),
         (
             read_trades,
@@ -295,21 +296,79 @@ def test_a_small_balance_conversion_shares_the_receive_by_amountusd():
     assert [(r["Outgoing Asset"], r["Incoming Amount"]) for r in rows] == [("XTZ", "0.000201923"), ("NEAR", "0.000098077")]
 
 
-def test_a_one_leg_trade_writes_the_absent_leg_at_zero():
-    (row,) = [row for row in _mapped_rows() if row["Trx. ID (optional)"] == "TFX003-SYNTH-TRADES"]
+def test_a_fill_booked_on_one_leg_is_carried_by_its_orders_other_fill():
+    (row,) = [row for row in _mapped_rows() if "TFX003-SYNTH-TRADES" in ",".join(row.values())]
+    assert (row["Trx. ID (optional)"], row["Comment (optional)"]) == (
+        "TFX001-SYNTH-TRADES",
+        "kraken trade/tradespot ALGO/EUR plus fill TFX003-SYNTH-TRADES",
+    )
     assert (row["Outgoing Asset"], row["Outgoing Amount"], row["Incoming Asset"], row["Incoming Amount"]) == (
         "EUR",
-        "0",
-        "XTZ",
-        "0.00004",
+        "120.0",
+        "ALGO",
+        "320.00004",
     )
 
 
-def test_a_one_leg_debit_writes_the_absent_leg_incoming_at_zero(tmp_path):
+def test_a_debit_booked_on_one_leg_is_carried_by_its_orders_other_fill(tmp_path):
     ledger = _edited(tmp_path, LEDGER_1, [("LFX007-SYNTH-LEDGER", "amount", "-0.00004")])
-    rows = blockpit.map_rows(read_ledger(ledger), read_trades(TRADES_1)).rows
-    (row,) = [row for row in rows if row.trx_id == "TFX003-SYNTH-TRADES"]
-    assert (row.out_asset, row.out_amount, row.in_asset, row.in_amount) == ("XTZ", "0.00004", "EUR", "0")
+    trades = _edited(tmp_path, TRADES_1, [("TFX003-SYNTH-TRADES", "ordertxid", "OFX002-SYNTH-ORDERS")])
+    mapped = blockpit.map_rows(read_ledger(ledger), read_trades(trades))
+    assert mapped.refusals == []
+    (row,) = [row for row in mapped.rows if "TFX003-SYNTH-TRADES" in row.comment]
+    assert (row.trx_id, row.out_asset, row.out_amount, row.in_asset, row.in_amount) == (
+        "TFX002-SYNTH-TRADES",
+        "ALGO",
+        "160.00004",
+        "EUR",
+        "60.0",
+    )
+
+
+def _spot(*fills: tuple[str, str, dict[str, str]]) -> blockpit.Mapped:
+    """Spot fills mapped alone, each (trade, order, asset to ledger amount), a second apart in the order given."""
+    ledger, trades = [], {}
+    for second, (txid, order, legs) in enumerate(fills):
+        ids = []
+        for asset, amount in legs.items():
+            ids.append(f"L-{txid}-{asset}")
+            at = f"2031-03-03 10:00:{second:02d}"
+            ledger.append(LedgerRow(ids[-1], txid, at, "trade", "tradespot", "spot / main", asset, amount, "0", "0", "0", ""))
+        trades[txid] = TradeRow(txid=txid, ordertxid=order, pair="ALGO/EUR", misc=(), ledgers=tuple(ids), posttxid="")
+    return blockpit.map_rows(ledger, trades)
+
+
+def test_one_leg_fills_before_and_after_their_orders_fill_are_all_carried_by_it():
+    mapped = _spot(
+        ("T1", "O1", {"ALGO": "0.00001"}),
+        ("T2", "O2", {"EUR": "-3", "ALGO": "8"}),
+        ("T3", "O1", {"EUR": "-6", "ALGO": "16"}),
+        ("T4", "O1", {"ALGO": "0.00002"}),
+    )
+    assert mapped.refusals == []
+    assert [(row.trx_id, row.in_amount, row.comment) for row in mapped.rows] == [
+        ("T2", "8", "kraken trade/tradespot ALGO/EUR"),
+        ("T3", "16.00003", "kraken trade/tradespot ALGO/EUR plus fill T1 plus fill T4"),
+    ]
+
+
+def test_an_order_whose_every_fill_booked_one_leg_is_refused():
+    mapped = _spot(("T1", "O1", {"ALGO": "0.00001"}), ("T2", "O1", {"ALGO": "0.00002"}))
+    assert mapped.rows == []
+    assert [(refusal.txids, refusal.reason) for refusal in mapped.refusals] == [
+        (("L-T1-ALGO",), "one leg booked, and no other fill of order O1 moves ALGO the same way"),
+        (("L-T2-ALGO",), "one leg booked, and no other fill of order O1 moves ALGO the same way"),
+    ]
+
+
+def test_an_amount_written_at_zero_is_refused(tmp_path):
+    ledger = _edited(tmp_path, LEDGER_1, [("LFX029-SYNTH-LEDGER", "amountusd", "-0.000000000001")])
+    with pytest.raises(Refused) as caught:
+        _run(tmp_path, ledger=ledger)
+    assert [refusal.line() for refusal in caught.value.refusals] == [
+        "refused LFX029-SYNTH-LEDGER [amount]: the Trade row moves EUR by 0, which the import refuses as a missing amount"
+    ]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["window-1-ledgers.csv"]
 
 
 def test_the_mapped_keys_are_the_closed_world():
@@ -368,7 +427,7 @@ REFUSALS = [
     (
         "three_rows",
         LEDGER_1,
-        [("LFX007-SYNTH-LEDGER", "refid", "TFX001-SYNTH-TRADES"), ("LFX007-SYNTH-LEDGER", "time", "2031-03-03 10:00:00")],
+        [("LFX007-SYNTH-LEDGER", "refid", "TFX001-SYNTH-TRADES")],
         "3 ledger rows where a pair is two",
     ),
     ("trade_one_sign", LEDGER_1, [("LFX003-SYNTH-LEDGER", "amount", "120.0")], "not one out and one in"),
@@ -382,7 +441,31 @@ REFUSALS = [
         [("LFX004-SYNTH-LEDGER", "fee", "0.105"), ("LFX004-SYNTH-LEDGER", "feecurrency", "ALGO")],
         "a fee on both rows",
     ),
-    ("one_leg_off_its_pair", TRADES_1, [("TFX003-SYNTH-TRADES", "pair", "NEAR/EUR")], "XTZ is neither side of NEAR/EUR"),
+    ("one_leg_off_its_pair", TRADES_1, [("TFX003-SYNTH-TRADES", "pair", "NEAR/EUR")], "ALGO is neither side of NEAR/EUR"),
+    (
+        "one_leg_alone_in_its_order",
+        TRADES_1,
+        [("TFX003-SYNTH-TRADES", "ordertxid", "OFX003-SYNTH-ORDERS")],
+        "no other fill of order OFX003-SYNTH-ORDERS moves ALGO the same way",
+    ),
+    (
+        "one_leg_against_its_order",
+        LEDGER_1,
+        [("LFX007-SYNTH-LEDGER", "amount", "-0.00004")],
+        "no other fill of order OFX001-SYNTH-ORDERS moves ALGO the same way",
+    ),
+    (
+        "one_leg_without_an_order",
+        TRADES_1,
+        [("TFX001-SYNTH-TRADES", "ordertxid", ""), ("TFX003-SYNTH-TRADES", "ordertxid", "")],
+        "one leg booked, and its trades row names no order",
+    ),
+    (
+        "one_leg_with_a_fee",
+        LEDGER_1,
+        [("LFX007-SYNTH-LEDGER", "fee", "0.00001"), ("LFX007-SYNTH-LEDGER", "feecurrency", "ALGO")],
+        "one leg booked, and a fee on it",
+    ),
     ("conversion_not_eur_to_eurc", LEDGER_1, [("LFX010-SYNTH-LEDGER", "asset", "USDC")], "not one EUR row out and one EURC row in"),
     ("conversion_not_from_eur", LEDGER_1, [("LFX009-SYNTH-LEDGER", "asset", "USDC")], "not one EUR row out and one EURC row in"),
     (
@@ -900,8 +983,8 @@ def test_the_command_writes_both_files_and_exits_0(tmp_path):
     assert result.exit_code == 0, result.output
     assert out.read_bytes() == (FIXTURES / "window-1-blockpit.csv").read_bytes()
     assert f"wrote 26 rows to {out}" in result.output
-    assert "  Trade: 9 rows\n" in result.output
-    assert "closing balances: ALGO 160.245, ATOM 11.1025, EUR 1174.1133, EURC 0, NEAR 0, XTZ 0" in result.output
+    assert "  Trade: 8 rows\n" in result.output
+    assert "closing balances: ALGO 160.24504, ATOM 11.1025, EUR 1174.1133, EURC 0, NEAR 0, XTZ 0" in result.output
 
 
 def test_the_command_prints_each_refusal_and_exits_1(tmp_path):
@@ -930,7 +1013,7 @@ def test_the_command_refuses_a_short_row_with_exit_1_and_writes_nothing(tmp_path
     out = tmp_path / "o.csv"
     result = RUNNER.invoke(app, ["tax", "blockpit", "--ledgers", str(ledger), "--trades", str(TRADES_1), "--out", str(out)])
     assert result.exit_code == 1 and isinstance(result.exception, SystemExit)
-    assert f"{ledger} data row 32 (LFX099-SYNTH-LEDGER): 4 fields where the header names 16" in result.output
+    assert f"{ledger} data row 33 (LFX099-SYNTH-LEDGER): 4 fields where the header names 16" in result.output
     assert sorted(tmp_path.iterdir()) == [tmp_path / "inputs"]
 
 
@@ -940,7 +1023,7 @@ def test_the_command_refuses_a_field_over_the_parsers_limit_with_exit_1_and_writ
     out = tmp_path / "out" / "o.csv"
     result = RUNNER.invoke(app, ["tax", "blockpit", "--ledgers", str(ledger), "--trades", str(TRADES_1), "--out", str(out)])
     assert result.exit_code == 1 and isinstance(result.exception, SystemExit)
-    assert f"{ledger} cannot be parsed at data row 32, line 33: field larger than field limit (131072)" in result.output
+    assert f"{ledger} cannot be parsed at data row 33, line 34: field larger than field limit (131072)" in result.output
     assert list((tmp_path / "out").iterdir()) == []
 
 
