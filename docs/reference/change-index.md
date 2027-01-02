@@ -517,3 +517,4 @@ One row per merged pull request whose BRANCH NAME spells a key, and one per pull
 | #1052 | 2026-12-30 | docs(research): 00182 — the perpetuals tax probe's result, PASS | — | 00182 | T0236 |
 | #1053 | 2026-12-31 | feat(research): iter-241 — the third try of family M2, run once | iter-241 | 00189 | — |
 | #1054 | 2026-12-31 | feat(research): iter-242 — record 47's third revalidation, to 2026-12-29 | iter-242 | 00190 | T0122 |
+| #1066 | 2027-01-02 | fix(tax): a one-leg fill joins its order's other fill in the import | — | 00126 | — |
