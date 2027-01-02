@@ -257,7 +257,7 @@ def _carry_single_legs(trades: dict[str, TradeRow], mapped: Mapped) -> None:
                 mapped.rows[at] = replace(row, **{amount_side: total}, comment=f"{row.comment} plus fill {leg.refid}")
                 break
         else:
-            reason = f"one leg booked, no two-leg fill of order {order} moves {leg.asset} the same way"
+            reason = f"one leg booked, no mapped fill of order {order} moves {leg.asset} the same way"
             mapped.refuse([leg], "trade/tradespot", reason)
 
 

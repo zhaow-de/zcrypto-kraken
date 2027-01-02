@@ -356,8 +356,8 @@ def test_an_order_whose_every_fill_booked_one_leg_is_refused():
     mapped = _spot(("T1", "O1", {"ALGO": "0.00001"}), ("T2", "O1", {"ALGO": "0.00002"}))
     assert mapped.rows == []
     assert [(refusal.txids, refusal.reason) for refusal in mapped.refusals] == [
-        (("L-T1-ALGO",), "one leg booked, no two-leg fill of order O1 moves ALGO the same way"),
-        (("L-T2-ALGO",), "one leg booked, no two-leg fill of order O1 moves ALGO the same way"),
+        (("L-T1-ALGO",), "one leg booked, no mapped fill of order O1 moves ALGO the same way"),
+        (("L-T2-ALGO",), "one leg booked, no mapped fill of order O1 moves ALGO the same way"),
     ]
 
 
@@ -446,13 +446,13 @@ REFUSALS = [
         "one_leg_alone_in_its_order",
         TRADES_1,
         [("TFX003-SYNTH-TRADES", "ordertxid", "OFX003-SYNTH-ORDERS")],
-        "no two-leg fill of order OFX003-SYNTH-ORDERS moves ALGO the same way",
+        "no mapped fill of order OFX003-SYNTH-ORDERS moves ALGO the same way",
     ),
     (
         "one_leg_against_its_order",
         LEDGER_1,
         [("LFX007-SYNTH-LEDGER", "amount", "-0.00004")],
-        "no two-leg fill of order OFX001-SYNTH-ORDERS moves ALGO the same way",
+        "no mapped fill of order OFX001-SYNTH-ORDERS moves ALGO the same way",
     ),
     (
         "one_leg_without_an_order",
