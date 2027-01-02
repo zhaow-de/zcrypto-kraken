@@ -246,8 +246,7 @@ def _trade(refid: str, rows: list[LedgerRow], trades: dict[str, TradeRow], mappe
 
 
 def _carry_single_legs(trades: dict[str, TradeRow], mapped: Mapped) -> None:
-    # A Trade needs an amount on both sides (Blockpit refuses 0), so a fill whose other leg rounded to nothing in the
-    # ledger adds its amount to the first fill of its order that moved the asset the same way.
+    # Blockpit refuses a Trade with a 0 amount, so a fill whose other leg rounded to nothing in the ledger needs a row to join.
     for leg in mapped.single_legs:
         order, amount = trades[leg.refid].ordertxid, leg.dec("amount")
         asset_side, amount_side = ("in_asset", "in_amount") if amount > 0 else ("out_asset", "out_amount")
@@ -258,7 +257,7 @@ def _carry_single_legs(trades: dict[str, TradeRow], mapped: Mapped) -> None:
                 mapped.rows[at] = replace(row, **{amount_side: total}, comment=f"{row.comment} plus fill {leg.refid}")
                 break
         else:
-            reason = f"one leg booked, and no other fill of order {order} moves {leg.asset} the same way"
+            reason = f"one leg booked, no two-leg fill of order {order} moves {leg.asset} the same way"
             mapped.refuse([leg], "trade/tradespot", reason)
 
 
