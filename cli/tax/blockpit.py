@@ -234,7 +234,7 @@ def _trade(refid: str, rows: list[LedgerRow], trades: dict[str, TradeRow], mappe
         if leg.asset not in trade.pair.split("/"):
             mapped.refuse(rows, "trade/tradespot", f"{leg.asset} is neither side of {trade.pair}")
         elif absent:
-            reason = f"one leg booked, and its trades row names {', '.join(absent)}, absent from the ledger export"
+            reason = f"its trades row names {', '.join(absent)}, absent from the ledger export"
             mapped.refuse(rows, "trade/tradespot", reason)
         elif leg.dec("fee") != 0:
             mapped.refuse(rows, "trade/tradespot", "one leg booked, and a fee on it")

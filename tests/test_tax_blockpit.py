@@ -472,7 +472,7 @@ REFUSALS = [
         "one_leg_whose_other_row_is_missing",
         TRADES_1,
         [("TFX003-SYNTH-TRADES", "ledgers", "LFX007-SYNTH-LEDGER,LFX999-SYNTH-LEDGER")],
-        "one leg booked, and its trades row names LFX999-SYNTH-LEDGER, absent from the ledger export",
+        "its trades row names LFX999-SYNTH-LEDGER, absent from the ledger export",
     ),
     (
         "one_leg_with_a_fee",
